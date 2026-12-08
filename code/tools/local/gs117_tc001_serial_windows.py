@@ -1914,6 +1914,11 @@ def validate_s3_application_update(image, expected_sha256, baseline, observed,
     if type(active) is not int or active not in (0, 1):
         raise ValueError('s3_update_active_slot_unverified')
     target = 1-active
+    # The registered fixture retains its independently verified recovery image
+    # in OTA1. A failed OTA0 diagnostic cannot become the recovery baseline
+    # merely because the selector currently points at it.
+    if target == 1:
+        raise ValueError('s3_update_retained_ota1_recovery_would_be_overwritten')
     offset, capacity = expected_layout['ota_'+str(target)]
     erase_size = (len(image)+0xfff) & ~0xfff
     if erase_size > capacity:

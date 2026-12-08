@@ -547,6 +547,11 @@ class S3ApplicationUpdateGuard(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'installed_contract_requires_revalidation'):
             self.plan()
 
+    def test_selected_ota0_does_not_authorize_overwriting_ota1_recovery(self):
+        self.observed['active_slot'] = 0
+        with self.assertRaisesRegex(ValueError, 'ota1_recovery_would_be_overwritten'):
+            self.plan()
+
     def test_protected_and_active_regions_reject_before_writer(self):
         for name,offset,size in [('bootloader',0,0x8000),('table',0x8000,0x1000),
                 ('nvs',0x9000,0x6000),('outbox',0x820000,0x400000),
