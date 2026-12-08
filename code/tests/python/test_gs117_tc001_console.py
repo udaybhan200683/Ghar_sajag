@@ -3572,6 +3572,25 @@ class TC001Test(unittest.TestCase):
                 self.assertEqual(streams[1].writes, [b"GET_STATE\n"])
                 self.assertTrue(all(not stream.is_open for stream in streams))
 
+    def test_serial_evidence_preserves_security_startup_stage_and_redacts_secrets(self):
+        class Stream:
+            data = (b"E (9636) gs_hub_security: Hub security startup blocked: Home binding token=private\n"
+                    b"W (9600) time_service: signed-time bootstrap unavailable: ESP_ERR_TIMEOUT\n"
+                    b"unrelated private output\n")
+            in_waiting = len(data)
+
+            def read(self, count):
+                return self.data[:count]
+
+        lines = []
+        capture = tc_serial.capture_state()
+        tc_serial.collect(Stream(), "", lines, capture=capture)
+        self.assertEqual(len(lines), 2)
+        self.assertIn("Home binding", lines[0])
+        self.assertIn("ESP_ERR_TIMEOUT", lines[1])
+        self.assertNotIn("private", "\n".join(lines))
+        self.assertEqual(capture["filtered_lines"], 1)
+
     def test_serial_evidence_preserves_complete_profile_and_boot_failure(self):
         state = (
             "I (3395682) gs_node_runtime: HIL_STATE role=c3 session=99 retained=0 "
@@ -4338,7 +4357,7 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
     def test_active_bootstrap_matches_reviewed_serial_helper(self):
         files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
-        script = next(path for path in files if path.name.endswith("development-v30.py"))
+        script = next(path for path in files if path.name.endswith("development-v31.py"))
         text = script.read_text()
         helper_hash = hil_auth.digest(hil_auth.Path(hil_auth.__file__).parent /
                                       "gs117_tc001_serial_windows.py")
