@@ -1073,7 +1073,7 @@ void secure_owner_task(void*) {
     HubSecurityLink security_link;
     HubSecurityLink::Mac physical_mac{};
     if (esp_wifi_get_mac(WIFI_IF_STA, physical_mac.data()) != ESP_OK) {
-        ESP_LOGE(kTag, "Hub security bootstrap failed closed");
+        ESP_LOGE(kTag, "Hub security bootstrap failed closed: station identity unavailable");
         vTaskDelete(nullptr);
         return;
     }

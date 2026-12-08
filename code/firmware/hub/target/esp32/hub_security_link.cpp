@@ -3,6 +3,7 @@
 #include "firmware/common/security/target_wrapping_key.hpp"
 
 #include "nvs.h"
+#include "esp_log.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -10,6 +11,7 @@
 
 namespace gs::hub::target {
 namespace {
+constexpr char kSecurityTag[] = "gs_hub_security";
 std::string id_for_mac(const HubSecurityLink::Mac& mac, const char* prefix) {
     char text[32]{};
     std::snprintf(text, sizeof(text), "%s-%02x%02x%02x%02x%02x%02x", prefix,
@@ -142,8 +144,13 @@ HubSecurityLink::~HubSecurityLink() {
 
 bool HubSecurityLink::initialize(
     const Mac& hub_mac, const std::string& signed_test_fixture_home_id) {
-    if (registry_ || !crypto_.ready() || !identity_.initialize() ||
-        !identity_.public_key("hub", hub_public_key_)) {
+    if (registry_ || !crypto_.ready()) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: owner or crypto unavailable");
+        faulted_.store(true, std::memory_order_release);
+        return false;
+    }
+    if (!identity_.initialize() || !identity_.public_key("hub", hub_public_key_)) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: local identity unavailable");
         faulted_.store(true, std::memory_order_release);
         return false;
     }
@@ -159,10 +166,15 @@ bool HubSecurityLink::initialize(
 #else
     const bool fixture_home_valid = signed_test_fixture_home_id.empty();
 #endif
-    if (wrapping_result == security::PersistentKeyLoadResult::Error ||
-        !fixture_home_valid ||
+    if (wrapping_result == security::PersistentKeyLoadResult::Error) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: wrapping key storage");
+        faulted_.store(true, std::memory_order_release);
+        return false;
+    }
+    if (!fixture_home_valid ||
         !load_or_create_home_id(crypto_, home_id_, home_created,
                                 signed_test_fixture_home_id, exact_fixture_hub)) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: Home binding");
         faulted_.store(true, std::memory_order_release);
         return false;
     }
@@ -179,6 +191,7 @@ bool HubSecurityLink::initialize(
                                           kJournalContext + sizeof(kJournalContext) - 1U);
     if (!crypto_.hkdf_sha256(wrapping_key_, journal_salt, journal_context,
                              journal_key_)) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: journal key derivation");
         crypto_.secure_zero(journal_salt.data(), journal_salt.size());
         crypto_.secure_zero(wrapping_key_.data(), wrapping_key_.size());
         faulted_.store(true, std::memory_order_release);
@@ -197,6 +210,7 @@ bool HubSecurityLink::initialize(
         loaded.status == HubRegistryLoadStatus::IoError ||
         (loaded.status == HubRegistryLoadStatus::Ready &&
          (!loaded.state || !registry_->restore(loaded.state->registry)))) {
+        ESP_LOGE(kSecurityTag, "Hub security startup blocked: enrollment registry restore");
         faulted_.store(true, std::memory_order_release);
         freshness_ = SecurityFreshness::Ambiguous;
         return false;
