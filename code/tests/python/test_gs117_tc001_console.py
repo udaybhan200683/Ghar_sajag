@@ -4336,9 +4336,9 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
                         self.fail('invalid fixture admitted')
                 audit.assert_not_called()
 
-    def test_old_bootstrap_pin_fails_closed_after_serial_helper_change(self):
+    def test_active_bootstrap_matches_reviewed_serial_helper(self):
         files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
-        script = next(path for path in files if path.name.endswith("development-v28.py"))
+        script = next(path for path in files if path.name.endswith("development-v29.py"))
         text = script.read_text()
         helper_hash = hil_auth.digest(hil_auth.Path(hil_auth.__file__).parent /
                                       "gs117_tc001_serial_windows.py")
@@ -4346,7 +4346,12 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
             r"serial_windows\.py'\)\.read_bytes\(\)\)\.hexdigest\(\) != '([0-9a-f]{64})'",
             text)
         self.assertIsNotNone(pinned_helper_hash)
-        self.assertNotEqual(pinned_helper_hash.group(1), helper_hash)
+        self.assertEqual(pinned_helper_hash.group(1), helper_hash)
+        real_digest = hil_auth.digest
+        with patch.object(hil_auth, 'digest', side_effect=lambda path:
+                          '0' * 64 if path == files[2] else real_digest(path)):
+            with self.assertRaisesRegex(ValueError, 'embedded_serial_helper_pin_changed'):
+                hil_auth._engineering_bootstrap_files()
         self.assertLess(text.index("REVIEWED_SERIAL_HELPER_CHANGED"),
                         text.index("'action': 'BootstrapS3'"))
         self.assertEqual(hil_auth.digest(script), hil_auth.ENGINEERING_S3_BOOTSTRAP_SHA256)
