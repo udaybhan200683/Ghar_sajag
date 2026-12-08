@@ -4338,7 +4338,7 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
     def test_active_bootstrap_matches_reviewed_serial_helper(self):
         files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
-        script = next(path for path in files if path.name.endswith("development-v29.py"))
+        script = next(path for path in files if path.name.endswith("development-v30.py"))
         text = script.read_text()
         helper_hash = hil_auth.digest(hil_auth.Path(hil_auth.__file__).parent /
                                       "gs117_tc001_serial_windows.py")
@@ -4450,6 +4450,9 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
                     "active_selector": active, "selector_copies": copies,
                     "otadata": bytes(raw)}
 
+        def prepare_application(self, plan, snapshot, plan_sha256, original_otadata):
+            self.writes.append("prepared_existing_image")
+
         def write_application(self, plan, snapshot, plan_sha256, original_otadata):
             self.owner.authorize("application_erase", plan_sha256)
             self.writes.append("application_erase")
@@ -4534,7 +4537,7 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
         return tc_serial.run_s3_application_update(
             config, self.authorize, driver=self.driver)
 
-    def invoke(self, *, interrupt_after_erase=False, fail_selector=False, bad_session=False):
+    def invoke(self, *, interrupt_after_erase=False, fail_selector=False, bad_session=False, selector_only=False):
         self.driver = self.Driver(self, interrupt_after_erase=interrupt_after_erase,
                                   fail_selector=fail_selector)
         self.bad_session = bad_session
@@ -4553,10 +4556,26 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
             with patch.object(hil_auth, "_readback_receipt_active_lock",
                               wraps=original_lock_check) as lock_check:
                 try:
-                    report = tc.s3_application_update_once(self.artifact, self.image_sha)
+                    report = tc.s3_application_update_once(self.artifact, self.image_sha, selector_only=selector_only)
                 except Exception:
                     return None, lock_check.call_count
                 return report, lock_check.call_count
+
+    def test_selector_only_uses_verified_existing_recovery_without_app_writes(self):
+        self.image += bytes(0x400000 - len(self.image))
+        self.artifact.write_bytes(self.image)
+        self.image_sha = hashlib.sha256(self.image).hexdigest()
+        original_inspect = self.Driver.inspect
+        def inspect(driver, target):
+            result = original_inspect(driver, target)
+            result["observed"]["active_slot"] = 0
+            return result
+        with (patch.object(self.Driver, "inspect", inspect),
+              patch.object(tc_serial, "S3_RECOVERY_SHA256", self.image_sha)):
+            report, checks = self.invoke(selector_only=True)
+        self.assertIsNotNone(report)
+        self.assertEqual(self.driver.writes, ["prepared_existing_image", "selector_update"])
+        self.assertGreaterEqual(checks, 2)
 
     def test_parent_invokes_bound_writer_under_both_live_locks(self):
         report, lock_checks = self.invoke()

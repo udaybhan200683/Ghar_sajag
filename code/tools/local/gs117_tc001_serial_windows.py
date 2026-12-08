@@ -42,6 +42,7 @@ S3_UPDATE_LAYOUT = {
     "ota_1": (0x420000, 0x400000), "gs_outbox": (0x820000, 0x400000),
     "gs_state": (0xC20000, 0x40000),
 }
+S3_RECOVERY_SHA256 = "487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6"
 S3_UPDATE_WRITE_BOUNDARIES = frozenset({
     "application_erase", "application_write", "selector_update", "selector_recovery",
 })
@@ -1882,7 +1883,7 @@ def verify_s3_update_binding(evidence, session_id, expected_sha256, target=None,
 
 
 def validate_s3_application_update(image, expected_sha256, baseline, observed,
-                                    partitions, write_ranges=None):
+                                    partitions, write_ranges=None, *, selector_only=False):
     """Technical guard for the existing official S3 app-only tool invocation.
 
     Baseline/observed are installed-device evidence, never generated bootloader
@@ -1917,7 +1918,10 @@ def validate_s3_application_update(image, expected_sha256, baseline, observed,
     # The registered fixture retains its independently verified recovery image
     # in OTA1. A failed OTA0 diagnostic cannot become the recovery baseline
     # merely because the selector currently points at it.
-    if target == 1:
+    if selector_only and (target != 1 or len(image) != 0x400000 or
+                          expected_sha256 != S3_RECOVERY_SHA256):
+        raise ValueError("s3_update_recovery_image_not_verified")
+    if target == 1 and not selector_only:
         raise ValueError('s3_update_retained_ota1_recovery_would_be_overwritten')
     offset, capacity = expected_layout['ota_'+str(target)]
     erase_size = (len(image)+0xfff) & ~0xfff
@@ -2181,7 +2185,7 @@ class _S3IDFUpdateDriver:
                 "otadata": otadata,
                 "selector_copies": copies}
 
-    def write_application(self, plan, snapshot, plan_sha256, original_otadata):
+    def prepare_application(self, plan, snapshot, plan_sha256, original_otadata):
         self.plan = plan
         self.snapshot = Path(snapshot)
         self.log = (self.evidence / "official-tool.log").open("x", encoding="utf-8")
@@ -2200,6 +2204,8 @@ class _S3IDFUpdateDriver:
                     args, plan, snapshot, original_otadata,
                     application_verified=self.application_verified)
                 offset = int(str(args[1]), 0)
+                if self.config.get("selector_only") and offset not in (0xF000, 0x10000):
+                    raise ValueError("s3_update_selector_only_application_write_rejected")
                 if offset == plan["application_offset"]:
                     boundary = ("application_erase" if args[0] == "erase-region"
                                 else "application_write")
@@ -2216,6 +2222,9 @@ class _S3IDFUpdateDriver:
 
         self.selector_boundary = None
         self.tool.target._call_esptool = checked_call
+
+    def write_application(self, plan, snapshot, plan_sha256, original_otadata):
+        self.prepare_application(plan, snapshot, plan_sha256, original_otadata)
         self.tool.write_ota_partition(plan["target_slot"], str(snapshot))
 
     def verify_application(self, plan, image):
@@ -2369,12 +2378,16 @@ def run_s3_application_update(config, authorize, driver=None):
         inspection = driver.inspect(manifest["target"])
         plan = validate_s3_application_update(
             image, expected_sha256, inspection["baseline"], inspection["observed"],
-            inspection["partitions"])
+            inspection["partitions"], selector_only=config.get("selector_only", False))
+        plan["selector_only"] = config.get("selector_only", False)
         plan_data = {"plan": plan, "active_selector": inspection["active_selector"],
                      "baseline": inspection["baseline"], "target": manifest["target"]}
         plan_sha256 = hashlib.sha256(json.dumps(
             plan_data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        driver.write_application(plan, snapshot, plan_sha256, inspection["otadata"])
+        if plan["selector_only"]:
+            driver.prepare_application(plan, snapshot, plan_sha256, inspection["otadata"])
+        else:
+            driver.write_application(plan, snapshot, plan_sha256, inspection["otadata"])
         result["application_readback_sha256"] = driver.verify_application(plan, image)
         result["protected_region_sha256"] = driver.verify_protected()
         result["protected_regions_unchanged"] = True
