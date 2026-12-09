@@ -229,6 +229,30 @@ class SecureSignedFotaFixtureTest(unittest.TestCase):
         self.assertIn("# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set", result)
         self.assertIn("CONFIG_ESP_CONSOLE_SECONDARY_NONE=y", result)
 
+    def test_gs40_engineering_reuses_existing_keys_without_release_or_creation_path(self):
+        root = Path(__file__).resolve().parents[2] / "firmware/common/security"
+        for name in ("target_identity_signer.cpp", "target_wrapping_key.cpp"):
+            source = "\n".join(line for line in (root / name).read_text().splitlines()
+                               if not line.startswith("#include"))
+            for profile in (0, 1):
+                with self.subTest(source=name, gs40=profile):
+                    result = subprocess.run(
+                        ["c++", "-E", "-P", "-x", "c++",
+                         f"-DGS40_TEST_ONLY_CLOUDSYNC_BUILD={profile}", "-"],
+                        input=source, text=True, capture_output=True, check=True).stdout
+                    self.assertNotIn("psa_generate_key", result)
+                    if profile:
+                        self.assertNotIn("nvs_set_blob", result)
+                        self.assertIn("NVS_READONLY", result)
+                        self.assertNotIn("NVS_READWRITE", result)
+                        if name == "target_identity_signer.cpp":
+                            self.assertIn("read_existing_development_scalar(scalar)", result)
+                            self.assertNotIn("psa_get_key_attributes(production_key_id_", result)
+                    elif name == "target_identity_signer.cpp":
+                        self.assertNotIn("read_existing_development_scalar", result)
+                        self.assertIn("psa_get_key_attributes(production_key_id_", result)
+                        self.assertIn("return false;", result)
+
     def test_secure_hil_control_profile_enables_only_existing_test_credentials(self):
         root = Path(__file__).resolve().parents[2]
         identity = (root / "firmware/common/security/target_identity_signer.cpp").read_text()

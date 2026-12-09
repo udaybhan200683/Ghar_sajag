@@ -11,6 +11,9 @@
 #ifndef GS_BAT_C8_FIXTURE_SECURITY
 #define GS_BAT_C8_FIXTURE_SECURITY 0
 #endif
+#ifndef GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#define GS40_TEST_ONLY_CLOUDSYNC_BUILD 0
+#endif
 
 namespace gs::security {
 
@@ -22,8 +25,8 @@ bool load_or_create_target_wrapping_key(CommissioningCrypto& crypto, Key32& out)
 PersistentKeyLoadResult load_or_create_target_wrapping_key_with_result(
         CommissioningCrypto& crypto, Key32& out) {
     out.fill(0);
-#if GS_BAT_C8_FIXTURE_SECURITY
-    // Physical qualification must never create or rotate the pairing key.
+#if GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    // Physical qualification and GS40 TEST_ONLY reuse enrolled keys read-only.
     nvs_handle_t handle = 0;
     if (nvs_open("gs_security", NVS_READONLY, &handle) != ESP_OK)
         return PersistentKeyLoadResult::Error;
@@ -83,13 +86,13 @@ PersistentKeyLoadResult load_or_create_target_wrapping_key_with_result(
 
 bool load_target_installer_code(CommissioningCrypto& crypto, Key32& out) {
     out.fill(0);
-#if !GS_HIL_BUILD && !GS_HIL_CONTROL && !GS_HIL_COMMISSIONING && !GS_BAT_C8_FIXTURE_SECURITY
+#if !GS_HIL_BUILD && !GS_HIL_CONTROL && !GS_HIL_COMMISSIONING && !GS_BAT_C8_FIXTURE_SECURITY && !GS40_TEST_ONLY_CLOUDSYNC_BUILD
 #if !defined(CONFIG_SECURE_BOOT) || !defined(CONFIG_SECURE_FLASH_ENC_ENABLED)
     return false;
 #endif
 #endif
     nvs_handle_t handle = 0;
-#if GS_BAT_C8_FIXTURE_SECURITY
+#if GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
     if (nvs_open("gs_factory", NVS_READONLY, &handle) != ESP_OK) return false;
 #else
     if (nvs_open("gs_factory", NVS_READWRITE, &handle) != ESP_OK) return false;

@@ -15,19 +15,22 @@
 #ifndef GS_BAT_C8_FIXTURE_SECURITY
 #define GS_BAT_C8_FIXTURE_SECURITY 0
 #endif
+#ifndef GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#define GS40_TEST_ONLY_CLOUDSYNC_BUILD 0
+#endif
 
 namespace gs::security {
 namespace {
 constexpr auto kP256 = PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1);
 constexpr auto kEcdsaSha256 = PSA_ALG_ECDSA(PSA_ALG_SHA_256);
 
-// HIL and the separately guarded BAT-C8 fixture profile may use the existing
-// disposable R&D identity namespace. Release builds leave these flags disabled.
-#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY
+// HIL, BAT-C8 and signed GS40 TEST_ONLY use the R&D identity namespace.
+// BAT-C8/GS40 only read enrolled keys. Release leaves these flags disabled.
+#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
 constexpr char kDevelopmentNamespace[] = "gs_dev_ident";
 constexpr char kDevelopmentKey[] = "private_p256";
 
-#if GS_BAT_C8_FIXTURE_SECURITY
+#if GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
 bool read_existing_development_scalar(std::array<std::uint8_t, 32>& scalar) {
     nvs_handle_t handle = 0;
     if (nvs_open(kDevelopmentNamespace, NVS_READONLY, &handle) != ESP_OK) return false;
@@ -97,7 +100,7 @@ TargetIdentitySigner::TargetIdentitySigner(std::string reference,
 
 TargetIdentitySigner::~TargetIdentitySigner() {
     if (key_ == 0) return;
-#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY
+#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
     (void)psa_destroy_key(key_);
 #endif
 }
@@ -105,9 +108,9 @@ TargetIdentitySigner::~TargetIdentitySigner() {
 bool TargetIdentitySigner::initialize() {
     if (key_ != 0 || reference_.empty() || production_key_id_ == 0 ||
         psa_crypto_init() != PSA_SUCCESS) return false;
-#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY
+#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
     std::array<std::uint8_t, 32> scalar{};
-#if GS_BAT_C8_FIXTURE_SECURITY
+#if GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
     const bool loaded = read_existing_development_scalar(scalar);
 #else
     const bool loaded = read_or_generate_development_scalar(scalar);
@@ -152,7 +155,7 @@ bool TargetIdentitySigner::initialize() {
 #endif
     P256PublicKey checked{};
     if (!public_key(reference_, checked)) {
-#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY
+#if GS_HIL_BUILD || GS_HIL_CONTROL || GS_HIL_COMMISSIONING || GS_BAT_C8_FIXTURE_SECURITY || GS40_TEST_ONLY_CLOUDSYNC_BUILD
         (void)psa_destroy_key(key_);
 #endif
         key_ = 0;
