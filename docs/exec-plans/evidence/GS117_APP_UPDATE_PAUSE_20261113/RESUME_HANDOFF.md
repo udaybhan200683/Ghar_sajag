@@ -499,3 +499,32 @@ validator pins the historical October 26 grant. Resume from an already-owned
 passive stream or a supported successor receipt covering the serial-open
 reset risk. No firmware or configuration change is justified by current
 evidence. No motion run or fresh EventKey.
+
+### 2026-12-09 — authorized paired observation
+
+The new owner-approved receipt was consumed for one open each on registered
+COM4 and COM10. Run `OBSERVE-20261209T052010-08ea3f67` captured for 60 seconds
+on the installed firmware. The private JSON SHA-256 is
+`f4603b66abe186374d02258934067ea9b06dc34a23c9e55a2410bc103c9ec64e`.
+Both interfaces closed without cleanup errors. Neither stream contained a
+reset marker. No deliberate reset, firmware write or event injection occurred.
+
+C3 acknowledged GET_STATE at 05:20:18 UTC, session 159, uptime 6097420 ms,
+with runtime_live=37339 and sensing_live=37339 and empty queues. The source
+requires authenticated rejoin before entering that runtime. This establishes
+that initial rejoin succeeded at some point since the prior zero-liveness
+capture on the same session. It does not identify the exchange or prove the
+link remained authenticated throughout this capture. The preceding channel-11
+Hello fragment was timestamped 1730670 ms, much earlier in target uptime.
+There was no correlated current Hello submission, S3 receive/channel entry,
+or challenge outcome. A channel mismatch and stale-session cause remain
+unproven. Preserve the unflashed C3 candidate.
+
+S3 emitted 15 lines and repeatedly reported time/authority refresh failure
+with publication fenced. CloudSync reported zero submitted and completed.
+The source combines signed-time recovery, trusted time snapshot and
+configuration lifetime, and signed authority refresh in this message. This
+capture establishes the publication fence, but does not isolate its cause
+or establish a failure to commit a fresh event. The one-time approval is
+spent. A future physical event requires its own authorization and must
+correlate durable ACK, CloudSync receipt, PostgreSQL and actual APK evidence.

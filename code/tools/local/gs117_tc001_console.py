@@ -35,6 +35,7 @@ from gs179_verified_endpoint import verify_caregiver_origin_alias, wsl_ipv4, eng
 STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
+PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
 CAMPAIGN_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/five-run-campaign-approval.json"
 MORNING_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/morning-routine-one-run-approval.json"
 ORIGIN = "http://127.0.0.1:18791"
@@ -102,7 +103,9 @@ def read_only_observe_approval(path: Path) -> dict:
     if (not isinstance(approval, dict) or set(approval) != required or
             approval.get("schema_version") != 1 or approval.get("test_id") != "TC-001" or
             approval.get("profile") != "GS179_TEST_ONLY" or
-            approval.get("approval_ref") != "owner-chat-approval-2026-10-26-read-only-observe" or
+            approval.get("approval_ref") not in (
+                "owner-chat-approval-2026-10-26-read-only-observe",
+                PAIRED_REJOIN_OBSERVATION_REF) or
             approval.get("approval_scope") !=
             "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted" or
             approval.get("serial_open_reset_risk_accepted") is not True or
@@ -117,6 +120,15 @@ def read_only_observe_approval(path: Path) -> dict:
         raise ValueError("one_use_observation_approval_timestamp_invalid") from None
     if approved_at.tzinfo is None or approved_at > datetime.now(timezone.utc):
         raise ValueError("one_use_observation_approval_timestamp_invalid")
+    for consumed in path.parent.glob(path.stem + ".consumed.*" + path.suffix):
+        try:
+            prior = json.loads(consumed.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("one_use_observation_consumption_history_unreadable") from None
+        if not isinstance(prior, dict):
+            raise ValueError("one_use_observation_consumption_history_unreadable")
+        if prior.get("approval_ref") == approval["approval_ref"]:
+            raise ValueError("one_use_observation_approval_already_consumed")
     return approval
 
 
@@ -483,7 +495,7 @@ def powershell(action: str, fixture: dict | None = None) -> object:
         payload["observation_seconds"] = fixture.get("observation_seconds", 30)
     if action == "Observe":
         payload.update({"query_s3_status": True, "s3_boot_reset": False,
-                        "observation_seconds": 10})
+                        "observation_seconds": fixture.get("observation_seconds", 10)})
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
     if not re.fullmatch(r"[A-Za-z0-9+/=]+", encoded):
         raise ValueError("invalid_serial_helper_payload")
@@ -491,6 +503,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
                "-NoProfile", "-NonInteractive", "-Command",
                'py -3 "' + script + '" "' + encoded + '"']
     timeout = 90 if action in {"AndroidVerify", "AndroidVerifyDecision"} else 50
+    if action == "Observe":
+        timeout = max(timeout, payload["observation_seconds"] + 20)
     if action == "ObserveNode":
         timeout = max(timeout, payload["observation_seconds"] + 20)
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
@@ -508,6 +522,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
             isinstance(observation.get("serial_capture"), dict) and
             observation.get("s3_serial_opened") is False and
             observation.get("motion_injection") is False)
+        if action == "Observe" and isinstance(observation, dict):
+            retain_observation = True
         if retain_observation:
             try:
                 observation_size = len(json.dumps(
@@ -1608,14 +1624,14 @@ class Controller:
             report["approval_receipt_consumed"] = True
 
             try:
+                if approval["approval_ref"] == PAIRED_REJOIN_OBSERVATION_REF:
+                    boards["observation_seconds"] = 60
                 observed = powershell("Observe", boards)
             except Exception as error:
                 report["overall"] = "FAIL"
                 report["failure"] = (str(error) if isinstance(error, ValueError)
                                      else type(error).__name__)
-                report["completed_at"] = utc()
-                self.save_observation(report, evidence_path)
-                return report
+                observed = getattr(error, "captured_observation", {})
 
             c3 = observed.get("c3", []) if isinstance(observed, dict) else []
             s3 = observed.get("s3", []) if isinstance(observed, dict) else []
@@ -1635,12 +1651,16 @@ class Controller:
                 "gs_hub_product:", "gs_hub_runtime:", "HubRuntime", "CloudSync",
                 "storage", "outbox", "panic", "abort()", "assert failed:",
                 "Guru Meditation", "watchdog", "Stack canary", "Stack overflow",
+                "GS117_DEV_", "REJOIN_HELLO_", "Authenticated control",
             )
             report["serial_evidence"] = {
                 role: [line for line in lines if isinstance(line, str) and
                        any(marker.casefold() in line.casefold() for marker in safe_markers)][:80]
                 for role, lines in (("c3", c3), ("s3", s3))
             }
+            for field in ("radio_diagnostic", "serial_capture", "phase_timing"):
+                if isinstance(observed, dict) and field in observed:
+                    report[field] = observed[field]
             c3_state = next((line for line in c3 if "HIL_STATE role=c3" in line), "")
             c3_ack = any("HIL_OK command=GET_STATE" in line for line in c3)
             s3_status = next((line for line in s3 if "HIL_FIXTURE_STATUS" in line), "")
@@ -1665,9 +1685,10 @@ class Controller:
             report["stages"]["s3_fixture_status"] = "PASS" if s3_status else "NOT_VERIFIED"
             report["stages"]["approval"] = "PASS"
             report["stages"]["cloudsync"] = "NOT_VERIFIED"
-            report["overall"] = (
-                "PASS" if report["stages"]["c3_get_state"] == "PASS" and
-                report["stages"]["s3_fixture_status"] == "PASS" else "PARTIAL")
+            if "failure" not in report:
+                report["overall"] = (
+                    "PASS" if report["stages"]["c3_get_state"] == "PASS" and
+                    report["stages"]["s3_fixture_status"] == "PASS" else "PARTIAL")
             report["completed_at"] = utc()
             self.save_observation(report, evidence_path)
             return report

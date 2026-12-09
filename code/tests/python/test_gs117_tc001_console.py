@@ -4133,6 +4133,21 @@ class TC001Test(unittest.TestCase):
                 hardware.assert_not_called()
             self.assertFalse(controller.lock.locked())
 
+    def test_paired_rejoin_receipt_is_distinct_and_cannot_be_reused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "approval.json"
+            approval = self._write_read_only_observation_approval(receipt)
+            receipt.rename(receipt.with_name("approval.consumed.old.json"))
+            approval["approval_ref"] = tc.PAIRED_REJOIN_OBSERVATION_REF
+            receipt.write_text(json.dumps(approval))
+            receipt.chmod(0o600)
+            self.assertEqual(tc.read_only_observe_approval(receipt), approval)
+            consumed = receipt.with_name("approval.consumed.successor.json")
+            consumed.write_text(json.dumps(approval))
+            consumed.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
+                tc.read_only_observe_approval(receipt)
+
     def test_read_only_observation_identity_mismatch_does_not_consume_or_open_serial(self):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "approval.json"

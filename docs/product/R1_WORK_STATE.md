@@ -13311,3 +13311,11 @@ Hello trace can be part of the existing authenticated channel sweep. No
 same-window board readback or peer evidence confirms a mismatch. The
 maintained serial observer remains stopped on its missing or consumed
 reset-risk receipt. No flash, configuration change, or fresh event.
+
+GS-117 paired observation, 2026-12-09: the owner-authorized 60-second run
+`OBSERVE-20261209T052010-08ea3f67` consumed its successor receipt. C3 session
+159 reported live runtime and sensing (37339 each), establishing earlier
+authenticated startup. Neither the handshake nor same-window radio channels
+were captured. S3 repeatedly reported time/authority refresh failure and
+publication fenced. No new EventKey, flash, commanded reset, or Android run.
+See the GS-117 handoff for the capture and unresolved publication boundary.
