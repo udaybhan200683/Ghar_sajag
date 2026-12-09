@@ -326,11 +326,15 @@ class TestOnlyIssuer:
         return bool(_HUB_ID.fullmatch(hub_id))
 
     def issue(self, hub_id: str, csr: x509.CertificateSigningRequest, *, renew: bool = False,
-              valid_days: int = 30) -> TestCredential:
+              valid_days: int = 30, expected_fingerprint: str | None = None) -> TestCredential:
         self._check_ready()
         key = self._validate_csr(hub_id, csr)
         if type(valid_days) is not int or not 1 <= valid_days <= 90 or type(renew) is not bool:
             raise TestIssuerRejected("invalid_test_issuance_policy")
+        if expected_fingerprint is not None and (
+                not renew or not isinstance(expected_fingerprint, str) or
+                re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint) is None):
+            raise TestIssuerRejected("invalid_expected_credential_fingerprint")
         at = _utc(self.clock())
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
@@ -339,6 +343,15 @@ class TestOnlyIssuer:
                 any_old = self._db.execute("SELECT 1 FROM gs168_credentials WHERE hub_id=? LIMIT 1", (hub_id,)).fetchone()
                 if renew and prior is None:
                     raise TestIssuerRejected("active_credential_required_for_renewal")
+                if expected_fingerprint is not None:
+                    expected = self._db.execute(
+                        "SELECT certificate_pem FROM gs168_credentials WHERE hub_id=? AND fingerprint=? AND state='ACTIVE'",
+                        (hub_id, expected_fingerprint)).fetchone()
+                    if prior[0] != expected_fingerprint or expected is None:
+                        raise TestIssuerRejected("credential_rotation_generation_changed")
+                    previous_key = x509.load_pem_x509_certificate(expected[0]).public_key()
+                    if previous_key.public_numbers() != key.public_numbers():
+                        raise TestIssuerRejected("credential_rotation_key_changed")
                 if not renew and any_old is not None:
                     raise TestIssuerRejected("test_hub_id_already_issued")
                 cert = self.authority._sign(hub_id, key, at, valid_days)

@@ -651,3 +651,21 @@ credential lifecycle design remains open under GS-D034.
 The 159/1 exact-key lookup still returned zero durable rows and caregiver
 matches. Outbox remains preserved and current membership unverified. No
 replacement injection, ROM operation, or APK verification.
+
+### 2026-12-09 — certificate rotation boundary
+
+Added an optional expected-current fingerprint to GS168 renewal. Under the
+existing issuer transaction this mode requires the active generation to match
+and the verified CSR to use the same public key. Stale retries, key replacement
+and revoked credentials fail closed. Two focused issuer tests passed.
+
+The installed target authenticates the renewal endpoint with the expiring
+leaf, and its signed configuration activation accepts only the same material
+identity. That identity covers the certificate and generation. The existing
+signed-time identity has no credential issuance authority. The separately
+guarded serial bootstrap requires a fresh target challenge and is not a
+runtime certificate rotation path. Automatic post-expiry recovery therefore
+needs a reviewed recovery authentication and target activation contract.
+Issuer-side rotation alone would supersede the only leaf known to the S3,
+leaving it unable to authenticate. No live certificate changed. Keep 159/1
+as the recovery target. Exact PostgreSQL and caregiver queries remained zero.

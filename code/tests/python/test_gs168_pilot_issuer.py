@@ -138,11 +138,23 @@ class PilotIssuerTests(unittest.TestCase):
             self.now += timedelta(days=2)
             with self.assertRaisesRegex(TestIssuerRejected, "test_certificate_expired"):
                 issuer.verify(first.certificate_pem, GS117_FIXTURE_HUB)
-            renewed = issuer.issue(GS117_FIXTURE_HUB, csr, renew=True)
+            _, other_csr = new_test_csr(GS117_FIXTURE_HUB, gs117_fixture=True)
+            with self.assertRaisesRegex(TestIssuerRejected, "credential_rotation_key_changed"):
+                issuer.issue(GS117_FIXTURE_HUB, other_csr, renew=True,
+                             expected_fingerprint=first.fingerprint)
+            renewed = issuer.issue(GS117_FIXTURE_HUB, csr, renew=True,
+                                   expected_fingerprint=first.fingerprint)
             self.assertEqual(renewed.generation, first.generation + 1)
             self.assertEqual(issuer.verify(renewed.certificate_pem, GS117_FIXTURE_HUB,
                                            expected_csr=csr), renewed)
             self.assertEqual(issuer.by_fingerprint(first.fingerprint).state, "SUPERSEDED")
+            with self.assertRaisesRegex(TestIssuerRejected, "credential_rotation_generation_changed"):
+                issuer.issue(GS117_FIXTURE_HUB, csr, renew=True,
+                             expected_fingerprint=first.fingerprint)
+            issuer.revoke(renewed.fingerprint)
+            with self.assertRaisesRegex(TestIssuerRejected, "active_credential_required_for_renewal"):
+                issuer.issue(GS117_FIXTURE_HUB, csr, renew=True,
+                             expected_fingerprint=renewed.fingerprint)
         finally:
             issuer.close()
 
