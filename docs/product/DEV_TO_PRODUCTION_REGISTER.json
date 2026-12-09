@@ -205,15 +205,15 @@
       "source_paths": [
         "code/firmware/hub/target/esp32s3/idf/CMakeLists.txt",
         "code/firmware/hub/target/esp32s3/cloud_trust_provider.cpp",
-        "NO_SWITCH_EXISTS: production secure-boot/eFuse activation requires an approved factory/security procedure"
+        "docs/product/DECISION_LOG.md"
       ],
       "dev_effective_config": "GS40_TEST_ONLY_CLOUDSYNC is opt-in and uses an external TEST_ONLY trust root; development does not activate irreversible secure boot/eFuse state",
       "implementation_state": "PARTIAL",
       "dev_effective_state": "ACTIVE_ISOLATED",
       "prod_readiness": "BLOCKED",
-      "deferred_or_missing": "Commercial signed image trust, approved secure-boot/flash-encryption/eFuse/key custody and factory recovery are not qualified; these cannot be remotely toggled through ordinary JSON.",
+      "deferred_or_missing": "Commercial signed update trust, per-device key registration and revocation, software-backed credential storage and recovery are not qualified. Option A makes hardware Secure Boot, Flash Encryption and hardware-backed wrapping optional.",
       "test_identity_termination": "TEST_ONLY public roots are build-profile scoped and external; no commercial private key is present in the repository or development config.",
-      "production_switch_over": "Approve and qualify existing production image-signing, secure-boot, key custody and factory enrollment/recovery procedures; no implementation shortcut or remote flag.",
+      "production_switch_over": "Approve and qualify production signed updates, per-device key custody, factory enrollment and recovery under Option A.",
       "dependencies_and_approvals": [
         "GS-68 security contract",
         "GS-165..172 factory/security decisions",
@@ -222,11 +222,11 @@
       "security_rollback": "Preserve current fixture and recovery artifacts. Any irreversible fuse or key action requires separate exact approval and tested recovery limits.",
       "required_tests": [
         "signed image/provenance verification",
-        "boot chain and non-exportable key proof",
+        "unique enrolled Hub keys, software-backed storage and restart recovery",
         "factory lifecycle and recovery negatives",
         "release profile trust-root absence"
       ],
-      "acceptance": "Production image and device root of trust are approved, verifiable and recoverable per the signed production procedure on the exact supported hardware profile.",
+      "acceptance": "Production update trust, per-device enrollment, software-backed storage and recovery are verified on the exact supported profile. Physical credential extraction and physical firmware tampering are accepted residual risks under Option A.",
       "evidence": "No production image signing or irreversible hardware state change claimed.",
       "release_blocking": true,
       "gate_status": "BLOCKED",

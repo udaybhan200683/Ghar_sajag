@@ -2054,3 +2054,23 @@ persistent registration and per-request proof, without a client certificate,
 authority lease or recurring activation. A request freshness window limits
 replay only. Server TLS, current Home/epoch and revocation remain mandatory.
 Legacy mTLS remains separate during migration.
+
+### 2026-12-09 — GS-117 Option A software-backed device trust (APPROVED)
+
+Engineering and commercial profiles may persist unique device credentials and
+configuration in software-backed storage. Hardware Secure Boot, hardware Flash
+Encryption and hardware-backed NVS keys are optional under this threat model.
+The owner accepts physical flash extraction, theft of stored device or Wi-Fi
+credentials and physical firmware tampering. A wrapping key stored on the same
+flash does not prevent offline extraction. Application-level signed firmware
+updates still require signature verification and recovery where the update
+contract requires them. They cannot enforce the boot chain against physical
+reflashing.
+
+Signed HTTPS, server identity validation, per-device registration and
+revocation, nonce/replay checks, Home/epoch isolation, caregiver authorization
+and event durability remain required. Commercial trust must reject Engineering
+credentials. Option A supersedes the hardware-backed prerequisite in the GS-58
+D2 proposal and the hardware-specific qualification items in DTP-005.
+Production signing, provisioning, storage, recovery, and isolation still require
+release qualification. No irreversible provisioning is authorized here.

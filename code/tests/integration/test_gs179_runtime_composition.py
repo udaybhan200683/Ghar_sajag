@@ -93,6 +93,21 @@ class RuntimeDefaultDisabledTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hub_ingress_configuration_incomplete"):
             HubIngressRuntimeConfig.from_environment({"GS179_TEST_ONLY_HUB_INGRESS": "1"})
 
+    def test_signed_runtime_reaches_ownership_database_without_certificate_registry(self):
+        base = replace(HubIngressRuntimeConfig.disabled(), enabled=True)
+        with patch("ghar_sajag.gs179_hub_ingress_runtime._validate_config",
+                   return_value=(Path("server.pem"), Path("server.key"), None)), patch(
+                   "ghar_sajag.gs179_hub_ingress_runtime.open_postgres_durable_event_api",
+                   side_effect=RuntimeError("ownership_database_reached")) as database:
+            clock = _FixtureTrustedTime(datetime.now(timezone.utc))
+            with self.assertRaisesRegex(ValueError, "test_only_credential_registry_required"):
+                Gs179TestOnlyHubIngressRuntime(base, trusted_time=clock).start()
+            database.assert_not_called()
+            signed = replace(base, signed_requests=True)
+            with self.assertRaisesRegex(RuntimeError, "ownership_database_reached"):
+                Gs179TestOnlyHubIngressRuntime(signed, trusted_time=clock).start()
+            database.assert_called_once()
+
     def test_private_bind_requires_explicit_rfc1918_and_fixed_port_opt_in(self):
         _validate_runtime_bind("127.0.0.1", 0, False)
         _validate_runtime_bind("192.168.1.10", 8444, True)

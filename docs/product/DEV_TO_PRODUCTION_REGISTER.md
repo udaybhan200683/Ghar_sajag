@@ -83,10 +83,13 @@ development feature validation.
 
 1. **Resolve scope and owners (GS-173).** Adjudicate any `SCOPE_PENDING` rows
    against locked product requirements. An unapproved deferral is NO-GO.
-2. **Complete production trust (GS-68/109/148/165–172).** Approve issuer and
-   key custody/lifecycle; qualify per-Hub identity, trusted time, secure boot,
-   signing and recovery. Credential issuance and irreversible hardware work
-   require their separate approvals.
+2. **Complete production trust (GS-68/109/148/165–172).** Qualify per-Hub
+   identity and revocation, trusted time, approved credential storage,
+   application-update signing and recovery. The approved Option A
+   software-backed profile does not require hardware Secure Boot, hardware
+   Flash Encryption or hardware-backed NVS keys. Production credential
+   enrollment and any optional irreversible hardware work retain their
+   applicable approvals.
 3. **Activate authenticated services (GS-76/109/148/177/179).** Deploy the
    approved caregiver session and Hub middleware, authoritative Home/Hub/epoch
    registry, TLS endpoints, durable PostgreSQL and verified backup/restore.

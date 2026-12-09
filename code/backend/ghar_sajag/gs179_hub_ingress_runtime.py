@@ -165,6 +165,8 @@ def _validate_runtime_bind(bind_host: str, port: int, allow_private_bind: bool) 
 
 
 def _validate_config(config: HubIngressRuntimeConfig) -> tuple[str, str, str]:
+    if type(config.signed_requests) is not bool:
+        raise ValueError("hub_ingress_signed_requests_flag_must_be_boolean")
     if config.profile != _PROFILE:
         raise ValueError("explicit_gs179_test_only_profile_required")
     if not is_gs179_test_hub_home(config.hub_id, config.home_id):
@@ -235,17 +237,17 @@ class Gs179TestOnlyHubIngressRuntime:
                 raise RuntimeError("hub_ingress_runtime_already_started")
             try:
                 cert_path, key_path, ca_path = _validate_config(self.config)
-                if self.credentials is None or getattr(self.credentials, "environment", None) != "TEST_ONLY":
-                    raise ValueError("test_only_credential_registry_required")
-                if not callable(getattr(self.credentials, "by_fingerprint", None)):
-                    raise ValueError("hub_credential_registry_interface_required")
-                if not self.config.signed_requests and not callable(self.authority_refresh):
-                    raise ValueError("test_only_authority_refresh_provider_required")
                 if self.trusted_time is None:
                     raise ValueError("explicit_trusted_time_source_required")
                 trusted_now = _trusted_utc(self.trusted_time)
                 scoped_credentials = None
                 if not self.config.signed_requests:
+                    if self.credentials is None or getattr(self.credentials, "environment", None) != "TEST_ONLY":
+                        raise ValueError("test_only_credential_registry_required")
+                    if not callable(getattr(self.credentials, "by_fingerprint", None)):
+                        raise ValueError("hub_credential_registry_interface_required")
+                    if not callable(self.authority_refresh):
+                        raise ValueError("test_only_authority_refresh_provider_required")
                     ca_cert = x509.load_pem_x509_certificate(Path(ca_path).read_bytes())
                     ca_fingerprint = ca_cert.fingerprint(hashes.SHA256()).hex()
                     if getattr(self.credentials, "ca_fingerprint", None) != ca_fingerprint:
