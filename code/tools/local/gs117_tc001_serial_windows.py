@@ -42,6 +42,26 @@ S3_UPDATE_LAYOUT = {
     "ota_1": (0x420000, 0x400000), "gs_outbox": (0x820000, 0x400000),
     "gs_state": (0xC20000, 0x40000),
 }
+C3_UPDATE_TARGET = {
+    **S3_UPDATE_TARGET, "device_id": "c3-146393c5d158", "port": "COM4",
+    "serial_number": "14:63:93:C5:D1:58",
+}
+C3_UPDATE_PARTITION_CONTRACT = "C3_R1_NVS_OTA_1E0000"
+C3_UPDATE_LAYOUT = {
+    "nvs": (0x9000, 0x6000), "otadata": (0xF000, 0x2000),
+    "phy_init": (0x11000, 0x1000), "ota_0": (0x20000, 0x1E0000),
+    "ota_1": (0x200000, 0x1E0000),
+}
+
+
+def application_update_profile(target):
+    if target == S3_UPDATE_TARGET:
+        return S3_UPDATE_PARTITION_CONTRACT, S3_UPDATE_LAYOUT, 9
+    if target == C3_UPDATE_TARGET:
+        return C3_UPDATE_PARTITION_CONTRACT, C3_UPDATE_LAYOUT, 5
+    raise ValueError("s3_update_registered_target_or_partition_contract_invalid")
+
+
 S3_RECOVERY_SHA256 = "487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6"
 S3_UPDATE_WRITE_BOUNDARIES = frozenset({
     "application_erase", "application_write", "selector_update", "selector_recovery",
@@ -1851,14 +1871,14 @@ def bind_s3_update_artifact(artifact, expected_sha256, evidence_parent, session_
             not re.fullmatch(r"[0-9a-f]{32}", session_id or "")):
         raise ValueError('s3_update_evidence_binding_invalid')
     target = dict(S3_UPDATE_TARGET if target is None else target)
-    if (target != S3_UPDATE_TARGET or
-            partition_contract not in (None, S3_UPDATE_PARTITION_CONTRACT)):
+    contract, layout, chip_id = application_update_profile(target)
+    if partition_contract not in (None, contract):
         raise ValueError('s3_update_registered_target_or_partition_contract_invalid')
     image = artifact.read_bytes()
     if hashlib.sha256(image).hexdigest() != expected_sha256:
         raise ValueError('s3_update_artifact_digest_mismatch')
-    if (len(image) < 256 or len(image) > 0x400000 or image[0] != 0xe9 or
-            int.from_bytes(image[12:14], 'little') != 9 or
+    if (len(image) < 256 or len(image) > layout["ota_0"][1] or image[0] != 0xe9 or
+            int.from_bytes(image[12:14], 'little') != chip_id or
             int.from_bytes(image[32:36], 'little') != 0xabcd5432):
         raise ValueError('s3_update_application_image_incompatible')
     evidence = parent / ('s3-app-update-' + session_id)
@@ -1870,7 +1890,7 @@ def bind_s3_update_artifact(artifact, expected_sha256, evidence_parent, session_
         stream.write(image)
     manifest = {'session_id': session_id, 'source_path': str(artifact.resolve()),
                 'application_sha256': expected_sha256, 'size': len(image),
-                'target': target, 'partition_contract': S3_UPDATE_PARTITION_CONTRACT}
+                'target': target, 'partition_contract': contract}
     with (evidence / 'artifact-binding.json').open('x', encoding='utf-8') as stream:
         json.dump(manifest, stream, sort_keys=True)
     return evidence, snapshot, manifest
@@ -1894,12 +1914,12 @@ def verify_s3_update_binding(evidence, session_id, expected_sha256, target=None,
     except (OSError, ValueError) as error:
         raise ValueError('s3_update_evidence_binding_invalid') from error
     expected_target = dict(S3_UPDATE_TARGET if target is None else target)
-    expected_contract = partition_contract or S3_UPDATE_PARTITION_CONTRACT
+    contract, _, _ = application_update_profile(expected_target)
+    expected_contract = partition_contract or contract
     expected = {'session_id': session_id, 'application_sha256': expected_sha256,
                 'target': expected_target, 'partition_contract': expected_contract}
     if (any(manifest.get(k) != v for k, v in expected.items()) or
-            expected_target != S3_UPDATE_TARGET or
-            expected_contract != S3_UPDATE_PARTITION_CONTRACT or
+            expected_contract != contract or
             not re.fullmatch(r'[0-9a-f]{64}', expected_sha256 or '') or
             manifest.get('size') != len(image) or
             hashlib.sha256(image).hexdigest() != expected_sha256):
@@ -1908,18 +1928,17 @@ def verify_s3_update_binding(evidence, session_id, expected_sha256, target=None,
 
 
 def validate_s3_application_update(image, expected_sha256, baseline, observed,
-                                    partitions, write_ranges=None, *, selector_only=False):
+                                    partitions, write_ranges=None, *, selector_only=False,
+                                    registered_target=S3_UPDATE_TARGET):
     """Technical guard for the existing official S3 app-only tool invocation.
 
     Baseline/observed are installed-device evidence, never generated bootloader
     artifacts. This does not grant hardware access or qualify automatic FOTA.
     The existing development_session still owns admission, locks and audit.
     """
-    expected_layout = S3_UPDATE_LAYOUT
-    if any(observed.get(k) != v for k, v in
-           {'device_id': 'hub-e072a1d38d34', 'port': 'COM10',
-            'serial_number': 'E0:72:A1:D3:8D:34',
-            'home_id': 'gs177-test-product'}.items()):
+    _, expected_layout, chip_id = application_update_profile(registered_target)
+    if any(observed.get(k) != registered_target[k] for k in
+           ('device_id', 'port', 'serial_number', 'home_id')):
         raise ValueError('s3_update_device_identity_mismatch')
     for field in ('device_id', 'port', 'serial_number', 'home_id', 'bootloader_sha256',
                   'partition_table_sha256', 'ota_contract'):
@@ -1931,7 +1950,7 @@ def validate_s3_application_update(image, expected_sha256, baseline, observed,
     if {k: tuple(v) for k, v in partitions.items()} != expected_layout:
         raise ValueError('s3_update_partition_layout_incompatible')
     if (not isinstance(image, bytes) or len(image) < 256 or image[0] != 0xe9 or
-            int.from_bytes(image[12:14], 'little') != 9 or
+            int.from_bytes(image[12:14], 'little') != chip_id or
             int.from_bytes(image[32:36], 'little') != 0xabcd5432 or
             not re.fullmatch('[0-9a-f]{64}', expected_sha256 or '') or
             hashlib.sha256(image).hexdigest() != expected_sha256):
@@ -1943,10 +1962,10 @@ def validate_s3_application_update(image, expected_sha256, baseline, observed,
     # The registered fixture retains its independently verified recovery image
     # in OTA1. A failed OTA0 diagnostic cannot become the recovery baseline
     # merely because the selector currently points at it.
-    if selector_only and (target != 1 or len(image) != 0x400000 or
+    if selector_only and (registered_target != S3_UPDATE_TARGET or target != 1 or len(image) != 0x400000 or
                           expected_sha256 != S3_RECOVERY_SHA256):
         raise ValueError("s3_update_recovery_image_not_verified")
-    if target == 1 and not selector_only:
+    if registered_target == S3_UPDATE_TARGET and target == 1 and not selector_only:
         raise ValueError('s3_update_retained_ota1_recovery_would_be_overwritten')
     offset, capacity = expected_layout['ota_'+str(target)]
     erase_size = (len(image)+0xfff) & ~0xfff
@@ -2374,8 +2393,9 @@ def run_s3_application_update(config, authorize, driver=None):
             hashlib.sha256(Path(__file__).read_bytes()).hexdigest() != config["writer_sha256"]):
         raise ValueError("s3_update_writer_configuration_invalid")
     snapshot, image, manifest = verify_s3_update_binding(
-        config["binding_dir"], session_id, expected_sha256, config["target"],
-        S3_UPDATE_PARTITION_CONTRACT)
+        config["binding_dir"], session_id, expected_sha256, config["target"])
+    if manifest["target"] == C3_UPDATE_TARGET:
+        raise ValueError("c3_update_live_retention_and_rollback_verification_required")
     binding_path = Path(config["binding_dir"]) / "artifact-binding.json"
     if hashlib.sha256(binding_path.read_bytes()).hexdigest() != config["binding_sha256"]:
         raise ValueError("s3_update_binding_manifest_changed")

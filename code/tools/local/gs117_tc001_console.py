@@ -644,7 +644,7 @@ def _run_s3_update_windows(config: dict, authorize_request) -> dict:
             raise RuntimeError("s3_update_writer_process_tree_cleanup_failed") from cleanup_error
 
 
-def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False) -> dict:
+def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False, device="s3") -> dict:
     """Run the registered S3 app-only writer under the live Engineering session."""
     import gs117_hil_authorization as auth
     import gs117_tc001_serial_windows as serial_helper
@@ -654,14 +654,15 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
     if (not artifact.is_absolute() or artifact.is_symlink() or not artifact.is_file() or
             not re.fullmatch(r"[0-9a-f]{64}", expected_sha256 or "")):
         raise ValueError("s3_update_current_artifact_invalid")
-    if selector_only and expected_sha256 != serial_helper.S3_RECOVERY_SHA256:
+    if device not in ("s3", "c3"):
+        raise ValueError("s3_update_registered_target_mismatch")
+    if selector_only and (device != "s3" or expected_sha256 != serial_helper.S3_RECOVERY_SHA256):
         raise ValueError("s3_update_recovery_image_not_verified")
     target = {
-        **auth.IDENTITY["s3"], "home_id": auth.IDENTITY["home_id"],
+        **auth.IDENTITY[device], "home_id": auth.IDENTITY["home_id"],
         "usb_vid": 0x303A, "usb_pid": 0x1001,
     }
-    if target != serial_helper.S3_UPDATE_TARGET:
-        raise ValueError("s3_update_registered_target_mismatch")
+    partition_contract, _, _ = serial_helper.application_update_profile(target)
     idf_root = Path(os.environ.get(
         "IDF_PATH", Path.home() / ".espressif/v6.0.3/esp-idf")).resolve()
     idf_components = idf_root / "components"
@@ -681,7 +682,7 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
             raise ValueError("s3_update_evidence_parent_not_private")
         evidence, _snapshot, manifest = serial_helper.bind_s3_update_artifact(
             artifact, expected_sha256, evidence_parent, run["session_id"], target,
-            serial_helper.S3_UPDATE_PARTITION_CONTRACT)
+            partition_contract)
         binding_path = evidence / "artifact-binding.json"
         binding_sha256 = sha256(binding_path)
         run.update(writer_started=False, ownership_active=True,
@@ -2675,10 +2676,11 @@ def standing_readiness(development=False):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] in ("--s3-app-update", "--s3-select-recovery"):
+    if len(sys.argv) == 4 and sys.argv[1] in ("--s3-app-update", "--s3-select-recovery", "--c3-app-update"):
         try:
             result = s3_application_update_once(Path(sys.argv[2]), sys.argv[3],
-                selector_only=sys.argv[1] == "--s3-select-recovery")
+                selector_only=sys.argv[1] == "--s3-select-recovery",
+                **({"device": "c3"} if sys.argv[1] == "--c3-app-update" else {}))
             print(json.dumps(result, sort_keys=True))
             raise SystemExit(0)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

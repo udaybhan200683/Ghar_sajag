@@ -4472,6 +4472,31 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
 
 class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
+    def test_c3_partition_plan_rejects_s3_image_and_protected_write(self):
+        import hashlib
+        target = tc_serial.C3_UPDATE_TARGET
+        observed = {**target, "bootloader_sha256": "a" * 64,
+                    "partition_table_sha256": "b" * 64, "active_slot": 0,
+                    "ota_contract": "IDF6.0.3_ENGINEERING_APP_ONLY"}
+        image = bytearray(256)
+        image[0] = 0xe9
+        image[12:14] = (5).to_bytes(2, "little")
+        image[32:36] = (0xabcd5432).to_bytes(4, "little")
+
+        def plan(data, ranges=None):
+            return tc_serial.validate_s3_application_update(
+                bytes(data), hashlib.sha256(data).hexdigest(), observed,
+                observed, tc_serial.C3_UPDATE_LAYOUT, ranges,
+                registered_target=target)
+
+        self.assertEqual(plan(image)["application_offset"], 0x200000)
+        self.assertEqual(plan(image)["application_erase_size"], 0x1E0000)
+        with self.assertRaisesRegex(ValueError, "protected_write_rejected"):
+            plan(image, [("application", 0x9000, 0x6000)])
+        image[12] = 9
+        with self.assertRaisesRegex(ValueError, "application_image_incompatible"):
+            plan(image)
+
     class Driver:
         def __init__(self, owner, *, interrupt_after_erase=False, fail_selector=False):
             self.owner = owner
