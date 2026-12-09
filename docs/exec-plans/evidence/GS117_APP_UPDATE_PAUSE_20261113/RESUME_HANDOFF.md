@@ -820,3 +820,41 @@ reviewed controller when activation can proceed.
 Exact lookup of original `c3-146393c5d158 / bedroom / 159 / 1` returned zero
 durable rows and zero caregiver matches. S3 retention remains unverified.
 Physical restart, signed CloudSync and Android acceptance remain NOT_RUN.
+
+### 2026-12-09 — Option A and original physical 159/1 recovery
+
+Approved Option A for Engineering and commercial architecture. Software-backed
+storage may use the existing sealed startup record. Physical extraction and
+physical firmware tampering are accepted residual risks. Decision Log, Release
+Contract and DTP-005 record the change. Commercial qualification stays open.
+
+The maintained signed GS-179 launcher failed on
+`test_only_credential_registry_required`. The runtime now requires the
+certificate registry and legacy authority provider only in mTLS mode. The
+existing controller restored signed-time and the scoped Windows/WSL ingress
+route. Server-authenticated HTTPS rejected an unsigned desired-config request
+with HTTP 403. Five runtime startup checks, two signed HTTPS/ownership/replay
+checks, and eleven OTA updater checks passed. The verified canonical signed
+Engineering build was reused.
+
+The guarded S3 selector selected verified OTA1 (session
+`02a47a8d17e83acdc3a22ae3d7afccc8`, sequence 36). The guarded OTA0 update
+(session `1a6bd4fe6e886bf6b8f640f015f68074`) matched the application digest
+`25241d167eeffe60874dff6dca47822847773ad66e0de16f0bbf251a6d0d3f82`,
+preserved protected regions and OTA1, selected OTA0 sequence 37 and returned
+the registered USB identity. The image descriptor reports
+`gs40-renewal-f5e36262-outbox-en` (ELF prefix `b83ac0c0bf44`).
+The bounded bootstrap wrapper timed out collecting serial output (private
+`bootstrap-3a1701598e689914cc92cce0`). Actual signed config requests returned
+HTTP 200 from 14:51:26 UTC onward. A separate cold-boot verification without
+another configuration exchange remains pending.
+
+Ingress at 14:51:46.999301 UTC returned HTTP 201 COMMITTED,
+`duplicate=false`, with request and receipt both identifying original
+`c3-146393c5d158 / bedroom / 159 / 1`. Two exact-key checks returned one
+durable PostgreSQL row and one authorized caregiver API projection. The
+projection reports MOTION, Bedroom, epoch 1 and source freshness STALE.
+No replacement event or fabricated backend row was used. Windows ADB returned
+an empty device list and the existing install receipt failed the fixture
+freshness/identity gate. Android remains NOT_RUN pending the registered
+handset and verified installation. GS-117 remains In Progress.
