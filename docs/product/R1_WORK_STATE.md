@@ -13319,3 +13319,12 @@ authenticated startup. Neither the handshake nor same-window radio channels
 were captured. S3 repeatedly reported time/authority refresh failure and
 publication fenced. No new EventKey, flash, commanded reset, or Android run.
 See the GS-117 handoff for the capture and unresolved publication boundary.
+
+GS-117 fresh physical motion, 2026-12-09: after restoring the existing
+Engineering services, portal run `TC001-USB-ONE-EVENT-20261209T054326Z-ea81db76`
+created `c3-146393c5d158 / bedroom / 159 / 1`. C3 recorded the matching
+authenticated S3 class-0 ACK and retirement. PostgreSQL and caregiver match
+counts were zero after 66 checks over 181 seconds. No Hub HTTP request
+reached ingress in that window. The local Windows signed-time probe passed
+but the exact target publication-fence substep remains unverified. Preserve
+and follow this original EventKey. Android was not reached.

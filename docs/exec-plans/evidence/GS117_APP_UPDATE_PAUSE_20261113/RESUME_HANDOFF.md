@@ -528,3 +528,30 @@ capture establishes the publication fence, but does not isolate its cause
 or establish a failure to commit a fresh event. The one-time approval is
 spent. A future physical event requires its own authorization and must
 correlate durable ACK, CloudSync receipt, PostgreSQL and actual APK evidence.
+
+### 2026-12-09 — fresh physical EventKey 159/1 acknowledged by S3
+
+Portal run `TC001-USB-ONE-EVENT-20261209T054146Z-a001afe7` stopped before
+opening serial because the existing WSL ingress listener was down. Restored
+the existing Engineering controller, signed-time service, and guarded
+Windows-to-WSL ingress. The first controller start collided with the temporary
+standalone copy of the portal on 18791. Stopped that copy and relaunched using
+the maintained controller.
+
+Portal run `TC001-USB-ONE-EVENT-20261209T054326Z-ea81db76` admitted one
+TEST_ONLY motion. Registered C3 `c3-146393c5d158` in `bedroom` generated
+original session 159 sequence 1. C3 logged USB acceptance, radio sends and
+`Application ACK session=159 seq=1 class=0 retired=1`. This is authenticated
+Hub durable admission evidence via C3. S3 UART was not opened.
+
+The portal made 66 exact-key checks over 181 seconds and found zero durable
+rows and zero caregiver matches. The restored ingress recorded no Hub HTTP
+requests through that window. The existing Windows signed-time service at
+192.168.1.6:4468 returned a 456-byte proof to a local probe. This does not
+prove receipt or acceptance at S3. Active Windows firewall policy inspection
+returned Windows System Error 5 (Access is denied). The earlier S3 publication
+fence message combines signed-time recovery, trusted snapshot/configuration
+validity and authority refresh. The first failed substep remains unverified.
+No source or firmware behavior was changed. Keep this EventKey as the recovery
+target and verify its exact commit and caregiver projection before APK
+observation. No second motion was injected.
