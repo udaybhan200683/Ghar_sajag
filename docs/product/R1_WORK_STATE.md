@@ -13459,3 +13459,29 @@ commit time as its displayed event time and marks source freshness STALE.
 The original USB-to-installed-APK milestone passed. GS-117 remains In Progress
 for genuine PIR, remaining recovery/replay scenarios, five-run and endurance
 qualification. Commercial qualification remains open.
+
+### 2026-12-09 — retained 159/2 retry and S3 restart investigation
+
+After the reported S3 power cycle, the Hub resumed signed configuration fetches.
+Run `TC001-USB-ONE-EVENT-20261209T171232Z-727770ac` created original
+`c3-146393c5d158 / bedroom / 159 / 2` and logged three C3 send submissions.
+The retry run withheld injection because the C3 retained an event. Paired
+capture `OBSERVE-20261209T172402-2e037a7c` later saw session 159, retained=1 and
+a send line, with no matching durable ACK or receiver-side correlation.
+
+The retry source keeps retained events eligible after capped 60-second backoff
+plus jitter, with no count-based discard. Event sends require ready link
+security. Contact-based rejoin depends on negotiated health ACK support. At boot,
+the S3 initializes ESP-NOW after station setup, independently of serial
+observation. Its runtime receive path requires an in-memory authenticated
+session established by rejoin. Durable admission and ACK submission are
+separate steps. The capture does not establish the live channels, negotiated
+capabilities or whether the S3 received the frame and dropped it before
+authentication. The existing uncommitted C3 candidate remains unvalidated.
+
+The existing signed ingress controller had stopped. Restarted it and observed
+physical S3 configuration HTTP 200 again from 17:37:19 UTC. Exact PostgreSQL
+and caregiver lookups for 159/2 remained zero. Context preflight and
+`make -C code node-recovery-host-test` passed. No transport change, new serial
+open, reset, flash or injection. Android was not checked. Next physical
+dependency is a fresh one-use paired COM4/COM10 observation authorization.
