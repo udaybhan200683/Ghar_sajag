@@ -127,6 +127,25 @@ class PilotIssuerTests(unittest.TestCase):
         with self.assertRaises(TestIssuerRejected):
             self.issuer.verify(previous.certificate_pem, previous.hub_id)
 
+    def test_expired_fixture_leaf_can_be_renewed_with_existing_key(self):
+        bundle = Path(self.tmp.name) / "physical-ca.pem"
+        authority = TestOnlyAuthority.for_gs117_fixture(bundle, initialize=True, now=self.now)
+        _, csr = new_test_csr(GS117_FIXTURE_HUB, gs117_fixture=True)
+        issuer = TestOnlyIssuer(Path(self.tmp.name) / "physical.sqlite3",
+                                authority=authority, clock=lambda: self.now)
+        try:
+            first = issuer.issue(GS117_FIXTURE_HUB, csr, valid_days=1)
+            self.now += timedelta(days=2)
+            with self.assertRaisesRegex(TestIssuerRejected, "test_certificate_expired"):
+                issuer.verify(first.certificate_pem, GS117_FIXTURE_HUB)
+            renewed = issuer.issue(GS117_FIXTURE_HUB, csr, renew=True)
+            self.assertEqual(renewed.generation, first.generation + 1)
+            self.assertEqual(issuer.verify(renewed.certificate_pem, GS117_FIXTURE_HUB,
+                                           expected_csr=csr), renewed)
+            self.assertEqual(issuer.by_fingerprint(first.fingerprint).state, "SUPERSEDED")
+        finally:
+            issuer.close()
+
     def test_revoke_and_no_implicit_reissue(self):
         _, csr = self.pair()
         issued = self.issuer.issue("test-hub-001", csr)

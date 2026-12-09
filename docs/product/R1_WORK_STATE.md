@@ -13346,3 +13346,11 @@ at ingress. Outbox membership remains unverified: exact keys and completion
 markers are encrypted and a raw snapshot alone cannot establish retention.
 No ROM entry, readback, flash or replacement event. PostgreSQL/caregiver
 matches zero, Android NOT_RUN. See the GS-117 handoff for the reviewed scope.
+
+GS-117 159/1 renewal root cause, 2026-12-09: registered S3 TLS generation 1
+leaf expired 2026-11-24 11:43:38 UTC. Live listener rejected its handshake
+with TLS alert 45 before HTTP. Existing GS168 same-key leaf renewal passed
+an isolated regression, but no actual issuance or target activation was
+authorized or performed. Configuration/authority renewal cannot renew its
+own expired TLS bootstrap leaf. Physical 159/1 retains its durable ACK
+evidence with zero PostgreSQL/caregiver matches and Android NOT_RUN.

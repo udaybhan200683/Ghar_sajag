@@ -622,3 +622,32 @@ and completion APIs when such a diagnostic can be authorized. Do not perform
 ROM acquisition solely to look for plaintext 159/1. The exact backend query
 still returns zero durable and caregiver matches. Keep 159/1 as the recovery
 target. Android remains NOT_RUN.
+
+### 2026-12-09 — configuration renewal blocked by expired client certificate
+
+The reviewed S3 bootstrap and ingress template reference the same registered
+Hub client leaf, SHA-256 fingerprint
+`aa0b1eff16547ad67a790d122bae1d88fd0e8040a50901ed841464d77a7f2732`.
+The issuer has generation 1 ACTIVE. X.509 validity ended 2026-11-24
+11:43:38 UTC. OpenSSL verification against the configured client CA
+returned error 10, and a host TLS 1.2 handshake to the live listener with the
+existing Hub identity returned alert 45, certificate expired, before HTTP.
+The server leaf is current. This explains why signed time can succeed and
+configuration renewal fails without reaching the authority HTTP handler.
+
+Current GS40 configuration renewal obtains bootstrap mTLS identity before
+calling the endpoint, and configuration activation only updates the window
+for unchanged configuration identity. It cannot recover an expired TLS leaf
+through that same endpoint. Existing GS168 issuer renewal supports issuing a
+successor leaf from the existing key and superseding the expired generation.
+A focused physical-fixture issuer regression proved that behavior using
+isolated fixture material. No actual issuance, registry mutation, key change,
+or S3 configuration exchange occurred. Owner direction preserves the
+credentials, so successor leaf issuance and activation require explicit scope.
+Do not extend certificates, relax TLS validation, or treat this one-time
+recovery as automatic credential lifecycle qualification. GS40/GS173
+credential lifecycle design remains open under GS-D034.
+
+The 159/1 exact-key lookup still returned zero durable rows and caregiver
+matches. Outbox remains preserved and current membership unverified. No
+replacement injection, ROM operation, or APK verification.
