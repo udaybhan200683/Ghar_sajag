@@ -23,7 +23,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from psycopg.conninfo import conninfo_to_dict
 
-from .cloud_client_identity import TimeReadiness, VerifiedHubContext
+from .cloud_client_identity import SignedHubRequestVerifier, TimeReadiness, VerifiedHubContext
 from .durable_api import DurableEventApi, open_postgres_durable_event_api
 from .identity_namespaces import is_gs179_test_hub_home
 from .service import GharSajagService
@@ -56,6 +56,7 @@ class HubIngressRuntimeConfig:
     bind_host: str = "127.0.0.1"
     port: int = 0
     allow_private_bind: bool = False
+    signed_requests: bool = False
 
     @classmethod
     def disabled(cls) -> "HubIngressRuntimeConfig":
@@ -234,7 +235,7 @@ class Gs179TestOnlyHubIngressRuntime:
                     raise ValueError("test_only_credential_registry_required")
                 if not callable(getattr(self.credentials, "by_fingerprint", None)):
                     raise ValueError("hub_credential_registry_interface_required")
-                if not callable(self.authority_refresh):
+                if not self.config.signed_requests and not callable(self.authority_refresh):
                     raise ValueError("test_only_authority_refresh_provider_required")
                 if self.trusted_time is None:
                     raise ValueError("explicit_trusted_time_source_required")
@@ -289,6 +290,13 @@ class Gs179TestOnlyHubIngressRuntime:
                     if enrollment is None:
                         raise ValueError("current_node_enrollment_required")
 
+                signed_verifier = None
+                if self.config.signed_requests is True:
+                    signed_verifier = SignedHubRequestVerifier(
+                        durable.db, environment="TEST_ONLY",
+                        allowed_binding=(self.config.hub_id, self.config.home_id,
+                                         self.config.installation_epoch))
+                    signed_verifier.initialize_replay_store()
                 self._listener = TestOnlyMtlsListener(
                     profile=_PROFILE,
                     api=durable.api,
@@ -299,6 +307,7 @@ class Gs179TestOnlyHubIngressRuntime:
                     client_ca=ca_path,
                     trusted_time=lambda: _trusted_utc(self.trusted_time),
                     authority_refresh=self.authority_refresh,
+                    signed_requests=signed_verifier,
                     bind_host=self.config.bind_host,
                     port=self.config.port,
                     allow_private_bind=self.config.allow_private_bind,

@@ -743,3 +743,20 @@ runtime still needs to construct the signed channel and replace the mTLS
 authority and configuration dependency before migration. Two focused host
 checks and the Engineering HTTPS adapter compile passed. No flash, device
 mutation or injection. The original 159/1 is absent from the backend.
+
+### 2026-12-09 — signed ingress runtime composition
+
+The saved physical S3 public point hashes to
+`6240a32ed3f9a3ac01d98b926f721e3769369344d5f3ed3769b052a1153d08fe`.
+The live PostgreSQL ownership row matches for hub-e072a1d38d34,
+gs177-test-product, epoch 1, ACTIVE. No private key was accessed.
+This verifies the saved identity binding, not fresh proof from the running
+image.
+
+The existing GS179 runtime now supports explicit signed listener composition
+scoped to its exact registered Hub, Home and epoch. The replay store is
+initialized before listening. Existing mTLS remains the default. Focused
+host verification passed for the listener scope and replay/ownership checks.
+The signed runtime is undeployed. Hub runtime composition and the GS40
+authority/configuration path still depend on the certificate-bound lease.
+No physical operation or event retry was performed.

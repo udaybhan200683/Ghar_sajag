@@ -79,11 +79,12 @@ def signed_hub_transcript(environment: str, method: str, path: str, body: bytes,
 class SignedHubRequestVerifier:
     """Verify P-256 possession against the current ownership fingerprint."""
 
-    def __init__(self, ownership_db, *, environment: str):
+    def __init__(self, ownership_db, *, environment: str, allowed_binding=None):
         if environment not in {"TEST_ONLY", "COMMERCIAL"}:
             raise ValueError("invalid_signed_request_environment")
         self.db = ownership_db
         self.environment = environment
+        self.allowed_binding = allowed_binding
 
     def initialize_replay_store(self):
         with self.db:
@@ -104,6 +105,8 @@ class SignedHubRequestVerifier:
                 method not in {"GET", "POST"} or not isinstance(body, bytes)):
             raise CloudClientRejected("invalid_signed_request")
         now = int(trusted_now.timestamp())
+        if self.allowed_binding is not None and (hub, home, epoch) != self.allowed_binding:
+            raise CloudClientRejected("signed_request_listener_scope_mismatch")
         if abs(now - timestamp) > 60:
             raise CloudClientRejected("signed_request_time_outside_window")
         message = signed_hub_transcript(self.environment, method, path, body, hub, home,

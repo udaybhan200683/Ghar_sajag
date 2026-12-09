@@ -150,6 +150,11 @@ class Gs68Gs40IdentityTimeE2eTest(unittest.TestCase):
         verifier = SignedHubRequestVerifier(self.db, environment="TEST_ONLY")
         with self.assertRaisesRegex(CloudClientRejected, "signed_request_replay"):
             verify(sign())
+        verifier = SignedHubRequestVerifier(self.db, environment="TEST_ONLY",
+                                           allowed_binding=(HUB_ID, "home-b", 1))
+        with self.assertRaisesRegex(CloudClientRejected, "listener_scope_mismatch"):
+            verify(sign())
+        verifier = SignedHubRequestVerifier(self.db, environment="TEST_ONLY")
         args.update(nonce="b" * 64, epoch=2)
         with self.assertRaisesRegex(CloudClientRejected, "ownership_mismatch"):
             verify(sign())
