@@ -1,5 +1,9 @@
 #include "gs40_test_only_runtime.hpp"
 #include "gs40_test_only_wifi.hpp"
+#include "firmware/common/security/nvs_association_blob_store.hpp"
+#include "firmware/common/security/psa_commissioning_crypto.hpp"
+#include "firmware/common/security/target_wrapping_key.hpp"
+#include "firmware/common/security/target_identity_signer.hpp"
 
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
@@ -327,7 +331,57 @@ bool decode_applied_ack(const std::string& json, const std::string& home_id,
 
 }  // namespace
 
+#if GS117_SIGNED_REQUESTS
+static esp_err_t signed_startup_record(Gs40TestOnlyRuntimeConfig& config,
+                                      const security::Bytes* accepted = nullptr) {
+    security::TargetIdentitySigner identity("hub", 0x7001);
+    security::PsaCommissioningCrypto crypto(identity);
+    security::NvsBoundedSecurityBlobStore store("gs117_signed", "startup", 8192);
+    security::Bytes record, plaintext;
+    bool found = false;
+    if (!store.read(record, found)) return ESP_ERR_INVALID_STATE;
+    if (!found && accepted == nullptr) return ESP_ERR_NOT_FOUND;
+    if (found && accepted != nullptr) return ESP_ERR_INVALID_STATE;
+    security::Key32 wrap{}, key{};
+    const security::Bytes domain{'G','S','1','1','7','-','S','T','A','R','T','U','P','-','1'};
+    const bool key_ready = security::load_or_create_target_wrapping_key_with_result(crypto, wrap) ==
+        security::PersistentKeyLoadResult::Existing && crypto.hkdf_sha256(wrap, {}, domain, key);
+    crypto.secure_zero(wrap.data(), wrap.size());
+    security::Nonce12 nonce{};
+    security::GcmTag tag{};
+    bool ok = false;
+    if (key_ready && accepted != nullptr) {
+        security::Bytes cipher;
+        if (gs40_test_only_parse_signed_startup(*accepted, config) &&
+            config.permanent_hub_id == "hub-e072a1d38d34" &&
+            config.fixture_home_id == "gs177-test-product" &&
+            crypto.random_bytes(nonce.data(), nonce.size()) &&
+            crypto.seal_aes256_gcm(key, nonce, domain, *accepted, cipher, tag)) {
+            record.assign(nonce.begin(), nonce.end());
+            record.insert(record.end(), tag.begin(), tag.end());
+            record.insert(record.end(), cipher.begin(), cipher.end());
+            ok = store.write(record);
+        }
+    } else if (key_ready && record.size() > nonce.size() + tag.size()) {
+        std::copy_n(record.begin(), nonce.size(), nonce.begin());
+        std::copy_n(record.begin() + nonce.size(), tag.size(), tag.begin());
+        const security::Bytes cipher(record.begin() + nonce.size() + tag.size(), record.end());
+        ok = crypto.open_aes256_gcm(key, nonce, domain, cipher, tag, plaintext) &&
+            gs40_test_only_parse_signed_startup(plaintext, config) &&
+            config.permanent_hub_id == "hub-e072a1d38d34" &&
+            config.fixture_home_id == "gs177-test-product";
+    }
+    crypto.secure_zero(key.data(), key.size());
+    if (!plaintext.empty()) crypto.secure_zero(plaintext.data(), plaintext.size());
+    return ok ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+#endif
+
 esp_err_t gs40_test_only_receive_config(Gs40TestOnlyRuntimeConfig& config) {
+#if GS117_SIGNED_REQUESTS
+    const auto restored = signed_startup_record(config);
+    if (restored != ESP_ERR_NOT_FOUND) return restored;
+#endif
     const auto root_size = static_cast<std::size_t>(
         _binary_gs40_test_config_root_der_end - _binary_gs40_test_config_root_der_start);
     if (root_size == 0 || root_size > 2048) return ESP_ERR_INVALID_STATE;
@@ -406,7 +460,16 @@ esp_err_t gs40_test_only_receive_config(Gs40TestOnlyRuntimeConfig& config) {
             static_cast<unsigned>(received_bytes), static_cast<unsigned>(length));
         return ESP_ERR_TIMEOUT;
     }
+#if GS117_SIGNED_REQUESTS
+    security::Bytes startup;
+    if (!session.accept(envelope, config, &startup)) return ESP_ERR_INVALID_ARG;
+    const auto persisted = signed_startup_record(config, &startup);
+    volatile std::uint8_t* secret = startup.data();
+    for (std::size_t i = 0; i < startup.size(); ++i) secret[i] = 0;
+    if (persisted != ESP_OK) return persisted;
+#else
     if (!session.accept(envelope, config)) return ESP_ERR_INVALID_ARG;
+#endif
     volatile std::uint8_t* bytes = envelope.data();
     for (std::size_t i = 0; i < envelope.size(); ++i) bytes[i] = 0;
     return ESP_OK;

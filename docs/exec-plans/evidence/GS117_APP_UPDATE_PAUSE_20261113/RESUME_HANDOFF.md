@@ -782,3 +782,41 @@ Engineering target adapter compilation and two focused host checks passed,
 including HTTPS configuration GET without a client certificate and rejection
 of a repeated signed request. Latest exact 159/1 lookup was zero durable and
 caregiver rows. No replacement injection or phone check.
+
+### 2026-12-09 — signed Engineering startup configuration
+
+The opt-in signed path now seals the authenticated GS-40 startup material in a
+dedicated NVS record using AES-256-GCM and a domain-separated key derived from
+the existing enrolled wrapping key. A cold boot restores Wi-Fi, server trust,
+signed-time settings and the registered fixture binding before starting the
+existing signed HTTPS runtime. The enrolled Hub key is still loaded by the
+security owner. The startup record omits the legacy client certificate, private
+key, credential generation and certificate-bound authority key. Household
+policy keeps its existing durable checkpoint and signed configuration path.
+The default legacy mTLS build continues using its existing startup path.
+
+Signed bootstrap validation passed 204 checks and legacy bootstrap validation
+passed 201. Both focused signed HTTPS and replay/registry integration checks
+passed. The earlier build produced an application but exited with shell syntax
+status 2 in its post-build wrapper. A fresh canonical signed Engineering build
+passed, including the outbox partition contract. Application SHA-256
+`25241d167eeffe60874dff6dca47822847773ad66e0de16f0bbf251a6d0d3f82`.
+Bootstrap source review passed 225 tests and eight focused review checks.
+The successor private v32 keeps the existing scope and updates only the helper
+fingerprint. Review receipt
+`286c01e5c0dc871db92c93bfe15638d696221bdc8c8dcedd365813c2e9039769`.
+
+Physical activation remains pending. The fixture and Engineering build lack
+flash/NVS encryption. The wrapping key and ciphertext share that flash, so
+the sealed record does not protect the Wi-Fi credential from full flash
+acquisition. The established hardware-backed Wi-Fi store needs Secure Boot,
+Flash Encryption and dedicated key/data partitions. The standing app-only
+procedure cannot enable those or change the partition table. Confirm the
+approved at-rest protection for the Engineering fixture before installing
+this image or persisting credentials. The WSL physical ingress also reported
+`wsl_physical_ingress_listener_not_listening`. Restore it through the existing
+reviewed controller when activation can proceed.
+
+Exact lookup of original `c3-146393c5d158 / bedroom / 159 / 1` returned zero
+durable rows and zero caregiver matches. S3 retention remains unverified.
+Physical restart, signed CloudSync and Android acceptance remain NOT_RUN.

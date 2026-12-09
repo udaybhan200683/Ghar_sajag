@@ -105,7 +105,8 @@ public:
     bool begin(std::array<std::uint8_t, 32>& challenge,
                std::vector<std::uint8_t>& target_public_key_sec1);
     bool accept(const std::vector<std::uint8_t>& envelope,
-                Gs40TestOnlyRuntimeConfig& config);
+                Gs40TestOnlyRuntimeConfig& config,
+                std::vector<std::uint8_t>* signed_startup_payload = nullptr);
     void clear();
 
     static constexpr std::size_t kMaximumEnvelopeBytes = 24576;
@@ -117,6 +118,9 @@ private:
     std::uint32_t key_id_{0};
     bool active_{false};
 };
+
+bool gs40_test_only_parse_signed_startup(const std::vector<std::uint8_t>& payload,
+                                       Gs40TestOnlyRuntimeConfig& config);
 
 // The receiver drains the length-prefixed envelope incrementally. Keep the
 // USB Serial/JTAG ring bounded instead of allocating a full envelope buffer.

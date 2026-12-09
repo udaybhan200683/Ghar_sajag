@@ -13376,3 +13376,22 @@ certificate-bound authority refresh; the backend verifies current ownership
 on each request. Host HTTPS config/replay checks and affected S3 adapter
 compiles passed. No live activation, physical 159/1 delivery or Android
 verification. Commercial activation remains closed.
+
+### GS-117 signed Engineering cold-boot checkpoint — 2026-12-09
+
+The opt-in signed Hub path can load a sealed startup record using the existing
+enrolled wrapping key, without retaining the client TLS credential or creating
+an authorization lease. The canonical Engineering image and outbox layout
+passed. Signed and legacy bootstrap checks passed (204 and 201), together
+with two signed HTTPS/replay integration checks and the required bootstrap
+source review (225 tests). The legacy path remains the default.
+
+Physical cutover remains pending because the registered fixture lacks
+flash/NVS encryption and does not support the existing protected Wi-Fi
+partition layout. The sealed record protects its contents from plaintext
+reads of the record, but the enrolled wrapping key on the same flash cannot
+protect against full flash acquisition. Resolve the approved Engineering
+at-rest storage contract before activation. The physical ingress listener
+must also be restored through the existing reviewed controller. Original
+EventKey `159/1` still has zero durable and caregiver matches. S3 retention
+and Android delivery are unverified. GS-117 remains In Progress.

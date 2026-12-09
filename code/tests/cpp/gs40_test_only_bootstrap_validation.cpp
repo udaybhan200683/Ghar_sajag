@@ -522,11 +522,32 @@ int main() {
         fixture_physical_cert, physical_client_private, fixture_physical_fingerprint,
         "Etc/UTC", fixture_hub_id, "gs177-test-product");
     Gs40TestOnlyRuntimeConfig fixture_home_config;
-    check(fixture_home_session.accept(fixture_home_envelope, fixture_home_config) &&
+    std::vector<std::uint8_t> startup_payload;
+    check(fixture_home_session.accept(fixture_home_envelope, fixture_home_config, &startup_payload) &&
           fixture_home_config.fixture_home_id_present &&
           fixture_home_config.fixture_home_id == "gs177-test-product" &&
           fixture_home_config.valid_shape(),
           "signed fixture Home binding parses only for its exact physical Hub");
+#if GS117_SIGNED_REQUESTS
+    Gs40TestOnlyRuntimeConfig restarted_config;
+    check(gs40_test_only_parse_signed_startup(startup_payload, restarted_config) &&
+          restarted_config.permanent_hub_id == fixture_hub_id &&
+          restarted_config.fixture_home_id == fixture_home_config.fixture_home_id &&
+          restarted_config.wifi_psk == fixture_home_config.wifi_psk &&
+          restarted_config.backend_origin == fixture_home_config.backend_origin &&
+          restarted_config.backend_ca_pem == fixture_home_config.backend_ca_pem &&
+          restarted_config.time_public_key_der == fixture_home_config.time_public_key_der &&
+          restarted_config.client_certificate_pem.empty() &&
+          restarted_config.client_private_key_pem.empty() &&
+          restarted_config.credential_generation == 0 &&
+          restarted_config.authority_public_key_der.empty(),
+          "signed cold-boot material retains transport and fixture binding without legacy credentials");
+    check(!fixture_home_session.accept(fixture_home_envelope, fixture_home_config, &startup_payload),
+          "consumed bootstrap cannot produce another startup record");
+    startup_payload.pop_back();
+    check(!gs40_test_only_parse_signed_startup(startup_payload, restarted_config),
+          "truncated startup material is rejected");
+#endif
 
     Gs40TestOnlyEnvelopeSession synthetic_fixture_home_session(config_der);
     std::array<std::uint8_t,32> synthetic_fixture_home_challenge{};

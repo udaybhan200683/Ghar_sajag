@@ -474,7 +474,7 @@ bool parse_activity_rule_config(const std::uint8_t* bytes, std::size_t size,
 }
 
 bool parse_payload(const std::vector<std::uint8_t>& bytes,
-                   Gs40TestOnlyRuntimeConfig& config) {
+                   Gs40TestOnlyRuntimeConfig& config, bool signed_startup = false) {
     if (bytes.size() < 5 || bytes.size() > Gs40TestOnlyEnvelopeSession::kMaximumPlaintextBytes ||
         std::memcmp(bytes.data(), "G40P", 4) != 0 || bytes[4] != 1) return false;
     std::size_t offset = 5;
@@ -542,7 +542,10 @@ bool parse_payload(const std::vector<std::uint8_t>& bytes,
         (1U << 19) | (1U << 20);
     constexpr std::uint32_t fixture_home_field = 1U << 21;
     const auto supplied_rule_fields = seen & rule_fields;
-    const bool fields_valid = (seen & base_fields) == base_fields &&
+    constexpr std::uint32_t legacy_tls_fields = (1U << 10) | (1U << 11) |
+        (1U << 12) | (1U << 13) | (1U << 16);
+    const auto required = signed_startup ? base_fields & ~legacy_tls_fields : base_fields;
+    const bool fields_valid = (seen & base_fields) == required &&
         (seen & ~(base_fields | rule_fields | fixture_home_field)) == 0 &&
         (supplied_rule_fields == 0 || supplied_rule_fields == rule_fields);
     const bool valid = fields_valid && config.valid_shape();
@@ -904,9 +907,17 @@ bool Gs40TestOnlyRuntimeConfig::valid_material_shape() const {
         backend_ca_pem.size() < 64 || backend_ca_pem.size() > 4096 ||
         !valid_hostname(time_host) || !isolated_destination(time_host) || time_port == 0 ||
         !valid_rsa3072_public_der(time_public_key_der) ||
-        !valid_rsa3072_public_der(authority_public_key_der) ||
-        time_public_key_der == authority_public_key_der ||
         !gs40_test_only_hub_id_allowed(permanent_hub_id) ||
+        envelope_generation == 0 || envelope_expiry_utc == 0) return false;
+#if GS117_SIGNED_REQUESTS
+    if (client_certificate_pem.empty() && client_private_key_pem.empty() &&
+        credential_fingerprint_sha256.empty() && credential_generation == 0 &&
+        authority_public_key_der.empty())
+        return fixture_home_id_present &&
+            gs40_test_only_fixture_home_binding_allowed(permanent_hub_id, fixture_home_id);
+#endif
+    if (!valid_rsa3072_public_der(authority_public_key_der) ||
+        time_public_key_der == authority_public_key_der ||
         client_certificate_pem.empty() || client_certificate_pem.size() > 4096 ||
         client_private_key_pem.empty() || client_private_key_pem.size() > 4096 ||
         credential_fingerprint_sha256.size() != 64 || credential_generation == 0 ||
@@ -979,9 +990,18 @@ bool Gs40TestOnlyEnvelopeSession::begin(
     return true;
 }
 
+bool gs40_test_only_parse_signed_startup(const std::vector<std::uint8_t>& payload,
+                                       Gs40TestOnlyRuntimeConfig& config) {
+    Gs40TestOnlyRuntimeConfig candidate;
+    if (!parse_payload(payload, candidate, true)) return false;
+    config = std::move(candidate);
+    return true;
+}
+
 bool Gs40TestOnlyEnvelopeSession::accept(
     const std::vector<std::uint8_t>& envelope,
-    Gs40TestOnlyRuntimeConfig& config) {
+    Gs40TestOnlyRuntimeConfig& config,
+    std::vector<std::uint8_t>* signed_startup_payload) {
     if (!active_) return false;
     // A challenge is one-shot even when the supplied envelope is malformed.
     active_ = false;
@@ -1041,11 +1061,25 @@ bool Gs40TestOnlyEnvelopeSession::accept(
 #endif
     volatile std::uint8_t* identity_bytes = identity.data();
     for (std::size_t i = 0; i < identity.size(); ++i) identity_bytes[i] = 0;
+    const bool accepted = parsed && identity_valid && candidate.envelope_generation != 0 &&
+        candidate.time_public_key_der != root_public_key_der_ &&
+        candidate.authority_public_key_der != root_public_key_der_;
+    if (accepted && signed_startup_payload != nullptr) {
+        signed_startup_payload->assign(plaintext.begin(), plaintext.begin() + 5);
+        for (std::size_t offset = 5; offset < plaintext.size();) {
+            const auto tag = plaintext[offset];
+            const auto size = (static_cast<std::size_t>(plaintext[offset + 1]) << 8) |
+                plaintext[offset + 2];
+            const auto next = offset + 3 + size;
+            if (!(tag >= 10 && tag <= 13) && tag != 16)
+                signed_startup_payload->insert(signed_startup_payload->end(),
+                    plaintext.begin() + offset, plaintext.begin() + next);
+            offset = next;
+        }
+    }
     volatile std::uint8_t* plain = plaintext.data();
     for (std::size_t i = 0; i < plaintext.size(); ++i) plain[i] = 0;
-    if (!parsed || !identity_valid || candidate.envelope_generation == 0 ||
-        candidate.time_public_key_der == root_public_key_der_ ||
-        candidate.authority_public_key_der == root_public_key_der_) return reject("payload_policy");
+    if (!accepted) return reject("payload_policy");
     config = std::move(candidate);
     clear();
     return true;
