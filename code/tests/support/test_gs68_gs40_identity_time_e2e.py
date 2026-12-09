@@ -414,6 +414,37 @@ class RuntimeConfigurationRenewalTest(unittest.TestCase):
             configuration_fields=self.fields, configuration_signer=self.configuration_signer,
             configuration_home_id=PHYSICAL_GS117_HOME)
 
+    def test_recovery_challenge_rejects_wrong_key_and_consumes_nonce(self):
+        key, csr = new_test_csr(PHYSICAL_GS117_HUB, gs117_fixture=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            issuer = TestOnlyIssuer(root / "issuer.db", authority=
+                TestOnlyAuthority.for_gs117_fixture(root / "ca.pem", initialize=True))
+            try:
+                first = issuer.issue(PHYSICAL_GS117_HUB, csr)
+                self.service.issuer = issuer
+                self.service.db = SimpleNamespace(execute=lambda *_: SimpleNamespace(
+                    fetchone=lambda: (PHYSICAL_GS117_HOME, 1)))
+                binding = (PHYSICAL_GS117_HUB, PHYSICAL_GS117_HOME, 1, first.generation)
+                nonce, fp = self.service.credential_recovery_challenge(*binding)
+                csr_der = csr.public_bytes(serialization.Encoding.DER)
+                with self.assertRaisesRegex(PermissionError, "invalid_credential_recovery_proof"):
+                    self.service.credential_recovery_stage(nonce, csr_der, b"x" * 384)
+                with self.assertRaisesRegex(PermissionError, "challenge_invalid"):
+                    self.service.credential_recovery_stage(nonce, csr_der, b"x" * 384)
+                nonce, fp = self.service.credential_recovery_challenge(*binding)
+                transcript = ("GS40T/1/RECOVERY\x00" + "\n".join(
+                    (*binding[:2], "1", str(first.generation), fp, nonce))).encode("ascii")
+                signature = key.sign(transcript, padding.PKCS1v15(), hashes.SHA256())
+                staged = self.service.credential_recovery_stage(nonce, csr_der, signature)
+                self.assertEqual(staged.state, "STAGED")
+                self.assertEqual(issuer.active_credential_for_hub(binding[0]), first)
+                issuer.revoke(first.fingerprint)
+                with self.assertRaisesRegex(PermissionError, "registration_changed"):
+                    self.service.credential_recovery_challenge(*binding)
+            finally:
+                issuer.close()
+
     def request(self, sequence=1):
         target = ec.generate_private_key(ec.SECP256R1())
         return target, {"protocol":"GS40T/1/CONFIG", "hub_id":PHYSICAL_GS117_HUB,

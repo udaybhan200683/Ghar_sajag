@@ -327,6 +327,60 @@ class AuthorityService:
         self.configuration_home_id = configuration_home_id
         # Bounded live replay state, not a lifetime limit on ordinary renewals.
         self._seen = {}
+        self._recovery = {}
+
+    def _recovery_binding(self, hub, home, epoch, generation):
+        if (hub != _GS117_PHYSICAL_HUB_ID or home != _GS117_PHYSICAL_HOME_ID or
+                self.configuration_home_id != home or type(epoch) is not int or epoch <= 0 or
+                type(generation) is not int or generation <= 0):
+            raise PermissionError("credential_recovery_scope_mismatch")
+        current = self.db.execute(
+            "SELECT home_id, installation_epoch FROM hub_ownership_registry "
+            "WHERE hub_device_id=? AND state='ACTIVE'", (hub,)).fetchone()
+        credential = self.issuer.active_credential_for_hub(hub)
+        if current is None or tuple(current) != (home, epoch) or (
+                credential is None or credential.generation != generation):
+            raise PermissionError("credential_recovery_registration_changed")
+        return credential
+
+    def credential_recovery_challenge(self, hub, home, epoch, generation):
+        """Called only by the server-authenticated TEST_ONLY recovery transport."""
+        with self.lock:
+            credential = self._recovery_binding(hub, home, epoch, generation)
+            now = time.monotonic()
+            self._recovery = {n: entry for n, entry in self._recovery.items() if entry[0] > now}
+            if len(self._recovery) >= 16:
+                raise PermissionError("credential_recovery_busy")
+            nonce = os.urandom(32).hex()
+            binding = (hub, home, epoch, generation, credential.fingerprint)
+            self._recovery[nonce] = (now + 60, binding)
+            return nonce, credential.fingerprint
+
+    def credential_recovery_stage(self, nonce, csr_der, signature):
+        from cryptography import x509
+        from cryptography.exceptions import InvalidSignature
+
+        if (not isinstance(nonce, str) or re.fullmatch(r"[0-9a-f]{64}", nonce) is None or
+                not isinstance(csr_der, bytes) or not 0 < len(csr_der) <= 4096 or
+                not isinstance(signature, bytes) or len(signature) != 384):
+            raise PermissionError("invalid_credential_recovery_proof")
+        with self.lock:
+            entry = self._recovery.pop(nonce, None)
+            if entry is None or entry[0] <= time.monotonic():
+                raise PermissionError("credential_recovery_challenge_invalid")
+            hub, home, epoch, generation, fingerprint = entry[1]
+            credential = self._recovery_binding(hub, home, epoch, generation)
+            if credential.fingerprint != fingerprint:
+                raise PermissionError("credential_recovery_registration_changed")
+            transcript = ("GS40T/1/RECOVERY\x00" + "\n".join(
+                (hub, home, str(epoch), str(generation), fingerprint, nonce))).encode("ascii")
+            try:
+                key = x509.load_pem_x509_certificate(credential.certificate_pem).public_key()
+                key.verify(signature, transcript, padding.PKCS1v15(), hashes.SHA256())
+                csr = x509.load_der_x509_csr(csr_der)
+                return self.issuer.stage_rotation(hub, csr, fingerprint)
+            except (InvalidSignature, ValueError):
+                raise PermissionError("invalid_credential_recovery_proof") from None
 
     @property
     def public_key_der(self):
