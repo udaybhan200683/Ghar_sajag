@@ -2,14 +2,20 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import os
+import socket
+import ssl
+from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import unittest
 import sys
+from cryptography.hazmat.primitives import serialization
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "factory"))
 from pilot_test_issuer import (TestOnlyAuthority, TestOnlyIssuer, TestIssuerRejected,
                                 TestIssuerUnavailable, new_test_csr, GS117_FIXTURE_HUB)
+sys.path.insert(0, str(ROOT / "tests" / "support"))
+from cloudsync_mtls_certs import issue_test_cert, make_test_ca
 
 
 class PilotIssuerTests(unittest.TestCase):
@@ -157,6 +163,65 @@ class PilotIssuerTests(unittest.TestCase):
                              expected_fingerprint=renewed.fingerprint)
         finally:
             issuer.close()
+
+    def test_staged_rotation_survives_restart_and_requires_successor_mtls(self):
+        hub = "test-hub-001"
+        key, csr = self.pair(hub)
+        first = self.issuer.issue(hub, csr)
+        pending = self.issuer.stage_rotation(hub, csr, first.fingerprint)
+        self.assertEqual(self.issuer.verify(first.certificate_pem, hub), first)
+        self.assertIsNone(self.issuer.by_fingerprint(pending.fingerprint))
+        with self.assertRaisesRegex(TestIssuerRejected, "credential_rotation_already_staged"):
+            self.issuer.issue(hub, csr, renew=True)
+        self.issuer.close()
+        self.issuer = TestOnlyIssuer(self.path, authority=self.authority, clock=lambda: self.now)
+        self.assertEqual(self.issuer.stage_rotation(hub, csr, first.fingerprint), pending)
+        with self.assertRaisesRegex(TestIssuerRejected, "verified_successor_tls_required"):
+            self.issuer.finalize_rotation(hub, first.fingerprint, pending.certificate_pem)
+        def save(name, data):
+            path = Path(self.tmp.name) / name
+            path.write_bytes(data)
+            return path
+        ca_key, ca = make_test_ca("GS168 rotation test")
+        server = issue_test_cert(ca_key, ca, "localhost", server=True)
+        server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        server_ctx.load_cert_chain(save("server.pem", server.pem),
+                                   save("server.key", server.key_pem))
+        server_ctx.load_verify_locations(cadata=self.authority.public_ca_pem().decode())
+        server_ctx.verify_mode = ssl.CERT_REQUIRED
+        client_ctx = ssl.create_default_context(
+            cadata=ca.public_bytes(serialization.Encoding.PEM).decode())
+        client_ctx.load_cert_chain(save("client.pem", pending.certificate_pem),
+                                   save("client.key", key.private_bytes(
+                                       serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.NoEncryption())))
+        def activate(raw):
+            with server_ctx.wrap_socket(raw, server_side=True) as peer:
+                result = self.issuer.finalize_rotation(hub, first.fingerprint, peer)
+                self.assertEqual(self.issuer.finalize_rotation(hub, first.fingerprint, peer), result)
+                peer.sendall(b"ok")
+                return result
+        server_socket, client_socket = socket.socketpair()
+        with server_socket, client_socket, ThreadPoolExecutor(max_workers=1) as pool:
+            server_socket.settimeout(5)
+            client_socket.settimeout(5)
+            future = pool.submit(activate, server_socket)
+            with client_ctx.wrap_socket(client_socket, server_hostname="localhost") as client:
+                self.assertEqual(client.recv(2), b"ok")
+            active = future.result()
+        self.assertEqual(self.issuer.verify(pending.certificate_pem, hub), active)
+        self.assertEqual(self.issuer.by_fingerprint(first.fingerprint).state, "SUPERSEDED")
+
+    def test_revoked_predecessor_cannot_stage_again(self):
+        hub = "test-hub-001"
+        _, csr = self.pair(hub)
+        first = self.issuer.issue(hub, csr)
+        staged = self.issuer.stage_rotation(hub, csr, first.fingerprint)
+        self.issuer.revoke(first.fingerprint)
+        with self.assertRaisesRegex(TestIssuerRejected, "credential_rotation_generation_changed"):
+            self.issuer.stage_rotation(hub, csr, first.fingerprint)
+        with self.assertRaises(TestIssuerRejected):
+            self.issuer.verify(staged.certificate_pem, hub)
 
     def test_revoke_and_no_implicit_reissue(self):
         _, csr = self.pair()

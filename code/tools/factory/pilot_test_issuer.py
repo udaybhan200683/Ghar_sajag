@@ -15,6 +15,7 @@ import os
 import re
 import stat
 import sqlite3
+import ssl
 import threading
 from typing import Callable
 
@@ -260,6 +261,12 @@ class TestOnlyIssuer:
             );
             CREATE UNIQUE INDEX IF NOT EXISTS gs168_one_active_hub
                 ON gs168_credentials(hub_id) WHERE state='ACTIVE';
+            CREATE TABLE IF NOT EXISTS gs168_pending_rotation (
+                predecessor TEXT PRIMARY KEY REFERENCES gs168_credentials(fingerprint),
+                successor TEXT NOT NULL UNIQUE,
+                certificate_pem BLOB NOT NULL,
+                generation INTEGER NOT NULL
+            );
         """)
         existing = self._db.execute("SELECT environment,ca_fingerprint FROM gs168_meta WHERE only_row=1").fetchone()
         if existing is None:
@@ -343,6 +350,10 @@ class TestOnlyIssuer:
                 any_old = self._db.execute("SELECT 1 FROM gs168_credentials WHERE hub_id=? LIMIT 1", (hub_id,)).fetchone()
                 if renew and prior is None:
                     raise TestIssuerRejected("active_credential_required_for_renewal")
+                if renew and self._db.execute(
+                        "SELECT 1 FROM gs168_pending_rotation WHERE predecessor=?",
+                        (prior[0],)).fetchone() is not None:
+                    raise TestIssuerRejected("credential_rotation_already_staged")
                 if expected_fingerprint is not None:
                     expected = self._db.execute(
                         "SELECT certificate_pem FROM gs168_credentials WHERE hub_id=? AND fingerprint=? AND state='ACTIVE'",
@@ -416,6 +427,84 @@ class TestOnlyIssuer:
         if row is None or row[0] != expected_hub_id or row[1] != "ACTIVE" or row[2] != pem:
             raise TestIssuerRejected("unknown_revoked_or_superseded_test_certificate")
         return TestCredential(expected_hub_id, fingerprint, pem, "ACTIVE", self.authority.fingerprint, row[3])
+
+    def stage_rotation(self, hub_id: str, csr: x509.CertificateSigningRequest,
+                       predecessor: str) -> TestCredential:
+        """Stage a same-key successor after the caller authorizes this rotation."""
+        self._check_ready()
+        key = self._validate_csr(hub_id, csr)
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            active = self._db.execute(
+                "SELECT certificate_pem, generation FROM gs168_credentials "
+                "WHERE fingerprint=? AND hub_id=? AND state='ACTIVE'",
+                (predecessor, hub_id)).fetchone()
+            if active is None:
+                raise TestIssuerRejected("credential_rotation_generation_changed")
+            if x509.load_pem_x509_certificate(active[0]).public_key().public_numbers() != key.public_numbers():
+                raise TestIssuerRejected("credential_rotation_key_changed")
+            now = _utc(self.clock())
+            pending = self._db.execute(
+                "SELECT successor, certificate_pem, generation FROM gs168_pending_rotation WHERE predecessor=?",
+                (predecessor,)).fetchone()
+            if pending is not None:
+                fingerprint, pem, generation = pending
+                if now <= x509.load_pem_x509_certificate(pem).not_valid_after_utc:
+                    return TestCredential(hub_id, fingerprint, pem, "STAGED",
+                                          self.authority.fingerprint, generation)
+                self._db.execute("DELETE FROM gs168_pending_rotation WHERE predecessor=?", (predecessor,))
+            cert = self.authority._sign(hub_id, key, now, 30)
+            fingerprint = _fingerprint(cert)
+            pem = cert.public_bytes(serialization.Encoding.PEM)
+            generation = active[1] + 1
+            self._db.execute("INSERT INTO gs168_pending_rotation VALUES (?,?,?,?)",
+                             (predecessor, fingerprint, pem, generation))
+            return TestCredential(hub_id, fingerprint, pem, "STAGED",
+                                  self.authority.fingerprint, generation)
+
+    def finalize_rotation(self, hub_id: str, predecessor: str,
+                          peer: ssl.SSLSocket) -> TestCredential:
+        """Finalize from verified successor mTLS after the caller rechecks ownership."""
+        self._check_ready()
+        if (not isinstance(peer, ssl.SSLSocket) or not peer.server_side or
+                peer.context.verify_mode != ssl.CERT_REQUIRED or peer.version() is None):
+            raise TestIssuerRejected("verified_successor_tls_required")
+        der = peer.getpeercert(binary_form=True)
+        if not der:
+            raise TestIssuerRejected("verified_successor_tls_required")
+        cert = x509.load_der_x509_certificate(der)
+        fingerprint = _fingerprint(cert)
+        now = _utc(self.clock())
+        if not cert.not_valid_before_utc <= now <= cert.not_valid_after_utc:
+            raise TestIssuerRejected("successor_certificate_not_current")
+        pem = cert.public_bytes(serialization.Encoding.PEM)
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            pending = self._db.execute(
+                "SELECT p.generation FROM gs168_pending_rotation p JOIN gs168_credentials c "
+                "ON c.fingerprint=p.predecessor WHERE p.predecessor=? AND p.successor=? "
+                "AND p.certificate_pem=? AND c.hub_id=? AND c.state='ACTIVE'",
+                (predecessor, fingerprint, pem, hub_id)).fetchone()
+            if pending is None:
+                # The completed response may have been lost. Accept only the
+                # active successor linked to this exact predecessor.
+                completed = self._db.execute(
+                    "SELECT p.generation FROM gs168_pending_rotation p JOIN gs168_credentials c "
+                    "ON c.fingerprint=p.successor WHERE p.predecessor=? AND p.successor=? "
+                    "AND p.certificate_pem=? AND c.hub_id=? AND c.state='ACTIVE'",
+                    (predecessor, fingerprint, pem, hub_id)).fetchone()
+                if completed is None:
+                    raise TestIssuerRejected("credential_rotation_not_pending")
+                return TestCredential(hub_id, fingerprint, pem, "ACTIVE",
+                                      self.authority.fingerprint, completed[0])
+            self._db.execute("UPDATE gs168_credentials SET state='SUPERSEDED' WHERE fingerprint=?",
+                             (predecessor,))
+            self._db.execute(
+                "INSERT INTO gs168_credentials(fingerprint,hub_id,serial_hex,certificate_pem,state,issued_at,generation) "
+                "VALUES (?,?,?,?,'ACTIVE',?,?)",
+                (fingerprint, hub_id, format(cert.serial_number, "x"), pem, now.isoformat(), pending[0]))
+            return TestCredential(hub_id, fingerprint, pem, "ACTIVE",
+                                  self.authority.fingerprint, pending[0])
 
     def revoke(self, fingerprint: str) -> bool:
         self._check_ready()

@@ -13354,3 +13354,10 @@ an isolated regression, but no actual issuance or target activation was
 authorized or performed. Configuration/authority renewal cannot renew its
 own expired TLS bootstrap leaf. Physical 159/1 retains its durable ACK
 evidence with zero PostgreSQL/caregiver matches and Android NOT_RUN.
+
+GS-117 credential lifecycle implementation, 2026-12-09: owner approved
+persistent Hub registration across operational certificate expiry, with
+separate Engineering and commercial trust. Added and host-tested GS168
+durable successor staging and transactional mTLS cutover. Target credential
+activation, post-expiry recovery, proactive scheduling and commercial
+integration remain open. No live credential mutation or 159/1 delivery.

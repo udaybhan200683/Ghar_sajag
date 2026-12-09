@@ -702,3 +702,29 @@ issuance/cutover and reviewed activation are authorized. It would not
 qualify automated renewal. Do not rotate the live issuer in isolation.
 Exact 159/1 remains absent from PostgreSQL and caregiver API. No new physical
 operation or source changes were made in this review.
+
+### 2026-12-09 — approved lifecycle and TEST_ONLY issuer staging
+
+The owner approved permanent registered Hub identity for Engineering and
+commercial deployment. Certificate expiration does not change Home, epoch,
+ownership or registration. Normal ingress requires a current, non-revoked
+TLS credential. The approved lifecycle includes proactive renewal, restricted
+proof-of-possession recovery after expiry and durable successor activation
+before predecessor supersession. Trust roots and issuers remain separate.
+
+GS168 TEST_ONLY can now stage a same-key successor without superseding the
+active predecessor. The pending row survives issuer restart. A duplicate
+stage returns the same current successor. The staging API requires the caller
+to have authorized the registered Hub rotation. Finalization requires a
+verified server-side mTLS session presenting the staged leaf, and the caller
+must recheck ownership. Cutover is transactional and can be retried after
+response loss. Normal credential lookup excludes staged leaves. A revoked
+predecessor cannot advance a pending transition. Three focused issuer tests
+passed, including an actual host mTLS cutover, restart, and revocation checks.
+
+The staging primitive has no production or live caller yet. Remaining code
+includes verified post-expiry challenge recovery, Home/epoch rechecks,
+durable target activation, proactive scheduling, and a production adapter
+under approved production trust. No live issuance or target operation.
+159/1 remains at zero PostgreSQL rows and zero caregiver matches. Current
+retention and Android remain unverified.
