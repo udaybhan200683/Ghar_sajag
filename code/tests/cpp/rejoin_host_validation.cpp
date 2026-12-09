@@ -224,11 +224,17 @@ int main() {
                 !SessionRecoveryPolicy::idle_expired(true, 360000, 240000) &&
                 !SessionRecoveryPolicy::idle_expired(true, 400000, 360000),
                 "lost ACK or temporary RF outage caused churn");
-        require(!SessionRecoveryPolicy::active_expired(true, 10000, 0, 2, 0) &&
-                !SessionRecoveryPolicy::active_expired(true, 9999, 0, 3, 0) &&
-                SessionRecoveryPolicy::active_expired(true, 10000, 0, 3, 0) &&
-                !SessionRecoveryPolicy::active_expired(true, 10000, 0, 3, 5000),
+        require(!SessionRecoveryPolicy::active_expired(10000, 0, 2, 0) &&
+                !SessionRecoveryPolicy::active_expired(9999, 0, 3, 0) &&
+                SessionRecoveryPolicy::active_expired(10000, 0, 3, 0) &&
+                !SessionRecoveryPolicy::active_expired(10000, 0, 3, 5000),
                 "active event trigger boundaries failed");
+        // A v1 link has no health heartbeat. Pending application traffic
+        // still supplies enough evidence to leave a stale authenticated session.
+        require(node.negotiated_capabilities() == 0 &&
+                !SessionRecoveryPolicy::idle_expired(false, 430000, 0) &&
+                SessionRecoveryPolicy::active_expired(11000, 1000, 3, 0),
+                "legacy session with an unacknowledged event never initiates rejoin");
         require(SessionRecoveryPolicy::may_fallback(false, false, 2, 30000) &&
                 !SessionRecoveryPolicy::may_fallback(true, false, 2, 30000) &&
                 !SessionRecoveryPolicy::may_fallback(false, true, 2, 30000) &&

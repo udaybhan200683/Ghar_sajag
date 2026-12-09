@@ -1429,11 +1429,13 @@ void owner_task(void*) {
                 security_link.health_ack_supported(), now,
                 last_authenticated_contact_ms);
         const bool active_contact_expired = security_link.ready() &&
-            SessionRecoveryPolicy::active_expired(
-                security_link.health_ack_supported(), now, first_event_attempt_ms,
+            SessionRecoveryPolicy::active_expired(now, first_event_attempt_ms,
                 completed_event_attempts, last_authenticated_contact_ms);
         if (idle_contact_expired || active_contact_expired) {
-            ESP_LOGW(kTag, "Authenticated Hub contact expired; rejoining");
+            ESP_LOGW(kTag, "Authenticated Hub contact expired; rejoining reason=%s session=%llu attempts=%u health_ack=%d",
+                     active_contact_expired ? "pending_event" : "idle_health",
+                     static_cast<unsigned long long>(security_link.session()),
+                     completed_event_attempts, security_link.health_ack_supported());
             if (in_flight) {
                 runtime.transport_result(*in_flight, false, now);
                 in_flight.reset();
@@ -2022,8 +2024,7 @@ void owner_task(void*) {
                 sleep_observation.next_security_ms = deadline;
         };
         if (security_link.ready()) {
-            const auto active_deadline = SessionRecoveryPolicy::active_deadline(
-                security_link.health_ack_supported(), first_event_attempt_ms,
+            const auto active_deadline = SessionRecoveryPolicy::active_deadline(first_event_attempt_ms,
                 completed_event_attempts, last_authenticated_contact_ms);
             if (active_deadline) consider_security(*active_deadline);
             consider_security(security_callback_settle_until_ms);

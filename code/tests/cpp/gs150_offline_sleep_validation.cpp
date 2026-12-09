@@ -67,10 +67,9 @@ void policy_matrix() {
     o.rejoin_backoff = !window.active(o.now_ms); o.next_security_ms = 65000;
     observe_retained_delivery(o, window, true, true);
     require(evaluate_light_sleep(o).eligible, "quiet rejoin backoff sleeps without losing pending events");
-    require(SessionRecoveryPolicy::active_deadline(true, 100, 3, 0) == 10100 &&
-        !SessionRecoveryPolicy::active_deadline(false, 100, 3, 0) &&
-        !SessionRecoveryPolicy::active_deadline(true, 100, 2, 0) &&
-        !SessionRecoveryPolicy::active_deadline(true, 100, 3, 101), "existing active rejoin cutoff unchanged");
+    require(SessionRecoveryPolicy::active_deadline(100, 3, 0) == 10100 &&
+        !SessionRecoveryPolicy::active_deadline(100, 2, 0) &&
+        !SessionRecoveryPolicy::active_deadline(100, 3, 101), "existing active rejoin cutoff unchanged");
     QualifiedInput pir(EventKind::Motion, std::nullopt, 150, 1000);
     require(!pir.sample(false, 0) && pir.safe_for_sleep(150), "powered PIR baseline");
     require(!pir.sample(true, 200) && !pir.sample(false, 220) && !pir.sample(true, 240), "bounce does not admit");
@@ -271,7 +270,9 @@ Metrics simulate(const Scenario& s, bool after, Milliseconds heartbeat_ms = 1200
             report_active=false; window.transport_completed(now);
             report_due=online ? -1 : now+5000;
         }
-        if(ready && (SessionRecoveryPolicy::active_expired(s.health_ack,now,first_attempt,attempts,last_contact) ||
+        // The baseline only triggered active recovery with negotiated health ACKs.
+        if(ready && (((after || s.health_ack) &&
+            SessionRecoveryPolicy::active_expired(now,first_attempt,attempts,last_contact)) ||
             SessionRecoveryPolicy::idle_expired(s.health_ack,now,last_contact))) {
             ready=false; rejoin_stage=0; rejoin_due=now;
             window.session_replaced();
@@ -345,7 +346,7 @@ Metrics simulate(const Scenario& s, bool after, Milliseconds heartbeat_ms = 1200
         o.authenticated=ready; o.rejoin_active=!ready;
         o.rejoin_backoff=!ready && rejoin_due>now && (!after || !window.active(now));
         o.next_security_ms=ready ? (s.health_ack ? last_contact+SessionRecoveryPolicy::contact_timeout_ms:-1) : rejoin_due;
-        const auto ad=SessionRecoveryPolicy::active_deadline(s.health_ack,first_attempt,attempts,last_contact);
+        const auto ad=SessionRecoveryPolicy::active_deadline(first_attempt,attempts,last_contact);
         if(after && ready && ad && (o.next_security_ms<0 || *ad<o.next_security_ms)) o.next_security_ms=*ad;
         o.event_in_flight=inflight.has_value() || report_active;
         o.outage_active=ready && p.node->outage_profile();
@@ -406,10 +407,11 @@ void simulations(const char* output) {
             "identical workloads preserve admissions, retirement and logical effects");
         if(s.name=="offline_one" || s.name=="offline_many") {
             require(after.loops*5<before.loops && after.awake*5<before.awake,"substantial quiet outage reduction");
-            require(after.tx==before.tx,"outage retry count preserved");
+            require(after.tx <= before.tx && after.rejoin > 0,
+                "outage attempts move from stale data to authenticated rejoin");
         }
         if(s.name=="missed_ack_in_sleep") require(after.missed>=1 && after.retired==1 &&
-            after.effects==1 && after.tx==before.tx+1, "missed sleeping ACK completes via one exact-key retransmission");
+            after.effects==1 && after.retry>=1, "missed sleeping ACK completes via exact-key retransmission");
         if(s.name=="idle_hub_reboot_return") require(after.rejoin>=1 && after.return_latency>=0,
             "idle Hub reboot triggers existing authenticated recovery without PIR");
         if(s.name=="hub_return") require(after.retired==8 && after.return_latency>=0 && after.return_latency<=60100,

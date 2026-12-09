@@ -910,3 +910,25 @@ and caregiver lookups for 159/2 remained zero. Context preflight and
 `make -C code node-recovery-host-test` passed. No transport change, new serial
 open, reset, flash or injection. Android was not checked. Next physical
 dependency is a fresh one-use paired COM4/COM10 observation authorization.
+
+### 2026-12-09 — active C3 recovery independent of health ACK capability
+
+A source-level stall exists when a still-running Node lacks the optional
+health-ACK capability and its Hub loses the in-memory active session. The
+old idle and pending-event timeout both required that capability. The Node
+could keep sending under the old session while the restarted Hub required
+another authenticated rejoin. Pending-event recovery now uses three completed
+attempts and ten seconds without newer authenticated contact for either
+protocol version. Idle recovery still uses negotiated health ACKs. The existing
+rejoin, channel discovery and EventKey retention paths are reused. The existing
+rejoin log now includes trigger, session, attempt count and capability.
+
+The v1 pending-event trigger regression passed in the rejoin host test, and
+the C3 target adapter compiled from the staged source. The previous
+uncommitted startup-session candidate was excluded. The paired capture
+did not establish that the installed C3 used v1 or lacked health ACKs,
+so the exact physical cause of 159/2 remains unconfirmed. Exact lookup
+remains zero durable and caregiver matches. No hardware change, fresh
+injection or Android check. Physical qualification requires a supported
+guarded C3 update that preserves the retained event, followed by the
+authorized S3-only restart test with both serial ports closed.

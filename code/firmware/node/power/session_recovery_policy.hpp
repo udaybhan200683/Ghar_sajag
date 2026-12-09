@@ -15,11 +15,13 @@ struct SessionRecoveryPolicy {
     static constexpr std::int64_t maximum_ambiguity_window_ms = 3600000;
     static constexpr std::int64_t active_contact_timeout_ms = 10000;
 
-    static std::optional<std::int64_t> active_deadline(bool negotiated,
+    // Pending application traffic expects authenticated ACKs on every version.
+    // Only idle health-heartbeat detection depends on the negotiated capability.
+    static std::optional<std::int64_t> active_deadline(
                                std::int64_t first_attempt,
                                unsigned completed_attempts,
                                std::int64_t last_contact) {
-        if (!negotiated || first_attempt < 0 || completed_attempts < 3 ||
+        if (first_attempt < 0 || completed_attempts < 3 ||
             last_contact > first_attempt) return std::nullopt;
         return first_attempt + active_contact_timeout_ms;
     }
@@ -37,13 +39,12 @@ struct SessionRecoveryPolicy {
                *outstanding == received;
     }
 
-    static bool active_expired(bool negotiated, std::int64_t now,
+    static bool active_expired(std::int64_t now,
                                std::int64_t first_attempt,
                                unsigned completed_attempts,
                                std::int64_t last_contact) {
-        return negotiated && first_attempt >= 0 && now >= first_attempt &&
-               completed_attempts >= 3 && now - first_attempt >= active_contact_timeout_ms &&
-               last_contact <= first_attempt;
+        const auto deadline = active_deadline(first_attempt, completed_attempts, last_contact);
+        return deadline && now >= *deadline;
     }
 
     static bool may_fallback(bool pinned, bool authenticated_challenge,
