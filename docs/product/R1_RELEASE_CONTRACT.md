@@ -29,6 +29,18 @@ Ship a commercially installable, stable fresh-install R1 quickly without weakeni
 
 > Preserve quality by reducing scope, not standards.
 
+## Device trust and credential storage — Option A
+
+The approved Engineering and commercial threat model permits software-backed
+device credentials and configuration. Hardware Secure Boot, Flash Encryption
+and hardware-backed wrapping keys are optional. Physical extraction of stored
+credentials and physical firmware tampering are accepted residual risks. The
+maintained application-update signature and recovery requirements still apply.
+Signed HTTPS, current Hub registration and revocation, Home/epoch isolation,
+replay protection, and Engineering/commercial trust separation require release
+qualification. See the [Option A decision](DECISION_LOG.md#2026-12-09--gs-117-option-a-software-backed-device-trust-approved)
+and gate DTP-005.
+
 ## Supported baseline
 
 R1 supports freshly installed Hub/Nodes using the current approved persistent format.
