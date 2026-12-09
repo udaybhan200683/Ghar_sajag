@@ -13292,3 +13292,15 @@ GS-117 physical portal run `TC001-USB-ONE-EVENT-20261208T152154Z-e167db2e`, 2026
 GS-117 guarded recovery, 2026-12-08: corrected stale embedded bootstrap source pin and completed one standing S3-only exchange. Corrected OTA0 accepted the encrypted input, then signed-time timed out and Hub security initialization failed closed before authenticated rejoin. Added stage-specific diagnostics and built the canonical S3 Engineering outbox image. Deploying it through the current inactive-slot path would overwrite retained OTA1 recovery, so diagnostics remain build-only. No fresh EventKey or Android observation. See the GS-117 handoff for tests, artifact hash, evidence and the recovery-preserving next step.
 
 GS-117 recovery protection, 2026-12-08: planner now rejects updating OTA1 while failing OTA0 is selected, preserving the registered fixture recovery image. Seventeen focused guard tests passed. Selector-only recovery remains unimplemented and diagnostics remain undeployed.
+
+### GS-117 S3 Hello diagnosis — 2026-12-09
+
+Persistent registered C3/S3 authentication and automatic reconnect after
+ordinary restarts are required. Preserve enrollment, Home binding, replay
+protection and retained events without routine manual pairing or reflashing.
+The saved S3 trace establishes earlier radio/owner startup on channel 6 but
+does not classify the C3 session-159 Hello. The live observer returned
+`one_use_read_only_observation_approval_missing_or_consumed` before opening
+ports. Added redacted Engineering Hello outcomes at the existing S3 handler.
+Focused `rejoin-host-test` passed. No C3 deployment or new EventKey. See
+the GS-117 handoff for the exact captures and observation dependency.

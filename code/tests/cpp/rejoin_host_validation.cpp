@@ -63,15 +63,22 @@ int main() {
         require(!node.begin(), "committed Node restarted pairing without a fresh session");
 
         HubRejoin stale(crypto, binding, 2);
-        require(!stale.accept(*hello), "Hub accepted old session replay");
+        HubRejoin::HelloResult reason{};
+        require(!stale.accept(*hello, &reason) &&
+                reason == HubRejoin::HelloResult::StaleSession,
+                "Hub did not report the persisted session floor");
         auto foreign_binding = binding;
         foreign_binding.home_id = "other-home";
         HubRejoin foreign(crypto, foreign_binding, 1);
-        require(!foreign.accept(*hello), "foreign Home accepted rejoin");
+        require(!foreign.accept(*hello, &reason) &&
+                reason == HubRejoin::HelloResult::BindingMismatch,
+                "Hub did not report the foreign Home binding");
         auto wrong_key = binding;
         wrong_key.installation_key[0] ^= 1;
         HubRejoin copied_identity(crypto, wrong_key, 1);
-        require(!copied_identity.accept(*hello), "copied public identity bypassed key proof");
+        require(!copied_identity.accept(*hello, &reason) &&
+                reason == HubRejoin::HelloResult::AuthenticationFailed,
+                "Hub did not report the failed key proof");
 
         NodeRejoin new_node(crypto, binding, 3, 2);
         HubRejoin new_hub(crypto, binding, 2);

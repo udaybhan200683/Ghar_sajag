@@ -429,3 +429,39 @@ Added stage-specific Hub startup diagnostics with identical fail-closed behavior
 ### 2026-12-08 — enforce retained recovery slot at planning
 
 The maintained application planner now rejects an OTA1 destination on this registered fixture, so the currently selected failing OTA0 application cannot implicitly replace the independently retained OTA1 recovery baseline. Seventeen focused S3ApplicationUpdateGuard tests passed in 0.209 seconds, including the selected-OTA0 rejection. Diff check passed. No device operation. The selector-only transition is still unimplemented and no diagnostic deployment is claimed. Before any such transition, bind the retained OTA1 hash from the verified receipt to a fresh readback, preserve the selected valid copy while writing the other 4 KiB selector sector, verify readback and boot, and retain live parent lock authorization. Current helper changes invalidate prior helper-bound bootstrap reviews and must be reconciled before bootstrap execution. No historical script or receipt was changed.
+
+### 2026-12-09 — S3 receive investigation before C3 deployment
+
+Approved GS-117 behavior: previously enrolled Nodes and Hubs retain their
+identity, keys and Home binding and reconnect automatically after ordinary
+restarts or radio interruption. Recovery requires no manual pairing,
+reprovisioning, reflashing or recurring project approval. Authenticated
+rejoin, replay rejection, retained EventKeys, durable ACK and deduplication
+remain required in Engineering and Release.
+
+Saved S3 bootstrap `0d3f21b28189bc7742127f4f` identifies ESP-NOW channel 6
+and security-owner boot `3affd413`, with one enrolled Node. It contains no
+Hello callback, queue or owner-processing record tied to C3 session 159.
+The later no-reset bootstrap `407f4b3b4857176a1051a4fb` captured zero bytes.
+The existing `--observe-once` entry point stopped before opening COM ports
+with `one_use_read_only_observation_approval_missing_or_consumed`. Its
+receipt covers USB serial open reset risk. The prior C3 channel-1 fragment
+and earlier S3 channel-6 startup do not establish a current radio mismatch.
+
+The S3 callback classifies and enqueues security traffic, and the owner
+passes the packet to `HubSecurityLink::accept` for assembly and decoding.
+`HubRejoin::accept` checks the persisted session floor and authenticated
+binding before constructing a challenge. Previously the S3 owner trace
+reported every no-response outcome as `no_response_unclassified`. Added
+Engineering logs for decoded Hello outcomes including registry lookup,
+source mismatch, session floor, binding, key proof and challenge generation.
+These logs contain no raw authentication material and change no accept,
+replay or persistence decisions. The focused `rejoin-host-test` passed
+including exact stale-session, foreign-Home and wrong-key outcomes.
+
+The observed failure remains before motion admission. The current physical
+S3 Hello receive outcome is unknown, and the original C3 candidate remains
+undeployed. Obtain a paired capture through the maintained reset-risk
+observer or use an already-owned passive S3 stream. Correlate callback,
+owner processing and reply with the C3's current Hello before selecting any
+product correction. No fresh EventKey or downstream acceptance.

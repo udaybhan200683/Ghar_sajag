@@ -42,7 +42,13 @@ public:
     ~HubRejoin();
     HubRejoin(const HubRejoin&) = delete;
     HubRejoin& operator=(const HubRejoin&) = delete;
-    std::optional<RejoinChallenge> accept(const RejoinHello& hello);
+    enum class HelloResult {
+        ChallengeReady, PendingHelloMismatch, InvalidState, InvalidProtocol,
+        StaleSession, BindingMismatch, AuthenticationFailed, ChallengeRandomFailed,
+        ChallengeAuthenticationFailed
+    };
+    std::optional<RejoinChallenge> accept(const RejoinHello& hello,
+                                         HelloResult* result = nullptr);
     std::optional<RejoinAck> confirm(const RejoinFinal& final);
     const std::optional<Key32>& session_salt() const { return session_salt_; }
     std::uint64_t authenticated_session() const { return accepted_session_; }

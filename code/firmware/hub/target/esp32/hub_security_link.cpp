@@ -12,6 +12,23 @@
 namespace gs::hub::target {
 namespace {
 constexpr char kSecurityTag[] = "gs_hub_security";
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+const char* rejoin_hello_reason(security::HubRejoin::HelloResult result) {
+    using Result = security::HubRejoin::HelloResult;
+    switch (result) {
+        case Result::ChallengeReady: return "challenge_ready";
+        case Result::PendingHelloMismatch: return "pending_hello_mismatch";
+        case Result::InvalidState: return "invalid_state";
+        case Result::InvalidProtocol: return "invalid_protocol";
+        case Result::StaleSession: return "stale_session";
+        case Result::BindingMismatch: return "binding_mismatch";
+        case Result::AuthenticationFailed: return "authentication_failed";
+        case Result::ChallengeRandomFailed: return "challenge_random_failed";
+        case Result::ChallengeAuthenticationFailed: return "challenge_authentication_failed";
+    }
+    return "unknown";
+}
+#endif
 std::string id_for_mac(const HubSecurityLink::Mac& mac, const char* prefix) {
     char text[32]{};
     std::snprintf(text, sizeof(text), "%s-%02x%02x%02x%02x%02x%02x", prefix,
@@ -541,11 +558,24 @@ std::optional<HubSecurityLink::Outbound> HubSecurityLink::accept(
     }
     if (message->kind == security::wire::Kind::RejoinHello) {
         security::RejoinHello hello;
-        if (!security::wire::decode(*message, hello)) return std::nullopt;
+        if (!security::wire::decode(*message, hello)) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+            ESP_LOGI(kSecurityTag, "REJOIN_HELLO_PARSE rejected reason=decode_failed");
+#endif
+            return std::nullopt;
+        }
         const auto record = registry_->find(hello.device_id);
         const auto* binding = binding_for(hello.device_id);
         if (!record || record->quarantined || record->radio_mac != source ||
-            !binding) return std::nullopt;
+            !binding) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+            ESP_LOGI(kSecurityTag, "REJOIN_HELLO_RX rejected reason=%s claimed_session=%llu",
+                     !record ? "unknown_node" : record->quarantined ? "quarantined_node" :
+                     record->radio_mac != source ? "source_mismatch" : "binding_missing",
+                     static_cast<unsigned long long>(hello.session));
+#endif
+            return std::nullopt;
+        }
         const auto previous = rejoining_.find(source);
         if (previous != rejoining_.end() && !previous->second->committed) {
             const auto repeated = previous->second->protocol.accept(hello);
@@ -554,8 +584,18 @@ std::optional<HubSecurityLink::Outbound> HubSecurityLink::accept(
         }
         auto pending = std::make_unique<PendingRejoin>(crypto_, *binding,
                                                        record->last_session);
-        const auto challenge = pending->protocol.accept(hello);
-        if (!challenge || !security::wire::encode(*challenge, outbound))
+        security::HubRejoin::HelloResult result{};
+        const auto challenge = pending->protocol.accept(hello, &result);
+        const bool encoded = challenge && security::wire::encode(*challenge, outbound);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        ESP_LOGI(kSecurityTag,
+                 "REJOIN_HELLO_RX device=%s claimed_session=%llu last_session=%llu version=%u reason=%s",
+                 record->device_id.c_str(), static_cast<unsigned long long>(hello.session),
+                 static_cast<unsigned long long>(record->last_session),
+                 static_cast<unsigned>(hello.version),
+                 challenge && !encoded ? "challenge_encode_failed" : rejoin_hello_reason(result));
+#endif
+        if (!encoded)
             return std::nullopt;
         rejoining_[source] = std::move(pending);
         return reply(source, outbound);

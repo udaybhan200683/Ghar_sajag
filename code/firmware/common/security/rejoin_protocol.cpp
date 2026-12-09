@@ -84,7 +84,12 @@ HubRejoin::~HubRejoin() {
     if (session_salt_) crypto_.secure_zero(session_salt_->data(), session_salt_->size());
 }
 
-std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello) {
+std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello,
+                                               HelloResult* result) {
+    const auto reject = [result](HelloResult reason) -> std::optional<RejoinChallenge> {
+        if (result) *result = reason;
+        return std::nullopt;
+    };
     if (state_ == State::Challenged) {
         const bool same = hello.version == hello_.version &&
             hello.offered_capabilities == hello_.offered_capabilities &&
@@ -95,14 +100,19 @@ std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello) {
                 hello_.node_challenge.data(), hello.node_challenge.size()) &&
             crypto_.constant_time_equal(hello.authentication.data(),
                 hello_.authentication.data(), hello.authentication.size());
-        return same ? std::optional<RejoinChallenge>{challenge_} : std::nullopt;
+        if (!same) return reject(HelloResult::PendingHelloMismatch);
+        if (result) *result = HelloResult::ChallengeReady;
+        return challenge_;
     }
-    if (state_ != State::Idle || (hello.version != 1 && hello.version != 2) ||
+    if (state_ != State::Idle) return reject(HelloResult::InvalidState);
+    if ((hello.version != 1 && hello.version != 2) ||
         (hello.version == 1 && hello.offered_capabilities != 0) ||
-        (hello.offered_capabilities & ~kHealthAckCapability) != 0 || hello.session == 0 ||
-        hello.session <= last_session_ || hello.device_id != binding_.device_id ||
+        (hello.offered_capabilities & ~kHealthAckCapability) != 0 || hello.session == 0)
+        return reject(HelloResult::InvalidProtocol);
+    if (hello.session <= last_session_) return reject(HelloResult::StaleSession);
+    if (hello.device_id != binding_.device_id ||
         hello.hub_id != binding_.hub_id || hello.home_id != binding_.home_id ||
-        hello.logical_id != binding_.logical_id) return std::nullopt;
+        hello.logical_id != binding_.logical_id) return reject(HelloResult::BindingMismatch);
     Key32 expected{};
     const bool authenticated = mac(crypto_, binding_.installation_key,
                                     hello_bytes(hello),
@@ -110,17 +120,19 @@ std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello) {
                                           "GS-P2-REJOIN-HELLO-v2"), expected) &&
                                equal(crypto_, expected, hello.authentication);
     crypto_.secure_zero(expected.data(), expected.size());
-    if (!authenticated) return std::nullopt;
+    if (!authenticated) return reject(HelloResult::AuthenticationFailed);
     if (!crypto_.random_bytes(challenge_.hub_challenge.data(),
-                               challenge_.hub_challenge.size())) return std::nullopt;
+                               challenge_.hub_challenge.size()))
+        return reject(HelloResult::ChallengeRandomFailed);
     hello_ = hello;
     challenge_.version = hello.version;
     challenge_.selected_capabilities = hello.version == 2
         ? hello.offered_capabilities & kHealthAckCapability : 0;
     if (!mac(crypto_, binding_.installation_key, challenge_bytes(hello_, challenge_),
              label(hello.version, "GS-P2-REJOIN-HUB-v1", "GS-P2-REJOIN-HUB-v2"),
-             challenge_.authentication)) return std::nullopt;
+             challenge_.authentication)) return reject(HelloResult::ChallengeAuthenticationFailed);
     state_ = State::Challenged;
+    if (result) *result = HelloResult::ChallengeReady;
     return challenge_;
 }
 
