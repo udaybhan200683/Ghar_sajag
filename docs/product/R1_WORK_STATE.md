@@ -13507,3 +13507,24 @@ remains zero durable and caregiver matches. No hardware change, fresh
 injection or Android check. Physical qualification requires a supported
 guarded C3 update that preserves the retained event, followed by the
 authorized S3-only restart test with both serial ports closed.
+
+### 2026-12-09 — C3 update preservation gate for 159/2
+
+The non-raw-HIL path uses the normal sensing admission for USB motion and
+persists the recovery snapshot before sending. The observed fixture reported
+hil_build=0. NodeSecurityLink loads the authenticated recovery snapshot after
+rejoin. The snapshot lives in NVS namespace gs_node_rec, key snapshot, outside
+both app slots. Queue restore preserves EventKey and the snapshot's retry
+attempt and makes the restored item due immediately. The 243e07f recovery
+fix does not change this storage format. The recovery-persistence host test
+passed. The physical send and retained count are indirect evidence, not an
+exact-key storage read or verified successor/rollback compatibility receipt.
+
+The maintained live-lock application writer remains S3-specific. The prior
+C3 installation receipt is historical and the old 41f94ab7 image is a
+different candidate. No reviewed C3 transaction binds current image, exact
+COM4 device, inactive slot, protected NVS and rollback to this update.
+Therefore C3 update and reset were NOT_RUN. Exact 159/2 PostgreSQL and
+caregiver counts remain 0/0. No Android check, replacement motion or new
+S3 power cycle. Next gate is C3 support in the existing guarded update path,
+with installed-image and retention evidence before any write.
