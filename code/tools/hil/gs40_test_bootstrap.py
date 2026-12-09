@@ -382,6 +382,23 @@ class AuthorityService:
             except (InvalidSignature, ValueError):
                 raise PermissionError("invalid_credential_recovery_proof") from None
 
+    def credential_recovery_request(self, body: dict) -> dict:
+        if set(body) == {"operation", "hub_id", "home_id", "installation_epoch", "generation"} and body["operation"] == "challenge":
+            nonce, fingerprint = self.credential_recovery_challenge(
+                body["hub_id"], body["home_id"], body["installation_epoch"], body["generation"])
+            return {"nonce": nonce, "predecessor": fingerprint}
+        if set(body) != {"operation", "nonce", "csr", "signature"} or body["operation"] != "stage":
+            raise PermissionError("credential_recovery_request_invalid")
+        for field, maximum in (("csr", 8192), ("signature", 768)):
+            value = body[field]
+            if (not isinstance(value, str) or not 0 < len(value) <= maximum or
+                    len(value) % 2 or re.fullmatch(r"[0-9a-f]+", value) is None):
+                raise PermissionError("credential_recovery_request_invalid")
+        credential = self.credential_recovery_stage(
+            body["nonce"], bytes.fromhex(body["csr"]), bytes.fromhex(body["signature"]))
+        return {"certificate_pem": credential.certificate_pem.decode("ascii"),
+                "fingerprint": credential.fingerprint, "generation": credential.generation}
+
     @property
     def public_key_der(self):
         return public_der(self.signer)

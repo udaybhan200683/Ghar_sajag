@@ -117,6 +117,34 @@ class Gs68Gs40IdentityTimeE2eTest(unittest.TestCase):
                            node_health_status=self.health)
         self.body = self._body(self.backend_clock[0] - 2, revision=1)
 
+    def test_recovery_listener_restricts_server_authenticated_transport(self):
+        import ssl
+        import urllib.request
+        import urllib.error
+        from ghar_sajag.test_only_mtls_listener import TestOnlyMtlsListener
+        listener = TestOnlyMtlsListener(profile="GS179_TEST_ONLY", api=self.api,
+            credentials=self.issuer, ownership_db=self.db, server_cert=self.server_cert,
+            server_key=self.server_key, client_ca=self.client_root,
+            trusted_time=lambda: self.now, available=lambda: True,
+            recovery_only=lambda body: {"operation": body["operation"]})
+        try:
+            origin = listener.start()
+            context = ssl.create_default_context(cafile=str(self.server_root))
+            for path, status in (("/v1/test/credential/recovery", 200),
+                                 ("/v1/test/authority/refresh", 404),
+                                 ("/v1/homes/home-a/events", 404)):
+                req = urllib.request.Request(origin + path, data=b'{"operation":"challenge"}',
+                    headers={"Content-Type": "application/json"})
+                if status == 200:
+                    with urllib.request.urlopen(req, context=context, timeout=5) as response:
+                        self.assertEqual(response.status, status)
+                else:
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        urllib.request.urlopen(req, context=context, timeout=5)
+                    self.assertEqual(error.exception.code, status)
+        finally:
+            listener.close()
+
     def tearDown(self):
         self.issuer.close()
         self.db.close()

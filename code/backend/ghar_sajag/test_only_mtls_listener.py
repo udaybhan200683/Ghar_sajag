@@ -33,6 +33,7 @@ _HOME_ROUTE = re.compile(
     r"^/v1/homes/([A-Za-z0-9_-]{1,80})/(events|node-health|hub-rule-decisions|config/desired|config/applied)$"
 )
 _LOG = logging.getLogger("ghar_sajag.test_only_mtls_listener")
+_RECOVERY_PATH = "/v1/test/credential/recovery"
 
 
 class _BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -163,7 +164,8 @@ class TestOnlyMtlsListener:
                  max_concurrent_requests: int = 8,
                  allow_private_bind: bool = False,
                  on_result: Callable[[str, dict, int, object], None] | None = None,
-                 drop_response: Callable[[str, dict, int, object], bool] | None = None):
+                 drop_response: Callable[[str, dict, int, object], bool] | None = None,
+                 recovery_only: Callable[[dict], dict] | None = None):
         if profile != "GS179_TEST_ONLY":
             raise ValueError("explicit_gs179_test_only_profile_required")
         if not callable(trusted_time) or not (0 < max_request_bytes <= 16_384):
@@ -186,15 +188,19 @@ class TestOnlyMtlsListener:
         if not (0 < timeout_seconds <= 15):
             raise ValueError("invalid_test_listener_timeout")
         _validate_bind_host(bind_host, allow_private_bind)
-        for path in (server_cert, server_key, client_ca):
+        if recovery_only is not None and (not callable(recovery_only) or authority_refresh is not None):
+            raise ValueError("invalid_test_recovery_listener_configuration")
+        for path in ((server_cert, server_key) if recovery_only is not None
+                     else (server_cert, server_key, client_ca)):
             if not Path(path).is_file():
                 raise ValueError("test_listener_tls_material_missing")
 
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = tls.maximum_version = ssl.TLSVersion.TLSv1_2
-        tls.verify_mode = ssl.CERT_REQUIRED
         tls.load_cert_chain(str(server_cert), str(server_key))
-        tls.load_verify_locations(cafile=str(client_ca))
+        if recovery_only is None:
+            tls.verify_mode = ssl.CERT_REQUIRED
+            tls.load_verify_locations(cafile=str(client_ca))
 
         self.api = api
         self.credentials = credentials
@@ -224,6 +230,9 @@ class TestOnlyMtlsListener:
                 self._dispatch_post()
 
             def do_GET(self):
+                if recovery_only is not None:
+                    self._send(404, {"error": "route_not_found"})
+                    return
                 self._dispatch_get()
 
             def do_PUT(self):
@@ -236,6 +245,9 @@ class TestOnlyMtlsListener:
                 self.close_connection = True
                 self.connection.settimeout(listener.timeout_seconds)
                 request_path = urlsplit(self.path)
+                if recovery_only is not None and self.path != _RECOVERY_PATH:
+                    self._send(404, {"error": "route_not_found"})
+                    return
                 if request_path.query or request_path.fragment or request_path.path != self.path:
                     self._send(400, {"error": "invalid_request_target"})
                     return
@@ -266,6 +278,17 @@ class TestOnlyMtlsListener:
                     return
                 if not listener.available():
                     self._send(503, {"error": "test_backend_unavailable"})
+                    return
+                if recovery_only is not None:
+                    if not _trusted_time_ready(listener.trusted_time()):
+                        self._send(503, {"error": "trusted_time_unavailable"})
+                        return
+                    try:
+                        response = recovery_only(body)
+                    except (PermissionError, ValueError):
+                        self._send(403, {"error": "credential_recovery_rejected"})
+                    else:
+                        self._send(200, response)
                     return
                 if not request_path.path.startswith("/v1/homes/") and request_path.path != "/v1/test/authority/refresh":
                     self._send(404, {"error": "route_not_found"})
