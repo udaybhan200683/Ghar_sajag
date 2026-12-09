@@ -4148,6 +4148,24 @@ class TC001Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
                 tc.read_only_observe_approval(receipt)
 
+    def test_passive_s3_receipt_never_selects_c3(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "approval.json"
+            approval = self._write_read_only_observation_approval(receipt)
+            approval.pop("c3")
+            approval.update(approval_ref=tc.S3_PUBLICATION_OBSERVATION_REF,
+                            approval_scope=tc.S3_PUBLICATION_OBSERVATION_SCOPE)
+            receipt.write_text(json.dumps(approval))
+            visible = [{**approval["s3"],
+                        "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"}]
+            with patch.object(tc, "powershell", side_effect=[visible, {"s3": []}]) as hardware:
+                report = tc.Controller().observe_once(
+                    approval_path=receipt, evidence_path=Path(directory) / "report.json")
+            self.assertEqual(hardware.call_args.args[0], "ObserveS3")
+            self.assertEqual(set(hardware.call_args.args[1]), {"s3"})
+            self.assertEqual(report["stages"]["c3_get_state"], "NOT_RUN")
+            self.assertTrue(report["approval_receipt_consumed"])
+
     def test_read_only_observation_identity_mismatch_does_not_consume_or_open_serial(self):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "approval.json"

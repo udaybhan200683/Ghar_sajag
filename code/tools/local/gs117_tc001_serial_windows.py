@@ -867,6 +867,31 @@ def bootstrap_s3(config, *, serial_factory=None, port_finder=None,
         if stream.is_open: stream.close()
 
 
+def observe_s3(config: dict) -> dict:
+    """Capture one registered S3 UART without issuing any command."""
+    if set(config) != {"action", "s3"}:
+        raise ValueError("TC001_S3_PASSIVE_OBSERVATION_SCOPE_INVALID")
+    board = config["s3"]
+    if (board.get("port") != "COM10" or
+            board.get("serial_number") != "E0:72:A1:D3:8D:34" or
+            not exact_port(board, ports())):
+        raise ValueError("TC001_VERIFIED_USB_INTERFACE_MISMATCH")
+    lines, capture, pending = [], capture_state(), ""
+    with serial.Serial() as stream:
+        stream.port = "COM10"
+        stream.baudrate = 115200
+        stream.timeout = .1
+        stream.dtr = False
+        stream.rts = False
+        stream.open()
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            pending = collect(stream, pending, lines, capture=capture, deadline=deadline)
+            time.sleep(.02)
+    capture["unterminated_tail_chars"] = 0 if pending == _DISCARD_PARTIAL else len(pending)
+    return {"s3": lines, "serial_capture": {"s3": capture}}
+
+
 def observe_node(config: dict) -> dict:
     """Bounded existing GET_STATE observation; S3 stays metadata-only."""
     c3, s3 = config['c3'], config['s3']
@@ -2498,6 +2523,8 @@ if __name__ == "__main__":
             value = ports()
         elif action == "ObserveNode":
             value = observe_node(config)
+        elif action == "ObserveS3":
+            value = observe_s3(config)
         elif action == "Observe":
             value = observe(config)
         elif action == "CommissionFixture":

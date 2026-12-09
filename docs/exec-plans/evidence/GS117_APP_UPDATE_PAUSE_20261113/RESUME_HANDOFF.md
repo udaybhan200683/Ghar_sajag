@@ -588,3 +588,37 @@ unverified. No hardware operation or service restart in this follow-up.
 Continue the same event after authorized target-side inspection establishes
 the first failed substep and the current journal/outbox state. No replacement
 injection or APK acceptance.
+
+### 2026-12-09 — S3-only observation isolates configuration renewal
+
+The separate owner-approved COM10-only passive observation
+`OBSERVE-20261209T062933-5a503e85` consumed its receipt and captured 60
+seconds of the installed application. No serial commands or reset marker.
+C3 stayed unopened. Private report SHA-256
+`0886b302b0d2086dd489639a654ad0a25f072f461c690a1255fde6dc9cbae9cc`.
+
+At S3 uptime 9559846 ms, the installed firmware logged
+`TEST_ONLY configuration renewal pending; bounded retry` immediately
+before the publication fence. The source reaches this branch only after
+signed-time recovery, a trusted snapshot and a due configuration renewal.
+That renewal returned false. The ingress trace had no matched HTTP request
+in the capture window, leaving request preparation, pre-HTTP network/TLS
+and exchange failure unresolved. CloudSync reported zero submissions and
+completions. No exact expiry or authority response was exposed by the
+installed logs. No permanent fix inferred.
+
+Reviewed but did not perform the proposed flash acquisition. An S3-only
+snapshot would use the existing identity, ROM and restore controls on COM10,
+validate the live table at 0x8000 (0x1000 bytes) and read only gs_outbox
+0x820000–0xC1FFFF (4 MiB) and gs_state 0xC20000–0xC5FFFF (256 KiB) for private
+evidence, with one normal application restoration and USB identity check.
+It would interrupt runtime and discard RAM-only configuration. No flash
+writes, erase, selector change or credential/NVS read is needed for a raw
+snapshot. A separate scoped authorization and reviewed collector are needed.
+AES-GCM covers the exact EventKey in both event and completion records;
+a raw snapshot or filesystem listing cannot establish 159/1 membership.
+Prefer an authenticated on-device exact-key lookup using the existing journal
+and completion APIs when such a diagnostic can be authorized. Do not perform
+ROM acquisition solely to look for plaintext 159/1. The exact backend query
+still returns zero durable and caregiver matches. Keep 159/1 as the recovery
+target. Android remains NOT_RUN.

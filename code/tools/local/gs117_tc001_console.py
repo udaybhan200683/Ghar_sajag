@@ -36,6 +36,8 @@ STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
+S3_PUBLICATION_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-s3-publication-observe"
+S3_PUBLICATION_OBSERVATION_SCOPE = "COM10 passive serial only; one open; reset risk accepted"
 CAMPAIGN_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/five-run-campaign-approval.json"
 MORNING_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/morning-routine-one-run-approval.json"
 ORIGIN = "http://127.0.0.1:18791"
@@ -100,18 +102,21 @@ def read_only_observe_approval(path: Path) -> dict:
         "approved_at", "serial_open_reset_risk_accepted", "reset_safe_uart_verified",
         "motion_injection_authorized", "c3", "s3",
     }
+    s3_only = isinstance(approval, dict) and approval.get("approval_ref") == S3_PUBLICATION_OBSERVATION_REF
+    if s3_only:
+        required.remove("c3")
     if (not isinstance(approval, dict) or set(approval) != required or
             approval.get("schema_version") != 1 or approval.get("test_id") != "TC-001" or
             approval.get("profile") != "GS179_TEST_ONLY" or
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
-                PAIRED_REJOIN_OBSERVATION_REF) or
-            approval.get("approval_scope") !=
-            "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted" or
+                PAIRED_REJOIN_OBSERVATION_REF, S3_PUBLICATION_OBSERVATION_REF) or
+            approval.get("approval_scope") != (S3_PUBLICATION_OBSERVATION_SCOPE if s3_only else
+            "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted") or
             approval.get("serial_open_reset_risk_accepted") is not True or
             approval.get("reset_safe_uart_verified") is not False or
             approval.get("motion_injection_authorized") is not False or
-            approval.get("c3") != {"port": "COM4", "serial_number": "14:63:93:C5:D1:58"} or
+            (not s3_only and approval.get("c3") != {"port": "COM4", "serial_number": "14:63:93:C5:D1:58"}) or
             approval.get("s3") != {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34"}):
         raise ValueError("one_use_observation_approval_scope_or_identity_mismatch")
     try:
@@ -496,6 +501,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
     if action == "Observe":
         payload.update({"query_s3_status": True, "s3_boot_reset": False,
                         "observation_seconds": fixture.get("observation_seconds", 10)})
+    if action == "ObserveS3":
+        payload["s3"] = fixture["s3"]
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
     if not re.fullmatch(r"[A-Za-z0-9+/=]+", encoded):
         raise ValueError("invalid_serial_helper_payload")
@@ -503,6 +510,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
                "-NoProfile", "-NonInteractive", "-Command",
                'py -3 "' + script + '" "' + encoded + '"']
     timeout = 90 if action in {"AndroidVerify", "AndroidVerifyDecision"} else 50
+    if action == "ObserveS3":
+        timeout = 80
     if action == "Observe":
         timeout = max(timeout, payload["observation_seconds"] + 20)
     if action == "ObserveNode":
@@ -522,7 +531,7 @@ def powershell(action: str, fixture: dict | None = None) -> object:
             isinstance(observation.get("serial_capture"), dict) and
             observation.get("s3_serial_opened") is False and
             observation.get("motion_injection") is False)
-        if action == "Observe" and isinstance(observation, dict):
+        if action in {"Observe", "ObserveS3"} and isinstance(observation, dict):
             retain_observation = True
         if retain_observation:
             try:
@@ -1594,11 +1603,12 @@ class Controller:
             }
             approval = read_only_observe_approval(approval_path)
             report["approval_ref"] = approval["approval_ref"]
+            s3_only = approval["approval_ref"] == S3_PUBLICATION_OBSERVATION_REF
             visible = powershell("List")
             if isinstance(visible, dict):
                 visible = [visible]
             boards = {}
-            for name in ("c3", "s3"):
+            for name in (("s3",) if s3_only else ("c3", "s3")):
                 expected = approval[name]
                 matches = [item for item in visible if
                            item.get("port") == expected["port"] and
@@ -1626,7 +1636,7 @@ class Controller:
             try:
                 if approval["approval_ref"] == PAIRED_REJOIN_OBSERVATION_REF:
                     boards["observation_seconds"] = 60
-                observed = powershell("Observe", boards)
+                observed = powershell("ObserveS3" if s3_only else "Observe", boards)
             except Exception as error:
                 report["overall"] = "FAIL"
                 report["failure"] = (str(error) if isinstance(error, ValueError)
@@ -1681,7 +1691,7 @@ class Controller:
                 if report["reset_reason_observed"] != "NOT_OBSERVED" else
                 "no reset transcript observed; this does not prove port-open was reset-free")
             report["stages"]["c3_get_state"] = (
-                "PASS" if c3_state and c3_ack else "FAIL")
+                "NOT_RUN" if s3_only else "PASS" if c3_state and c3_ack else "FAIL")
             report["stages"]["s3_fixture_status"] = "PASS" if s3_status else "NOT_VERIFIED"
             report["stages"]["approval"] = "PASS"
             report["stages"]["cloudsync"] = "NOT_VERIFIED"

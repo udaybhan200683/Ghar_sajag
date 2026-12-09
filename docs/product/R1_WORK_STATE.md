@@ -13337,3 +13337,12 @@ Engineering publication-fence stage and signed-time return code diagnostics.
 Focused GS40, lost-reply/restart host checks and S3 adapter compile passed.
 The diagnostic is undeployed. Preserve 159/1 pending authorized inspection
 and recovery. Android remains NOT_RUN.
+
+GS-117 COM10-only passive capture, 2026-12-09:
+`OBSERVE-20261209T062933-5a503e85` logged configuration renewal failure
+immediately before the publication fence. Signed-time recovery and trusted
+snapshot passed for that iteration. No matched renewal HTTP request appeared
+at ingress. Outbox membership remains unverified: exact keys and completion
+markers are encrypted and a raw snapshot alone cannot establish retention.
+No ROM entry, readback, flash or replacement event. PostgreSQL/caregiver
+matches zero, Android NOT_RUN. See the GS-117 handoff for the reviewed scope.
