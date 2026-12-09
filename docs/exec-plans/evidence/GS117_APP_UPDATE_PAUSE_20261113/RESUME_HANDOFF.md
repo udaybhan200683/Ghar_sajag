@@ -465,3 +465,9 @@ undeployed. Obtain a paired capture through the maintained reset-risk
 observer or use an already-owned passive S3 stream. Correlate callback,
 owner processing and reply with the C3's current Hello before selecting any
 product correction. No fresh EventKey or downstream acceptance.
+
+S3 Engineering target build `20261209T045707Z-16072-V4zUEh` completed.
+The seven-entry outbox partition contract passed. Diagnostic application
+SHA-256 `0aab74d02eaac4a415f5e9bf3b9f11db556bccea581e3b8786eb8f001283db4e`.
+The build did not access either board. Both registered USB serials remain
+visible on COM4 and COM10.
