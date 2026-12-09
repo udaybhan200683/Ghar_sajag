@@ -669,3 +669,36 @@ needs a reviewed recovery authentication and target activation contract.
 Issuer-side rotation alone would supersede the only leaf known to the S3,
 leaving it unable to authenticate. No live certificate changed. Keep 159/1
 as the recovery target. Exact PostgreSQL and caregiver queries remained zero.
+
+### 2026-12-09 — automatic certificate recovery scope decision
+
+GS-D034 currently authorizes RAM-only TEST_ONLY configuration via a guarded
+serial bootstrap or the existing mTLS authority route. Neither can accept an
+expired leaf over the network. The signed-time signer has no credential
+issuance authority. The installed S3 has neither a recovery exchange nor a
+persistent successor activation path. Existing GS168 same-key renewal
+supersedes the old certificate in the issuance transaction, so it cannot
+be used as the live cutover operation for this requirement.
+
+Proposed Engineering-only contract for review by GS-40/GS-173 and GS-168:
+use the existing listener with an isolated recovery route accepting only a
+fresh signed challenge proof under the registered Hub key, checked against
+current credential state, Home and epoch. Keep normal routes under their
+current valid mTLS requirement. Bind the grant to the expected generation and
+a durable pending successor. A revoked Hub has neither recovery nor cutover
+authority. Idempotent replay of an authorized in-progress rotation must
+never create another generation or authorize a different Hub, Home or key.
+Use the existing provisioning-root envelope and current storage owner to
+stage a validated successor before cutover. Require proof of successor
+possession in the existing authenticated registry flow before superseding
+the predecessor. Reconcile interrupted activation and retry without losing
+the pending EventKey. Partition and persistence scope require explicit
+review because the existing Engineering material contract is RAM-only.
+This is a proposed scope, not an approved wire or storage contract.
+
+Separately, a one-time recovery of the installed fixture could use existing
+GS168 same-key reissue and the guarded fresh-challenge S3 bootstrap, if live
+issuance/cutover and reviewed activation are authorized. It would not
+qualify automated renewal. Do not rotate the live issuer in isolation.
+Exact 159/1 remains absent from PostgreSQL and caregiver API. No new physical
+operation or source changes were made in this review.
