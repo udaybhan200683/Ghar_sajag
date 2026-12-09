@@ -2046,3 +2046,11 @@ revocation and authorized key rotation still govern access. Request freshness
 is independent of registration lifetime. Engineering and commercial trust
 remain separate. The older certificate issuance and recovery work remains
 historical and existing mTLS stays active until verified migration.
+
+### 2026-12-09 — signed Hub authorization has no scheduled expiry
+
+The owner confirmed that signed HTTPS normal operation depends on current
+persistent registration and per-request proof, without a client certificate,
+authority lease or recurring activation. A request freshness window limits
+replay only. Server TLS, current Home/epoch and revocation remain mandatory.
+Legacy mTLS remains separate during migration.

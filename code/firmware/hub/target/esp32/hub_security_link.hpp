@@ -96,6 +96,7 @@ public:
     std::vector<Mac> enrolled_macs() const;
     const std::string& home_id() const { return home_id_; }
     const std::string& hub_id() const { return hub_id_; }
+    security::IdentitySigner& registered_identity_signer() { return identity_; }
     // The cloud network worker may read the terminal fault state while the
     // owner task records it. The registry and session tables remain owner-only.
     bool faulted() const { return faulted_.load(std::memory_order_acquire); }

@@ -95,6 +95,9 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
                                                    const std::string& body,
                                                    bool get_request) {
     BackendHttpResponse result;
+    const auto signed_utc = signed_identity_ && signed_identity_->trusted_utc_seconds
+        ? signed_identity_->trusted_utc_seconds() : 0;
+    if (signed_identity_ && signed_utc <= 0) return result;
     const auto started = esp_timer_get_time();
     auto deadline = started + 5000000;
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
@@ -204,7 +207,7 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         // ESP-TLS validates X.509 validity using the system clock. Set that
         // clock only from the provider's authenticated snapshot; unauthenticated
         // SNTP/wall-clock values never establish readiness or this TLS time.
-        const auto utc = signed_identity_ ? signed_identity_->trusted_utc_seconds : identity.trusted_utc_seconds;
+        const auto utc = signed_identity_ ? signed_utc : identity.trusted_utc_seconds;
         const auto trusted_time = static_cast<time_t>(utc);
         if (trusted_time <= 0 ||
             static_cast<std::int64_t>(trusted_time) != utc)
@@ -257,7 +260,7 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         if (!home_route("/v1/homes/" + s.home + "/events", "/events") ||
             !home_route("/v1/homes/" + s.hub + "/events", "/events") ||
             path.compare(0, s.home.size() + 11, "/v1/homes/" + s.home + "/") != 0 ||
-            s.epoch == 0 || s.trusted_utc_seconds <= 0) return result;
+            s.epoch == 0) return result;
         security::Key32 body_hash{}, digest{}, nonce{};
         security::P256PublicKey key{};
         security::P256Signature signature{};
@@ -270,7 +273,7 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         const std::string environment = "COMMERCIAL";
 #endif
         const auto epoch = std::to_string(s.epoch);
-        const auto timestamp = std::to_string(s.trusted_utc_seconds);
+        const auto timestamp = std::to_string(signed_utc);
         const auto nonce_hex = request_hex(nonce);
         const auto transcript = "GS-HUB-REQUEST-V1\n" + environment + "\n" +
             (get_request ? "GET" : "POST") + "\n" + path + "\n" + request_hex(body_hash) +
@@ -306,7 +309,8 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
     const auto length = esp_http_client_fetch_headers(client);
     constexpr std::size_t kMaximumConfigurationResponseBytes = 16U * 1024U;
     const std::size_t response_limit = test_authority_path ? 24580U :
-        ((test_configuration_path || test_configuration_ack_path)
+        ((test_configuration_path || test_configuration_ack_path ||
+          (signed_identity_ && home_route(path, get_request ? "/config/desired" : "/config/applied")))
             ? kMaximumConfigurationResponseBytes : HttpBackendTransport::kMaximumResponseBytes);
     if (length < 0 || length > static_cast<std::int64_t>(response_limit)) return result;
     result.status = static_cast<unsigned>(esp_http_client_get_status_code(client));

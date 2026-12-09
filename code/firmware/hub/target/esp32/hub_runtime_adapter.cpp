@@ -287,6 +287,25 @@ struct CloudAuthorityRefreshContext {
     S3CloudTrustProvisioning* trust{nullptr};
     QueueHandle_t policy_queue{nullptr};
     QueueHandle_t acknowledgement_queue{nullptr};
+    bool signed_requests{false};
+};
+
+// Local routing and journal provenance only. The signed HTTPS listener
+// authorizes every request against current registration and revocation.
+class SignedFixtureCloudTrust final : public S3CloudTrustProvisioning {
+public:
+    SignedFixtureCloudTrust(CloudAuthorityBinding binding, AuthenticatedHubTimeProvider& time)
+        : binding_(std::move(binding)), time_(time) {}
+    bool current_binding(CloudAuthorityBinding& binding) override {
+        binding = binding_;
+        return true;
+    }
+    bool trusted_hub_time(Milliseconds now, TrustedHubTimeSnapshot& snapshot) override {
+        return time_.trusted_hub_time(now, snapshot);
+    }
+private:
+    const CloudAuthorityBinding binding_;
+    AuthenticatedHubTimeProvider& time_;
 };
 
 struct Gs40TestOnlyConfigurationAck {
@@ -303,7 +322,7 @@ void cloud_authority_refresh_task(void* opaque) {
             gs40_test_only_recover_time(context.material->config(), *context.time);
         bool configuration_current = false;
         const char* blocked_stage = "signed_time";
-        if (time_result == ESP_OK) {
+        if (time_result == ESP_OK && !context.signed_requests) {
             blocked_stage = "trusted_time_snapshot";
             const auto now_ms = context.clock->now_ms();
             TrustedHubTimeSnapshot snapshot;
@@ -334,7 +353,7 @@ void cloud_authority_refresh_task(void* opaque) {
             }
         }
         if (configuration_current) blocked_stage = "authority_refresh";
-        const bool refreshed = configuration_current &&
+        const bool refreshed = context.signed_requests ? time_result == ESP_OK : configuration_current &&
             gs40_test_only_refresh_authority(*context.material, *context.time,
                 *context.clock, *context.random, *context.channel, *context.verifier);
         if (!refreshed) {
@@ -1359,6 +1378,33 @@ void secure_owner_task(void*) {
     Gs40TestOnlyAuthorityLeaseVerifier* test_lease_verifier = g_gs40_test_authority_verifier.get();
     Gs40TestOnlyCloudComposition cloud_composition(*test_material, *test_time, *test_clock);
     auto& bootstrap_channel = cloud_composition.bootstrap_channel;
+#if GS117_SIGNED_REQUESTS
+    // The approved Engineering fixture has a fixed Home and epoch. Release
+    // needs its own provisioned ownership binding and does not use this branch.
+    if (security_link.hub_id() != "hub-e072a1d38d34" ||
+        security_link.home_id() != "gs177-test-product" ||
+        test_material->config().fixture_home_id != security_link.home_id()) {
+        ESP_LOGE(kTag, "Signed Engineering fixture binding mismatch");
+        vTaskDelete(nullptr);
+        return;
+    }
+    SignedFixtureCloudTrust cloud_trust(
+        {security_link.home_id(), security_link.hub_id(), 1}, *test_time);
+    HttpsBackendChannel::SignedHubIdentity signed_identity{
+        security_link.registered_identity_signer(), "hub",
+        security_link.hub_id(), security_link.home_id(), 1,
+        [&security_link, test_time, test_clock]() -> std::int64_t {
+            TrustedHubTimeSnapshot snapshot;
+            return !security_link.faulted() &&
+                test_time->trusted_hub_time(test_clock->now_ms(), snapshot) &&
+                snapshot.trusted ? snapshot.utc_now : 0;
+        }};
+    HttpsBackendChannel cloud_channel(test_material->config().backend_origin,
+                                      test_material->config().backend_ca_pem, signed_identity);
+#else
+    auto& cloud_channel = cloud_composition.cloud_channel;
+    auto& cloud_trust = cloud_composition.trust;
+#endif
     QueueHandle_t config_policy_queue = xQueueCreate(
         1, sizeof(Gs40TestOnlyHouseholdPolicy*));
     QueueHandle_t config_acknowledgement_queue = xQueueCreate(
@@ -1371,13 +1417,14 @@ void secure_owner_task(void*) {
         return;
     }
     CloudAuthorityRefreshContext refresh_context{test_material, test_time,
-        test_clock, test_random, &bootstrap_channel, &cloud_composition.cloud_channel, test_lease_verifier,
-        &cloud_composition.trust, config_policy_queue, config_acknowledgement_queue};
+        test_clock, test_random, &bootstrap_channel, &cloud_channel, test_lease_verifier,
+        &cloud_trust, config_policy_queue, config_acknowledgement_queue, GS117_SIGNED_REQUESTS != 0};
+#if !GS117_SIGNED_REQUESTS
     if (!gs40_test_only_refresh_authority(*test_material, *test_time, *test_clock,
             *test_random, bootstrap_channel, *test_lease_verifier)) {
         ESP_LOGE(kTag, "TEST_ONLY authority bootstrap unavailable; publication remains fenced");
     }
-    auto& cloud_trust = cloud_composition.trust;
+#endif
 #else
     UnprovisionedS3CloudTrust cloud_trust;
 #endif
@@ -1385,7 +1432,6 @@ void secure_owner_task(void*) {
         security_link, runtime, cloud_trust);
     CloudRuntimeAuthoritySource cloud_authority_source(cloud_authority);
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
-    auto& cloud_channel = cloud_composition.cloud_channel;
     bool test_activity_home_ready = false;
     CloudAuthorityBinding initial_rule_binding;
     if (cloud_trust.current_binding(initial_rule_binding)) {
@@ -2518,8 +2564,14 @@ esp_err_t start_runtime_adapter() {
     g_gs40_test_time = std::make_unique<AuthenticatedHubTimeProvider>(
         *g_gs40_test_floor, *g_gs40_test_time_verifier,
         *g_gs40_test_random, *g_gs40_test_clock, time_policy);
+#if GS117_SIGNED_REQUESTS
+    const auto time_result = g_gs40_test_time->start()
+        ? gs40_test_only_recover_time(*g_gs40_test_config, *g_gs40_test_time)
+        : ESP_ERR_INVALID_STATE;
+#else
     const auto time_result = gs40_test_only_bootstrap_time(*g_gs40_test_config,
         *g_gs40_test_floor, *g_gs40_test_time);
+#endif
     const bool fixture_signed_time_ready = time_result == ESP_OK;
     if (!fixture_signed_time_ready) {
         ESP_LOGW(kTag, "TEST_ONLY signed-time bootstrap unavailable; local Hub starts and CloudSync stays fenced: %s",

@@ -13368,3 +13368,11 @@ body, method, path, time and durable replay state. The opt-in TEST_ONLY
 listener mode is not deployed. Live public-key fingerprint binding, Hub
 runtime wiring, signed authority renewal and commercial activation remain
 open. Exact 159/1 lookup returned zero durable rows and caregiver matches.
+
+GS-117 signed HTTPS integration, 2026-12-09: opt-in Engineering S3 runtime
+uses its local registered signing key for CloudSync and desired policy
+fetch/ack. Signed mode skips legacy configuration-envelope renewal and
+certificate-bound authority refresh; the backend verifies current ownership
+on each request. Host HTTPS config/replay checks and affected S3 adapter
+compiles passed. No live activation, physical 159/1 delivery or Android
+verification. Commercial activation remains closed.

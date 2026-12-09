@@ -2,6 +2,7 @@
 #include "cloud_sync/http_backend_transport.hpp"
 #include "firmware/common/security/psa_commissioning_crypto.hpp"
 #include <cstdint>
+#include <functional>
 
 namespace gs::hub::target {
 // Restricted cloud TLS identity. The provider owns the opaque DS context for
@@ -45,7 +46,7 @@ public:
         security::IdentitySigner& signer;
         std::string key_reference, hub, home;
         std::uint64_t epoch;
-        std::int64_t trusted_utc_seconds;
+        std::function<std::int64_t()> trusted_utc_seconds;
     };
     HttpsBackendChannel(std::string origin, std::string trusted_ca,
                         SignedHubIdentity& signed_identity);

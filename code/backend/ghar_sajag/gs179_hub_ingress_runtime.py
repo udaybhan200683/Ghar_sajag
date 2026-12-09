@@ -182,16 +182,20 @@ def _validate_config(config: HubIngressRuntimeConfig) -> tuple[str, str, str]:
         raise ValueError("test_only_hub_ingress_postgres_loopback_required")
     if fields.get("dbname") != "gs179_monitoring" or fields.get("sslmode") != "verify-full":
         raise ValueError("test_only_hub_ingress_postgres_tls_and_database_required")
-    paths = (config.server_cert, config.server_key, config.client_ca)
+    paths = ((config.server_cert, config.server_key) if config.signed_requests
+             else (config.server_cert, config.server_key, config.client_ca))
     if any(path is None for path in paths):
         raise ValueError("hub_ingress_tls_configuration_required")
-    cert_path, key_path, ca_path = (Path(path) for path in paths)
-    for path in (cert_path, key_path, ca_path):
+    cert_path, key_path, *client_paths = (Path(path) for path in paths)
+    for path in (cert_path, key_path, *client_paths):
         if path.is_symlink() or not path.is_file():
             raise ValueError("hub_ingress_tls_material_missing_or_unsafe")
     key_mode = stat.S_IMODE(key_path.stat().st_mode)
     if key_mode & 0o177:
         raise ValueError("hub_ingress_server_key_permissions_must_be_owner_only")
+    if not client_paths:
+        return str(cert_path), str(key_path), ""
+    ca_path = client_paths[0]
     try:
         ca_cert = x509.load_pem_x509_certificate(ca_path.read_bytes())
         if not ca_cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
@@ -240,14 +244,15 @@ class Gs179TestOnlyHubIngressRuntime:
                 if self.trusted_time is None:
                     raise ValueError("explicit_trusted_time_source_required")
                 trusted_now = _trusted_utc(self.trusted_time)
-                ca_cert = x509.load_pem_x509_certificate(Path(ca_path).read_bytes())
-                ca_fingerprint = ca_cert.fingerprint(hashes.SHA256()).hex()
-                if getattr(self.credentials, "ca_fingerprint", None) != ca_fingerprint:
-                    raise ValueError("test_only_client_ca_registry_mismatch")
-
-                scoped_credentials = _ScopedCredentialRegistry(self.credentials, self.config.hub_id)
-                if scoped_credentials.environment != "TEST_ONLY" or scoped_credentials.ca_fingerprint != ca_fingerprint:
-                    raise ValueError("test_only_credential_registry_invalid")
+                scoped_credentials = None
+                if not self.config.signed_requests:
+                    ca_cert = x509.load_pem_x509_certificate(Path(ca_path).read_bytes())
+                    ca_fingerprint = ca_cert.fingerprint(hashes.SHA256()).hex()
+                    if getattr(self.credentials, "ca_fingerprint", None) != ca_fingerprint:
+                        raise ValueError("test_only_client_ca_registry_mismatch")
+                    scoped_credentials = _ScopedCredentialRegistry(self.credentials, self.config.hub_id)
+                    if scoped_credentials.environment != "TEST_ONLY" or scoped_credentials.ca_fingerprint != ca_fingerprint:
+                        raise ValueError("test_only_credential_registry_invalid")
 
                 service = GharSajagService()
                 durable = open_postgres_durable_event_api(

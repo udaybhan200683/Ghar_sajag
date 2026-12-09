@@ -547,13 +547,22 @@ bool gs40_test_only_apply_activity_home(
                                            current_authority);
 }
 
+static bool matches_policy_home(const Gs40TestOnlyRuntimeConfig& config,
+                                const std::string& home) {
+    if (home.empty()) return false;
+#if GS117_SIGNED_REQUESTS
+    if (config.activity_home_id.empty())
+        return config.fixture_home_id_present && config.fixture_home_id == home;
+#endif
+    return config.activity_home_id == home;
+}
+
 Gs40TestOnlyConfigSyncResult gs40_test_only_fetch_household_config(
     const Gs40TestOnlyRuntimeConfig& config,
     const CloudAuthorityBinding& current_authority,
     gs::hub::BackendHttpChannel& channel,
     Gs40TestOnlyHouseholdPolicy& policy) {
-    if (config.activity_home_id.empty() ||
-        config.activity_home_id != current_authority.home_id ||
+    if (!matches_policy_home(config, current_authority.home_id) ||
         current_authority.hub_device_id != config.permanent_hub_id ||
         current_authority.ownership_epoch == 0) {
         return Gs40TestOnlyConfigSyncResult::Rejected;
@@ -588,8 +597,7 @@ bool gs40_test_only_apply_household_config(
     HubRuntime& runtime) {
     const auto& desired = policy.home;
     const auto& current_authority = policy.authority;
-    if (desired.version == 0 || config.activity_home_id.empty() ||
-        config.activity_home_id != current_authority.home_id ||
+    if (desired.version == 0 || !matches_policy_home(config, current_authority.home_id) ||
         current_authority.hub_device_id != config.permanent_hub_id ||
         current_authority.ownership_epoch == 0) return false;
     std::uint16_t timezone_probe = 0;
@@ -619,7 +627,7 @@ bool gs40_test_only_ack_household_config(
     const CloudAuthorityBinding& authority,
     std::uint32_t version,
     gs::hub::BackendHttpChannel& channel) {
-    if (version == 0 || authority.home_id != config.activity_home_id ||
+    if (version == 0 || !matches_policy_home(config, authority.home_id) ||
         authority.hub_device_id != config.permanent_hub_id || authority.ownership_epoch == 0)
         return false;
     const auto ack_path = "/v1/homes/" + authority.home_id + "/config/applied";

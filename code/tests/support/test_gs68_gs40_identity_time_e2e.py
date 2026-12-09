@@ -164,6 +164,56 @@ class Gs68Gs40IdentityTimeE2eTest(unittest.TestCase):
         with self.assertRaisesRegex(CloudClientRejected, "ownership_mismatch"):
             verify(sign())
 
+    def test_signed_https_configuration_without_client_certificate(self):
+        import hashlib
+        import json
+        import ssl
+        import urllib.error
+        import urllib.request
+        from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+        from ghar_sajag.cloud_client_identity import SignedHubRequestVerifier, signed_hub_transcript
+        from ghar_sajag.test_only_mtls_listener import TestOnlyMtlsListener
+        hub, home = PHYSICAL_GS117_HUB, PHYSICAL_GS117_HOME
+        key = ec.generate_private_key(ec.SECP256R1())
+        public = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        # Use an independent fixture row with the actual TEST_ONLY namespace.
+        db = sqlite3.connect(":memory:", check_same_thread=False)
+        db.execute("CREATE TABLE hub_ownership_registry (hub_device_id TEXT, identity_key_fingerprint TEXT,"
+                   "home_id TEXT, installation_epoch INTEGER, state TEXT)")
+        db.execute("INSERT INTO hub_ownership_registry VALUES (?,?,?,?,?)",
+                   (hub, hashlib.sha256(public).hexdigest(), home, 1, "ACTIVE"))
+        db.commit()
+        verifier = SignedHubRequestVerifier(db, environment="TEST_ONLY",
+                                           allowed_binding=(hub, home, 1))
+        verifier.initialize_replay_store()
+        api = SimpleNamespace(service=SimpleNamespace(lock=threading.RLock()),
+                              dispatch=lambda *args, **kwargs: ("200 OK", {"version": 1}))
+        listener = TestOnlyMtlsListener(profile="GS179_TEST_ONLY", api=api,
+            credentials=None, ownership_db=db, server_cert=self.server_cert,
+            server_key=self.server_key, client_ca=None, trusted_time=lambda: self.now,
+            available=lambda: True, signed_requests=verifier)
+        try:
+            path = f"/v1/homes/{home}/config/desired"
+            timestamp, nonce = int(self.now.timestamp()), "1" * 64
+            message = signed_hub_transcript("TEST_ONLY", "GET", path, b"", hub, home,
+                                            1, timestamp, nonce)
+            r, s = decode_dss_signature(key.sign(message, ec.ECDSA(hashes.SHA256())))
+            request = urllib.request.Request(listener.start() + path, headers={
+                "X-GS-Hub": hub, "X-GS-Home": home, "X-GS-Epoch": "1",
+                "X-GS-Time": str(timestamp), "X-GS-Nonce": nonce, "X-GS-Key": public.hex(),
+                "X-GS-Signature": (r.to_bytes(32, "big") + s.to_bytes(32, "big")).hex()})
+            tls = ssl.create_default_context(cafile=str(self.server_root))
+            with urllib.request.urlopen(request, context=tls, timeout=5) as response:
+                self.assertEqual(json.load(response), {"version": 1})
+            with self.assertRaises(urllib.error.HTTPError) as replay:
+                urllib.request.urlopen(request, context=tls, timeout=5)
+            with replay.exception as response:
+                self.assertEqual(response.code, 403)
+        finally:
+            listener.close()
+            db.close()
+
     def test_recovery_listener_restricts_server_authenticated_transport(self):
         import ssl
         import urllib.request

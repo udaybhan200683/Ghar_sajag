@@ -49,17 +49,21 @@ for raw in (Path.home() / '.config/ghar-sajag/gs179-laptop/server.env').read_tex
         cfg[k] = shlex.split(v)[0]
 import subprocess
 bind = subprocess.check_output(['ip', '-4', '-o', 'addr', 'show', 'dev', 'eth0'], text=True).split('inet ')[1].split('/')[0]
-issuer = TestOnlyIssuer(trust / 'physical-issuer.sqlite3', authority=TestOnlyAuthority.for_gs117_fixture(trust / 'physical-test-ca.pem', initialize=False))
-config = HubIngressRuntimeConfig(enabled=True, profile='GS179_TEST_ONLY', dsn=cfg['GS179_LOCAL_SERVER_DSN'], server_cert=service / 'tls/android/server.pem', server_key=service / 'tls/android/server.key', client_ca=trust / 'physical-client-ca.pem', hub_id='hub-e072a1d38d34', home_id='gs177-test-product', installation_epoch=1, bind_host=bind, port=8445, allow_private_bind=True)
+signed_requests = os.environ.get('GS117_SIGNED_REQUESTS') == 'ON'
+issuer = None if signed_requests else TestOnlyIssuer(
+    trust / 'physical-issuer.sqlite3',
+    authority=TestOnlyAuthority.for_gs117_fixture(trust / 'physical-test-ca.pem', initialize=False))
+config = HubIngressRuntimeConfig(enabled=True, profile='GS179_TEST_ONLY', dsn=cfg['GS179_LOCAL_SERVER_DSN'], server_cert=service / 'tls/android/server.pem', server_key=service / 'tls/android/server.key', client_ca=trust / 'physical-client-ca.pem', hub_id='hub-e072a1d38d34', home_id='gs177-test-product', installation_epoch=1, bind_host=bind, port=8445, allow_private_bind=True, signed_requests=signed_requests)
 trace = state / 'real-hub-ingress-trace.jsonl'
 import importlib.util
 configuration_template_path = Path('/home/udaybhan/.local/state/ghar-sajag/gs117-tc001/standing-readiness-prepared/gs117-protected-bootstrap-development-v25.py')
-if hashlib.sha256(configuration_template_path.read_bytes()).hexdigest() != '7fef648b2b1e06a935fe24415d560412272aaf376f932d183c09630a71d54377':
-    raise ValueError('REVIEWED_RUNTIME_TEMPLATE_CHANGED')
-spec = importlib.util.spec_from_file_location('gs117_runtime_template', configuration_template_path)
-template = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(template)
-configuration_fields = template.runtime_configuration_fields()
+if not signed_requests:
+    if hashlib.sha256(configuration_template_path.read_bytes()).hexdigest() != '7fef648b2b1e06a935fe24415d560412272aaf376f932d183c09630a71d54377':
+        raise ValueError('REVIEWED_RUNTIME_TEMPLATE_CHANGED')
+    spec = importlib.util.spec_from_file_location('gs117_runtime_template', configuration_template_path)
+    template = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(template)
+    configuration_fields = template.runtime_configuration_fields()
 holder = {}
 stop = threading.Event()
 signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -72,13 +76,17 @@ def result(route, request, status, response):
         f.flush()
         os.fsync(f.fileno())
     print(json.dumps(row), flush=True)
-runtime = start_gs179_test_only_hub_ingress(config, credentials=issuer, trusted_time=trusted, authority_refresh=lambda peer, body: holder['authority'].refresh(peer, body), on_result=result)
-holder['authority'] = AuthorityService(issuer, runtime.durable_api.db, runtime.durable_api.api.service.lock, clock=lambda: trusted.current_utc().timestamp(), enabled=True, signer=load('physical-authority-signing-private.pem'), configuration_fields=configuration_fields, configuration_signer=load('config-root-private.pem'), configuration_home_id='gs177-test-product')
+runtime = start_gs179_test_only_hub_ingress(config, credentials=issuer,
+    trusted_time=trusted, authority_refresh=None if signed_requests else
+    lambda peer, body: holder['authority'].refresh(peer, body), on_result=result)
+if issuer is not None:
+    holder['authority'] = AuthorityService(issuer, runtime.durable_api.db, runtime.durable_api.api.service.lock, clock=lambda: trusted.current_utc().timestamp(), enabled=True, signer=load('physical-authority-signing-private.pem'), configuration_fields=configuration_fields, configuration_signer=load('config-root-private.pem'), configuration_home_id='gs177-test-product')
 try:
     print(json.dumps({'event': 'READY', 'pid': os.getpid(), 'status': runtime.status(), 'time_source': 'EXPLICIT_OWNER_APPROVED_SIGNED_GS68_TEST_ONLY_AUTHORITY'}), flush=True)
     while not stop.wait(2):
         (state / 'ingress-runtime-status.json').write_text(json.dumps({'pid': os.getpid(), 'at': datetime.now(timezone.utc).isoformat(), 'status': runtime.status()}))
 finally:
     runtime.close()
-    issuer.close()
+    if issuer is not None:
+        issuer.close()
     print('GS117_BOUNDED_INGRESS_STOPPED', flush=True)

@@ -760,3 +760,25 @@ host verification passed for the listener scope and replay/ownership checks.
 The signed runtime is undeployed. Hub runtime composition and the GS40
 authority/configuration path still depend on the certificate-bound lease.
 No physical operation or event retry was performed.
+
+### 2026-12-09 — lease-free Engineering CloudSync integration
+
+The explicit GS117_SIGNED_REQUESTS=ON Engineering build selects the existing
+HTTPS signed channel for CloudSync, desired household configuration and its
+applied acknowledgement. A trusted time snapshot is taken for each request.
+Durable original owner/enrollment checks remain, and the backend authorizes
+every request against its active ownership record. The signed branch skips
+legacy envelope-window renewal and certificate-bound authority refresh.
+The fixture binding remains exact to the provisioned Home, Hub and epoch 1.
+The old signed bootstrap is still required after a cold start because the
+Engineering Wi-Fi/transport configuration is RAM-only. Autonomous restart
+without that bootstrap and commercial deployment are not verified.
+
+The existing ingress launcher has an explicit signed mode. Default legacy
+mTLS remains unchanged. Signed mode uses the same backend and route with
+server TLS, no client issuer, and the persistent nonce table. Do not switch
+live ingress or flash without the reviewed activation procedure. Affected
+Engineering target adapter compilation and two focused host checks passed,
+including HTTPS configuration GET without a client certificate and rejection
+of a repeated signed request. Latest exact 159/1 lookup was zero durable and
+caregiver rows. No replacement injection or phone check.

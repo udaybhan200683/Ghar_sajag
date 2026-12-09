@@ -14,6 +14,15 @@ if (( $# > 1 )); then
     exit 2
 fi
 profile="${1:-engineering}"
+signed_requests="${GS117_SIGNED_REQUESTS:-OFF}"
+if [[ "$signed_requests" != ON && "$signed_requests" != OFF ]]; then
+    echo "GS117_SIGNED_REQUESTS must be ON or OFF" >&2
+    exit 2
+fi
+if [[ "$profile" == release && "$signed_requests" == ON ]]; then
+    echo "Signed fixture mode is Engineering only" >&2
+    exit 2
+fi
 case "$profile" in
     engineering|release) ;;
     *)
@@ -228,11 +237,13 @@ if [[ "$profile" == "engineering" ]]; then
     fi
     cmake_args+=(
         -D GS40_TEST_ONLY_CLOUDSYNC=ON
+        -D "GS117_SIGNED_REQUESTS=$signed_requests"
         -D "GS40_TEST_ONLY_CONFIG_ROOT_DER=$config_root"
     )
 else
     cmake_args+=(
         -D GS40_TEST_ONLY_CLOUDSYNC=OFF
+        -D GS117_SIGNED_REQUESTS=OFF
         -D GS40_TEST_ONLY_CONFIG_ROOT_DER=
     )
 fi
