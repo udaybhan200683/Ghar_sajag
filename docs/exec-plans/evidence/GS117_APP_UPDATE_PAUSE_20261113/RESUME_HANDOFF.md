@@ -471,3 +471,31 @@ The seven-entry outbox partition contract passed. Diagnostic application
 SHA-256 `0aab74d02eaac4a415f5e9bf3b9f11db556bccea581e3b8786eb8f001283db4e`.
 The build did not access either board. Both registered USB serials remain
 visible on COM4 and COM10.
+
+### 2026-12-09 — channel alignment check
+
+Windows currently reports its Airtel_Agrim station on channel 6. This is a
+host observation only. The S3 startup capture reported channel 6 from
+`esp_wifi_get_channel()` at ESP-NOW initialization and again at Hub owner start.
+The C3 portal trace contains one truncated Hello attempt on channel 1, with
+no correlated driver send result, live peer readback or S3 receive record.
+Current board channels, S3 AP association channel and any association-time
+channel change remain unverified.
+
+Both firmware adapters configure ESP-NOW peers on `WIFI_IF_STA` with peer
+channel 0, which follows the local radio channel. C3 already walks channels
+1–13 with bounded retry backoff and pins the channel only after accepting an
+authenticated challenge. In-service loss of authenticated contact can restart
+that search without re-enrollment. A single channel-1 attempt is consistent
+with an ordinary sweep. Historical session 127 completed an authenticated
+rejoin on channel 7. At the 60-second retry cap a full sweep can take around
+13 minutes, so a short capture without same-channel attempts cannot exclude
+radio reception. Use the installed firmware and correlate the C3 attempt,
+actual channel and peer with the S3 callback, owner and challenge records.
+
+The existing `--observe-once` command still stopped before opening serial
+with `one_use_read_only_observation_approval_missing_or_consumed`. Its
+validator pins the historical October 26 grant. Resume from an already-owned
+passive stream or a supported successor receipt covering the serial-open
+reset risk. No firmware or configuration change is justified by current
+evidence. No motion run or fresh EventKey.

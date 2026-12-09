@@ -13304,3 +13304,10 @@ does not classify the C3 session-159 Hello. The live observer returned
 ports. Added redacted Engineering Hello outcomes at the existing S3 handler.
 Focused `rejoin-host-test` passed. No C3 deployment or new EventKey. See
 the GS-117 handoff for the exact captures and observation dependency.
+
+GS-117 channel check, 2026-12-09: Windows Airtel_Agrim is on channel 6.
+Earlier S3 radio readbacks also show channel 6. The isolated C3 channel-1
+Hello trace can be part of the existing authenticated channel sweep. No
+same-window board readback or peer evidence confirms a mismatch. The
+maintained serial observer remains stopped on its missing or consumed
+reset-risk receipt. No flash, configuration change, or fresh event.
