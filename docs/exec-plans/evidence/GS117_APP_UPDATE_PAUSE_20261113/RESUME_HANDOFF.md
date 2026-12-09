@@ -858,3 +858,29 @@ No replacement event or fabricated backend row was used. Windows ADB returned
 an empty device list and the existing install receipt failed the fixture
 freshness/identity gate. Android remains NOT_RUN pending the registered
 handset and verified installation. GS-117 remains In Progress.
+
+### 2026-12-09 — original 159/1 visible after Android process restart
+
+After the operator reported a physical S3 power cycle, exact Windows USB
+enumeration matched the registered S3 and C3 serials. The existing signed
+Engineering controller was restarted because its previous worker was down.
+With no new serial bootstrap or credential activation, the signed HTTPS
+listener returned HTTP 200 for repeated S3 desired-config requests beginning
+at 17:06:00 UTC. This observes recovery across the reported device power cycle
+and service outage. No event was injected.
+
+The registered Motorola handset showed original EventKey
+`c3-146393c5d158 / bedroom / 159 / 1` in Reports for `gs177-test-product`
+with the API connected, label Motion recorded, Bedroom, TEST_ONLY, and local
+time 20:21:46. The same result was directly observed after force-stopping and
+reopening the APK. The exact key appeared once in each captured UI tree.
+Installed discoverytest APK version `0.4.0-connected-lite-staging` (code 3)
+matched the recorded APK SHA-256. Both screenshots, UI trees and exact
+backend output are in the private physical evidence directory
+`physical-159-1-reopen.ryZiwzuA`. The final exact check still found one
+PostgreSQL commit and one caregiver API match. The recorded projection uses
+commit time as its displayed event time and marks source freshness STALE.
+
+The original USB-to-installed-APK milestone passed. GS-117 remains In Progress
+for genuine PIR, remaining recovery/replay scenarios, five-run and endurance
+qualification. Commercial qualification remains open.
