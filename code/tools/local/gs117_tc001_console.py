@@ -36,6 +36,7 @@ STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
+PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-2-observe"
 S3_PUBLICATION_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-s3-publication-observe"
 S3_PUBLICATION_OBSERVATION_SCOPE = "COM10 passive serial only; one open; reset risk accepted"
 CAMPAIGN_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/five-run-campaign-approval.json"
@@ -110,7 +111,8 @@ def read_only_observe_approval(path: Path) -> dict:
             approval.get("profile") != "GS179_TEST_ONLY" or
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
-                PAIRED_REJOIN_OBSERVATION_REF, S3_PUBLICATION_OBSERVATION_REF) or
+                PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
+                S3_PUBLICATION_OBSERVATION_REF) or
             approval.get("approval_scope") != (S3_PUBLICATION_OBSERVATION_SCOPE if s3_only else
             "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted") or
             approval.get("serial_open_reset_risk_accepted") is not True or
@@ -1634,7 +1636,8 @@ class Controller:
             report["approval_receipt_consumed"] = True
 
             try:
-                if approval["approval_ref"] == PAIRED_REJOIN_OBSERVATION_REF:
+                if approval["approval_ref"] in (PAIRED_REJOIN_OBSERVATION_REF,
+                                                PAIRED_159_2_OBSERVATION_REF):
                     boards["observation_seconds"] = 60
                 observed = powershell("ObserveS3" if s3_only else "Observe", boards)
             except Exception as error:
