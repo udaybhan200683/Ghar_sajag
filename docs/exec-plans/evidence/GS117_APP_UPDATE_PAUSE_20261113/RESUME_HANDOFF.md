@@ -555,3 +555,36 @@ validity and authority refresh. The first failed substep remains unverified.
 No source or firmware behavior was changed. Keep this EventKey as the recovery
 target and verify its exact commit and caregiver projection before APK
 observation. No second motion was injected.
+
+### 2026-12-09 — 159/1 publication recovery investigation
+
+The repeated exact-key query for `c3-146393c5d158 / bedroom / 159 / 1`
+returned zero durable rows and zero caregiver matches while the active ingress
+listener reported no authenticated Hub or connection and its HTTP trace had
+no calls since restoration. The installed firmware remains unchanged.
+
+HubRuntime commits the journal before issuing its normal durable ACK.
+CloudSync selects incomplete journal entries and records completion only
+for an authenticated matching COMMITTED reply. The class-0 ACK supports
+durable admission under that contract. It does not independently establish
+current flash retention, queue selection or absence of a storage fault. The
+available outbox snapshots predate this event. Current retention is unverified
+and loss is not established.
+
+Configuration recovery already uses the enrolled bootstrap TLS identity
+with trusted time independent of the current configuration window. It accepts
+only an authenticated same-identity renewal with newer generation and bounded
+expiry. No Hub HTTP request has been observed, so the deployed path has not
+exposed enough evidence to distinguish signed-time delivery/proof, an invalid
+trusted snapshot or configuration state, or pre-HTTP transport/TLS failure.
+
+Added stage and signed-time error to the existing TEST_ONLY publication
+fence diagnostic without changing any authorization or retry decisions.
+GS40 bootstrap host checks 201 PASS, S3 Engineering adapter target compile
+PASS, and the focused lost-reply/catch-up/restarts host test PASS (300
+completed fixture events, three duplicate responses, zero pending). These
+are host and compile results. Physical retention and recovery remain
+unverified. No hardware operation or service restart in this follow-up.
+Continue the same event after authorized target-side inspection establishes
+the first failed substep and the current journal/outbox state. No replacement
+injection or APK acceptance.

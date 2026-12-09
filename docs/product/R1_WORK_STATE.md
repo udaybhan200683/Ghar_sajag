@@ -13328,3 +13328,12 @@ counts were zero after 66 checks over 181 seconds. No Hub HTTP request
 reached ingress in that window. The local Windows signed-time probe passed
 but the exact target publication-fence substep remains unverified. Preserve
 and follow this original EventKey. Android was not reached.
+
+GS-117 159/1 follow-up, 2026-12-09: exact PostgreSQL and caregiver matches
+remain zero, and active ingress has no authenticated Hub or HTTP request.
+Verified the durable-before-ACK and authenticated COMMITTED-before-completion
+source contracts. Actual 159/1 outbox retention is unverified. Added S3
+Engineering publication-fence stage and signed-time return code diagnostics.
+Focused GS40, lost-reply/restart host checks and S3 adapter compile passed.
+The diagnostic is undeployed. Preserve 159/1 pending authorized inspection
+and recovery. Android remains NOT_RUN.

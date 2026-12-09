@@ -302,12 +302,15 @@ void cloud_authority_refresh_task(void* opaque) {
         const auto time_result =
             gs40_test_only_recover_time(context.material->config(), *context.time);
         bool configuration_current = false;
+        const char* blocked_stage = "signed_time";
         if (time_result == ESP_OK) {
+            blocked_stage = "trusted_time_snapshot";
             const auto now_ms = context.clock->now_ms();
             TrustedHubTimeSnapshot snapshot;
             if (context.time->trusted_hub_time(now_ms, snapshot) &&
                     snapshot.trusted && snapshot.utc_now > 0) {
                 const auto utc = static_cast<std::uint64_t>(snapshot.utc_now);
+                blocked_stage = "configuration_validity";
                 auto window = context.material->configuration_window();
                 const bool renewal_due = window.expiry_utc <= utc ||
                     window.expiry_utc - utc <= 300;
@@ -323,18 +326,21 @@ void cloud_authority_refresh_task(void* opaque) {
                         configuration_retry = std::min(configuration_retry + 1U, 2U);
                         next_configuration_attempt_ms = context.clock->now_ms() + delay_ms;
                         ESP_LOGW(kTag, "TEST_ONLY configuration renewal pending; bounded retry");
+                        blocked_stage = "configuration_renewal";
                     }
                     window = context.material->configuration_window();
                 }
                 configuration_current = window.expiry_utc > utc;
             }
         }
+        if (configuration_current) blocked_stage = "authority_refresh";
         const bool refreshed = configuration_current &&
             gs40_test_only_refresh_authority(*context.material, *context.time,
                 *context.clock, *context.random, *context.channel, *context.verifier);
         if (!refreshed) {
             context.material->invalidate();
-            ESP_LOGE(kTag, "TEST_ONLY time/authority refresh failed; publication fenced");
+            ESP_LOGE(kTag, "TEST_ONLY time/authority refresh failed; publication fenced stage=%s signed_time=%s",
+                     blocked_stage, esp_err_to_name(time_result));
         } else if (context.trust != nullptr && context.policy_queue != nullptr &&
                    context.acknowledgement_queue != nullptr) {
             CloudAuthorityBinding current;
