@@ -1,5 +1,6 @@
 #pragma once
 #include "cloud_sync/http_backend_transport.hpp"
+#include "firmware/common/security/psa_commissioning_crypto.hpp"
 #include <cstdint>
 
 namespace gs::hub::target {
@@ -40,6 +41,14 @@ public:
 // refuses all requests. Production Hub middleware/provisioning remains a gate.
 class HttpsBackendChannel final : public BackendHttpChannel {
 public:
+    struct SignedHubIdentity {
+        security::IdentitySigner& signer;
+        std::string key_reference, hub, home;
+        std::uint64_t epoch;
+        std::int64_t trusted_utc_seconds;
+    };
+    HttpsBackendChannel(std::string origin, std::string trusted_ca,
+                        SignedHubIdentity& signed_identity);
     HttpsBackendChannel(std::string origin, std::string trusted_ca,
                         std::string authorization);
     HttpsBackendChannel(std::string origin, std::string trusted_ca,
@@ -52,5 +61,6 @@ private:
                                 bool get_request);
     std::string origin_, trusted_ca_, authorization_;
     CloudTlsIdentityProvider* cloud_identity_{nullptr};
+    SignedHubIdentity* signed_identity_{nullptr};
 };
 }

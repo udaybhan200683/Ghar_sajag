@@ -2036,3 +2036,13 @@ authority. Automatic firmware rollback and release qualification remain separate
 Requirement approved; implementation/installed qualification must be reported
 independently. Current Airtel_Agrim absence is an environmental outage, not a
 reason to change the reserved endpoint, trust roots, Home or allowed network.
+
+### 2026-12-09 — GS-117 approved signed Hub requests
+
+The owner approved HTTPS server authentication and signed requests under the
+registered device key as the successor to mandatory Hub client TLS certificates.
+Registration has no scheduled expiry. Current ownership, Home, epoch, explicit
+revocation and authorized key rotation still govern access. Request freshness
+is independent of registration lifetime. Engineering and commercial trust
+remain separate. The older certificate issuance and recovery work remains
+historical and existing mTLS stays active until verified migration.

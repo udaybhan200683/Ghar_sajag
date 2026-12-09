@@ -117,6 +117,48 @@ class Gs68Gs40IdentityTimeE2eTest(unittest.TestCase):
                            node_health_status=self.health)
         self.body = self._body(self.backend_clock[0] - 2, revision=1)
 
+    def test_signed_hub_request_rechecks_registration_and_persists_replay(self):
+        import hashlib
+        from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+        from ghar_sajag.cloud_client_identity import SignedHubRequestVerifier, signed_hub_transcript
+        key = ec.generate_private_key(ec.SECP256R1())
+        public = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        self.db.execute("UPDATE hub_ownership_registry SET identity_key_fingerprint=? WHERE hub_device_id=?",
+                        (hashlib.sha256(public).hexdigest(), HUB_ID))
+        verifier = SignedHubRequestVerifier(self.db, environment="TEST_ONLY")
+        verifier.initialize_replay_store()
+        args = dict(method="POST", path="/v1/homes/home-a/events", body=b"{}",
+                    hub=HUB_ID, home="home-a", epoch=1, timestamp=int(self.now.timestamp()),
+                    nonce="a" * 64)
+        def sign(environment="TEST_ONLY"):
+            r, s = decode_dss_signature(key.sign(signed_hub_transcript(environment, **args),
+                                                 ec.ECDSA(hashes.SHA256())))
+            return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        def verify(signature):
+            return verifier.verify(**args, public_key=public, signature=signature,
+                                   trusted_now=self.now)
+        signature = sign()
+        args["body"] = b'{"changed":true}'
+        with self.assertRaisesRegex(CloudClientRejected, "invalid_hub_request_signature"):
+            verify(signature)
+        with self.assertRaisesRegex(CloudClientRejected, "invalid_hub_request_signature"):
+            verify(sign("COMMERCIAL"))
+        context = verify(sign())
+        self.assertTrue(context.device_authenticated)
+        self.assertFalse(context.certificate_chain_verified)
+        verifier = SignedHubRequestVerifier(self.db, environment="TEST_ONLY")
+        with self.assertRaisesRegex(CloudClientRejected, "signed_request_replay"):
+            verify(sign())
+        args.update(nonce="b" * 64, epoch=2)
+        with self.assertRaisesRegex(CloudClientRejected, "ownership_mismatch"):
+            verify(sign())
+        self.db.execute("UPDATE hub_ownership_registry SET state='REVOKED' WHERE hub_device_id=?",
+                        (HUB_ID,))
+        args["epoch"] = 1
+        with self.assertRaisesRegex(CloudClientRejected, "ownership_mismatch"):
+            verify(sign())
+
     def test_recovery_listener_restricts_server_authenticated_transport(self):
         import ssl
         import urllib.request

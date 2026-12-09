@@ -13361,3 +13361,10 @@ separate Engineering and commercial trust. Added and host-tested GS168
 durable successor staging and transactional mTLS cutover. Target credential
 activation, post-expiry recovery, proactive scheduling and commercial
 integration remain open. No live credential mutation or 159/1 delivery.
+
+GS-117 signed Hub request transition: source adds P-256 request signing in
+the HTTPS adapter and a backend verifier bound to active ownership, exact
+body, method, path, time and durable replay state. The opt-in TEST_ONLY
+listener mode is not deployed. Live public-key fingerprint binding, Hub
+runtime wiring, signed authority renewal and commercial activation remain
+open. Exact 159/1 lookup returned zero durable rows and caregiver matches.

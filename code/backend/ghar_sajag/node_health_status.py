@@ -39,7 +39,7 @@ class NodeHealthStatusStore:
     def ingest(self, context: VerifiedHubContext, requested_home: str,
                body: dict, backend_received_at: int) -> dict:
         if (not isinstance(context, VerifiedHubContext) or
-            not context.certificate_chain_verified or
+            not context.device_authenticated or
             context.time_readiness is not TimeReadiness.TRUSTED):
             raise NodeHealthRejected("verified_hub_and_trusted_time_required")
         if requested_home != context.home_id:

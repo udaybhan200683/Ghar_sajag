@@ -22,7 +22,7 @@ import time
 from typing import Callable
 from urllib.parse import urlsplit
 
-from .cloud_client_identity import TimeReadiness, authorize_cloud_tls_context
+from .cloud_client_identity import SignedHubRequestVerifier, TimeReadiness, authorize_cloud_tls_context
 from .configuration_repository import ConfigurationConflict
 from .durable_commit import EventCommitConflict
 from .hub_rule_decisions import HubDecisionConflict
@@ -165,7 +165,8 @@ class TestOnlyMtlsListener:
                  allow_private_bind: bool = False,
                  on_result: Callable[[str, dict, int, object], None] | None = None,
                  drop_response: Callable[[str, dict, int, object], bool] | None = None,
-                 recovery_only: Callable[[dict], dict] | None = None):
+                 recovery_only: Callable[[dict], dict] | None = None,
+                 signed_requests: SignedHubRequestVerifier | None = None):
         if profile != "GS179_TEST_ONLY":
             raise ValueError("explicit_gs179_test_only_profile_required")
         if not callable(trusted_time) or not (0 < max_request_bytes <= 16_384):
@@ -190,7 +191,12 @@ class TestOnlyMtlsListener:
         _validate_bind_host(bind_host, allow_private_bind)
         if recovery_only is not None and (not callable(recovery_only) or authority_refresh is not None):
             raise ValueError("invalid_test_recovery_listener_configuration")
-        for path in ((server_cert, server_key) if recovery_only is not None
+        if signed_requests is not None and (
+                not isinstance(signed_requests, SignedHubRequestVerifier) or
+                signed_requests.environment != "TEST_ONLY" or signed_requests.db is not ownership_db or
+                recovery_only is not None or authority_refresh is not None):
+            raise ValueError("invalid_test_signed_listener_configuration")
+        for path in ((server_cert, server_key) if recovery_only is not None or signed_requests is not None
                      else (server_cert, server_key, client_ca)):
             if not Path(path).is_file():
                 raise ValueError("test_listener_tls_material_missing")
@@ -198,7 +204,7 @@ class TestOnlyMtlsListener:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = tls.maximum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(str(server_cert), str(server_key))
-        if recovery_only is None:
+        if recovery_only is None and signed_requests is None:
             tls.verify_mode = ssl.CERT_REQUIRED
             tls.load_verify_locations(cafile=str(client_ca))
 
@@ -221,6 +227,22 @@ class TestOnlyMtlsListener:
             protocol_version = "HTTP/1.1"
             server_version = "GS179-TestOnly"
             sys_version = ""
+
+            def _signed_context(self, path, raw, now):
+                names = ("Hub", "Home", "Epoch", "Time", "Nonce", "Key", "Signature")
+                values = [self.headers.get_all("X-GS-" + name) or [] for name in names]
+                if any(len(value) != 1 or len(value[0]) > 130 for value in values):
+                    raise PermissionError("invalid_signed_request_headers")
+                hub, home, epoch, timestamp, nonce, key, signature = (value[0] for value in values)
+                if any(re.fullmatch(r"[1-9][0-9]{0,17}", value) is None for value in (epoch, timestamp)):
+                    raise PermissionError("invalid_signed_request_headers")
+                if re.fullmatch(r"[0-9a-f]{130}", key) is None or re.fullmatch(r"[0-9a-f]{128}", signature) is None:
+                    raise PermissionError("invalid_signed_request_headers")
+                if not _trusted_time_ready(now) or not is_gs179_test_hub_home(hub, home):
+                    raise PermissionError("signed_request_scope_unavailable")
+                return signed_requests.verify(method=self.command, path=path, body=raw,
+                    hub=hub, home=home, epoch=int(epoch), timestamp=int(timestamp), nonce=nonce,
+                    public_key=bytes.fromhex(key), signature=bytes.fromhex(signature), trusted_now=now)
 
             def log_message(self, _format, *_args):
                 # Avoid logging request payloads, credentials, or identifiers.
@@ -299,13 +321,14 @@ class TestOnlyMtlsListener:
                     # rechecks Home/epoch/enrollment inside its DB transaction.
                     with listener.api.service.lock:
                         now = listener.trusted_time()
-                        context = authorize_cloud_tls_context(
+                        context = (self._signed_context(request_path.path, raw, now)
+                                   if signed_requests is not None else authorize_cloud_tls_context(
                             self.connection, trusted_now=now,
                             time_readiness=(TimeReadiness.TRUSTED if _trusted_time_ready(now)
                                             else TimeReadiness.UNTRUSTED),
                             credentials=listener.credentials,
                             ownership_db=listener.ownership_db,
-                        )
+                        ))
                         if not is_gs179_test_hub_home(
                                 context.permanent_hub_id, context.home_id):
                             raise PermissionError("test_only_identity_required")
@@ -393,13 +416,14 @@ class TestOnlyMtlsListener:
                 try:
                     with listener.api.service.lock:
                         now = listener.trusted_time()
-                        context = authorize_cloud_tls_context(
+                        context = (self._signed_context(request_path.path, b"", now)
+                                   if signed_requests is not None else authorize_cloud_tls_context(
                             self.connection, trusted_now=now,
                             time_readiness=(TimeReadiness.TRUSTED if _trusted_time_ready(now)
                                             else TimeReadiness.UNTRUSTED),
                             credentials=listener.credentials,
                             ownership_db=listener.ownership_db,
-                        )
+                        ))
                         if not is_gs179_test_hub_home(
                                 context.permanent_hub_id, context.home_id):
                             raise PermissionError("test_only_identity_required")

@@ -202,9 +202,10 @@ class PostgresConfigurationRepository:
                 not self._identifier(context.permanent_hub_id) or
                 context.home_id != home_id or type(context.installation_epoch) is not int or
                 context.installation_epoch <= 0 or
-                self._FINGERPRINT.fullmatch(context.certificate_fingerprint_sha256 or "") is None or
+                (context.certificate_chain_verified and
+                 self._FINGERPRINT.fullmatch(context.certificate_fingerprint_sha256 or "") is None) or
                 self._FINGERPRINT.fullmatch(context.ownership_fingerprint_sha256 or "") is None or
-                context.certificate_chain_verified is not True or
+                not context.device_authenticated or
                 context.time_readiness is not TimeReadiness.TRUSTED):
             raise ConfigurationDenied("verified_current_hub_context_required")
         if self.authorize_hub_configuration is None:

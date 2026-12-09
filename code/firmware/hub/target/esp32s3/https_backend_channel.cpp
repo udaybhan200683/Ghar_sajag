@@ -5,6 +5,7 @@
 #include <string_view>
 #if defined(ESP_PLATFORM)
 #include "esp_log.h"
+#include "psa/crypto.h"
 #include <sys/time.h>
 #include <time.h>
 #endif
@@ -16,6 +17,25 @@
 
 namespace gs::hub::target {
 namespace {
+#ifdef ESP_PLATFORM
+template<class Bytes>
+std::string request_hex(const Bytes& bytes) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    for (auto byte : bytes) {
+        out += digits[byte >> 4];
+        out += digits[byte & 15];
+    }
+    return out;
+}
+
+bool request_sha256(const std::string& text, security::Key32& digest) {
+    std::size_t length = 0;
+    return psa_hash_compute(PSA_ALG_SHA_256,
+        reinterpret_cast<const std::uint8_t*>(text.data()), text.size(),
+        digest.data(), digest.size(), &length) == PSA_SUCCESS && length == digest.size();
+}
+#endif
 bool home_route(const std::string& path, std::string_view suffix) {
     constexpr std::string_view prefix = "/v1/homes/";
     if (path.size() <= prefix.size() + suffix.size() ||
@@ -56,10 +76,14 @@ HttpsBackendChannel::~HttpsBackendChannel() {
     volatile char* secret = authorization_.data();
     for (std::size_t i = 0; i < authorization_.size(); ++i) secret[i] = 0;
 }
+HttpsBackendChannel::HttpsBackendChannel(std::string origin, std::string trusted_ca,
+                                         SignedHubIdentity& identity)
+    : origin_(std::move(origin)), trusted_ca_(std::move(trusted_ca)), signed_identity_(&identity) {}
 BackendHttpResponse HttpsBackendChannel::post(const std::string& path, const std::string& body) {
     return request(path, body, false);
 }
 BackendHttpResponse HttpsBackendChannel::get(const std::string& path) {
+    if (signed_identity_ != nullptr) return request(path, {}, true);
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     return request(path, {}, true);
 #else
@@ -167,21 +191,23 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
     if (origin_.compare(0, 8, "https://") != 0 || origin_.size() > 256 ||
         origin_.size() == 8 || origin_.find_first_of("/@?#\r\n", 8) != std::string::npos ||
         trusted_ca_.empty() || trusted_ca_.size() > 8192 ||
-        (cloud_identity_ == nullptr && authorization_.empty()) ||
+        (cloud_identity_ == nullptr && signed_identity_ == nullptr && authorization_.empty()) ||
         authorization_.size() > 1024 || authorization_.find_first_of("\r\n") != std::string::npos ||
         (!ordinary_home_post_path && !test_authority_path &&
+         !(signed_identity_ && home_route(path, get_request ? "/config/desired" : "/config/applied")) &&
          !test_configuration_path && !test_configuration_ack_path) ||
-        (get_request && !test_configuration_path) || path.size() > 128 ||
+        (get_request && !test_configuration_path && !signed_identity_) || path.size() > 128 ||
         (get_request ? !body.empty() : body.empty()) ||
         body.size() > HttpBackendTransport::kMaximumRequestBytes) return result;
 #if defined(ESP_PLATFORM)
-    if (cloud_identity_ != nullptr) {
+    if (cloud_identity_ != nullptr || signed_identity_ != nullptr) {
         // ESP-TLS validates X.509 validity using the system clock. Set that
         // clock only from the provider's authenticated snapshot; unauthenticated
         // SNTP/wall-clock values never establish readiness or this TLS time.
-        const auto trusted_time = static_cast<time_t>(identity.trusted_utc_seconds);
+        const auto utc = signed_identity_ ? signed_identity_->trusted_utc_seconds : identity.trusted_utc_seconds;
+        const auto trusted_time = static_cast<time_t>(utc);
         if (trusted_time <= 0 ||
-            static_cast<std::int64_t>(trusted_time) != identity.trusted_utc_seconds)
+            static_cast<std::int64_t>(trusted_time) != utc)
             return result;
         timeval tv{};
         tv.tv_sec = trusted_time;
@@ -225,8 +251,47 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         esp_http_client_handle_t client;
         ~Cleanup() { esp_http_client_close(client); esp_http_client_cleanup(client); }
     } cleanup{client};
+    if (signed_identity_ != nullptr) {
+#ifdef ESP_PLATFORM
+        auto& s = *signed_identity_;
+        if (!home_route("/v1/homes/" + s.home + "/events", "/events") ||
+            !home_route("/v1/homes/" + s.hub + "/events", "/events") ||
+            path.compare(0, s.home.size() + 11, "/v1/homes/" + s.home + "/") != 0 ||
+            s.epoch == 0 || s.trusted_utc_seconds <= 0) return result;
+        security::Key32 body_hash{}, digest{}, nonce{};
+        security::P256PublicKey key{};
+        security::P256Signature signature{};
+        if (!request_sha256(body, body_hash) ||
+            psa_generate_random(nonce.data(), nonce.size()) != PSA_SUCCESS ||
+            !s.signer.public_key(s.key_reference, key)) return result;
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        const std::string environment = "TEST_ONLY";
+#else
+        const std::string environment = "COMMERCIAL";
+#endif
+        const auto epoch = std::to_string(s.epoch);
+        const auto timestamp = std::to_string(s.trusted_utc_seconds);
+        const auto nonce_hex = request_hex(nonce);
+        const auto transcript = "GS-HUB-REQUEST-V1\n" + environment + "\n" +
+            (get_request ? "GET" : "POST") + "\n" + path + "\n" + request_hex(body_hash) +
+            "\n" + s.hub + "\n" + s.home + "\n" + epoch + "\n" + timestamp + "\n" + nonce_hex;
+        if (!request_sha256(transcript, digest) ||
+            !s.signer.sign_hash(s.key_reference, digest, signature)) return result;
+        const auto key_hex = request_hex(key);
+        const auto signature_hex = request_hex(signature);
+        const std::pair<const char*, const std::string*> headers[] = {
+            {"X-GS-Hub", &s.hub}, {"X-GS-Home", &s.home}, {"X-GS-Epoch", &epoch},
+            {"X-GS-Time", &timestamp}, {"X-GS-Nonce", &nonce_hex},
+            {"X-GS-Key", &key_hex}, {"X-GS-Signature", &signature_hex}};
+        for (const auto& header : headers)
+            if (esp_http_client_set_header(client, header.first, header.second->c_str()) != ESP_OK)
+                return result;
+#else
+        return result;
+#endif
+    }
     if ((!get_request && esp_http_client_set_header(client, "Content-Type", "application/json") != ESP_OK) ||
-        (cloud_identity_ == nullptr &&
+        (cloud_identity_ == nullptr && signed_identity_ == nullptr &&
          esp_http_client_set_header(client, "Authorization", authorization_.c_str()) != ESP_OK)) return result;
     result.network_attempted = true;
     if (esp_http_client_open(client, get_request ? 0 : static_cast<int>(body.size())) != ESP_OK) return result;

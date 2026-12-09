@@ -728,3 +728,18 @@ durable target activation, proactive scheduling, and a production adapter
 under approved production trust. No live issuance or target operation.
 159/1 remains at zero PostgreSQL rows and zero caregiver matches. Current
 retention and Android remain unverified.
+
+### 2026-12-09 — signed device requests replace proposed leaf rotation
+
+The approved direction uses the existing target P-256 signing interface.
+The backend checks SHA-256 of the uncompressed public point against the
+active ownership record, rather than enrolling a caller-supplied key.
+The request signs the profile, method, path, body digest, Hub, Home, epoch,
+time and random nonce. The backend records the nonce in its database.
+Normal mTLS remains enabled. The opt-in TEST_ONLY listener and S3 HTTPS
+adapter have no live activation. The installed Hub key must be matched to
+the live ownership fingerprint through a reviewed identity proof. The Hub
+runtime still needs to construct the signed channel and replace the mTLS
+authority and configuration dependency before migration. Two focused host
+checks and the Engineering HTTPS adapter compile passed. No flash, device
+mutation or injection. The original 159/1 is absent from the backend.

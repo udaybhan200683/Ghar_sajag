@@ -69,7 +69,7 @@ class HubRuleDecisionCommit:
         body = self._normalized(body)
         prior = body["resolves_prior_id"]
         if (not isinstance(context, VerifiedHubContext) or
-            not context.certificate_chain_verified or
+            not context.device_authenticated or
             context.time_readiness is not TimeReadiness.TRUSTED or
             context.home_id != home_id or type(received_at) is not int or received_at <= 0):
             raise PermissionError("verified_hub_context_required")
