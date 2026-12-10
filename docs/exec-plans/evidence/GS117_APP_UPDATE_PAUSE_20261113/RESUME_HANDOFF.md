@@ -1197,3 +1197,36 @@ from the post-command observation window. UTC evidence is preserved.
 Five motion-focused tests and JavaScript syntax validation passed. Live
 before/after timing awaits execution of the updated portal. The remaining
 CloudSync runtime split awaits the separately authorized passive capture.
+
+### 2026-12-10 — updated portal timing and bounded COM10 capture
+
+Updated portal served /api/progress after a maintained controller restart.
+API round trip was 13 ms from the local script. Browser paint was not
+measured. Run TC001-USB-ONE-EVENT-20261210T084022Z-b32d01e3 environment
+elapsed 51.816 s, comprising local health 6.152 s, caregiver readiness
+8.186 s, display USB inventory 4.944 s, fixture/enrollment/authorization
+10.246 s, and Windows ingress audit 22.269 s. Subsequent exact USB
+verification took 2.834 s. The serial helper took 3.678 s total, including
+31 ms inventory, 266 ms readiness and 1.016 s command-to-observed ACK.
+C3 creation to matching durable ACK and retirement was 970 ms.
+
+COM10 observation OBSERVE-20261210T084018-99b7252e ended at 08:41:21.366
+UTC before injection. No fresh reset was established. Ready idle passes
+reported selection 0 ms at timer precision and total 1 ms, versus 10.687 s
+historically. The capture cannot provide event wake or submission timings.
+NodeHealth 503 was observed. Configuration GET and ingress remained live.
+No executor Start/Close coincided with the capture. The earlier controller
+log shows pending route close followed by successful lease renewal.
+
+Original 161/22 committed at ingress 08:41:45.383 UTC, 15.278 s after
+portal ACK observation. Portal backend verification took 16.551 s from
+the ACK observation. PostgreSQL and caregiver lookup each returned one
+match. Android visibility and latency remain unverified. The healthy target
+is unmet. No firmware write, intentional reset or S3 configuration change.
+
+Prevented status polling from starting a duplicate readiness audit during
+a run and overlapping full readiness requests in the browser. Worker
+readiness and the live identity checks are still enforced. Five focused
+motion and nine observation tests passed, alongside JavaScript syntax.
+The change awaits live activation and comparison. One diagnostic event
+and one capture were consumed. Further physical capture needs approval.
