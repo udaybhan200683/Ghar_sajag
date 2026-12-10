@@ -27,10 +27,10 @@ class TemporaryUnavailable(RuntimeError):
     pass
 
 
-def service_status_current(row, pid, started_at, now=None):
+def service_status_current(row, pid, started_at, now=None, *, authentication_mode):
     try:
         at=datetime.fromisoformat(row['at']); now=now or datetime.now(timezone.utc)
-        return (row['pid']==pid and started_at<=at<=now and (now-at).total_seconds()<=10
+        return (row.get('authentication_mode') == authentication_mode and row['pid']==pid and started_at<=at<=now and (now-at).total_seconds()<=10
                 and row['status'].get('profile')=='GS179_TEST_ONLY'
                 and all(row['status'].get(k)=='YES' for k in
                         ('listener_ready','postgres_ready','trusted_time_ready')))
@@ -182,6 +182,9 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('service_directory',nargs='?',default=str(DEFAULT_DIRECTORY))
     args=parser.parse_args(argv)
+    authentication_mode = os.environ.get('GS117_SIGNED_REQUESTS')
+    if authentication_mode not in ('ON', 'OFF'):
+        raise ValueError('engineering_ingress_authentication_mode_requires_explicit_ON_or_OFF')
     supplied=Path(args.service_directory)
     if supplied.is_symlink():raise ValueError('private_registered_service_directory_required')
     directory=supplied.resolve()
@@ -237,7 +240,7 @@ def main(argv=None):
             launch('gs117-start-existing-signed-time.py','signed-time-service.log')
             wait_ready(lambda:'SIGNED_TIME_READY' in (directory/'signed-time-service.log').read_text(errors='replace'))
             ingress=launch('gs117-active-ingress.py','ingress-runtime.log')
-            wait_ready(lambda:service_status_current(json.loads((directory/'ingress-runtime-status.json').read_text()),ingress.pid,started))
+            wait_ready(lambda:service_status_current(json.loads((directory/'ingress-runtime-status.json').read_text()),ingress.pid,started, authentication_mode=authentication_mode))
             if stop.is_set():return
             launch('gs117_tc001_console.py','portal-runtime.log',copy=False)
             manifest={'controller_pid':os.getpid(),'lifetime_seconds':None,'source':SOURCE,

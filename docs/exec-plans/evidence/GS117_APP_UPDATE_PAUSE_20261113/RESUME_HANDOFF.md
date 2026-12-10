@@ -1431,3 +1431,19 @@ the longest probe at 9.894, 10.474 and 12.002 seconds. No healthy comparison
 with the withdrawn audit change was attempted. The 36 focused GS-179 tests
 passed. The independent bootstrap helper pin remains stale and needs reviewed
 artifact renewal. No motion, firmware change or APK acceptance was performed.
+
+
+### 2026-12-10 — preserve the Engineering ingress authentication mode
+
+Run TC001-USB-ONE-EVENT-20261210T153740Z-a92cf64b observed the authenticated
+durable ACK for Bedroom 167/3. The route recovery had launched the local ingress
+with the legacy mTLS default, while the Hub uses signed HTTPS. Relaunch in
+signed mode restored signed configuration HTTP 200 and yielded COMMITTED for
+167/2. This is separate from the exact 167/3 result.
+
+The owner-only laptop server configuration now persists
+`export GS117_SIGNED_REQUESTS=ON`. The maintained launcher and controller
+reject missing or invalid modes, and controller readiness checks that the fresh
+ingress status reports the configured mode. Explicit OFF remains available for
+legacy fixtures. Home binding, TLS verification and the guarded route contract
+are unchanged. Bash syntax and all 36 focused GS-179 tests passed.

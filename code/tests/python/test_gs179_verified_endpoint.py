@@ -95,9 +95,10 @@ class ContinuousEngineeringLifecycleTest(unittest.TestCase):
     def test_ready_receipt_must_match_live_process_and_time(self):
         now=datetime.now(timezone.utc)
         row=dict(at=now.isoformat(),pid=42,status=dict(profile='GS179_TEST_ONLY',listener_ready='YES',postgres_ready='YES',trusted_time_ready='YES'))
-        self.assertTrue(self.controller.service_status_current(row,42,now,now))
-        self.assertFalse(self.controller.service_status_current(row,43,now,now))
-        self.assertFalse(self.controller.service_status_current(row,42,now,now+timedelta(seconds=11)))
+        self.assertFalse(self.controller.service_status_current({**row, "authentication_mode": "OFF"}, 42, now, now, authentication_mode="ON"))
+        self.assertTrue(self.controller.service_status_current({**row, "authentication_mode": "ON"},42,now,now,authentication_mode="ON"))
+        self.assertFalse(self.controller.service_status_current({**row, "authentication_mode": "ON"},43,now,now,authentication_mode="ON"))
+        self.assertFalse(self.controller.service_status_current({**row, "authentication_mode": "ON"},42,now,now+timedelta(seconds=11),authentication_mode="ON"))
 
 
 class EngineeringSnapshotTest(unittest.TestCase):

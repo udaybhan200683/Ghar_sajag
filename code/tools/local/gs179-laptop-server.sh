@@ -700,7 +700,13 @@ case "${1:-}" in
             LD_LIBRARY_PATH="$PG_ROOT/usr/lib/x86_64-linux-gnu" "$PG_BIN/pg_ctl" -D "$PG_DATA" status || true
         fi
         ;;
-    engineering-runtime) load_config; exec python3 -u "$SCRIPT_DIR/engineering-session-controller.py" "${2:-$HOME/.local/state/ghar-sajag/gs117-tc001/renewal-integration-20261113}" ;;
+    engineering-runtime)
+        load_config
+        case "${GS117_SIGNED_REQUESTS:-}" in
+            ON|OFF) export GS117_SIGNED_REQUESTS ;;
+            *) fail "engineering_ingress_authentication_mode_requires_explicit_ON_or_OFF" ;;
+        esac
+        exec python3 -u "$SCRIPT_DIR/engineering-session-controller.py" "${2:-$HOME/.local/state/ghar-sajag/gs117-tc001/renewal-integration-20261113}" ;;
     health) health_check ;;
     dev-start) dev_start ;;
     wait-local)

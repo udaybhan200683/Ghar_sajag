@@ -49,7 +49,10 @@ for raw in (Path.home() / '.config/ghar-sajag/gs179-laptop/server.env').read_tex
         cfg[k] = shlex.split(v)[0]
 import subprocess
 bind = subprocess.check_output(['ip', '-4', '-o', 'addr', 'show', 'dev', 'eth0'], text=True).split('inet ')[1].split('/')[0]
-signed_requests = os.environ.get('GS117_SIGNED_REQUESTS') == 'ON'
+authentication_mode = os.environ.get('GS117_SIGNED_REQUESTS')
+if authentication_mode not in ('ON', 'OFF'):
+    raise ValueError('engineering_ingress_authentication_mode_requires_explicit_ON_or_OFF')
+signed_requests = authentication_mode == 'ON'
 issuer = None if signed_requests else TestOnlyIssuer(
     trust / 'physical-issuer.sqlite3',
     authority=TestOnlyAuthority.for_gs117_fixture(trust / 'physical-test-ca.pem', initialize=False))
@@ -89,6 +92,7 @@ try:
         pending_status.write_text(json.dumps({
             'pid': os.getpid(), 'at': datetime.now(timezone.utc).isoformat(),
             'status': runtime.status(),
+            'authentication_mode': authentication_mode,
         }))
         pending_status.chmod(0o600)
         pending_status.replace(status_path)
