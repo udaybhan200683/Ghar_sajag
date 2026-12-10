@@ -2095,3 +2095,11 @@ and repeat aggregation remain part of the same episode policy. A
 shorter connected cap trades additional summary and first-motion
 traffic for finer activity chronology. Physical battery impact
 requires current and endurance measurement.
+
+### 2026-12-10 — GS-117 Engineering portal presentation (APPROVED)
+
+Separate Motion Test, Morning Routine and History in the existing portal.
+Keep live readiness and authorization checks, with technical evidence
+available on demand. Persist browser test-button timestamps as diagnostic
+metadata distinct from server receipt and device event time. Preserve
+historical missing values and keep portal overhead separate from delivery.

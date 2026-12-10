@@ -1255,7 +1255,7 @@ class Controller:
             },
         }
 
-    def start_morning_routine(self, interval_seconds: object = 10) -> dict | None:
+    def start_morning_routine(self, interval_seconds: object = 10, *, interaction=None) -> dict | None:
         """Run one Bedroom-only target scenario after every live guard and one-use approval pass."""
         if type(interval_seconds) is not int or not 1 <= interval_seconds <= 600:
             raise ValueError("test_stimulus_interval_must_be_1_to_600_seconds")
@@ -1381,6 +1381,8 @@ class Controller:
                 "stages": stages,
             }
             self.save(report)
+            if interaction:
+                report["interaction"] = interaction
             self.morning_current = report
             if first is None:
                 consumed = MORNING_APPROVAL.with_name(
@@ -1768,7 +1770,7 @@ class Controller:
         finally:
             self.lock.release()
 
-    def start(self) -> dict | None:
+    def start(self, *, interaction=None) -> dict | None:
         if not self.lock.acquire(blocking=False):
             return None
         campaign = {"run_id": datetime.now(timezone.utc).strftime("TC001-CAMPAIGN-%Y%m%dT%H%M%S-") +
@@ -1777,12 +1779,14 @@ class Controller:
                     "started_at": utc(), "overall": "PARTIAL", "apk_observation": "NOT_VERIFIED",
                     "runs": [], "stages": {"campaign_preflight": {
                         "status": "NOT_VERIFIED", "reason": "not reached", "at": utc()}}}
+        if interaction:
+            campaign["interaction"] = interaction
         self.current = campaign
         self.save(campaign)
         threading.Thread(target=self.execute_campaign, args=(campaign,), daemon=True).start()
         return campaign
 
-    def start_motion_event_once(self) -> dict | None:
+    def start_motion_event_once(self, *, interaction=None) -> dict | None:
         """Queue exactly one guarded HIL motion event; never delegates to the campaign."""
         if not self.lock.acquire(blocking=False):
             return None
@@ -1798,6 +1802,8 @@ class Controller:
             "stages": {name: {"status": "NOT_VERIFIED", "reason": "not reached", "at": now}
                        for name in STAGES},
         }
+        if interaction:
+            report["interaction"] = interaction
         self.current = report
         started = False
         try:
@@ -2121,7 +2127,7 @@ class Controller:
         self.mark(report, "android_apk", "PASS",
                   "actual foreground Parivar Saathi APK Reports/Event details exposed the exact new EventKey; private screenshot saved")
 
-    def start_android_verification(self, run_id: str) -> dict | None:
+    def start_android_verification(self, run_id: str, *, interaction=None) -> dict | None:
         """Recheck an existing backend event in Android without replaying C3 input."""
         if not isinstance(run_id, str) or not SINGLE_EVENT_RUN_ID.fullmatch(run_id):
             raise ValueError("TC001_ANDROID_VERIFY_RUN_ID_INVALID")
@@ -2170,6 +2176,8 @@ class Controller:
                 raise ValueError("TC001_ANDROID_VERIFY_INSTALL_IDENTITY_NOT_AVAILABLE")
             if stages["android_apk"].get("status") == "PASS":
                 return report
+            if interaction:
+                report["android_interaction"] = interaction
             self.current = report
             report["android_verification_attempted_at"] = utc()
             self.mark(report, "android_apk", "RUNNING",
@@ -2184,6 +2192,7 @@ class Controller:
 
     def execute_android_verification(self, report: dict, fixture: dict) -> None:
         import gs117_hil_authorization as auth
+        started = time.monotonic()
         try:
             self._verify_android_stage(report, fixture)
         except auth.AuthorizationSafetyFailure as error:
@@ -2199,6 +2208,7 @@ class Controller:
                                  "BLOCKED" if "BLOCKED" in statuses else
                                  "PASS" if all(status == "PASS" for status in statuses) else "PARTIAL")
             report["android_verification_completed_at"] = utc()
+            report["android_verification_duration_ms"] = round((time.monotonic() - started) * 1000)
             self.save(report)
             if isinstance(self.current, dict) and self.current.get("run_id") == report.get("run_id"):
                 self.current = report
@@ -2513,6 +2523,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "unknown_route"})
 
     def do_POST(self):
+        received_at = utc()
         if (not self.safe_host() or self.headers.get("Origin") != ORIGIN or
                 self.headers.get("X-CSRF-Token") != CONTROLLER.csrf or
                 self.headers.get("Content-Type") != "application/json" or
@@ -2522,17 +2533,28 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
         except (ValueError, TypeError):
             self.reply(400, {"error": "invalid_json"}); return
+        interaction = {}
+        raw_click = self.headers.get("X-GS117-Button-Pressed", "")
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", raw_click):
+            try:
+                clicked = datetime.fromisoformat(raw_click)
+                if abs((datetime.now(timezone.utc) - clicked).total_seconds()) <= 86400:
+                    interaction = {"interaction": {"client_button_pressed_at": raw_click,
+                                                    "server_request_received_at": received_at,
+                                                    "clock_source": "browser_wall_clock"}}
+            except ValueError:
+                pass
         if self.path == "/api/run" and request == {}:
-            report = CONTROLLER.start()
+            report = CONTROLLER.start(**interaction)
             self.reply(202 if report else 409, report or {"error": "test_already_running"})
         elif self.path == "/api/run" and request == {"operation": "motion_event_once"}:
-            report = CONTROLLER.start_motion_event_once()
+            report = CONTROLLER.start_motion_event_once(**interaction)
             self.reply(202 if report else 409, report or {"error": "another_test_is_running"})
         elif (self.path == "/api/verify-android" and isinstance(request, dict) and
               set(request) == {"operation", "run_id"} and
               request.get("operation") == "verify_android_event"):
             try:
-                report = CONTROLLER.start_android_verification(request.get("run_id"))
+                report = CONTROLLER.start_android_verification(request.get("run_id"), **interaction)
             except (OSError, ValueError, json.JSONDecodeError) as error:
                 self.reply(409, {"error": str(error) if isinstance(error, ValueError)
                                  else type(error).__name__}); return
@@ -2541,7 +2563,7 @@ class Handler(BaseHTTPRequestHandler):
         elif (self.path == "/api/scenarios/morning-routine/run" and
               isinstance(request, dict) and set(request) <= {"interval_seconds"}):
             try:
-                report = CONTROLLER.start_morning_routine(request.get("interval_seconds", 10))
+                report = CONTROLLER.start_morning_routine(request.get("interval_seconds", 10), **interaction)
             except ValueError as error:
                 self.reply(400, {"error": str(error)}); return
             self.reply(200 if report else 409, report or {"error": "another_scenario_is_running"})
@@ -2550,23 +2572,67 @@ class Handler(BaseHTTPRequestHandler):
 
 
 HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ghar Sajag TC-001</title><style>body{font:16px system-ui;max-width:950px;margin:2rem auto;padding:0 1rem;background:#f7f7f3;color:#18252b}button{padding:.8rem 1rem;background:#13495a;color:white;border:0;border-radius:5px;cursor:pointer;font-weight:700}button:disabled{opacity:.5;cursor:not-allowed}section{background:white;padding:1rem;margin:1rem 0;border-radius:7px}li{margin:.5rem 0}code{overflow-wrap:anywhere}.pass{color:#176b3a}.fail{color:#a12622}img{max-width:100%;max-height:70vh;border:1px solid #ccd4d5;border-radius:5px}</style>
-<h1>TC-001 — Bedroom Motion</h1><p>Existing real-device path: C3 HIL input → authenticated physical S3 → GS-179 → PostgreSQL/API → actual Parivar Saathi APK. Injected motion is not optical-PIR acceptance.</p>
-<section><h2>Readiness</h2><pre id="readiness">Loading…</pre><p id="power-mode">C3 power/HIL mode: NOT_VERIFIED</p><p id="reset-risk">COM4 serial-open risk: may reboot C3; COM10 is metadata-only and will not be opened.</p><button id="single-event" disabled>Run one USB-triggered motion event</button> <button id="run" disabled>Run Test — five-event campaign</button><p id="blocked"></p></section>
-<section><h2>Current execution</h2><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section>
-<section id="morning-routine"><h2>Morning Routine — real-device workflow</h2><p>This scenario uses the household's applied Hub policy and enrolled room Nodes. It does not change household policy. Physical Run stays blocked until the trusted configuration, room fixtures, current S3 ingress, and separate hardware authorization are verified.</p><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
-<section><h2>Previous evidence</h2><div id="previous"></div></section>
+<title>Engineering Validation Portal | Ghar Sajag</title>
+<style>
+:root{font:15px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(1.35rem,4vw,2rem);margin:.3rem 0 1rem}h2{font-size:1.15rem;margin-top:0}nav,.actions,.metrics{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #cbd5e1;background:white;color:#1e293b;padding:.65rem .85rem;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}button.primary,nav button[aria-pressed=true]{background:#2563eb;color:white;border-color:#2563eb}button:not(:disabled):hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.card,section{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:14px}.grid>section{min-width:0}.badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#e2e8f0;font-size:.82rem;font-weight:700}.pass{color:#166534;background:#dcfce7}.fail{color:#991b1b;background:#fee2e2}.pending{color:#92400e;background:#fef3c7}.readiness-row,.pipeline summary{display:flex;justify-content:space-between;gap:8px;align-items:center}.readiness-row,.pipeline details{padding:6px 0;border-bottom:1px solid #e2e8f0}details{margin:.5rem 0}summary{cursor:pointer}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:.8rem}small,.muted{color:#475569}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8f0}.scroll{overflow:auto}img{max-width:100%}[hidden]{display:none!important}@media(max-width:700px){body{padding:12px}.grid{grid-template-columns:1fr}}
+</style>
+<header><h1>Ghar Sajag — Engineering Validation Portal</h1><span class="badge pending">TEST_ONLY</span></header>
+<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button></nav>
+<div class="grid" id="motion">
+<section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><div class="actions"><button id="single-event" class="primary" disabled>Run Bedroom Motion Test</button><button id="run" disabled>Run five-event campaign</button></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests.</p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details></section>
+<section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section></div>
+<section id="morning-routine" hidden><h2>Morning Routine</h2><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
+<section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
-const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZoneName:'short'});
-function formatTime(value,full=false){const d=new Date(value||'');return Number.isNaN(d.getTime())?'':(full?localDate.format(d)+' ':'')+localTime.format(d)}
-const esc=s=>escape(s);const stageList=x=>'<ol>'+Object.entries(x.stages||{}).map(([k,v])=>{const value=typeof v==='string'?{status:v,reason:''}:v||{};return '<li>'+esc(k)+': <b>'+esc(value.status||'NOT_VERIFIED')+'</b> — '+esc(value.reason||'')+' <small>'+esc(formatTime(value.at))+'</small></li>'}).join('')+'</ol>';
-function oneRun(x){if(!x)return '<p>No individual run started.</p>';let key=x.event_key?JSON.stringify(x.event_key):'not observed';let image=x.apk_evidence&&x.apk_evidence.screenshot_file&&/^TC001-[A-Za-z0-9_-]+-android\\.png$/.test(x.apk_evidence.screenshot_file)?'<p><img alt="Private Android APK event evidence" src="/evidence/'+esc(x.apk_evidence.screenshot_file)+'"></p>':'';const stages=x.stages||{},status=n=>(stages[n]&&stages[n].status)||'NOT_VERIFIED';const eligible=x.execution_kind==='SINGLE_EVENT'&&/^TC001-USB-ONE-EVENT-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$/.test(x.run_id||'')&&status('backend_commit')==='PASS'&&status('postgres_exactly_once')==='PASS'&&status('caregiver_api')==='PASS'&&status('android_apk')!=='PASS';const verify=eligible?'<p><button data-verify-run="'+esc(x.run_id)+'">Verify this exact EventKey in the installed Android APK</button> Connect the approved handset after backend delivery is verified; this action will not inject another event.</p>':'';return '<p><b>'+esc(x.run_id)+'</b> — '+esc(x.overall)+' — APK '+esc(x.apk_observation||'NOT_VERIFIED')+'</p><p>EventKey: <code>'+esc(key)+'</code></p><p>Duplicate durable rows: '+esc(x.duplicate_count??'NOT_VERIFIED')+'</p>'+stageList(x)+image+verify}
-function campaign(x){if(!x)return 'No execution yet.';if(x.execution_kind==='SINGLE_EVENT')return oneRun(x)+'<p>Authorization: '+esc(x.authorization_outcome||'NOT_RUN')+'; one-use session consumed: '+esc(x.authorization_session_consumed??false)+'</p>';let active=x.active_run;return '<p><b>'+esc(x.run_id)+'</b> — '+esc(x.overall)+' — '+esc(x.passed_runs||0)+'/'+esc(x.planned_runs||5)+' PASS; '+esc(x.completed_runs||0)+' completed.</p>'+stageList(x)+(active?'<h3>Active or latest individual run</h3>'+oneRun(active):'')+(x.not_run||[]).map(n=>'<p>'+esc(n.run_number)+': '+esc(n.status)+' — '+esc(n.reason)+'</p>').join('')}
-function morningStages(x){if(!x)return 'No Morning Routine attempt yet.';const nodeStages=x.node_event_stages||{};return '<p><b>'+esc(x.run_id)+'</b> — '+esc(x.overall)+'; acceptance '+esc(x.acceptance)+'</p><p>First blocked stage: <code>'+esc(x.first_failing_stage)+'</code></p><ol>'+Object.entries(x.stages||{}).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><h4>Physical Node event path</h4><ol>'+Object.entries(nodeStages).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><p>Physical operations: '+esc(JSON.stringify(x.physical_operations||[]))+'; EventKeys: '+esc(JSON.stringify(x.event_keys||[]))+'</p>'}
+const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+const zone=new Intl.DateTimeFormat('en-GB',{timeZoneName:'shortOffset'});
+function formatTime(value,full=false){const d=new Date(value||'');return Number.isNaN(d.getTime())?'':(full?localDate.format(d)+', ':'')+localTime.format(d)+(full?' '+zone.formatToParts(d).find(p=>p.type==='timeZoneName')?.value:'')}
+const esc=escape;
+const byId=id=>document.getElementById(id);
+const stagesOrder={environment:'Environment readiness',c3_identity:'C3 identity',s3_identity:'S3 identity',c3_injection:'Motion injection',node_event_key:'NodeRuntime EventKey',s3_admission:'S3 durable admission',hub_cloudsync:'Hub CloudSync',backend_commit:'Backend commit',postgres_exactly_once:'PostgreSQL exactly-once',caregiver_api:'Caregiver API',android_apk:'Android APK'};
+const badge=value=>{const v=value||'NOT_VERIFIED', style=v==='PASS'?'pass':v==='FAIL'?'fail':v==='BLOCKED'||v==='PARTIAL'||v==='RUNNING'?'pending':'',icon=v==='PASS'?'✓':v==='FAIL'?'×':'•';return '<span class="badge '+style+'">'+icon+' '+esc(v)+'</span>';};
+const keyLabel=x=>x?.event_key?x.event_key.origin_session_id+'/'+x.event_key.event_sequence:'Not observed';
+const stageStatus=(x,k)=>x?.stages?.[k]?.status;
+const duration=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3)+' s':'Not measured';
+const clickLabel=x=>formatTime(x?.interaction?.client_button_pressed_at,true)||'Not recorded';
+const stageList=x=>'<div class="pipeline">'+Object.entries(stagesOrder).filter(([k])=>x.stages?.[k]).map(([k,label])=>{
+ const v=x.stages[k],at=v.reason==='not reached'?'':formatTime(v.at);
+ return '<details data-detail="'+k+'"><summary><span>'+label+'</span><span>'+esc(at)+' '+badge(v.status)+'</span></summary><small>'+esc(v.reason||'')+'</small></details>';
+}).join('')+'</div>';
+function update(id,html){
+ const el=byId(id);
+ if(el.lastMarkup===html)return;
+ const expanded=new Set([...el.querySelectorAll('details[open][data-detail]')].map(d=>d.dataset.detail));
+ el.innerHTML=html;el.lastMarkup=html;
+ for(const d of el.querySelectorAll('details[data-detail]'))d.open=expanded.has(d.dataset.detail);
+}
+function oneRun(x){
+ if(!x)return 'No execution yet.';
+ const eligible=typeof x.run_id==='string'&&/^TC001-USB-ONE-EVENT-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$/.test(x.run_id)&&x.execution_kind==='SINGLE_EVENT'&&['backend_commit','postgres_exactly_once','caregiver_api'].every(k=>stageStatus(x,k)==='PASS')&&stageStatus(x,'android_apk')!=='PASS';
+ const passed=Object.keys(stagesOrder).filter(k=>stageStatus(x,k)==='PASS').length;
+ const first=Object.keys(stagesOrder).find(k=>['FAIL','BLOCKED'].includes(stageStatus(x,k)));
+ const screenshot=x.apk_evidence?.screenshot_file;
+ const image=typeof screenshot==='string'&&/^TC001-[A-Za-z0-9_-]+-android\\.png$/.test(screenshot)?'<a href="/evidence/'+esc(screenshot)+'">APK screenshot</a>':'';
+ return '<div class="metrics">'+badge(x.overall)+' <b>Event '+esc(keyLabel(x))+'</b> <span>'+passed+' / '+Object.keys(stagesOrder).length+' stages passed</span><span>Duplicate rows · '+esc(x.duplicate_count??'Not verified')+'</span></div>'+
+ '<p><b>Test button pressed:</b> '+esc(clickLabel(x))+'</p><p class="muted">Request received · '+esc(formatTime(x.interaction?.server_request_received_at,true)||'Not recorded')+'<br>Run started · '+esc(formatTime(x.started_at,true)||'Not recorded')+'<br>Completed · '+esc(formatTime(x.completed_at,true)||'Pending')+'</p>'+
+ (first?'<p>'+badge(stageStatus(x,first))+' '+esc(stagesOrder[first]+' · '+x.stages[first].reason)+'</p>':'')+
+ (eligible?'<p><b>Android verification pending</b> '+esc(x.stages?.android_apk?.reason||'')+' <button data-verify-run="'+esc(x.run_id)+'">Verify event '+esc(keyLabel(x))+' in APK</button></p>':'')+
+ (x.android_interaction?'<p>APK verification button pressed · '+esc(clickLabel({interaction:x.android_interaction}))+' · '+esc(duration(x.android_verification_duration_ms))+'</p>':'')+
+ stageList(x)+'<details data-detail="technical"><summary>Execution details</summary>'+image+'<pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>';
+}
+function campaign(x){if(!x)return 'No execution yet.';if(x.execution_kind==='SINGLE_EVENT')return oneRun(x);return '<p>'+badge(x.overall)+' '+esc(x.passed_runs||0)+' / '+esc(x.planned_runs||5)+' runs passed</p><p>Test button pressed: '+esc(clickLabel(x))+'</p>'+oneRun(x.active_run);}
+let history=[],selectedHistory=null;
+function renderHistory(){
+ const q=byId('history-filter').value.toLowerCase();
+ const rows=history.filter(x=>[x.run_id,keyLabel(x),x.overall,stageStatus(x,'android_apk'),clickLabel(x),x.execution_kind].join(' ').toLowerCase().includes(q));
+ update('previous','<table><thead><tr><th>Test button pressed</th><th>Event</th><th>Result</th><th>APK</th><th>Execution</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(clickLabel(x))+'</td><td><button data-history="'+esc(x.run_id)+'">'+esc(keyLabel(x))+'</button></td><td>'+badge(x.overall)+'</td><td>'+badge(stageStatus(x,'android_apk'))+'</td><td>'+esc(duration(x.execution_duration_ms))+'</td></tr>').join('')+'</tbody></table>'+(selectedHistory?oneRun(rows.find(x=>x.run_id===selectedHistory)):''));
+}
+function morningStages(x){if(!x)return 'No Morning Routine attempt yet.';const nodeStages=x.node_event_stages||{};return '<p><b>Test button pressed:</b> '+esc(clickLabel(x))+'</p><p><b>'+esc(x.run_id)+'</b> — '+esc(x.overall)+'; acceptance '+esc(x.acceptance)+'</p><p>First blocked stage: <code>'+esc(x.first_failing_stage)+'</code></p><ol>'+Object.entries(x.stages||{}).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><h4>Physical Node event path</h4><ol>'+Object.entries(nodeStages).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><p>Physical operations: '+esc(JSON.stringify(x.physical_operations||[]))+'; EventKeys: '+esc(JSON.stringify(x.event_keys||[]))+'</p>'}
 function roomNames(steps,filter){if(!Array.isArray(steps))return 'Unavailable';return steps.filter(s=>s&&s.enabled===true&&(filter==='all'||s.required===(filter==='required'))).map(s=>s.location).join(', ')||'None'}
 let refreshing=false;
-async function refresh(){if(refreshing)return;refreshing=true;try{let r=await fetch('/api/status',{cache:'no-store'}),d=await r.json();csrf=d.csrf;current=d.current;if(d.readiness_pending){renderProgress(d);return;}const readiness={backend:d.backend,caregiver_home:d.caregiver_home,physical_boards:d.physical_boards,fixture:d.fixture,campaign_approval:d.campaign_approval,motion_event_once_authorization:d.motion_event_once_authorization,hub_ingress:d.hub_ingress,android_apk:d.android_apk};document.getElementById('readiness').textContent=JSON.stringify(readiness,null,2);document.getElementById('power-mode').textContent='C3 power/HIL mode: '+(current&&current.active_run&&current.active_run.c3_power_mode||'HIL_AWAKE_TEST_ONLY profile receipt only; runtime checked before injection');const baseReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.physical_boards&&d.physical_boards.c3==='PASS'&&d.physical_boards.s3==='PASS'&&d.fixture&&d.fixture.status==='PASS'&&d.physical_enrollment&&d.physical_enrollment.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS';const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS';const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'&&d.campaign_approval&&d.campaign_approval.status==='PASS';document.getElementById('single-event').disabled=!!d.running||!singleReady;document.getElementById('run').disabled=!!d.running||!campaignReady;document.getElementById('blocked').textContent=singleReady?(d.android_apk&&d.android_apk.status==='PASS'?'One authorized USB event is ready; actual C3/S3/backend and Android evidence must pass.':'Physical/backend event execution is ready; Android is a separate exact-EventKey verification stage and will not block this run.'):(d.motion_event_once_authorization&&d.motion_event_once_authorization.reason)||(d.campaign_approval&&d.campaign_approval.reason)||'Physical/backend readiness gates are not all PASS.';document.getElementById('current').innerHTML=campaign(current);document.getElementById('previous').innerHTML=d.previous.map(x=>'<details><summary>'+esc(x.run_id)+' — '+esc(x.overall)+'</summary>'+oneRun(x)+(x.runs||[]).map(id=>'<p>Run: '+esc(id)+'</p>').join('')+'</details>').join('')||'No saved runs yet.';const mr=d.morning_readiness||{},policy=mr.applied_policy||{},display=policy.display_config||policy.applied_config||policy.desired_config||{},steps=display.activity_rules&&display.activity_rules.morning_steps;document.getElementById('morning-version').textContent=String(policy.desired_version??'Unavailable')+' / '+String(policy.applied_version??'Unavailable');document.getElementById('morning-included').textContent=roomNames(steps,'all');document.getElementById('morning-required').textContent=roomNames(steps,'required');document.getElementById('morning-optional').textContent=roomNames(steps,'optional');document.getElementById('morning-policy').textContent='Desired / applied household configuration: '+(policy.status||'BLOCKED')+' — '+(policy.reason||'unavailable');document.getElementById('morning-blocked').textContent='Caregiver LAN HTTPS: '+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY)||'NOT_VERIFIED')+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON)?' ('+d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON+')':'')+'; '+(mr.room_fixtures&&mr.room_fixtures.reason||'Room fixture status unavailable')+'; '+(mr.hardware_authorization&&mr.hardware_authorization.reason||'hardware authorization unavailable')+'; '+(mr.physical_ingress&&mr.physical_ingress.reason||'physical ingress unavailable');const morningReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.android_apk&&d.android_apk.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS'&&mr.applied_policy&&mr.applied_policy.status==='PASS'&&mr.room_fixtures&&mr.room_fixtures.status==='PASS'&&mr.hardware_authorization&&mr.hardware_authorization.status==='PASS'&&mr.physical_ingress&&mr.physical_ingress.status==='PASS';document.getElementById('morning-run').disabled=!!d.running||!morningReady;document.getElementById('morning-current').innerHTML=morningStages(d.morning_routine);document.getElementById('morning-history').innerHTML=(d.morning_history||[]).map(x=>'<details><summary>'+esc(x.run_id)+' — '+esc(x.overall)+'</summary>'+morningStages(x)+'</details>').join('')||'No saved attempts.';}finally{refreshing=false;}}
+async function refresh(){if(refreshing)return;refreshing=true;try{let r=await fetch('/api/status',{cache:'no-store'}),d=await r.json();csrf=d.csrf;current=d.current;if(d.readiness_pending){renderProgress(d);return;}const readiness={backend:d.backend,caregiver_home:d.caregiver_home,physical_boards:d.physical_boards,fixture:d.fixture,campaign_approval:d.campaign_approval,motion_event_once_authorization:d.motion_event_once_authorization,hub_ingress:d.hub_ingress,android_apk:d.android_apk};byId('readiness').textContent=JSON.stringify(readiness,null,2);
+update('readiness-summary',Object.entries({'Backend':d.backend?.LOCAL_BACKEND_READY,'Caregiver Home':d.caregiver_home?.caregiver_home_ready?'PASS':'BLOCKED','C3 USB identity':d.physical_boards?.c3,'S3 USB identity':d.physical_boards?.s3,'Ingress listener':d.hub_ingress?.status,'Motion authorization':d.motion_event_once_authorization?.status,'Android APK':d.android_apk?.status}).map(([label,value])=>'<div class="readiness-row">'+label+badge(value)+'</div>').join(''));document.getElementById('power-mode').textContent='C3 power/HIL mode: '+(current&&current.active_run&&current.active_run.c3_power_mode||'HIL_AWAKE_TEST_ONLY profile receipt only; runtime checked before injection');const baseReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.physical_boards&&d.physical_boards.c3==='PASS'&&d.physical_boards.s3==='PASS'&&d.fixture&&d.fixture.status==='PASS'&&d.physical_enrollment&&d.physical_enrollment.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS';const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS';const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'&&d.campaign_approval&&d.campaign_approval.status==='PASS';document.getElementById('single-event').disabled=submitting||!!d.running||!singleReady;document.getElementById('run').disabled=submitting||!!d.running||!campaignReady;document.getElementById('blocked').textContent=singleReady?(d.android_apk&&d.android_apk.status==='PASS'?'One authorized USB event is ready; actual C3/S3/backend and Android evidence must pass.':'Physical/backend event execution is ready; Android is a separate exact-EventKey verification stage and will not block this run.'):(d.motion_event_once_authorization&&d.motion_event_once_authorization.reason)||(d.campaign_approval&&d.campaign_approval.reason)||'Physical/backend readiness gates are not all PASS.';renderProgress(d);history=d.previous||[];renderHistory();const mr=d.morning_readiness||{},policy=mr.applied_policy||{},display=policy.display_config||policy.applied_config||policy.desired_config||{},steps=display.activity_rules&&display.activity_rules.morning_steps;document.getElementById('morning-version').textContent=String(policy.desired_version??'Unavailable')+' / '+String(policy.applied_version??'Unavailable');document.getElementById('morning-included').textContent=roomNames(steps,'all');document.getElementById('morning-required').textContent=roomNames(steps,'required');document.getElementById('morning-optional').textContent=roomNames(steps,'optional');document.getElementById('morning-policy').textContent='Desired / applied household configuration: '+(policy.status||'BLOCKED')+' — '+(policy.reason||'unavailable');document.getElementById('morning-blocked').textContent='Caregiver LAN HTTPS: '+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY)||'NOT_VERIFIED')+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON)?' ('+d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON+')':'')+'; '+(mr.room_fixtures&&mr.room_fixtures.reason||'Room fixture status unavailable')+'; '+(mr.hardware_authorization&&mr.hardware_authorization.reason||'hardware authorization unavailable')+'; '+(mr.physical_ingress&&mr.physical_ingress.reason||'physical ingress unavailable');const morningReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.android_apk&&d.android_apk.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS'&&mr.applied_policy&&mr.applied_policy.status==='PASS'&&mr.room_fixtures&&mr.room_fixtures.status==='PASS'&&mr.hardware_authorization&&mr.hardware_authorization.status==='PASS'&&mr.physical_ingress&&mr.physical_ingress.status==='PASS';document.getElementById('morning-run').disabled=submitting||!!d.running||!morningReady;update('morning-current',morningStages(d.morning_routine));document.getElementById('morning-history').innerHTML=(d.morning_history||[]).map(x=>'<details><summary>'+esc(x.run_id)+' — '+esc(x.overall)+'</summary>'+morningStages(x)+'</details>').join('')||'No saved attempts.';}finally{refreshing=false;}}
 let submitting=false, polling=false;
 function renderProgress(data){
  const run=data.current;
@@ -2577,7 +2643,7 @@ function renderProgress(data){
  const timings=Object.entries(run.operation_timings||{}).map(([name,t])=>'<li>'+esc(name)+' · '+esc(formatTime(t.started_at))+'–'+esc(formatTime(t.completed_at))+' · '+esc((t.duration_ms/1000).toFixed(3))+' s</li>').join('');
  const breakdown=Object.entries({...run.readiness_phase_ms,...run.serial_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
  const total=Number.isFinite(run.execution_duration_ms)?'<p>Server execution · '+esc((run.execution_duration_ms/1000).toFixed(3))+' s</p>':'';
- document.getElementById('current').innerHTML=campaign(run)+total+(timings?'<ul>'+timings+breakdown+'</ul>':'');
+ update('current',(data.running?badge('RUNNING'):'')+campaign(run)+total+(timings?'<details data-detail="performance"><summary>Performance diagnostics · portal operations</summary><ul>'+timings+breakdown+'</ul></details>':''));
 }
 async function pollProgress(){
  if(polling)return;
@@ -2585,25 +2651,35 @@ async function pollProgress(){
  try{const r=await fetch('/api/progress',{cache:'no-store'});if(r.ok)renderProgress(await r.json());}
  finally{polling=false;}
 }
-async function post(path,payload){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(payload)});let data=await r.json();if(!r.ok)alert(data.error||'Request failed');if(path==='/api/scenarios/morning-routine/run'&&r.ok){document.getElementById('morning-current').innerHTML=morningStages(data)}await refresh()}
-document.getElementById('single-event').onclick=async()=>{
+async function post(path,payload){
+ const clickedAt=new Date().toISOString(), began=performance.now();
  if(submitting)return;
  submitting=true;
- const began=performance.now();
- const clickedAt=new Date().toISOString();
- document.getElementById('single-event').disabled=true;
- const progress=document.getElementById('live-progress');
- progress.textContent='Starting motion test…';
+ const feedback=path.includes('morning-routine')?byId('morning-feedback'):path==='/api/verify-android'&&!byId('history').hidden?byId('history-feedback'):byId('interaction-feedback');
+ feedback.textContent='Test button pressed: '+formatTime(clickedAt,true)+' · submitting';
+ document.querySelectorAll('#single-event,#run,#morning-run,[data-verify-run]').forEach(button=>button.disabled=true);
  try{
-  const response=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({operation:'motion_event_once'})});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Request failed');
-  document.getElementById('run-clock').textContent=formatTime(data.started_at,true);
-  progress.textContent='Clicked '+formatTime(clickedAt)+' · request acknowledged in '+((performance.now()-began)/1000).toFixed(3)+' s';
-  document.getElementById('current').innerHTML=campaign(data);
- }catch(error){progress.textContent=error.message;}
- finally{submitting=false;}
-};setInterval(()=>pollProgress().catch(()=>{}),1000);document.getElementById('run').onclick=()=>post('/api/run',{});document.getElementById('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(document.getElementById('stimulus-interval').value)});document.addEventListener('click',event=>{const button=event.target.closest('button[data-verify-run]');if(button)post('/api/verify-android',{operation:'verify_android_event',run_id:button.dataset.verifyRun})});refresh();setInterval(refresh,2000);
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-GS117-Button-Pressed':clickedAt},body:JSON.stringify(payload)});
+  const data=await r.json();
+  const elapsed=duration(performance.now()-began);
+  feedback.textContent='Test button pressed: '+formatTime(clickedAt,true)+' · '+(r.ok?'HTTP acknowledgement '+elapsed:(data.error||'Request rejected'));
+  if(r.ok){if(path.includes('morning-routine'))update('morning-current',morningStages(data));else renderProgress({current:data,running:true});}
+ }catch(error){feedback.textContent='Test button pressed: '+formatTime(clickedAt,true)+' · '+error.message;}
+ finally{submitting=false;refresh().catch(()=>{});}
+}
+byId('single-event').onclick=()=>post('/api/run',{operation:'motion_event_once'});
+byId('run').onclick=()=>post('/api/run',{});
+byId('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});
+byId('history-filter').oninput=renderHistory;
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button');
+ if(!button)return;
+ if(button.dataset.tab){
+  document.querySelectorAll('[data-tab]').forEach(tab=>{const active=tab===button;tab.setAttribute('aria-pressed',String(active));byId(tab.dataset.tab).hidden=!active;});
+ }else if(button.dataset.history){selectedHistory=selectedHistory===button.dataset.history?null:button.dataset.history;renderHistory();}
+ else if(button.dataset.verifyRun)post('/api/verify-android',{operation:'verify_android_event',run_id:button.dataset.verifyRun});
+});
+refresh().catch(()=>{});setInterval(()=>refresh().catch(()=>{}),2000);setInterval(()=>pollProgress().catch(()=>{}),1000);
 </script></html>"""
 
 

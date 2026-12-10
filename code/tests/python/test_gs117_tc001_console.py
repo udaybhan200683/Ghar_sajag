@@ -2096,7 +2096,7 @@ class TC001Test(unittest.TestCase):
         self.assertIsNone(controller.morning_current)
 
     def test_morning_routine_ui_is_added_alongside_fixed_tc001_campaign(self):
-        self.assertIn("Run Test — five-event campaign", tc.HTML)
+        self.assertIn("Run five-event campaign", tc.HTML)
         self.assertIn("Run Morning Routine", tc.HTML)
         self.assertIn("Desired / applied policy version", tc.HTML)
         self.assertIn("Included rooms", tc.HTML)
@@ -4016,6 +4016,17 @@ class TC001Test(unittest.TestCase):
                     self.assertEqual(response.status, 202)
                     self.assertEqual(json.loads(response.read()), report)
                 once.assert_called_once_with()
+                clicked = tc.datetime.now(tc.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                request.add_header("X-GS117-Button-Pressed", clicked)
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    self.assertEqual(response.status, 202)
+                interaction = once.call_args.kwargs["interaction"]
+                self.assertEqual(interaction["client_button_pressed_at"], clicked)
+                self.assertTrue(interaction["server_request_received_at"])
+                request.add_header("X-GS117-Button-Pressed", "invalid")
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    self.assertEqual(response.status, 202)
+                self.assertEqual(once.call_args.kwargs, {})
                 campaign.assert_not_called()
         finally:
             server.shutdown()

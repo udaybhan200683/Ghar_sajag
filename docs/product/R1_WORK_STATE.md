@@ -13921,3 +13921,21 @@ produced Engineering gs117-976188a-c3, 963,824 bytes, fit both 0x1e0000
 slots, SHA-256 8b8ea113f637585ba25a7c3786f50ac9135b8cdb9f51548f431802e4bb41cd20.
 Unrelated rejoin changes remain outside the artifact. No physical
 update, stimulation, APK or field qualification was performed.
+
+
+### 2026-12-10 — compact Engineering portal and click evidence
+
+The portal groups Motion Test, Morning Routine and History, with compact
+readiness, a canonical delivery pipeline, filtered history and collapsed
+technical evidence. Existing action requests carry a validated browser
+wall-clock timestamp and are stamped independently at server receipt.
+Android follow-up preserves the original motion timestamp. Browser request
+acknowledgement uses a monotonic clock and is displayed locally. Result
+paint timing is not captured. Historical reports remain unchanged.
+Headless Chromium rendered desktop and mobile PARTIAL fixtures without
+hardware calls. Loopback and Morning Routine tests passed.
+
+The existing clean C3 candidate remains from 976188a and still requires
+guarded qualification and deployment. Full summary acceptance and
+reservation ordering, live portal rollout, physical repeatability,
+automatic APK display and original GS-117 acceptance remain open.
