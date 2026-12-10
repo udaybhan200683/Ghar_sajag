@@ -13847,3 +13847,22 @@ OTA1 recovery. Registered USB identity re-enumerated. Post-boot signed
 configuration returned HTTP 200 at 10:42:29.870 UTC. This owner approval
 covered deployment. A fresh motion and passive COM10 capture remain
 pending approval for physical latency qualification.
+
+### 2026-12-10 — physical exact-lookup timing
+
+Approved capture OBSERVE-20261210T111753-e3e680b8 overlapped 161/24
+after environment PASS, without a fresh reset marker. The C3 observed
+durable ACK and retirement 1.050 s after creation. The S3 logged
+3.560 s from first durable ACK emission to HTTPS 201 completion on
+its own clock. Worker pass 4.112 s, selection 61 ms and submission
+2.991 s. Prior correlated pass was 14.548 s with 2.542 s submission.
+The inferred ACK-to-HTTPS-start interval fell from 11.834 s to
+575 ms. HTTPS now dominates this sample. The 1–2 s target remains
+open. A single sample cannot distinguish transport phases.
+
+Portal run TC001-USB-ONE-EVENT-20261210T111737Z-6f8cf7fb measured
+12.853 s environment, 1.470 s USB enumeration, 2.967 s serial operation
+and 6.288 s backend verification. Ingress COMMITTED at 11:18:02.013 UTC.
+One PostgreSQL business event, one authorized caregiver projection and
+zero duplicate business rows. APK appearance and reopen await evidence.
+No write, configuration change or commanded reset in this trial.
