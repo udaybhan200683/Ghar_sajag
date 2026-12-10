@@ -1137,8 +1137,12 @@ def run(config: dict, *, monotonic=None) -> dict:
     if (c3.get("hil_control") is not True or c3.get("hil_build") is not False or
             c3.get("physical_wake") is not False):
         raise ValueError("TC001_C3_PROFILE_MUST_BE_PRODUCT_RUNTIME_HIL_CONTROL_AWAKE")
+    clock = time.monotonic if monotonic is None else monotonic
+    inventory_started = clock()
+    candidates = ports()
+    inventory_ms = round((clock() - inventory_started) * 1000)
     if (c3["port"] == s3["port"] or
-            not all(exact_port(board, ports()) for board in (c3, s3))):
+            not all(exact_port(board, candidates) for board in (c3, s3))):
         raise ValueError("TC001_VERIFIED_USB_INTERFACE_MISMATCH")
     # Current USB descriptors are checked for both devices. Only COM4 is
     # opened; DTR/RTS low is not represented as proof of reset safety.
@@ -1154,9 +1158,10 @@ def run(config: dict, *, monotonic=None) -> dict:
     readiness_capture = capture_state()
     host_write_receipts: list[dict] = []
     get_state_commands_sent = 0
-    clock = time.monotonic if monotonic is None else monotonic
     try:
+        open_started = clock()
         c3_stream.open()
+        open_ms = round((clock() - open_started) * 1000)
         readiness_started = clock()
         deadline = readiness_started + 30
         next_query = readiness_started + GET_STATE_QUERY_INTERVAL_SECONDS
@@ -1314,6 +1319,8 @@ def run(config: dict, *, monotonic=None) -> dict:
                 "hub_application_acknowledged": bool(
                     pair is not None and c3_durable_ack(c3_lines, *pair)),
                 "s3_admission_source": "C3_AUTHENTICATED_APPLICATION_ACK_CLASS_0",
+                "usb_inventory_ms": inventory_ms, "serial_open_ms": open_ms,
+                "readiness_ms": observation_elapsed_ms,
                 "event_wait_ms": int((clock() - command_sent_at) * 1000),
                 "c3_readiness": readiness_evidence}
     finally:

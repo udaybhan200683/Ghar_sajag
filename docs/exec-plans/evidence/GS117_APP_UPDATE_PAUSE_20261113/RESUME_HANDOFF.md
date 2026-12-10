@@ -1171,3 +1171,29 @@ the persisted conflicting row and active enrollment reconciled before further
 changes. Engineering ingress served signed traffic through this measurement
 window. Automatic APK display and reopening await owner observation.
 A new bounded S3 capture and one correlated stimulus await operation approval.
+
+### 2026-12-10 — portal timing and progress
+
+Saved run TC001-USB-ONE-EVENT-20261210T075556Z-4db90f7a for 161/20
+lasted 99.367 s from server run start. Environment PASS followed start by
+37.999 s. C3 event creation to authenticated ACK was 1.110 s on C3's clock.
+Signed ingress reported COMMITTED at 07:57:30.404625 UTC, 15.714 s after
+portal ACK observation. Portal commit verification followed 5.395 s later.
+Browser click time was unavailable in the historical evidence.
+
+Read-only replay of individual probes measured backend health 2.684 s,
+caregiver readiness 1.299 s, Windows COM inventory 1.460 s, and Windows
+ingress audit 8.235 s. The portal performs that audit during forced readiness.
+No controller Start/Close receipt coincided with this run. Windows Task
+Scheduler operational history was disabled, so tick duration and overlap
+could not be reconstructed. No session controls were changed.
+
+The portal now exposes lightweight live progress without a readiness audit,
+acknowledges a click immediately, shows local time with millisecond precision,
+and saves monotonic timing for environment probes, USB enumeration, serial
+operation and backend verification. The Windows serial helper shares one
+fresh inventory for its pre-open checks and reports preparation separately
+from the post-command observation window. UTC evidence is preserved.
+Five motion-focused tests and JavaScript syntax validation passed. Live
+before/after timing awaits execution of the updated portal. The remaining
+CloudSync runtime split awaits the separately authorized passive capture.
