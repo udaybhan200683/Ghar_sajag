@@ -428,6 +428,9 @@ void cloud_node_health_task(void* opaque) {
 #endif
         if (events.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Cloud event worker stopped after Hub/Home/epoch authority change");
+        // A new durable event may arrive while the previous event batch is
+        // in HTTPS. Give that work priority over the optional side channels.
+        if (ulTaskNotifyTake(pdTRUE, 0) != 0) continue;
         const auto result = context.worker->run_node_health_once(route_available, now_ms);
         if (result.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Cloud NodeHealth stopped after Hub/Home/epoch authority change");
@@ -435,7 +438,8 @@ void cloud_node_health_task(void* opaque) {
             route_available, now_ms, 2);
         if (decisions.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Hub rule publication stopped after authority change");
-        vTaskDelay(pdMS_TO_TICKS(kCloudSyncWorkerDelayMs));
+        // A notification stays pending even if admission occurs during HTTPS I/O.
+        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kCloudSyncWorkerDelayMs));
     }
 }
 #endif
@@ -2292,10 +2296,19 @@ void secure_owner_task(void*) {
                                        hub_received_at, ack_reason(*processed));
         const auto encoded = transport::encode_node_ack(ack);
         security::SecureFrame protected_ack;
-        if (!encoded || !frames->seal(security::RuntimeDirection::Downlink,
-                                      encoded.frame, protected_ack)) continue;
-        const auto sent = esp_now_send(frame.source_mac.data(),
-                                       protected_ack.bytes.data(), protected_ack.size);
+        esp_err_t sent = ESP_ERR_INVALID_STATE;
+        if (encoded && frames->seal(security::RuntimeDirection::Downlink,
+                                    encoded.frame, protected_ack)) {
+            sent = esp_now_send(frame.source_mac.data(),
+                                protected_ack.bytes.data(), protected_ack.size);
+        }
+#if CONFIG_IDF_TARGET_ESP32S3
+        // The journal owns the event even if ACK encoding or sending fails.
+        if (processed->ack == AckClass::Durable && processed->state_changed &&
+            cloud_task_handle != nullptr) {
+            xTaskNotifyGive(cloud_task_handle);
+        }
+#endif
         const auto event_log = format_authenticated_event_log(
             node->logical_id, *decoded.value, processed->key, processed->ack,
             esp_err_to_name(sent));

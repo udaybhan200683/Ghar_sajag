@@ -211,7 +211,7 @@ test('GS-177 connected caregiver UI restores Home safely and keeps the approved 
   assert.match(script,/function runDetail\(run\)/);
   assert.match(script,/Engine processing steps/);
   assert.match(script,/Routine \/ abnormality decision/);
-  assert.match(script,/tab!=='simulation'/);
+  assert.match(script,/foregroundTabs\.has\(tab\)/);
   assert.match(caregiverCss,/\.bottom-nav\{position:fixed;left:0;right:0;bottom:0/);
   assert.match(caregiverCss,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(caregiverCss,/height:56px/);

@@ -9,6 +9,9 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 let profile=null,tab='home',catalog=null,runs=[],selectedRun=null,view=null,lastSync=null,connection='OFFLINE';
 let busy=false,engineeringScreen='Installation Overview';
 let refreshPromise=null,refreshRequested=false;
+let foregroundTimer=null,foregroundFailures=0,renderedRefreshTab=null;
+const foregroundTabs=new Set(['home','reports','devices']);
+const foregroundIntervalMs=2500;
 let restoreController=null,restorePromise=null,authGeneration=0;
 let loginFormTouched=false,loginPending=false,startupLoginMetricRecorded=false;
 
@@ -58,8 +61,9 @@ function panel(html){
 }
 
 function loginScreen(message=''){
+  authGeneration++;
   profile=null;view=null;loginPending=false;loginFormTouched=false;
-  if(restoreController){authGeneration++;restoreController.abort();restoreController=null;}
+  if(restoreController){restoreController.abort();restoreController=null;}
   $('.bottom-nav').hidden=true;
   $('.bottom-nav').replaceChildren();
   const reconnect=runtime.localBackendReconnect?'<p><a class="local-backend-reconnect" href="gharsajag://backend/reconnect">Reconnect to laptop server</a></p>':'';
@@ -556,11 +560,13 @@ async function refresh({verifiedProfile=null}={}){
   if(!profile)return;
   if(refreshPromise){refreshRequested=true;return refreshPromise;}
   refreshPromise=(async()=>{
-    const requestedTab=tab;
+    const requestedTab=tab, requestedGeneration=authGeneration;
+    const requestedHome=profile.home_id;
     try{
       const currentProfile=verifiedProfile||await api('me');
-      if(!validServerProfile(currentProfile))throw new Error('not_authorized');
-      if(!profile)return;
+      if(!profile||requestedGeneration!==authGeneration)return;
+      if(!validServerProfile(currentProfile)||currentProfile.home_id!==requestedHome)
+        throw new Error('not_authorized');
       profile=currentProfile;
       if(requestedTab!==tab){refreshRequested=true;return;}
       const home=profile.home_id;
@@ -591,17 +597,20 @@ async function refresh({verifiedProfile=null}={}){
         catalog=catalog||await api(`homes/${home}/sim/catalog`);
         runs=(await api(`homes/${home}/sim/runs`)).runs;
       }
+      if(!profile||requestedGeneration!==authGeneration)return;
       if(requestedTab!==tab){refreshRequested=true;return;}
       if(nextView&&('home_id' in nextView)&&
           (nextView.home_id!==home||Boolean(nextView.test_only)!==Boolean(profile.test_only)))
         throw new Error('authorized_home_projection_mismatch');
+      const changed=renderedRefreshTab!==requestedTab||connection!=='CONNECTED'||JSON.stringify(view)!==JSON.stringify(nextView);
       view=nextView;
       connection='CONNECTED';lastSync=Date.now();
       status('CONNECTED',productSource()
         ?`Caregiver API connected · monitoring ${view.monitoring||'UNKNOWN'} · source ${view.source_freshness||'UNKNOWN'}.`
         :`TEST_ONLY workspace · last synced ${new Date(lastSync).toLocaleTimeString()}. Physical monitoring remains UNKNOWN.`);
-      renderCurrent();
+      if(changed){renderCurrent();renderedRefreshTab=requestedTab;}
     }catch(error){
+      if(requestedGeneration!==authGeneration)return;
       if(error.name==='AbortError')return;
       if(error.message==='not_authorized'){
         loginScreen('Session expired or access revoked. Please log in again.');
@@ -655,6 +664,25 @@ if(!runtime.caregiverApiConfigured){
   status('CHECKING SESSION','Home data remains hidden until the server verifies this session and its Home access.');
   void restoreSession();
 }
-// Home and caregiver API refreshes are single-flight; the simulation remains user-triggered.
-setInterval(()=>{if(profile&&!document.hidden&&!busy&&tab!=='simulation')void refresh()},15000);
-document.addEventListener('visibilitychange',()=>{if(profile&&!document.hidden)void refresh()});
+// Reuse the authenticated single-flight refresh for both WebView and browser.
+async function foregroundRefresh(){
+  clearTimeout(foregroundTimer);
+  if(document.hidden)return;
+  if(profile&&!busy&&!refreshPromise&&foregroundTabs.has(tab)){
+    await refresh();
+    foregroundFailures=connection==='CONNECTED'?0:Math.min(foregroundFailures+1,4);
+  }
+  if(!document.hidden){
+    clearTimeout(foregroundTimer);
+    foregroundTimer=setTimeout(foregroundRefresh,foregroundIntervalMs*2**foregroundFailures);
+  }
+}
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(foregroundTimer);
+  if(!document.hidden){
+    foregroundFailures=0;
+    if(profile&&!foregroundTabs.has(tab))void refresh();
+    void foregroundRefresh();
+  }
+});
+void foregroundRefresh();

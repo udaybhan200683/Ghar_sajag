@@ -2286,6 +2286,14 @@ class Controller:
                 "development_deadline_seconds": 180 if development_wait else None,
                 "release_latency_qualified": False,
             }
+            # Both values are in UTC, but commit precision is one second
+            # and host/Hub time alignment is not measured by this harness.
+            committed_at = outcome.get("committed_at")
+            if type(committed_at) is int:
+                report["backend_observation_wait"]["backend_commit_utc"] = (
+                    datetime.fromtimestamp(committed_at, timezone.utc).isoformat())
+                report["backend_observation_wait"]["ack_observed_utc"] = (
+                    report["stages"]["s3_admission"]["at"])
             durable_count = outcome.get("durable_count")
             report["backend_durable_count_observed"] = durable_count
             report["caregiver_count_observed"] = outcome.get("caregiver_count")
