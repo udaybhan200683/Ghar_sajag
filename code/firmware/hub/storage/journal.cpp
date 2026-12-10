@@ -187,6 +187,21 @@ bool open_slot(gs::security::CommissioningCrypto& crypto,
 
 namespace gs::hub {
 
+bool JournalEventBackend::matches_event(const DomainEvent& event) {
+    struct Match { const DomainEvent* event; bool found{false}; bool exact{false}; } match{&event};
+    const auto verify = [](void* opaque, const DomainEvent& stored) {
+        auto& state = *static_cast<Match*>(opaque);
+        if (stored.key.str() != state.event->key.str()) return true;
+        security::Bytes original, supplied;
+        state.found = true;
+        state.exact = HubJournal::encode_event_payload(stored, original) &&
+            HubJournal::encode_event_payload(*state.event, supplied) && original == supplied;
+        return true;
+    };
+    if (!for_each(verify, &match) || !match.found || !match.exact) return false;
+    return true;
+}
+
 bool JournalEventBackend::for_each_with_ordinal(OrdinalEventVisitor visitor,
                                                 void* context) {
     if (visitor == nullptr) return false;
@@ -478,6 +493,19 @@ bool HubJournal::for_each(JournalEventBackend::EventVisitor visitor,
     for (const auto& event : records_)
         if (!visitor(context, event)) return false;
     return !storage_fault_;
+}
+
+bool HubJournal::matches_event(const DomainEvent& event) const {
+    if (backend_) return backend_->healthy() && backend_->matches_event(event);
+    if (storage_fault_) return false;
+    security::Bytes supplied;
+    if (!encode_event_payload(event, supplied)) return false;
+    for (const auto& stored : records_) {
+        if (stored.key.str() != event.key.str()) continue;
+        security::Bytes original;
+        return encode_event_payload(stored, original) && original == supplied;
+    }
+    return false;
 }
 
 bool HubJournal::for_each_pending(JournalEventBackend::EventVisitor visitor,

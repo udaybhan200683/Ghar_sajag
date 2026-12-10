@@ -258,7 +258,11 @@ std::uint64_t scalable_append_and_reboot(
     bool found = false;
     require(rebooted.contains(retry_key, found) == IdentityLookup::Found && found,
             "recovered identity index lookup");
+    require(rebooted.contains(retry_key, found, &retry_payload) == IdentityLookup::Found && found,
+            "indexed exact lookup matches the authenticated body after restart");
     retry_payload.push_back(0x55);
+    require(rebooted.contains(retry_key, found, &retry_payload) == IdentityLookup::Found && !found,
+            "indexed exact lookup rejects changed payload under the original key");
     require(rebooted.append(retry_key, retry_payload, AdmissionClass::Protected) ==
                 OutboxAdmission::IdentityConflict,
             "same EventKey with changed payload must not be accepted");

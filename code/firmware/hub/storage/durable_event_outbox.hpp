@@ -208,7 +208,7 @@ public:
     OutboxAdmission append(const std::string& canonical_event_key,
                            const security::Bytes& versioned_payload,
                            AdmissionClass admission_class);
-    IdentityLookup contains(const std::string& canonical_event_key, bool& found);
+    IdentityLookup contains(const std::string& canonical_event_key, bool& found, const security::Bytes* expected_payload = nullptr);
     bool mark_backend_completed(const std::string& canonical_event_key);
     bool backend_completed(const std::string& canonical_event_key, bool& completed);
     // Atomically witnesses an already-selected authenticated NVS retirement

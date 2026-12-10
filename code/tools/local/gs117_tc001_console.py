@@ -40,8 +40,9 @@ PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-
 S3_PUBLICATION_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-s3-publication-observe"
 S3_TIMING_OBSERVATION_REF = "owner-chat-approval-2026-12-10-gs117-s3-timing-observe"
 S3_CORRELATED_TIMING_OBSERVATION_REF = "owner-chat-approval-2026-12-10-gs117-correlated-timing-observe"
+S3_POST_PREFLIGHT_OBSERVATION_REF = "owner-chat-approval-2026-12-10-gs117-post-preflight-observe"
 S3_PASSIVE_OBSERVATION_REFS = (S3_PUBLICATION_OBSERVATION_REF, S3_TIMING_OBSERVATION_REF,
-                               S3_CORRELATED_TIMING_OBSERVATION_REF)
+                               S3_CORRELATED_TIMING_OBSERVATION_REF, S3_POST_PREFLIGHT_OBSERVATION_REF)
 S3_PUBLICATION_OBSERVATION_SCOPE = "COM10 passive serial only; one open; reset risk accepted"
 CAMPAIGN_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/five-run-campaign-approval.json"
 MORNING_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/morning-routine-one-run-approval.json"

@@ -89,6 +89,15 @@ bool OutboxJournalBackend::contains(const EventKey& key) {
     return result == IdentityLookup::Found && found;
 }
 
+bool OutboxJournalBackend::matches_event(const DomainEvent& event) {
+    security::Bytes payload;
+    if (!HubJournal::encode_event_payload(event, payload)) return false;
+    bool matches = false;
+    const auto result = outbox_.contains(event.key.str(), matches, &payload);
+    clear_plaintext(payload);
+    return result == IdentityLookup::Found && matches;
+}
+
 bool OutboxJournalBackend::for_each(EventVisitor visitor, void* context) {
     if (visitor == nullptr) return false;
     SequentialVisitContext visit{visitor, context};

@@ -84,7 +84,14 @@ if issuer is not None:
 try:
     print(json.dumps({'event': 'READY', 'pid': os.getpid(), 'status': runtime.status(), 'time_source': 'EXPLICIT_OWNER_APPROVED_SIGNED_GS68_TEST_ONLY_AUTHORITY'}), flush=True)
     while not stop.wait(2):
-        (state / 'ingress-runtime-status.json').write_text(json.dumps({'pid': os.getpid(), 'at': datetime.now(timezone.utc).isoformat(), 'status': runtime.status()}))
+        status_path = state / 'ingress-runtime-status.json'
+        pending_status = status_path.with_suffix('.tmp')
+        pending_status.write_text(json.dumps({
+            'pid': os.getpid(), 'at': datetime.now(timezone.utc).isoformat(),
+            'status': runtime.status(),
+        }))
+        pending_status.chmod(0o600)
+        pending_status.replace(status_path)
 finally:
     runtime.close()
     if issuer is not None:

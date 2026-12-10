@@ -1230,3 +1230,34 @@ readiness and the live identity checks are still enforced. Five focused
 motion and nine observation tests passed, alongside JavaScript syntax.
 The change awaits live activation and comparison. One diagnostic event
 and one capture were consumed. Further physical capture needs approval.
+
+### 2026-12-10 — event-correlated CloudSync trace
+
+The approved passive COM10 capture began after environment PASS and
+overlapped event 161/23 through signed HTTP 201. No fresh reset marker
+was observed. C3 creation to authenticated durable ACK/retirement was
+1.170 s. On S3 uptime the first durable ACK log to HTTPS request start
+inferred from the request duration was approximately 11.834 s. Worker
+pass was 14.548 s, including selection 37 ms and submission 2.542 s.
+The remaining time is outside these two timers. Request construction
+still performed a complete historical journal scan to verify payload
+identity. The change uses indexed authenticated lookup and compares
+the exact encoded body. Host contract and 6,556-record durability tests
+passed. The signed S3 partition check passed. Image SHA-256
+f25429809b94d8556c8fd50bf4c78877dbb83bc60f02ec6892510b0ebef4ae9f
+awaits artifact-specific approval. No device write or intentional reset.
+
+Portal environment took 14.699 s versus 51.816 s in the previous run.
+Windows ingress audit took 7.903 s versus 22.269 s. Exact USB list
+took 1.590 s, serial operation 3.361 s and backend verification 17.324 s.
+The audit still checks live route and trusted network. A comparison of
+two runs cannot attribute the observed improvement to the duplicate
+probe change. Ingress COMMITTED at 09:46:11.486 UTC with one exact backend
+row and one caregiver match. Android observation remains pending.
+NodeHealth 503 remains open.
+
+After the run the Engineering controller failed reading a partially
+written ingress status JSON. The writer now atomically replaces the
+status file. Controller restarted and resumed signed configuration
+HTTP 200. Eight controller tests passed. The next lease rotation has
+not yet been verified with this change.

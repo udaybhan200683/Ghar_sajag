@@ -1520,7 +1520,7 @@ OutboxAdmission DurableEventOutbox::append(
 }
 
 IdentityLookup DurableEventOutbox::contains(const std::string& canonical_event_key,
-                                             bool& found) {
+                                             bool& found, const security::Bytes* expected_payload) {
     found = false;
     if (!initialized_ || faulted_ || canonical_event_key.empty() ||
         canonical_event_key.size() > limits_.maximum_key_bytes)
@@ -1543,8 +1543,9 @@ IdentityLookup DurableEventOutbox::contains(const std::string& canonical_event_k
         faulted_ = true;
         return IdentityLookup::IntegrityFailure;
     }
+    const bool matches = expected_payload == nullptr || payload == *expected_payload;
     crypto_.secure_zero(payload.data(), payload.size());
-    found = true;
+    found = matches;
     return entry.ordinal <= published_ordinal_ ? IdentityLookup::Found
                                                : IdentityLookup::Staged;
 }

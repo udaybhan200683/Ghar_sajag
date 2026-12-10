@@ -16,6 +16,7 @@ public:
     CommitResult commit(const DomainEvent& event) override;
     bool admission_ready(const DomainEvent&, std::uint64_t additional_workspace_bytes = 0) override;
     bool contains(const EventKey& key) override;
+    bool matches_event(const DomainEvent& event) override;
     bool for_each(EventVisitor visitor, void* context) override;
     bool for_each_pending(EventVisitor visitor, void* context) override;
     bool for_each_with_ordinal(OrdinalEventVisitor visitor, void* context) override;

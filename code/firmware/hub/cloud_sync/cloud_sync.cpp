@@ -427,17 +427,7 @@ std::optional<BackendCommitRequest> CloudSync::request_for(const std::string& ho
     if (request.json_body().empty()) return std::nullopt;
     // The caller cannot substitute new content under an existing EventKey.
     // The original journal body is the only retry/serialization authority.
-    struct Match { const DomainEvent* event; bool found{false}; bool exact{false}; } match{&event};
-    const auto verify = [](void* opaque, const DomainEvent& stored) {
-        auto& state = *static_cast<Match*>(opaque);
-        if (stored.key.str() != state.event->key.str()) return true;
-        security::Bytes original, supplied;
-        state.found = true;
-        state.exact = HubJournal::encode_event_payload(stored, original) &&
-            HubJournal::encode_event_payload(*state.event, supplied) && original == supplied;
-        return true;
-    };
-    if (!journal_.for_each(verify, &match) || !match.found || !match.exact) return std::nullopt;
+    if (!journal_.matches_event(event)) return std::nullopt;
     return request;
 }
 

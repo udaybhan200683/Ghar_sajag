@@ -39,6 +39,7 @@ public:
     // Additional workspace belongs to the same immediate admission transaction.
     virtual bool admission_ready(const DomainEvent&, std::uint64_t = 0) { return healthy(); }
     virtual bool contains(const EventKey& key) = 0;
+    virtual bool matches_event(const DomainEvent& event);
     virtual bool for_each(EventVisitor visitor, void* context) = 0;
     virtual bool for_each_pending(EventVisitor visitor, void* context) {
         return for_each(visitor, context);
@@ -107,6 +108,7 @@ public:
     std::vector<DomainEvent> pending_cloud(std::size_t limit) const;
     // @requirements F05, F06, F07, E02, E03, E05, E10, NFR-03, NFR-05
     bool contains(const EventKey& key) const;
+    bool matches_event(const DomainEvent& event) const;
     bool cloud_completed(const EventKey& key) const;
     std::size_t cloud_completed_count() const;
     std::uint64_t backend_completion_retired_through() const;
