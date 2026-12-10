@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import base64
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -969,8 +970,38 @@ class Controller:
         self._readiness_at = 0.0
         self._readiness_observed_at: str | None = None
         self._readiness: dict = {}
+        self._readiness_probes = threading.Lock()
+
+    def motion_readiness(self) -> dict:
+        """Fresh read-only prerequisites. Authority and USB are checked at injection."""
+        def timed(probe):
+            started = time.monotonic()
+            try:
+                result = probe()
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                result = {"status": "BLOCKED", "reason": type(error).__name__}
+            return result, round((time.monotonic() - started) * 1000)
+
+        probes = {
+            "local_backend_health": health,
+            "caregiver_readiness": lambda: backend({"action": "readiness", "home_id": "gs177-test-product"}),
+            "windows_ingress_audit": active_hub_ingress_listener,
+        }
+        with self._readiness_probes, ThreadPoolExecutor(max_workers=len(probes)) as pool:
+            pending = {name: pool.submit(timed, probe) for name, probe in probes.items()}
+            measured = {name: future.result() for name, future in pending.items()}
+        return {
+            "backend": measured["local_backend_health"][0],
+            "caregiver_home": measured["caregiver_readiness"][0],
+            "hub_ingress": measured["windows_ingress_audit"][0],
+            "readiness_phase_ms": {name: sample[1] for name, sample in measured.items()},
+        }
 
     def readiness(self, force: bool = False) -> dict:
+        with self._readiness_probes:
+            return self._dashboard_readiness(force)
+
+    def _dashboard_readiness(self, force: bool) -> dict:
         if force or time.monotonic() - self._readiness_at > 15:
             phase_ms = {}
             phase_started = time.monotonic()
@@ -2220,7 +2251,9 @@ class Controller:
         import gs117_hil_authorization as auth
         try:
             operation_started = self.begin_operation(report, "Checking environment")
-            readiness = self.readiness(force=True)
+            single_motion = report.get("execution_kind") == "SINGLE_EVENT"
+            report["readiness_scope"] = "SINGLE_MOTION_FRESH_PARALLEL" if single_motion else "COMPREHENSIVE"
+            readiness = self.motion_readiness() if single_motion else self.readiness(force=True)
             self.finish_operation(report, "environment", operation_started)
             report["readiness_phase_ms"] = readiness.get("readiness_phase_ms", {})
             observed = readiness["backend"]
@@ -2643,7 +2676,7 @@ function renderProgress(data){
  const timings=Object.entries(run.operation_timings||{}).map(([name,t])=>'<li>'+esc(name)+' · '+esc(formatTime(t.started_at))+'–'+esc(formatTime(t.completed_at))+' · '+esc((t.duration_ms/1000).toFixed(3))+' s</li>').join('');
  const breakdown=Object.entries({...run.readiness_phase_ms,...run.serial_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
  const total=Number.isFinite(run.execution_duration_ms)?'<p>Server execution · '+esc((run.execution_duration_ms/1000).toFixed(3))+' s</p>':'';
- update('current',(data.running?badge('RUNNING'):'')+campaign(run)+total+(timings?'<details data-detail="performance"><summary>Performance diagnostics · portal operations</summary><ul>'+timings+breakdown+'</ul></details>':''));
+ update('current',(data.running?badge('RUNNING'):'')+campaign(run)+total+(timings?'<details data-detail="performance"><summary>Performance diagnostics · portal operations</summary><p>'+esc(run.readiness_scope||'Readiness scope not recorded')+' · concurrent probe durations can overlap</p><ul>'+timings+breakdown+'</ul></details>':''));
 }
 async function pollProgress(){
  if(polling)return;

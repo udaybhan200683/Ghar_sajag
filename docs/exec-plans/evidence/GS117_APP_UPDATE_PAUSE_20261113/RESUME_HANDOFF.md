@@ -1364,3 +1364,29 @@ The existing clean C3 candidate remains from 976188a and still requires
 guarded qualification and deployment. Full summary acceptance and
 reservation ordering, live portal rollout, physical repeatability,
 automatic APK display and original GS-117 acceptance remain open.
+
+
+### 2026-12-10 — single-motion readiness critical path
+
+Owner targets are below 10 s readiness initially, below 5 s where
+supported, and 12–15 s healthy execution excluding APK verification.
+Saved 161/32 phases in seconds: health 3.306, caregiver 1.994,
+display USB 1.144, fixture/enrollment/authorization 2.751,
+Windows ingress audit 8.187. Total request-to-environment 22.360 s
+includes earlier authorization and fixture work. Browser HTTP acknowledgement
+54 ms. Portal execution 31.304 s and one verified event, APK pending.
+
+Three read-only comprehensive samples: 20.407, 30.261, 23.268 s.
+Three operation-specific samples: 11.272, 13.159, 13.024 s.
+Samples partially overlapped between groups, so this is preliminary
+comparison under load, not a controlled live-motion speedup.
+The fresh motion path overlaps unchanged health, caregiver and ingress
+checks and skips display inventory and unrelated workflow evaluation.
+The final exact USB inventory, serial pre-open recheck, authorization,
+pre-stimulus baseline and fixture binding remain. No cached PASS grants
+execution. Dashboard probes share a lock with motion probes and
+recheck cache freshness after acquiring it. Comprehensive campaign and
+Morning Routine paths remain. Firmware candidate unchanged.
+Seven motion, four loopback, four Morning Routine tests and JS syntax
+passed. Portal rollout, physical latency, active-episode reservation
+ordering, delayed summary acceptance and APK remain open.

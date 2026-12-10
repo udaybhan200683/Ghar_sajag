@@ -1430,6 +1430,20 @@ class TC001Test(unittest.TestCase):
                   self.assertRaisesRegex(ValueError, 'not_fresh')):
                 tc.motion_event_once_authorization(fixture)
 
+    def test_single_motion_readiness_uses_fresh_operation_scoped_probes(self):
+        controller = tc.Controller()
+        controller._readiness = {"hub_ingress": {"status": "PASS"}}
+        with (patch.object(tc, "health", return_value={"POSTGRES_READY": "PASS"}) as health,
+              patch.object(tc, "backend", return_value={"caregiver_home_ready": True}) as backend,
+              patch.object(tc, "active_hub_ingress_listener", side_effect=OSError),
+              patch.object(tc, "powershell", side_effect=AssertionError("display USB inventory")),
+              patch.object(tc, "exact_fixture", side_effect=AssertionError("duplicate fixture probe"))):
+            result = controller.motion_readiness()
+        health.assert_called_once_with()
+        backend.assert_called_once_with({"action": "readiness", "home_id": "gs177-test-product"})
+        self.assertEqual(result["hub_ingress"]["status"], "BLOCKED")
+        self.assertEqual(len(result["readiness_phase_ms"]), 3)
+
     def test_single_event_controller_reserves_once_and_never_falls_back_to_campaign(self):
         fixture = self._motion_fixture()
         builder = StandingAuthorizationTest(methodName='test_motion_event_once_authority_is_an_isolated_one_use_operation')
