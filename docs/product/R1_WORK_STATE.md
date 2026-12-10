@@ -13891,3 +13891,33 @@ recovery persistence, and Engineering C3 adapter compilation passed.
 The adapter compile used the existing dirty worktree; the unrelated
 rejoin changes were excluded from this commit. A full compatible image
 and authorized physical validation remain pending.
+
+
+### 2026-12-10 — approved PIR episode timing and Engineering candidate
+
+Owner-approved connected quiet/cap are 30/120 seconds, previously
+45/300 seconds. Offline quiet remains 1,800 seconds. The standalone
+portal preflight reports remaining episode time from the C3 snapshot
+before issuing the command. TEST_ONLY diagnostics expose pending
+summary state and can attach an injected repeat's runtime timestamp
+to a subsequent admitted summary when the represented interval and
+omission checks agree. Full summary automation and physical validation
+are pending. The existing one-use envelope is reserved before the serial
+preflight. An active episode prevents injection but can consume that
+authorization. Historical 161/28 attribution remains unverified.
+
+Identical deterministic periodic motion at 5, 10 or 20-second spacing
+produces old/new event totals 2/6, 4/10, 12/30 and 24/60 over 5, 10,
+30 and 60 minutes after final closure. One hour has 720/360/180
+unaggregated detections respectively. Isolated motion stays one event.
+A 35-second cadence over five minutes yields 2 versus 9 events from
+9 detections. Counts represent modeled admission and initial send
+opportunities, excluding retries and independent work. No battery
+current or endurance result is inferred.
+
+Context preflight PASS, 1,558 C++ and 1,579 GS-150 checks PASS.
+A clean archived source build from 976188a5d1f42f00c01c38b43e098eafdb9e9c60
+produced Engineering gs117-976188a-c3, 963,824 bytes, fit both 0x1e0000
+slots, SHA-256 8b8ea113f637585ba25a7c3786f50ac9135b8cdb9f51548f431802e4bb41cd20.
+Unrelated rejoin changes remain outside the artifact. No physical
+update, stimulation, APK or field qualification was performed.
