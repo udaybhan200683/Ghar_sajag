@@ -13593,3 +13593,29 @@ Manual APK confirmation of 161/1 and reopening requested. NodeHealth 503
 persisted after commit. Engineering ingress was already running for this
 test and no lifecycle failure observed during it. S3-only restart remains
 pending operation authorization.
+
+### 2026-12-10 — healthy-state latency and foreground refresh
+
+For 161/4 the portal observed the durable ACK at 03:52:19.333 UTC
+and the commit at 03:52:59.718. Signed ingress recorded its COMMITTED
+response at 03:52:56.357, about 37.0 seconds after the ACK observation
+and 3.36 seconds before portal verification. These cross-service timings
+are approximate. Older S3 captures show ~11.5-second event passes with
+zero submissions. The scheduling delay is established; the breakdown
+between journal eligibility, HTTPS and backend work remains unmeasured.
+
+New durable work notifies the existing S3 worker after ACK submission.
+Notification survives concurrent HTTPS work and may skip optional
+side-channel work before the next event pass. The periodic fallback and
+existing retry policy remain. The portal reports commit UTC separately.
+Home, Reports and Devices now poll at 2.5 seconds while visible, using the
+existing single-flight API refresh, with backoff and generation checks.
+Existing background notification behavior is unaffected.
+
+Healthy targets are <100 ms admission to worker start, 1–2 s to commit,
+<=3 s from commit to foreground APK visibility and <=5 s end to end.
+Signed Engineering S3 build and partition check passed,
+SHA-256 `a2db24468d0879bdaee4281e610d881094ca2392c038d16b2882c2dd7ee7aaf5`.
+Twelve caregiver host checks and two portal admission checks passed.
+No updated APK was built in this environment. Physical after measurements,
+duplicate/retention qualification and installed APK refresh remain open.
