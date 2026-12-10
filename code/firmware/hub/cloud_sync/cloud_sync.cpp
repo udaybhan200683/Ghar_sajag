@@ -410,7 +410,7 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
         selected.insert(selected.begin() + index, event);
         return true;
     };
-    if (!journal_.for_each(select, &context)) return {};
+    if (!journal_.for_each_pending(select, &context)) return {};
     return batch;
 }
 

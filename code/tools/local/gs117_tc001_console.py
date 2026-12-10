@@ -38,6 +38,8 @@ OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-obser
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
 PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-2-observe"
 S3_PUBLICATION_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-s3-publication-observe"
+S3_TIMING_OBSERVATION_REF = "owner-chat-approval-2026-12-10-gs117-s3-timing-observe"
+S3_PASSIVE_OBSERVATION_REFS = (S3_PUBLICATION_OBSERVATION_REF, S3_TIMING_OBSERVATION_REF)
 S3_PUBLICATION_OBSERVATION_SCOPE = "COM10 passive serial only; one open; reset risk accepted"
 CAMPAIGN_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/five-run-campaign-approval.json"
 MORNING_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/morning-routine-one-run-approval.json"
@@ -103,7 +105,7 @@ def read_only_observe_approval(path: Path) -> dict:
         "approved_at", "serial_open_reset_risk_accepted", "reset_safe_uart_verified",
         "motion_injection_authorized", "c3", "s3",
     }
-    s3_only = isinstance(approval, dict) and approval.get("approval_ref") == S3_PUBLICATION_OBSERVATION_REF
+    s3_only = isinstance(approval, dict) and approval.get("approval_ref") in S3_PASSIVE_OBSERVATION_REFS
     if s3_only:
         required.remove("c3")
     if (not isinstance(approval, dict) or set(approval) != required or
@@ -112,7 +114,7 @@ def read_only_observe_approval(path: Path) -> dict:
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
-                S3_PUBLICATION_OBSERVATION_REF) or
+                *S3_PASSIVE_OBSERVATION_REFS) or
             approval.get("approval_scope") != (S3_PUBLICATION_OBSERVATION_SCOPE if s3_only else
             "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted") or
             approval.get("serial_open_reset_risk_accepted") is not True or
@@ -1620,7 +1622,7 @@ class Controller:
             }
             approval = read_only_observe_approval(approval_path)
             report["approval_ref"] = approval["approval_ref"]
-            s3_only = approval["approval_ref"] == S3_PUBLICATION_OBSERVATION_REF
+            s3_only = approval["approval_ref"] in S3_PASSIVE_OBSERVATION_REFS
             visible = powershell("List")
             if isinstance(visible, dict):
                 visible = [visible]
@@ -1677,7 +1679,7 @@ class Controller:
                 "app_init: ELF file SHA256:", "HIL_STATE role=c3", "HIL_OK command=GET_STATE",
                 "HIL_FIXTURE_STATUS", "HIL_FIXTURE_ERROR", "HIL_FIXTURE_READY",
                 "gs_hub_product:", "gs_hub_runtime:", "HubRuntime", "CloudSync",
-                "storage", "outbox", "panic", "abort()", "assert failed:",
+                "gs_https:", "storage", "outbox", "panic", "abort()", "assert failed:",
                 "Guru Meditation", "watchdog", "Stack canary", "Stack overflow",
                 "GS117_DEV_", "REJOIN_HELLO_", "Authenticated control",
             )

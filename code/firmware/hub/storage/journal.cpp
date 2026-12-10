@@ -480,6 +480,13 @@ bool HubJournal::for_each(JournalEventBackend::EventVisitor visitor,
     return !storage_fault_;
 }
 
+bool HubJournal::for_each_pending(JournalEventBackend::EventVisitor visitor,
+                                  void* context) const {
+    if (!visitor) return false;
+    return backend_ ? backend_->healthy() && backend_->for_each_pending(visitor, context)
+                    : for_each(visitor, context);
+}
+
 bool HubJournal::for_each_with_ordinal(
         JournalEventBackend::OrdinalEventVisitor visitor, void* context) const {
     if (visitor == nullptr) return false;

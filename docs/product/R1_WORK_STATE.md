@@ -13686,3 +13686,30 @@ rejection of the revoked predecessor. Live HTTP validation remains open.
 This resolves a reproducible NodeHealth defect in source. It does not attribute
 the event-publication delay to NodeHealth. The timing image hash was
 reverified, and deployment and one bounded S3 capture await authorization.
+
+### 2026-12-10 — physical journal selection bottleneck
+
+Guarded COM10 transaction ac4b663130ada0abdc5fe04e6380b7dc verified
+OTA0 timing image 00eece23e3b6e12758aea1e1cb1c5ce038b2450837b1939ed005fc1ce01b599d,
+selector sequence 41, OTA1 recovery and unchanged protected regions.
+One approved passive capture OBSERVE-20261210T070455-2d3aae84 measured
+a ready event pass with 10,687 ms journal selection, zero submissions,
+zero HTTPS submission time and 10,697 ms total. This establishes a
+journal selection bottleneck independent of maintenance HTTP in that pass.
+It does not establish the entire five-run delay breakdown.
+
+Diagnostic motion 161/12 missed the portal ACK window during startup.
+Normal retry subsequently delivered the exact key at 07:15:05.558 UTC,
+HTTP 201 COMMITTED, duplicate false, with one PostgreSQL and one caregiver
+match. C3 ACK and Android display for this event remain unverified.
+
+CloudSync now selects pending S3 outbox records using the existing recovered
+index, skipping completed bodies and preserving ordinal order for ties.
+The 6,556-record outbox test verified pending iteration after 5,472 durable
+completions. The CloudSync contract test passed. Signed Engineering build
+and partition check passed. Image SHA-256
+f38d18b66b32427957e0b85756fd183dbb082939456dcf8f44642692fca28e02.
+This replacement image awaits artifact-specific deployment authorization.
+A Windows network inspection failure now takes the existing bounded retry
+path. The controller recovered a live lease after one observed inspection
+failure. Route-close retry exact behavior and live NodeHealth remain open.

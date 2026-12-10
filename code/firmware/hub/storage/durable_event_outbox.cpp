@@ -2364,6 +2364,29 @@ ReclaimResult DurableEventOutbox::reclaim_completed_history(
     return ReclaimResult::Reclaimed;
 }
 
+bool DurableEventOutbox::for_each_pending(RecordVisitor visitor, void* context) {
+    if (!healthy() || visitor == nullptr) return false;
+    std::vector<IndexEntry> pending;
+    for (std::size_t i = 0; i < index_size_; ++i) {
+        const auto& entry = entry_at(i);
+        if (!entry.completed && entry.ordinal <= published_ordinal_)
+            pending.push_back(entry);
+    }
+    std::sort(pending.begin(), pending.end(), [](const auto& left, const auto& right) {
+        return left.ordinal < right.ordinal;
+    });
+    for (const auto& entry : pending) {
+        std::string key;
+        security::Bytes payload;
+        const bool ok = decode_record(entry.segment, entry.offset, entry.frame_bytes,
+                                      entry.ordinal, nullptr, key, payload) &&
+                        visitor(context, entry.ordinal, key, payload);
+        crypto_.secure_zero(payload.data(), payload.size());
+        if (!ok) return false;
+    }
+    return true;
+}
+
 bool DurableEventOutbox::for_each(RecordVisitor visitor, void* context) {
     if (!initialized_ || faulted_ || visitor == nullptr) return false;
     std::uint64_t ordinal = retired_through_ + 1U;

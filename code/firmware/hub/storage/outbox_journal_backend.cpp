@@ -95,6 +95,13 @@ bool OutboxJournalBackend::for_each(EventVisitor visitor, void* context) {
     return for_each_with_ordinal(drop_ordinal, &visit);
 }
 
+bool OutboxJournalBackend::for_each_pending(EventVisitor visitor, void* context) {
+    if (!visitor) return false;
+    SequentialVisitContext sequential{visitor, context};
+    VisitContext visit{drop_ordinal, &sequential};
+    return outbox_.for_each_pending(decode_and_visit, &visit);
+}
+
 bool OutboxJournalBackend::for_each_with_ordinal(OrdinalEventVisitor visitor,
                                                 void* context) {
     if (!outbox_.healthy() || visitor == nullptr) return false;

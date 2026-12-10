@@ -242,6 +242,7 @@ public:
     std::uint64_t retired_through() const { return retired_through_; }
     std::size_t backend_completed_count() const { return completed_count_; }
     bool for_each(RecordVisitor visitor, void* context);
+    bool for_each_pending(RecordVisitor visitor, void* context);
 
     std::uint64_t record_count() const { return published_ordinal_; }
     std::uint64_t committed_frame_bytes() const { return committed_frame_bytes_; }

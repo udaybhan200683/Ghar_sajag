@@ -40,6 +40,9 @@ public:
     virtual bool admission_ready(const DomainEvent&, std::uint64_t = 0) { return healthy(); }
     virtual bool contains(const EventKey& key) = 0;
     virtual bool for_each(EventVisitor visitor, void* context) = 0;
+    virtual bool for_each_pending(EventVisitor visitor, void* context) {
+        return for_each(visitor, context);
+    }
     // ordinal is the immutable publication ordinal, not the position in this
     // iteration. Sparse backends may omit bodies covered by a durable reducer
     // checkpoint while retaining the lifetime high-water mark returned by size().
@@ -115,6 +118,7 @@ public:
     // it may exceed the count of currently retained bodies after retirement.
     const std::vector<DomainEvent>& records() const { return records_; }
     bool for_each(JournalEventBackend::EventVisitor visitor, void* context) const;
+    bool for_each_pending(JournalEventBackend::EventVisitor visitor, void* context) const;
     bool for_each_with_ordinal(JournalEventBackend::OrdinalEventVisitor visitor,
                                void* context) const;
     static bool encode_event_payload(const DomainEvent&, security::Bytes&);

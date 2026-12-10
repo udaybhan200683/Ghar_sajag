@@ -274,6 +274,10 @@ std::uint64_t scalable_append_and_reboot(
         if (!rebooted.mark_backend_completed(completed_key)) break;
         ++completed_count;
     }
+    CountState pending{completed_count};
+    require(rebooted.for_each_pending(count_visit, &pending) && pending.ordered &&
+            pending.count == checkpoints[4],
+            "pending iteration skips committed history while preserving order");
     completion_bytes = rebooted.completion_bytes();
     require(completed_count > 0 && completed_count < checkpoints[4] &&
             completion_bytes <= limits.filesystem_workspace_bytes && rebooted.healthy(),

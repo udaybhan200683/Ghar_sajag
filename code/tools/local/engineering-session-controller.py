@@ -99,7 +99,7 @@ def approved_network():
         except subprocess.TimeoutExpired as error:
             raise TemporaryUnavailable('saved_approved_wifi_inspection_timeout') from error
         raise TemporaryUnavailable('expected_private_wifi_unavailable')
-    if result.returncode:raise RuntimeError('windows_network_inspection_failed')
+    if result.returncode:raise TemporaryUnavailable('windows_network_inspection_failed')
 
 
 def invoke_executor(operation, directory, lease_id):
