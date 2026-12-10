@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from contextlib import contextmanager
 
 from .cloud_client_identity import TimeReadiness, VerifiedHubContext
 from .node_health_policy import DeploymentPolicy, load as load_policy
@@ -35,6 +36,14 @@ class NodeHealthStatusStore:
                  policy: DeploymentPolicy | None = None) -> None:
         self.db = db
         self.policy = policy or load_policy()
+
+    @contextmanager
+    def _write_transaction(self):
+        # Both the SQLite and PostgreSQL production adapters use autocommit.
+        # Serialize the enrollment check and latest-state replacement together.
+        self.db.execute("BEGIN IMMEDIATE")
+        with self.db:
+            yield
 
     def ingest(self, context: VerifiedHubContext, requested_home: str,
                body: dict, backend_received_at: int) -> dict:
@@ -74,7 +83,7 @@ class NodeHealthStatusStore:
         if body["hub_received_at"] > body["hub_snapshot_at"] or body["hub_snapshot_at"] > backend_received_at:
             raise NodeHealthRejected("invalid_hub_time_order")
 
-        with self.db:
+        with self._write_transaction():
             hub = self.db.execute(
                 """SELECT home_id,installation_epoch FROM hub_ownership_registry
                    WHERE hub_device_id=? AND identity_key_fingerprint=? AND state='ACTIVE'""",
@@ -100,6 +109,18 @@ class NodeHealthStatusStore:
             if old is not None and (body["boot_generation"] < old[0] or
                 (body["boot_generation"] == old[0] and body["source_revision"] <= old[1])):
                 raise NodeHealthRejected("replayed_or_out_of_order_node_health")
+            self.db.execute(
+                """DELETE FROM node_health_latest
+                   WHERE home_id=? AND logical_node_id=? AND physical_node_id<>?
+                   AND NOT EXISTS (
+                       SELECT 1 FROM node_enrollment_history n
+                       WHERE n.home_id=node_health_latest.home_id
+                         AND n.logical_node_id=node_health_latest.logical_node_id
+                         AND n.physical_node_id=node_health_latest.physical_node_id
+                         AND n.state='ACTIVE'
+                   )""",
+                (requested_home, body["logical_node_id"], body["physical_node_id"]),
+            )
             self.db.execute(
                 """INSERT INTO node_health_latest(
                    home_id,hub_device_id,ownership_fingerprint_sha256,installation_epoch,physical_node_id,logical_node_id,

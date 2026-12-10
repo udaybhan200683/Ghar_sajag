@@ -40,7 +40,7 @@ class NodeHealthStatusTest(unittest.TestCase):
             TimeReadiness.TRUSTED)
         self.store = NodeHealthStatusStore(
             self.db, DeploymentPolicy(NodeHealthPolicy(300),
-                                      {"c3-146393c5d158": "configured"}))
+                                      {"c3-146393c5d158": "configured", "replacement-node": "configured"}))
         self.body = {
             "home_id": "home-a", "physical_node_id": "c3-146393c5d158",
             "logical_node_id": "bathroom", "node_enrollment_generation": 1,
@@ -61,6 +61,23 @@ class NodeHealthStatusTest(unittest.TestCase):
         self.assertEqual(self.store.latest("home-a", 1911)[0]["status"], "OFFLINE")
         self.assertEqual(self.store.latest("home-a", 2092)[0]["status"], "UNKNOWN")
         self.assertEqual(self.store.latest("home-a", 2092)[0]["coverage"], "UNKNOWN")
+
+    def test_replacement_node_publishes_into_revoked_nodes_logical_slot(self):
+        self.store.ingest(self.context, "home-a", self.body, 1002)
+        self.owner.revoke_node(self.identity, AuthorizedHomeOperation(
+            "fixture", "home-a", "REVOKE_NODE", "fixture-revoke"),
+            self.body["physical_node_id"], 1, 1003)
+        self.owner.enroll_node(self.identity, AuthorizedHomeOperation(
+            "fixture", "home-a", "ENROLL_NODE", "fixture-replacement"),
+            VerifiedNodeEnrollment("replacement-node", "bathroom", 1,
+                                   "d" * 64, "fixture-node-proof"), 1004)
+        replacement = {**self.body, "physical_node_id": "replacement-node",
+                       "hub_received_at": 1005, "hub_snapshot_at": 1006}
+        self.assertTrue(self.store.ingest(self.context, "home-a", replacement, 1007)["accepted"])
+        self.assertEqual([row["physical_node_id"] for row in self.store.latest("home-a", 1007)],
+                         ["replacement-node"])
+        with self.assertRaisesRegex(PermissionError, "node_not_currently_enrolled"):
+            self.store.ingest(self.context, "home-a", self.body, 1008)
 
     def test_rejects_untrusted_context_home_epoch_node_profile_and_replay(self):
         with self.assertRaisesRegex(NodeHealthRejected, "trusted_time"):

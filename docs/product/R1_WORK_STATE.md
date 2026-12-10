@@ -13670,3 +13670,19 @@ The CloudSync contract host test passed, including 15 invalid receipt modes
 and two persistence-cut modes. Eight Engineering controller tests passed.
 Jira evidence is recorded in GS-117 #12177, GS-179 #12178 and GS-177 #12179.
 The timing image awaits a separate guarded deployment and approved capture.
+
+### 2026-12-10 — NodeHealth 503 diagnosis
+
+At 06:47:26.787 UTC, PostgreSQL rejected the Bedroom NodeHealth insert
+on `node_health_latest_home_id_logical_node_id_key`. The signed listener
+recorded HTTP 503 at 06:47:26.787928 UTC and maps the translated database
+exception to `durable_store_unavailable`. The prior upsert handled only
+the physical-node primary key. The updated store removes a conflicting
+latest-state row only if its physical Node no longer has an active enrollment
+for the same Home and logical slot. The enrollment check, cleanup and upsert
+share a write transaction. Registry and event history are preserved.
+Seven focused NodeHealth tests passed, including authorized replacement and
+rejection of the revoked predecessor. Live HTTP validation remains open.
+This resolves a reproducible NodeHealth defect in source. It does not attribute
+the event-publication delay to NodeHealth. The timing image hash was
+reverified, and deployment and one bounded S3 capture await authorization.
