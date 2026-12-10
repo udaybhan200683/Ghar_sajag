@@ -988,3 +988,18 @@ returned HTTP 200. NodeHealth returned HTTP 503, and no original 159/2 ingress
 receipt was observed. Exact PostgreSQL and caregiver counts remain zero.
 Live C3 firmware identity, rejoin, retained-event state and durable ACK are
 unverified beyond the installer receipt. Android and S3-only restart NOT_RUN.
+
+### 2026-12-10 — original 159/2 delivered after C3 OTA1 update
+
+Signed ingress recorded HTTP 201 COMMITTED at 03:39:45.789381 UTC,
+duplicate=false, for the exact original 159/2 in request and receipt.
+PostgreSQL and authenticated caregiver lookup each return one match for
+hub-e072a1d38d34, Bedroom MOTION, epoch 1, with STALE source freshness.
+No replacement input, serial observation or S3 reset followed the update.
+This proves authenticated event admission and publication. The C3-local
+receipt of its durable ACK and retirement remain unobserved.
+NodeHealth HTTP 503 continued after the event committed. Earlier evidence
+identifies a Home/logical-node uniqueness conflict in this fixture, but
+the current response body and internal cause were not captured. The ingress
+is running, with no recorded cause for its previous stop in the latest log.
+Windows ADB listed no handset. Android and S3-only restart remain NOT_RUN.
