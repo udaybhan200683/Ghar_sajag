@@ -3307,13 +3307,16 @@ class TC001Test(unittest.TestCase):
             report = self.report()
             with self.subTest(development=development, pending=pending), \
                     patch.object(tc, "development_input_trial", return_value=development), \
-                    patch.object(tc.time, "sleep"):
+                    patch.object(tc.time, "sleep") as sleep:
                 self.execute(report, {"c3": ["HIL_OK command=INJECT_MOTION",
                     "PIR -> NodeRuntime session=12 seq=3",
                     "Application ACK session=12 seq=3 class=0 retired=1"]},
                     pending_observations=pending)
             self.assertEqual(report["overall"], expected, "GS117-DEV-WAIT-001")
             self.assertEqual(report["backend_observation_wait"]["attempts"], attempts)
+            self.assertEqual(sleep.call_count, attempts - 1)
+            self.assertEqual(set(report["backend_phase_ms"]),
+                             {"exact_backend_lookup", "backend_poll_wait"})
             self.assertFalse(report["backend_observation_wait"]["release_latency_qualified"])
 
     def test_duplicate_durable_event_count_is_recorded_before_campaign_stops(self):

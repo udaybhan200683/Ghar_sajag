@@ -2402,16 +2402,27 @@ class Controller:
             development_wait = development_input_trial(fixture)
             poll_limit = 90 if development_wait else 15
             wait_started = time.monotonic()
+            lookup_seconds = 0.0
+            sleep_seconds = 0.0
             for attempt in range(poll_limit):
+                lookup_started = time.monotonic()
                 outcome = backend(request)
+                lookup_seconds += time.monotonic() - lookup_started
                 if (outcome.get("durable_count") == 1 and outcome.get("caregiver_count") == 1) or \
                         (isinstance(outcome.get("durable_count"), int) and
                          outcome["durable_count"] > 1):
                     break
                 if development_wait and time.monotonic() - wait_started >= 180:
                     break
-                time.sleep(2)
+                if attempt + 1 < poll_limit:
+                    sleep_started = time.monotonic()
+                    time.sleep(2)
+                    sleep_seconds += time.monotonic() - sleep_started
             self.finish_operation(report, "backend_verification", operation_started)
+            report["backend_phase_ms"] = {
+                "exact_backend_lookup": round(lookup_seconds * 1000),
+                "backend_poll_wait": round(sleep_seconds * 1000),
+            }
             report["backend_observation_wait"] = {
                 "profile": "DEV_INPUT_TRIAL" if development_wait else "QUALIFIED_FIXTURE",
                 "poll_limit": poll_limit, "attempts": attempt + 1,
@@ -2692,7 +2703,7 @@ function renderProgress(data){
  const progress=document.getElementById('live-progress');
  if(!submitting)progress.textContent=data.running?(run.progress?.label||'Running'):'';
  const timings=Object.entries(run.operation_timings||{}).map(([name,t])=>'<li>'+esc(name)+' · '+esc(formatTime(t.started_at))+'–'+esc(formatTime(t.completed_at))+' · '+esc((t.duration_ms/1000).toFixed(3))+' s</li>').join('');
- const breakdown=Object.entries({...run.preparation_phase_ms,...run.readiness_phase_ms,...run.serial_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
+ const breakdown=Object.entries({...run.preparation_phase_ms,...run.readiness_phase_ms,...run.serial_phase_ms,...run.backend_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
  const total=Number.isFinite(run.execution_duration_ms)?'<p>Server execution · '+esc((run.execution_duration_ms/1000).toFixed(3))+' s</p>':'';
  update('current',(data.running?badge('RUNNING'):'')+campaign(run)+total+(timings?'<details data-detail="performance"><summary>Performance diagnostics · portal operations</summary><p>'+esc(run.readiness_scope||'Readiness scope not recorded')+' · concurrent probe durations can overlap</p><ul>'+timings+breakdown+'</ul></details>':''));
 }
