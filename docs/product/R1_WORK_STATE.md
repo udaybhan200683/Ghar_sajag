@@ -13578,3 +13578,18 @@ identifies a Home/logical-node uniqueness conflict in this fixture, but
 the current response body and internal cause were not captured. The ingress
 is running, with no recorded cause for its previous stop in the latest log.
 Windows ADB listed no handset. Android and S3-only restart remain NOT_RUN.
+
+### 2026-12-10 — normal-operation fresh motion baseline
+
+Owner confirmed original 159/2 in the installed Android APK while disconnected
+from the laptop. This is owner observation, without ADB or reopen evidence.
+Fresh portal run `TC001-USB-ONE-EVENT-20261210T034517Z-86957eb3` admitted
+`c3-146393c5d158 / bedroom / 161 / 1`. C3 logged two send submissions and a
+matching authenticated durable ACK, class=0 retired=1, 890 ms after creation
+on its clock. COM10 stayed closed. No reset or firmware write. Signed ingress
+returned HTTP 201 COMMITTED at 03:46:01 UTC, duplicate=false, about 23 seconds
+after portal-observed creation. PostgreSQL and caregiver counts each 1.
+Manual APK confirmation of 161/1 and reopening requested. NodeHealth 503
+persisted after commit. Engineering ingress was already running for this
+test and no lifecycle failure observed during it. S3-only restart remains
+pending operation authorization.
