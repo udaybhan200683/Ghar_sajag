@@ -13547,3 +13547,19 @@ inactive application. Historical image receipts and the passing host
 persistence test do not qualify the exact live 159/2 snapshot. The C3 writer
 review table remains empty. No hardware operation, replacement injection or
 APK check. Latest 159/2 exact-key PostgreSQL/caregiver counts 0/0.
+
+### 2026-12-10 — approved C3 OTA1 physical update
+
+Guarded session `061744e5556e66b5621e8449cb12248c` installed
+`gs117-c478a6d-c3` to OTA1. Readback matched approved SHA-256
+`8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73`.
+Selector copy 1, sequence 8, selected slot 1. OTA0 rollback, bootloader,
+partition table, NVS and PHY were byte-identical across the write interval.
+Registered COM4 USB identity re-enumerated after normal-boot restoration.
+No S3 operation or new event injection.
+
+Restored the stopped Engineering ingress. Signed S3 desired-config requests
+returned HTTP 200. NodeHealth returned HTTP 503, and no original 159/2 ingress
+receipt was observed. Exact PostgreSQL and caregiver counts remain zero.
+Live C3 firmware identity, rejoin, retained-event state and durable ACK are
+unverified beyond the installer receipt. Android and S3-only restart NOT_RUN.
