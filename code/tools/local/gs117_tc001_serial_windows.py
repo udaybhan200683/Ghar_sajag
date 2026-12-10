@@ -62,6 +62,11 @@ def application_update_profile(target):
     raise ValueError("s3_update_registered_target_or_partition_contract_invalid")
 
 
+# Keys bind the exact successor to independently reviewed on-device retention
+# evidence and full-slot rollback bytes. No C3 combination is qualified yet.
+C3_REVIEWED_UPDATES = {}
+
+
 S3_RECOVERY_SHA256 = "487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6"
 S3_UPDATE_WRITE_BOUNDARIES = frozenset({
     "application_erase", "application_write", "selector_update", "selector_recovery",
@@ -2070,7 +2075,7 @@ def s3_official_application_target(table_path, live_otadata, *,
     """
     if len(live_otadata) != 0x2000 or not Path(table_path).is_file():
         raise ValueError('s3_update_live_partition_inputs_required')
-    if port != S3_UPDATE_TARGET["port"]:
+    if port not in (S3_UPDATE_TARGET["port"], C3_UPDATE_TARGET["port"]):
         raise ValueError('s3_update_registered_target_mismatch')
     if parttool_module is None:
         import parttool as parttool_module
@@ -2079,7 +2084,8 @@ def s3_official_application_target(table_path, live_otadata, *,
     target = object.__new__(otatool_module.OtatoolTarget)
     target.target = parttool_module.ParttoolTarget(
         port=port, baud=460800, partition_table_file=str(table_path),
-        esptool_args=['chip=esp32s3', 'before=no-reset', 'after=no-reset'])
+        esptool_args=['chip=' + ('esp32c3' if port == C3_UPDATE_TARGET['port']
+                                else 'esp32s3'), 'before=no-reset', 'after=no-reset'])
     target.spi_flash_sec_size = 0x2000
     target.otadata = bytes(live_otadata)
     return target
@@ -2131,6 +2137,7 @@ class _S3IDFUpdateDriver:
         import gen_esp32part
         import otatool
         import parttool
+        from esptool.targets.esp32c3 import ESP32C3ROM
         from esptool.targets.esp32s3 import ESP32S3ROM
         if esptool.__version__ != "5.4.0":
             raise ValueError("s3_update_esptool_version_mismatch")
@@ -2139,7 +2146,7 @@ class _S3IDFUpdateDriver:
         self.gen_esp32part = gen_esp32part
         self.otatool = otatool
         self.parttool = parttool
-        self.ESP32S3ROM = ESP32S3ROM
+        self.rom_class = ESP32C3ROM if config["target"] == C3_UPDATE_TARGET else ESP32S3ROM
         self.esp = None
         self.tool = None
         self.log = None
@@ -2175,7 +2182,7 @@ class _S3IDFUpdateDriver:
                 "USB VID:PID=303A:1001 SER=" + target["serial_number"]):
             raise ValueError("s3_update_registered_usb_hwid_mismatch")
 
-        self.esp = self.ESP32S3ROM(target["port"], baud=115200)
+        self.esp = self.rom_class(target["port"], baud=115200)
         self.esp.connect(mode="default-reset", attempts=1)
         if bytes(self.esp.read_mac()).hex() != target["serial_number"].replace(":", "").lower():
             raise ValueError("s3_update_physical_mac_mismatch")
@@ -2194,18 +2201,19 @@ class _S3IDFUpdateDriver:
         entries = self.gen_esp32part.PartitionTable.from_binary(table)
         partitions = {partition.name: (partition.offset, partition.size)
                       for partition in entries}
-        if len(entries) != len(S3_UPDATE_LAYOUT) or partitions != S3_UPDATE_LAYOUT:
+        _, layout, chip_id = application_update_profile(target)
+        if len(entries) != len(layout) or partitions != layout:
             raise ValueError("s3_update_partition_layout_incompatible")
         active, copies = _selected_ota_copy(otadata)
         active_offset, active_size = partitions["ota_" + str(active["slot"])]
         recovery = self._read_flash("recovery-application", active_offset, active_size)
         if (len(recovery) < 256 or recovery[0] != 0xe9 or
-                int.from_bytes(recovery[12:14], "little") != 9 or
+                int.from_bytes(recovery[12:14], "little") != chip_id or
                 int.from_bytes(recovery[32:36], "little") != 0xabcd5432):
             raise ValueError("s3_update_active_recovery_application_invalid")
 
         protected = {"bootloader": boot, "partition_table": table}
-        for name in ("nvs", "gs_outbox", "gs_state"):
+        for name in ("nvs", "phy_init") if target == C3_UPDATE_TARGET else ("nvs", "gs_outbox", "gs_state"):
             offset, size = partitions[name]
             protected[name] = self._read_flash(name, offset, size)
         observed = {
@@ -2216,6 +2224,17 @@ class _S3IDFUpdateDriver:
             "ota_contract": "IDF6.0.3_ENGINEERING_APP_ONLY",
             "active_slot": active["slot"],
         }
+        if target == C3_UPDATE_TARGET:
+            review = C3_REVIEWED_UPDATES[self.config["expected_sha256"]]
+            actual = {
+                "active_slot": active["slot"],
+                "rollback_slot_sha256": hashlib.sha256(recovery).hexdigest(),
+                "bootloader_sha256": observed["bootloader_sha256"],
+                "partition_table_sha256": observed["partition_table_sha256"],
+                "nvs_sha256": hashlib.sha256(protected["nvs"]).hexdigest(),
+            }
+            if actual != review["installed"]:
+                raise ValueError("c3_update_reviewed_device_state_changed")
         self.original_otadata = otadata
         self.protected = protected
         self.active_recovery = recovery
@@ -2223,7 +2242,8 @@ class _S3IDFUpdateDriver:
         self.partitions = partitions
         self.device = {"port": target["port"], "usb_serial": target["serial_number"],
                        "usb_vid": target["usb_vid"], "usb_pid": target["usb_pid"],
-                       "usb_hwid": item.hwid or "", "flash_size": "16MB"}
+                       "usb_hwid": item.hwid or "",
+                       "flash_size": "4MB" if target == C3_UPDATE_TARGET else "16MB"}
         return {"baseline": dict(observed), "observed": observed,
                 "partitions": partitions, "active_selector": active,
                 "otadata": otadata,
@@ -2394,7 +2414,7 @@ def run_s3_application_update(config, authorize, driver=None):
         raise ValueError("s3_update_writer_configuration_invalid")
     snapshot, image, manifest = verify_s3_update_binding(
         config["binding_dir"], session_id, expected_sha256, config["target"])
-    if manifest["target"] == C3_UPDATE_TARGET:
+    if manifest["target"] == C3_UPDATE_TARGET and expected_sha256 not in C3_REVIEWED_UPDATES:
         raise ValueError("c3_update_live_retention_and_rollback_verification_required")
     binding_path = Path(config["binding_dir"]) / "artifact-binding.json"
     if hashlib.sha256(binding_path.read_bytes()).hexdigest() != config["binding_sha256"]:
@@ -2423,7 +2443,8 @@ def run_s3_application_update(config, authorize, driver=None):
         inspection = driver.inspect(manifest["target"])
         plan = validate_s3_application_update(
             image, expected_sha256, inspection["baseline"], inspection["observed"],
-            inspection["partitions"], selector_only=config.get("selector_only", False))
+            inspection["partitions"], selector_only=config.get("selector_only", False),
+            registered_target=manifest["target"])
         plan["selector_only"] = config.get("selector_only", False)
         plan_data = {"plan": plan, "active_selector": inspection["active_selector"],
                      "baseline": inspection["baseline"], "target": manifest["target"]}

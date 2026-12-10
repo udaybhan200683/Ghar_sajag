@@ -4497,6 +4497,30 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "application_image_incompatible"):
             plan(image)
 
+    def test_unreviewed_c3_stops_before_driver_or_authorizer(self):
+        image = bytearray(self.image)
+        image[12] = 5
+        self.artifact.write_bytes(image)
+        digest = hashlib.sha256(image).hexdigest()
+        target = tc_serial.C3_UPDATE_TARGET
+        evidence, _, _ = tc_serial.bind_s3_update_artifact(
+            self.artifact, digest, self.dev_state, "a" * 32, target)
+        config = {
+            "session_id": "a" * 32, "expected_sha256": digest,
+            "binding_dir": str(evidence), "evidence_dir": str(evidence),
+            "binding_sha256": hashlib.sha256(
+                (evidence / "artifact-binding.json").read_bytes()).hexdigest(),
+            "idf_components": str(self.idf / "components"), "target": target,
+            "writer_sha256": hashlib.sha256(Path(tc_serial.__file__).read_bytes()).hexdigest(),
+        }
+        from unittest.mock import Mock
+        authorize = Mock()
+        driver = Mock()
+        with self.assertRaisesRegex(ValueError, "live_retention_and_rollback"):
+            tc_serial.run_s3_application_update(config, authorize, driver)
+        driver.inspect.assert_not_called()
+        authorize.assert_not_called()
+
     class Driver:
         def __init__(self, owner, *, interrupt_after_erase=False, fail_selector=False):
             self.owner = owner
