@@ -1261,3 +1261,14 @@ written ingress status JSON. The writer now atomically replaces the
 status file. Controller restarted and resumed signed configuration
 HTTP 200. Eight controller tests passed. The next lease rotation has
 not yet been verified with this change.
+
+
+### 2026-12-10 — indexed exact-payload image deployed
+
+Guarded COM10 transaction 5b2b188908ccd2ecc7013a7287b36df7 verified
+OTA0 readback SHA-256 f25429809b94d8556c8fd50bf4c78877dbb83bc60f02ec6892510b0ebef4ae9f,
+slot 0 selector sequence 45, unchanged protected regions and preserved
+OTA1 recovery. Registered USB identity re-enumerated. Post-boot signed
+configuration returned HTTP 200 at 10:42:29.870 UTC. This owner approval
+covered deployment. A fresh motion and passive COM10 capture remain
+pending approval for physical latency qualification.
