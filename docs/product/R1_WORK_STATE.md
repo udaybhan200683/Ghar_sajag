@@ -13528,3 +13528,22 @@ Therefore C3 update and reset were NOT_RUN. Exact 159/2 PostgreSQL and
 caregiver counts remain 0/0. No Android check, replacement motion or new
 S3 power cycle. Next gate is C3 support in the existing guarded update path,
 with installed-image and retention evidence before any write.
+
+### 2026-12-10 — C3 successor build and physical qualification boundary
+
+Built ESP-IDF 6.0.3 Engineering ESP32-C3 from tracked source c478a6d,
+excluding unrelated working-tree edits. Version gs117-c478a6d-c3,
+GS_HIL_BUILD=OFF and GS_HIL_CONTROL=ON. Application 962528 bytes, SHA-256
+`8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73`.
+Artifact: `/tmp/gs117-c3-qualified.JjS1N252/c3/gs_hw_m1_node.bin`.
+The generated partition table matches the registered C3 layout. The binary
+contains the pending-event recovery diagnostic from the committed fix.
+
+Source compatibility: the successor uses the existing authenticated GSNR
+v1–v3 reader. No recovery codec change since the tested fix. The installed
+GET_STATE exposes only a retained count. The maintained ROM readback resets
+the C3 and verifies the active image, not authenticated NVS contents or the
+inactive application. Historical image receipts and the passing host
+persistence test do not qualify the exact live 159/2 snapshot. The C3 writer
+review table remains empty. No hardware operation, replacement injection or
+APK check. Latest 159/2 exact-key PostgreSQL/caregiver counts 0/0.
