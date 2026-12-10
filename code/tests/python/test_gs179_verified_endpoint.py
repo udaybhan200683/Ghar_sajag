@@ -70,6 +70,23 @@ class ContinuousEngineeringLifecycleTest(unittest.TestCase):
             try:self.assertIsNone(self.controller.acquire_controller_lock(Path(temp)))
             finally:first.close()
 
+    def test_executor_records_sanitized_invalid_responses(self):
+        cases = [("", "empty_response"), ("not JSON", "invalid_json"),
+                 ("[]", "invalid_schema"),
+                 ('{"success":true,"operation":"Close"}', "operation_mismatch")]
+        for stdout, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                result = SimpleNamespace(stdout=stdout, stderr="private detail", returncode=7)
+                with patch.object(self.controller.subprocess, "run", return_value=result):
+                    with self.assertRaisesRegex(RuntimeError, reason):
+                        self.controller.invoke_executor("Start", directory, "a" * 64)
+                log = (directory / "controller-network-actions.jsonl").read_text()
+                self.assertIn(reason, log)
+                self.assertIn('"exit": 7', log)
+                self.assertNotIn("private detail", log)
+                self.assertNotIn("a" * 64, log)
+
     def test_executor_rejects_arbitrary_operation_and_lease(self):
         for operation,lease in [('Shell','a'*64),('Start','bad')]:
             with self.assertRaisesRegex(ValueError,'fixed_engineering_operation_required'):

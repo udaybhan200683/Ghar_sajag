@@ -110,9 +110,43 @@ def invoke_executor(operation, directory, lease_id):
              '-Action','InvokeEngineeringExecutor','-EndpointKind','PhysicalHubIngress',
              '-EngineeringOperation',operation,'-ControllerPid',str(os.getpid()),
              '-ServiceDirectory',str(directory),'-NetworkLeaseId',lease_id]
-    result=subprocess.run(command,capture_output=True,text=True,timeout=170)
-    try:receipt=json.loads(result.stdout)
-    except ValueError:raise RuntimeError('engineering_executor_response_invalid') from None
+    def record_failure(reason, result=None):
+        path = directory / 'controller-network-actions.jsonl'
+        with path.open('a') as out:
+            out.write(json.dumps({
+                'at': datetime.now(timezone.utc).isoformat(),
+                'operation': operation,
+                'failure': reason,
+                'exit': result.returncode if result is not None else None,
+                'stderr_present': bool(result.stderr) if result is not None else None,
+            }) + '\n')
+        path.chmod(0o600)
+
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=170)
+    except subprocess.TimeoutExpired:
+        record_failure('engineering_executor_timeout')
+        raise RuntimeError('engineering_executor_timeout') from None
+    except OSError:
+        record_failure('engineering_executor_invocation_failed')
+        raise RuntimeError('engineering_executor_invocation_failed') from None
+
+    reason = None
+    if not result.stdout.strip():
+        reason = 'engineering_executor_empty_response'
+    else:
+        try:
+            receipt = json.loads(result.stdout)
+        except ValueError:
+            reason = 'engineering_executor_invalid_json'
+        else:
+            if not isinstance(receipt, dict) or type(receipt.get('success')) is not bool:
+                reason = 'engineering_executor_invalid_schema'
+            elif receipt.get('operation') != operation:
+                reason = 'engineering_executor_operation_mismatch'
+    if reason:
+        record_failure(reason, result)
+        raise RuntimeError(reason)
     with (directory/'controller-network-actions.jsonl').open('a') as out:
         out.write(json.dumps({'at':datetime.now(timezone.utc).isoformat(),
             'operation':operation,'lease_id':lease_id,'exit':result.returncode,'receipt':receipt})+'\n')

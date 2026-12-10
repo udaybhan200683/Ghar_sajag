@@ -1410,3 +1410,24 @@ timing remain unmeasured. Reservation ordering and delayed summary attribution
 remain open. No motion, firmware write or APK acceptance was performed.
 The next live step is to restore the maintained Engineering ingress and collect
 comparable healthy read-only samples before physical acceptance.
+
+
+### 2026-12-10 — GS-117 / GS-179 trusted ingress restored
+
+The protected installation matched all four manifest fingerprints. Commit
+`9e9613f` changed the canonical PowerShell proxy from the reviewed `8c3f3ecd`
+fingerprint to `232bd2da`. The installed validator rejects that mismatch at
+AUTHORITY. The authorization-module drift is covered by the existing exception,
+and the installed module still matched its manifest. The reviewed proxy bytes
+were restored from `4b7f2fe` without changing the protected installation,
+manifest, scheduled tasks or ACLs. Earlier invalid responses remain unattributed.
+The controller now records sanitized transport and receipt validation failures.
+
+The maintained runtime accepted the route Start. Windows and WSL listened on
+8445, the Windows loopback portal returned HTTP 200, and ingress readiness
+passed. Three non-overlapping read-only scoped samples passed in 9.900, 10.483
+and 12.013 seconds. Lock wait was 0 ms at report precision. Windows audit was
+the longest probe at 9.894, 10.474 and 12.002 seconds. No healthy comparison
+with the withdrawn audit change was attempted. The 36 focused GS-179 tests
+passed. The independent bootstrap helper pin remains stale and needs reviewed
+artifact renewal. No motion, firmware change or APK acceptance was performed.
