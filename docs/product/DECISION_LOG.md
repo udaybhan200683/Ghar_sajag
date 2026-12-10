@@ -2074,3 +2074,14 @@ credentials. Option A supersedes the hardware-backed prerequisite in the GS-58
 D2 proposal and the hardware-specific qualification items in DTP-005.
 Production signing, provisioning, storage, recovery, and isolation still require
 release qualification. No irreversible provisioning is authorized here.
+
+### 2026-12-10 — GS-D034 compatible application-update evidence (APPROVED)
+
+Routine compatible application-only updates use commit-before-send evidence,
+versioned codec compatibility, verified application and rollback identities,
+verified layout, recovery regression evidence, verified application readback
+and protected storage comparison across the write interval. Exact live
+attestation of each pending EventKey is optional. The owner accepts that this
+does not independently prove that an individual snapshot record is readable
+before a restart. Normal runtime activity outside the write interval may
+change NVS. This decision does not grant physical write authorization.

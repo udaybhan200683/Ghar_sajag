@@ -62,14 +62,24 @@ def application_update_profile(target):
     raise ValueError("s3_update_registered_target_or_partition_contract_invalid")
 
 
-# Keys bind the exact successor to independently reviewed on-device retention
-# evidence and full-slot rollback bytes. No C3 combination is qualified yet.
-C3_REVIEWED_UPDATES = {}
+# GS-D034 evidence policy: match reviewed hardware and rollback bytes.
+# NVS is compared within the write transaction because normal boots update it.
+C3_REVIEWED_UPDATES = {
+    "8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73": {
+        "installed": {
+            "active_slot": 0,
+            "rollback_slot_sha256": "56e681e650a23c96dd19e41531d3943f4bc70d934c67c967c4d5d82542214f96",
+            "bootloader_sha256": "65a208754270687749b53c75a4c1c32df84d5106ec133eac560879881f26a659",
+            "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
+        },
+    },
+}
 
 
 S3_RECOVERY_SHA256 = "487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6"
 S3_UPDATE_WRITE_BOUNDARIES = frozenset({
     "application_erase", "application_write", "selector_update", "selector_recovery",
+    "c3_preflight_read",
 })
 S3_UPDATE_IDF_SOURCE_HASHES = {
     "app_update/otatool.py":
@@ -2182,6 +2192,10 @@ class _S3IDFUpdateDriver:
                 "USB VID:PID=303A:1001 SER=" + target["serial_number"]):
             raise ValueError("s3_update_registered_usb_hwid_mismatch")
 
+        self.device = {"port": target["port"], "usb_serial": target["serial_number"],
+                       "usb_vid": target["usb_vid"], "usb_pid": target["usb_pid"],
+                       "usb_hwid": item.hwid or "",
+                       "flash_size": "4MB" if target == C3_UPDATE_TARGET else "16MB"}
         self.esp = self.rom_class(target["port"], baud=115200)
         self.esp.connect(mode="default-reset", attempts=1)
         if bytes(self.esp.read_mac()).hex() != target["serial_number"].replace(":", "").lower():
@@ -2224,14 +2238,26 @@ class _S3IDFUpdateDriver:
             "ota_contract": "IDF6.0.3_ENGINEERING_APP_ONLY",
             "active_slot": active["slot"],
         }
+        self.c3_preflight_hashes = {}
         if target == C3_UPDATE_TARGET:
+            other_offset, other_size = partitions["ota_" + str(1 - active["slot"])]
+            other = self._read_flash("inactive-application", other_offset, other_size)
+            self.c3_preflight_hashes = {
+                "active_slot": active["slot"],
+                "rollback_slot_sha256": hashlib.sha256(recovery).hexdigest(),
+                "inactive_slot_sha256": hashlib.sha256(other).hexdigest(),
+                "bootloader_sha256": observed["bootloader_sha256"],
+                "partition_table_sha256": observed["partition_table_sha256"],
+                "nvs_sha256": hashlib.sha256(protected["nvs"]).hexdigest(),
+                "phy_init_sha256": hashlib.sha256(protected["phy_init"]).hexdigest(),
+            }
+        if target == C3_UPDATE_TARGET and not self.config.get("preflight_only"):
             review = C3_REVIEWED_UPDATES[self.config["expected_sha256"]]
             actual = {
                 "active_slot": active["slot"],
                 "rollback_slot_sha256": hashlib.sha256(recovery).hexdigest(),
                 "bootloader_sha256": observed["bootloader_sha256"],
                 "partition_table_sha256": observed["partition_table_sha256"],
-                "nvs_sha256": hashlib.sha256(protected["nvs"]).hexdigest(),
             }
             if actual != review["installed"]:
                 raise ValueError("c3_update_reviewed_device_state_changed")
@@ -2240,10 +2266,6 @@ class _S3IDFUpdateDriver:
         self.active_recovery = recovery
         self.active_selector = active
         self.partitions = partitions
-        self.device = {"port": target["port"], "usb_serial": target["serial_number"],
-                       "usb_vid": target["usb_vid"], "usb_pid": target["usb_pid"],
-                       "usb_hwid": item.hwid or "",
-                       "flash_size": "4MB" if target == C3_UPDATE_TARGET else "16MB"}
         return {"baseline": dict(observed), "observed": observed,
                 "partitions": partitions, "active_selector": active,
                 "otadata": otadata,
@@ -2414,7 +2436,10 @@ def run_s3_application_update(config, authorize, driver=None):
         raise ValueError("s3_update_writer_configuration_invalid")
     snapshot, image, manifest = verify_s3_update_binding(
         config["binding_dir"], session_id, expected_sha256, config["target"])
-    if manifest["target"] == C3_UPDATE_TARGET and expected_sha256 not in C3_REVIEWED_UPDATES:
+    preflight = config.get("preflight_only", False)
+    if type(preflight) is not bool or (preflight and manifest["target"] != C3_UPDATE_TARGET):
+        raise ValueError("c3_preflight_scope_mismatch")
+    if manifest["target"] == C3_UPDATE_TARGET and not preflight and expected_sha256 not in C3_REVIEWED_UPDATES:
         raise ValueError("c3_update_live_retention_and_rollback_verification_required")
     binding_path = Path(config["binding_dir"]) / "artifact-binding.json"
     if hashlib.sha256(binding_path.read_bytes()).hexdigest() != config["binding_sha256"]:
@@ -2440,7 +2465,16 @@ def run_s3_application_update(config, authorize, driver=None):
     try:
         if driver is None:
             driver = _S3IDFUpdateDriver(config, authorize)
+        if preflight:
+            authorize("c3_preflight_read", config["binding_sha256"])
         inspection = driver.inspect(manifest["target"])
+        if preflight:
+            result["preflight"] = driver.c3_preflight_hashes
+            result["preflight_restore_attempted"] = True
+            driver.restore_application()
+            result["normal_boot_restoration"] = "USB_IDENTITY_REENUMERATED"
+            result["status"] = "READ_ONLY_PREFLIGHT_COMPLETE"
+            return result
         plan = validate_s3_application_update(
             image, expected_sha256, inspection["baseline"], inspection["observed"],
             inspection["partitions"], selector_only=config.get("selector_only", False),
@@ -2478,7 +2512,7 @@ def run_s3_application_update(config, authorize, driver=None):
             except Exception as recovery_error:
                 result["selector_recovery"] = "FAIL:" + str(recovery_error)[:180]
                 raise RuntimeError("s3_update_selector_recovery_failed") from recovery_error
-        if driver is not None and not isinstance(error, S3UpdateAuthorizationLost):
+        if driver is not None and not result.get("preflight_restore_attempted"):
             try:
                 driver.restore_application()
                 result["normal_boot_restoration"] = "USB_IDENTITY_REENUMERATED"

@@ -620,7 +620,8 @@ def _run_s3_update_windows(config: dict, authorize_request) -> dict:
         if (report.get("session_id") != config["session_id"] or
                 report.get("application_sha256") != config["expected_sha256"] or
                 report.get("target") != config["target"] or
-                report.get("status") != "WRITTEN_READBACK_VERIFIED_SELECTED"):
+                report.get("status") != ("READ_ONLY_PREFLIGHT_COMPLETE" if config.get("preflight_only")
+                                         else "WRITTEN_READBACK_VERIFIED_SELECTED")):
             raise ValueError("s3_update_writer_result_binding_invalid")
         writer_succeeded = True
         return report
@@ -644,7 +645,7 @@ def _run_s3_update_windows(config: dict, authorize_request) -> dict:
             raise RuntimeError("s3_update_writer_process_tree_cleanup_failed") from cleanup_error
 
 
-def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False, device="s3") -> dict:
+def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False, device="s3", preflight_only=False) -> dict:
     """Run the registered S3 app-only writer under the live Engineering session."""
     import gs117_hil_authorization as auth
     import gs117_tc001_serial_windows as serial_helper
@@ -654,6 +655,8 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
     if (not artifact.is_absolute() or artifact.is_symlink() or not artifact.is_file() or
             not re.fullmatch(r"[0-9a-f]{64}", expected_sha256 or "")):
         raise ValueError("s3_update_current_artifact_invalid")
+    if preflight_only and (device != "c3" or selector_only):
+        raise ValueError("c3_preflight_scope_mismatch")
     if device not in ("s3", "c3"):
         raise ValueError("s3_update_registered_target_mismatch")
     if selector_only and (device != "s3" or expected_sha256 != serial_helper.S3_RECOVERY_SHA256):
@@ -705,6 +708,9 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
                     request.get("boundary") not in serial_helper.S3_UPDATE_WRITE_BOUNDARIES or
                     not re.fullmatch(r"[0-9a-f]{64}", str(request.get("plan_sha256", "")))):
                 raise ValueError("s3_update_live_parent_ownership_or_binding_invalid")
+            if preflight_only != (request["boundary"] == "c3_preflight_read") or (
+                    preflight_only and writer_sequence != 0):
+                raise ValueError("c3_preflight_boundary_denied")
             if selector_only and request["boundary"] not in ("selector_update", "selector_recovery"):
                 raise ValueError("s3_update_selector_only_application_write_rejected")
             if writer_plan_sha256 is None:
@@ -719,6 +725,12 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
                 session_id=run["session_id"], binding_sha256=binding_sha256,
                 application_sha256=expected_sha256, boundary=request["boundary"],
                 plan_sha256=request["plan_sha256"], target_device=target["device_id"])
+            if preflight_only:
+                endpoint._network_write_once(state / "c3-preflight-20261210.used.json", {
+                    "approval_ref": "owner-chat-2026-12-10-gs117-c3-only",
+                    "session_id": run["session_id"], "target": target,
+                    "binding_sha256": binding_sha256,
+                })
             writer_sequence = request["sequence"]
             return {"kind": "s3_update_write_authorization",
                     "sequence": writer_sequence, "session_id": run["session_id"],
@@ -738,6 +750,8 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
             "target": manifest["target"],
             "writer_sha256": sha256(SERIAL),
         }
+        if preflight_only:
+            config["preflight_only"] = True
         run["writer_started"] = True
         try:
             report = _run_s3_update_windows(config, authorize_request)
