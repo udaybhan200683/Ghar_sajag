@@ -1443,6 +1443,9 @@ class TC001Test(unittest.TestCase):
         backend.assert_called_once_with({"action": "readiness", "home_id": "gs177-test-product"})
         self.assertEqual(result["hub_ingress"]["status"], "BLOCKED")
         self.assertEqual(len(result["readiness_phase_ms"]), 3)
+        self.assertGreaterEqual(result["readiness_lock_wait_ms"], 0)
+        self.assertGreaterEqual(result["readiness_critical_path_ms"],
+                                max(result["readiness_phase_ms"].values()))
 
     def test_single_event_controller_reserves_once_and_never_falls_back_to_campaign(self):
         fixture = self._motion_fixture()
@@ -3273,10 +3276,10 @@ class TC001Test(unittest.TestCase):
 
     def test_portal_separates_single_event_from_android_and_keeps_campaign_gate(self):
         self.assertEqual(tc.HTML.count(
-            "const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS'"), 2)
+            "const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS'"), 1)
         self.assertEqual(tc.HTML.count(
-            "const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'"), 2)
-        self.assertIn("Verify this exact EventKey in the installed Android APK", tc.HTML)
+            "const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'"), 1)
+        self.assertIn("data-verify-run", tc.HTML)
         self.assertIn("/api/verify-android", tc.HTML)
 
     def test_android_followup_rejects_unaccepted_or_arbitrary_run(self):

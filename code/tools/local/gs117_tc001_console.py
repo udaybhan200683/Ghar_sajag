@@ -987,14 +987,20 @@ class Controller:
             "caregiver_readiness": lambda: backend({"action": "readiness", "home_id": "gs177-test-product"}),
             "windows_ingress_audit": active_hub_ingress_listener,
         }
-        with self._readiness_probes, ThreadPoolExecutor(max_workers=len(probes)) as pool:
-            pending = {name: pool.submit(timed, probe) for name, probe in probes.items()}
-            measured = {name: future.result() for name, future in pending.items()}
+        lock_requested = time.monotonic()
+        with self._readiness_probes:
+            acquired = time.monotonic()
+            with ThreadPoolExecutor(max_workers=len(probes)) as pool:
+                pending = {name: pool.submit(timed, probe) for name, probe in probes.items()}
+                measured = {name: future.result() for name, future in pending.items()}
+            finished = time.monotonic()
         return {
             "backend": measured["local_backend_health"][0],
             "caregiver_home": measured["caregiver_readiness"][0],
             "hub_ingress": measured["windows_ingress_audit"][0],
             "readiness_phase_ms": {name: sample[1] for name, sample in measured.items()},
+            "readiness_lock_wait_ms": round((acquired - lock_requested) * 1000),
+            "readiness_critical_path_ms": round((finished - acquired) * 1000),
         }
 
     def readiness(self, force: bool = False) -> dict:
@@ -1858,13 +1864,21 @@ class Controller:
         import gs117_hil_authorization as auth
         session_entered = False
         execution_started = time.monotonic()
+        preparation = report.setdefault("preparation_phase_ms", {})
         try:
+            started = time.monotonic()
             fixture = exact_fixture(require_fresh_android=False)
+            preparation["initial_fixture"] = round((time.monotonic() - started) * 1000)
+            started = time.monotonic()
             admission=motion_event_once_authorization(fixture)
             automatic=admission.get('mode')=='ENGINEERING_AUTOMATIC'
             scope=(auth.engineering_functional_session('motion_event_once') if automatic else
                    auth.development_session('motion_event_once'))
+            preparation["authorization_precheck"] = round((time.monotonic() - started) * 1000)
+            started = time.monotonic()
             with scope as (policy, authorization_session):
+                preparation["session_reservation"] = round((time.monotonic() - started) * 1000)
+                started = time.monotonic()
                 session_entered = True
                 report["authorization_session_consumed"] = True
                 if not automatic and not auth._development_motion_event_once_scope_valid(policy):
@@ -1874,6 +1888,7 @@ class Controller:
                 if not same_registered_event_fixture(fixture, current_fixture):
                     raise auth.AuthorizationSafetyFailure(
                         "single_event_fixture_changed_after_authorization_reservation")
+                preparation["fixture_revalidation"] = round((time.monotonic() - started) * 1000)
                 report["approval_ref"] = policy["owner_approval_ref"]
                 report["authorization_scope_id"] = auth._development_scope_id(policy)
                 report["authorization_outcome"] = "AUTHORIZED_SCOPE_OPERATION"
@@ -2256,6 +2271,9 @@ class Controller:
             readiness = self.motion_readiness() if single_motion else self.readiness(force=True)
             self.finish_operation(report, "environment", operation_started)
             report["readiness_phase_ms"] = readiness.get("readiness_phase_ms", {})
+            for metric in ("readiness_lock_wait_ms", "readiness_critical_path_ms"):
+                if metric in readiness:
+                    report["readiness_phase_ms"][metric] = readiness[metric]
             observed = readiness["backend"]
             if (observed.get("POSTGRES_READY") != "PASS" or
                     observed.get("CAREGIVER_HTTPS_READY") != "PASS" or
@@ -2674,7 +2692,7 @@ function renderProgress(data){
  const progress=document.getElementById('live-progress');
  if(!submitting)progress.textContent=data.running?(run.progress?.label||'Running'):'';
  const timings=Object.entries(run.operation_timings||{}).map(([name,t])=>'<li>'+esc(name)+' · '+esc(formatTime(t.started_at))+'–'+esc(formatTime(t.completed_at))+' · '+esc((t.duration_ms/1000).toFixed(3))+' s</li>').join('');
- const breakdown=Object.entries({...run.readiness_phase_ms,...run.serial_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
+ const breakdown=Object.entries({...run.preparation_phase_ms,...run.readiness_phase_ms,...run.serial_phase_ms}).map(([name,ms])=>'<li>'+esc(name)+' · '+esc((ms/1000).toFixed(3))+' s</li>').join('');
  const total=Number.isFinite(run.execution_duration_ms)?'<p>Server execution · '+esc((run.execution_duration_ms/1000).toFixed(3))+' s</p>':'';
  update('current',(data.running?badge('RUNNING'):'')+campaign(run)+total+(timings?'<details data-detail="performance"><summary>Performance diagnostics · portal operations</summary><p>'+esc(run.readiness_scope||'Readiness scope not recorded')+' · concurrent probe durations can overlap</p><ul>'+timings+breakdown+'</ul></details>':''));
 }

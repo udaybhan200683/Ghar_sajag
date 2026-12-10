@@ -854,16 +854,24 @@ if ($Action -eq "Audit") {
     }
     $listenerCount = $null
     $listenerReadStatus = "QUERY_FAILED"
-    try {
-        $listenerCount = @(Get-NetTCPConnection -State Listen -LocalAddress $actualAddress `
-            -LocalPort $ListenPort -ErrorAction Stop).Count
-        $listenerReadStatus = "READABLE"
-    } catch {
-        if ($_.Exception.Message -match 'Access is denied|Unauthorized|permission') {
-            $listenerReadStatus = "BLOCKED_ADMIN_READ_PERMISSION"
+    if ($EndpointKind -eq "PhysicalHubIngress") {
+        $listenerCount = Get-NetstatListenerCount $actualAddress $ListenPort
+        if ($null -ne $listenerCount) {
+            $listenerReadStatus = "READABLE_NETSTAT"
         }
     }
-    if ($listenerReadStatus -ne "READABLE") {
+    if ($listenerReadStatus -eq "QUERY_FAILED") {
+        try {
+            $listenerCount = @(Get-NetTCPConnection -State Listen -LocalAddress $actualAddress `
+                -LocalPort $ListenPort -ErrorAction Stop).Count
+            $listenerReadStatus = "READABLE"
+        } catch {
+            if ($_.Exception.Message -match 'Access is denied|Unauthorized|permission') {
+                $listenerReadStatus = "BLOCKED_ADMIN_READ_PERMISSION"
+            }
+        }
+    }
+    if ($EndpointKind -ne "PhysicalHubIngress" -and $listenerReadStatus -ne "READABLE") {
         $netstatListenerCount = Get-NetstatListenerCount $actualAddress $ListenPort
         if ($null -ne $netstatListenerCount) {
             $listenerCount = $netstatListenerCount

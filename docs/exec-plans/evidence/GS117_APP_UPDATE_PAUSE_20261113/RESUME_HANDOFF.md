@@ -1390,3 +1390,23 @@ Morning Routine paths remain. Firmware candidate unchanged.
 Seven motion, four loopback, four Morning Routine tests and JS syntax
 passed. Portal rollout, physical latency, active-episode reservation
 ordering, delayed summary acceptance and APK remain open.
+
+
+### 2026-12-10 — GS-117 Windows audit and preparation profiling
+
+The single-motion path still takes fresh scoped evidence. It now records
+readiness lock wait, concurrent probe wall time, fixture loading, authorization
+precheck, session reservation and fixture revalidation. The physical ingress
+Windows audit prefers the existing exact-address LISTENING netstat observer,
+with the Windows networking provider as fallback. No cached evidence or
+different firewall, mapping, authorization or USB gate is used.
+
+Three alternating Windows-only audits with the local ingress listener absent
+measured baseline 7.170 / 7.201 / 7.261 seconds and updated
+6.865 / 6.894 / 7.495 seconds (minimum / median / maximum).
+Both methods reported zero listeners. These were blocked-environment samples.
+Healthy readiness, lock contention, scheduled-task overlap and full portal
+timing remain unmeasured. Reservation ordering and delayed summary attribution
+remain open. No motion, firmware write or APK acceptance was performed.
+The next live step is to restore the maintained Engineering ingress and collect
+comparable healthy read-only samples before physical acceptance.
