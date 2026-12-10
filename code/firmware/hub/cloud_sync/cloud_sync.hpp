@@ -262,6 +262,8 @@ struct CloudWorkerResult {
     std::size_t refused_original{0};
     std::size_t node_health_submitted{0};
     std::size_t node_health_accepted{0};
+    Milliseconds selection_ms{0};
+    Milliseconds submission_ms{0};
 };
 
 // Call only from a separately owned, bounded network worker, never the ESP-NOW

@@ -12,6 +12,7 @@
 #include "../runtime/hub_runtime.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <limits>
 #include <sstream>
@@ -557,7 +558,12 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
     if (!pinned_) pinned_ = binding;
     sync_.set_connected(true, now_ms);
     result.state = CloudWorkerState::Ready;
-    for (const auto& event : sync_.next_batch(now_ms, limit)) {
+    using Clock = std::chrono::steady_clock;
+    const auto selection_started = Clock::now();
+    const auto batch = sync_.next_batch(now_ms, limit);
+    result.selection_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        Clock::now() - selection_started).count();
+    for (const auto& event : batch) {
         if (!same_authority(binding)) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
@@ -581,7 +587,10 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
             result.state = CloudWorkerState::AuthorityUnavailable;
             break;
         }
+        const auto submission_started = Clock::now();
         const auto reply = transport_.submit(*request);
+        result.submission_ms += std::chrono::duration_cast<std::chrono::milliseconds>(
+            Clock::now() - submission_started).count();
         ++result.submitted;
         // A response arriving after transfer/revocation cannot close the old
         // Hub's local obligation even when the server committed it earlier.

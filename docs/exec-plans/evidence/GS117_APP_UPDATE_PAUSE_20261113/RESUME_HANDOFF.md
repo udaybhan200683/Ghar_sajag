@@ -1087,3 +1087,11 @@ runs. The controller now retries the same failed close while revalidating
 authority and retaining Windows cleanup ownership. It issues no replacement
 lease until the close succeeds or route absence is verified. Live lease
 rotation after this correction remains pending.
+
+The instrumented signed Engineering S3 build passed with the canonical
+outbox partition check. Application size 2,302,528 bytes. SHA-256
+`00eece23e3b6e12758aea1e1cb1c5ce038b2450837b1939ed005fc1ce01b599d`.
+The CloudSync contract host test passed, including 15 invalid receipt modes
+and two persistence-cut modes. Eight Engineering controller tests passed.
+Jira evidence is recorded in GS-117 #12177, GS-179 #12178 and GS-177 #12179.
+The timing image awaits a separate guarded deployment and approved capture.
