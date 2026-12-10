@@ -219,7 +219,18 @@ def main(argv=None):
                     if code is not None:raise RuntimeError('owned_service_exited_fail_closed')
                 if lease is None or lease_needs_rotation(lambda:development_sublease_authority(lease['lease_id'],authority_hash,os.getpid(),str(directory))):
                     if lease is not None:
-                        close_session(directory,lease);lease=None
+                        try:
+                            close_session(directory, lease)
+                        except RuntimeError as error:
+                            if str(error) != 'engineering_executor_close_failed':
+                                raise
+                            # The Windows expiry task retains cleanup ownership.
+                            # Keep revalidating standing authority and retry the
+                            # same close before issuing a replacement lease.
+                            print('ENGINEERING_ROUTE_CLOSE_PENDING', flush=True)
+                            stop.wait(10)
+                            continue
+                        lease=None
                     lease=issue_development_sublease(authority_hash,os.getpid(),str(directory))
                     invoke_executor('Start',directory,lease['lease_id'])
                     write_private(directory/'current-network-lease.json',lease)

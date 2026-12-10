@@ -13619,3 +13619,46 @@ SHA-256 `a2db24468d0879bdaee4281e610d881094ca2392c038d16b2882c2dd7ee7aaf5`.
 Twelve caregiver host checks and two portal admission checks passed.
 No updated APK was built in this environment. Physical after measurements,
 duplicate/retention qualification and installed APK refresh remain open.
+
+### 2026-12-10 — physical CloudSync wakeup validation
+
+Guarded update `d31c4db25c7a33ab7e4ba0d0343e159d` selected OTA0,
+sequence 39, and verified application readback
+`a2db24468d0879bdaee4281e610d881094ca2392c038d16b2882c2dd7ee7aaf5`.
+OTA1 recovery, NVS, outbox, state, bootloader and partition table were
+verified unchanged across the OTA0 write. The registered USB identity
+re-enumerated and signed configuration requests returned HTTP 200.
+
+Five distinct Bedroom motion events committed through signed ingress.
+Each received a matching durable ACK with retirement and had one PostgreSQL
+row and one authorized caregiver API result. COM10 stayed closed during input.
+
+| Event suffix | C3 creation to durable ACK (s) | Portal ACK observation to ingress COMMITTED (s) | Ingress result to portal commit observation (s) |
+| --- | ---: | ---: | ---: |
+| 161/6 | 12.610 | 34.391 | 1.405 |
+| 161/7 | 1.370 | 34.335 | 2.008 |
+| 161/8 | 1.610 | 30.669 | 2.620 |
+| 161/9 | 1.570 | 35.304 | 1.846 |
+| 161/10 | 1.530 | 28.586 | 0.560 |
+
+The portal-to-ingress interval missed the 1–2 s target in all five trials.
+It uses a host ACK observation as a proxy for S3 durable admission.
+The ingress timestamp records the result after database dispatch, before the
+HTTP response. Exact wake, submission and transaction durations were not
+captured on the deployed build. NodeHealth HTTP 503 persisted alongside
+successful commits. Its presence does not establish that maintenance caused
+the delay. Added journal selection and HTTPS submission timings to the
+existing worker diagnostic for the next instrumented measurement.
+
+The owner confirmed the updated GS-177 APK was installed with Reports open.
+Foreground display times, automatic appearance and reopening for this batch
+await owner observation. CI build 48471580856, version
+`0.4.0-connected-lite-staging`, SHA-256
+`802bca0b965f82d0925fabce804b880802cb4fc8094249caeabd68b900f1ccae`.
+
+Engineering ingress stopped on Windows executor SESSION_CLOSE failure
+during rotation. Manual controller restart restored the path for these five
+runs. The controller now retries the same failed close while revalidating
+authority and retaining Windows cleanup ownership. It issues no replacement
+lease until the close succeeds or route absence is verified. Live lease
+rotation after this correction remains pending.
