@@ -1138,3 +1138,36 @@ This replacement image awaits artifact-specific deployment authorization.
 A Windows network inspection failure now takes the existing bounded retry
 path. The controller recovered a live lease after one observed inspection
 failure. Route-close retry exact behavior and live NodeHealth remain open.
+
+### 2026-12-10 — indexed selection physical acceptance
+
+Guarded COM10 application-only transaction 82a5e2c3f57d5b37735d3b8d82ba41f7
+read back OTA0 SHA-256
+f38d18b66b32427957e0b85756fd183dbb082939456dcf8f44642692fca28e02.
+Selector slot 0 sequence 43, normal USB identity re-enumeration, unchanged
+protected regions and verified OTA1 recovery passed. Two signed configuration
+HTTP 200 results preceded the first portal run.
+
+| Event | C3 creation to durable ACK (s) | Portal ACK observation to ingress COMMITTED (s) | Ingress result to portal observation (s) |
+| --- | ---: | ---: | ---: |
+| 161/13 | ACK not seen in window | Unmeasured | Unmeasured |
+| 161/14 | 1.070 | 17.724 | 0.699 |
+| 161/15 | 1.090 | 30.627 | 2.301 |
+| 161/16 | 0.990 | 15.064 | 2.894 |
+| 161/17 | 1.170 | 16.962 | 1.356 |
+
+161/13 committed through normal retry at 07:37:33.878 UTC before the other
+four trials. Each exact key has one PostgreSQL row and one authorized
+caregiver match. 161/14–17 observed matching durable ACK and retirement.
+No lost or duplicate events in this batch. ACK observation to ingress
+min/median/max improved from 28.586/34.335/35.304 s to 15.064/17.343/30.627 s
+across the four timed trials. The 1–2 s target remains unmet. COM10 stayed
+closed. No device journal-selection, wake, or HTTPS submission timings
+were captured in this run. The indexed path avoids reading and decrypting
+completed bodies but still checks each in-memory index entry.
+
+NodeHealth still returned HTTP 503 in the live run. The latest failure needs
+the persisted conflicting row and active enrollment reconciled before further
+changes. Engineering ingress served signed traffic through this measurement
+window. Automatic APK display and reopening await owner observation.
+A new bounded S3 capture and one correlated stimulus await operation approval.
