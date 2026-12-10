@@ -1289,7 +1289,9 @@ def run(config: dict, *, monotonic=None) -> dict:
             error.captured_observation = readiness_evidence
             raise error
         if re.search(r"\bepisode_active=1\b", mode_line):
-            error = ValueError("TC001_STANDALONE_MOTION_EPISODE_ACTIVE")
+            remaining = re.search(r"\bepisode_remaining_ms=(\d+)\b", mode_line)
+            suffix = f": remaining_ms={remaining[1]}" if remaining else ""
+            error = ValueError("TC001_STANDALONE_MOTION_EPISODE_ACTIVE" + suffix)
             error.captured_observation = readiness_evidence
             raise error
         c3_state = mode_line

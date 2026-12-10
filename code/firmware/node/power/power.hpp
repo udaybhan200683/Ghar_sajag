@@ -719,8 +719,8 @@ void observe_retained_delivery(LightSleepObservation& observation,
 // separate, immutable MotionSummary event; no observation writes flash.
 class ActivityEpisode {
 public:
-    static constexpr Milliseconds quiet_ms = 45000;
-    static constexpr Milliseconds max_ms = 300000;
+    static constexpr Milliseconds quiet_ms = 30000;
+    static constexpr Milliseconds max_ms = 120000;
     static constexpr Milliseconds offline_idle_ms = 1800000;
     struct Summary {
         std::string room;

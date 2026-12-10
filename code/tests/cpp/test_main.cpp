@@ -1387,6 +1387,34 @@ void test_data_plane_codec_and_ack_policy() {
 
 void test_activity_episode_and_compaction() {
     using gs::EventKind;
+    gs::node::ActivityEpisode boundary;
+    boundary.note_first("bedroom", 0, false);
+    check(!boundary.needs_first("bedroom", 29999, false), "repeat just before quiet closure");
+    boundary.note_repeat(29999);
+    check(boundary.next_deadline_ms() == 59999, "online repeat extends quiet deadline");
+    check(boundary.needs_first("bedroom", 59999, false), "motion at exact quiet deadline starts a new episode");
+    check(boundary.pending() && boundary.pending()->aggregate.additional_count == 1 &&
+          boundary.pending()->aggregate.first_ms == 29999 &&
+          boundary.pending()->aggregate.last_ms == 29999,
+          "quiet closure preserves the exact repeat count and timestamps");
+    boundary.summary_committed();
+    boundary.note_first("bedroom", 60000, false);
+    for (int t = 65000; t < 180000; t += 5000) {
+        check(!boundary.needs_first("bedroom", t, false), "continuous motion stays in the episode before cap");
+        boundary.note_repeat(t);
+    }
+    check(boundary.next_deadline_ms() == 180000 &&
+          boundary.needs_first("bedroom", 180000, false) && boundary.pending(),
+          "continuous motion closes at the exact 120-second cap");
+    boundary.summary_committed();
+    boundary.note_first("bedroom", 180000, true);
+    boundary.note_repeat(181000);
+    boundary.poll(1980999, true);
+    check(!boundary.pending(), "offline aggregation stays open before 30-minute quiet boundary");
+    boundary.poll(1981000, true);
+    check(boundary.pending() && boundary.pending()->aggregate.additional_count == 1,
+          "offline aggregation closes at the unchanged 30-minute quiet boundary");
+
     gs::node::ActivityEpisode episode;
     gs::node::NodeRuntime node("episode-node", 7);
     check(episode.needs_first("bathroom", 1000, false), "first PIR observation is immediately admissible");
@@ -1510,15 +1538,15 @@ void test_activity_episode_and_compaction() {
           "activity after expiry starts a new first event");
     gs::node::ActivityEpisode continuous;
     continuous.note_first("bathroom", 0, false);
-    for (gs::Milliseconds at = 30000; at < gs::node::ActivityEpisode::max_ms;
-         at += 30000) {
+    for (gs::Milliseconds at = 20000; at < gs::node::ActivityEpisode::max_ms;
+         at += 20000) {
         check(!continuous.needs_first("bathroom", at, false),
               "continuous motion stays within maximum episode interval");
         continuous.note_repeat(at);
     }
     check(continuous.needs_first("bathroom", gs::node::ActivityEpisode::max_ms,
                                  false) && continuous.pending(),
-          "five-minute maximum closes a continuously active episode");
+          "120-second maximum closes a continuously active episode");
 }
 
 void test_security_seams() {

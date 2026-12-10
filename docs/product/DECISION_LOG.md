@@ -2085,3 +2085,13 @@ attestation of each pending EventKey is optional. The owner accepts that this
 does not independently prove that an individual snapshot record is readable
 before a restart. Normal runtime activity outside the write interval may
 change NVS. This decision does not grant physical write authorization.
+
+### 2026-12-10 — GS-117 ordinary PIR aggregation intervals (APPROVED)
+
+The owner approved reducing the connected quiet interval from 45 to
+30 seconds and the connected episode cap from 300 to 120 seconds.
+Offline quiet remains 1,800 seconds. First-motion durable admission
+and repeat aggregation remain part of the same episode policy. A
+shorter connected cap trades additional summary and first-motion
+traffic for finer activity chronology. Physical battery impact
+requires current and endurance measurement.

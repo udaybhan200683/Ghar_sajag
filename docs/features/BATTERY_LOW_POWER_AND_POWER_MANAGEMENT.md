@@ -635,8 +635,8 @@ qualified PIR motion in a new episode is recorded and committed to Node
 recovery before radio transmission. Only after that succeeds does the owner
 start the episode. Compatible repeats update a bounded RAM count and first/
 last repeat times; they do not allocate event IDs, enqueue radio work or
-write NVS. A connected episode closes after **45 seconds quiet** or **5
-minutes maximum**. Its repeats become one `MotionSummary` business event
+write NVS. A connected episode closes after **30 seconds quiet** or **120
+seconds maximum** (owner-approved 2026-12-10, previously 45 and 300 seconds). Its repeats become one `MotionSummary` business event
 with a new immutable event key, typed `additional_count`, `first_ms` and
 `last_ms`, and the same room. The summary is committed before transmission
 and ACKed through the ordinary durable path. The first event's payload and

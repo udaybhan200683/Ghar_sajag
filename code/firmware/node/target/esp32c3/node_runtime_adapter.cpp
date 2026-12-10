@@ -138,7 +138,8 @@ std::atomic<std::uint8_t> g_radio_channel{
     gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
 #if GS_HIL_CONTROL
 std::atomic<std::uint32_t> g_hil_motion_pending{0};
-std::atomic<bool> g_hil_episode_active{false};
+std::atomic<Milliseconds> g_hil_episode_deadline_ms{-1};
+std::atomic<bool> g_hil_summary_pending{false};
 std::atomic<bool> g_hil_force_health{false};
 std::atomic<bool> g_hil_gs117_reassociation_requested{false};
 std::atomic<bool> g_hil_gs117_fresh_commissioning_requested{false};
@@ -699,6 +700,10 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
     ActivityEpisode activity_episode;
     Milliseconds next_summary_attempt_ms = 0;
+#if GS_HIL_CONTROL
+    std::optional<Milliseconds> hil_repeat_ms;
+    std::uint64_t hil_repeat_omitted = 0;
+#endif
 #endif
     NodeLedPolicy led_policy;
     EnergyCounters energy;
@@ -1475,8 +1480,10 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
         activity_episode.poll(now, runtime.outage_profile());
 #if GS_HIL_CONTROL
-        g_hil_episode_active.store(activity_episode.next_deadline_ms() >= 0,
+        g_hil_episode_deadline_ms.store(activity_episode.next_deadline_ms(),
                                    std::memory_order_release);
+        g_hil_summary_pending.store(activity_episode.pending().has_value(),
+                                    std::memory_order_release);
 #endif
 #endif
         if (maintenance != previous_maintenance) {
@@ -1542,10 +1549,22 @@ void owner_task(void*) {
                 if (*sensed == EventKind::Motion &&
                     !activity_episode.needs_first(motion_room, now,
                                                   runtime.outage_profile())) {
+#if GS_HIL_CONTROL
+                    const auto omitted_before_repeat = activity_episode.omitted();
+#endif
                     activity_episode.note_repeat(now);
 #if GS_HIL_CONTROL
-                    if (pending != 0U)
-                        ESP_LOGI(kTag, "HIL_MOTION outcome=aggregated");
+                    if (pending != 0U) {
+                        if (hil_repeat_ms) {
+                            ESP_LOGI(kTag, "HIL_MOTION_SUMMARY correlation=ambiguous");
+                            hil_repeat_ms.reset();
+                        } else {
+                            hil_repeat_ms = now;
+                            hil_repeat_omitted = omitted_before_repeat;
+                        }
+                        ESP_LOGI(kTag, "HIL_MOTION outcome=aggregated stimulus_ms=%lld",
+                                 static_cast<long long>(now));
+                    }
 #endif
                     breadcrumb = NodeBreadcrumb::PirAccepted;
                 } else {
@@ -1643,9 +1662,15 @@ void owner_task(void*) {
 #endif
                 activity_episode.summary_committed();
 #if GS_HIL_CONTROL
-                ESP_LOGI(kTag, "HIL_MOTION_SUMMARY session=%llu seq=%llu",
-                         static_cast<unsigned long long>(key->session_id),
-                         static_cast<unsigned long long>(key->sequence));
+                if (hil_repeat_ms && summary.aggregate.first_ms <= *hil_repeat_ms &&
+                    summary.aggregate.last_ms >= *hil_repeat_ms) {
+                    if (activity_episode.omitted() == hil_repeat_omitted)
+                        ESP_LOGI(kTag, "HIL_MOTION_SUMMARY stimulus_ms=%lld session=%llu seq=%llu",
+                                 static_cast<long long>(*hil_repeat_ms),
+                                 static_cast<unsigned long long>(key->session_id),
+                                 static_cast<unsigned long long>(key->sequence));
+                    hil_repeat_ms.reset();
+                }
 #endif
                 ESP_LOGD(kTag, "Motion summary committed count=%u coalesced=%llu omitted=%llu",
                          static_cast<unsigned>(summary.aggregate.additional_count),
@@ -2248,15 +2273,18 @@ bool hil_take_gs117_fresh_commissioning_request() {
 
 void hil_log_state() {
     const esp_partition_t* running_partition = esp_ota_get_running_partition();
+    const auto episode_deadline = g_hil_episode_deadline_ms.load(std::memory_order_acquire);
+    const auto remaining = std::max<Milliseconds>(0, episode_deadline - monotonic_ms());
     ESP_LOGI(kTag,
-             "HIL_STATE role=c3 session=%llu retained=%u in_flight=%u sensing_live=%u runtime_live=%u pending_inject=%u episode_active=%d heap=%u min_heap=%u ota_slot=%s power_mode=%s hil_build=%d hil_control=%d physical_wake=%d",
+             "HIL_STATE role=c3 session=%llu retained=%u in_flight=%u sensing_live=%u runtime_live=%u pending_inject=%u episode_active=%d episode_remaining_ms=%lld summary_pending=%d heap=%u min_heap=%u ota_slot=%s power_mode=%s hil_build=%d hil_control=%d physical_wake=%d",
              static_cast<unsigned long long>(g_session_id),
              static_cast<unsigned>(g_hil_retained.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_in_flight.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_sensing_live.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_runtime_live.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_motion_pending.load(std::memory_order_acquire)),
-             g_hil_episode_active.load(std::memory_order_acquire),
+             remaining > 0, static_cast<long long>(remaining),
+             g_hil_summary_pending.load(std::memory_order_acquire),
              static_cast<unsigned>(esp_get_free_heap_size()),
              static_cast<unsigned>(esp_get_minimum_free_heap_size()),
              running_partition == nullptr ? "unknown" : running_partition->label,
