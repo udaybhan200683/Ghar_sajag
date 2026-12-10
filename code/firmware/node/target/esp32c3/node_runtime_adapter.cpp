@@ -138,6 +138,7 @@ std::atomic<std::uint8_t> g_radio_channel{
     gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
 #if GS_HIL_CONTROL
 std::atomic<std::uint32_t> g_hil_motion_pending{0};
+std::atomic<bool> g_hil_episode_active{false};
 std::atomic<bool> g_hil_force_health{false};
 std::atomic<bool> g_hil_gs117_reassociation_requested{false};
 std::atomic<bool> g_hil_gs117_fresh_commissioning_requested{false};
@@ -1473,6 +1474,10 @@ void owner_task(void*) {
         const bool maintenance = g_control_plane_active.load(std::memory_order_acquire);
 #if !GS_HIL_BUILD
         activity_episode.poll(now, runtime.outage_profile());
+#if GS_HIL_CONTROL
+        g_hil_episode_active.store(activity_episode.next_deadline_ms() >= 0,
+                                   std::memory_order_release);
+#endif
 #endif
         if (maintenance != previous_maintenance) {
             breadcrumb = maintenance ? NodeBreadcrumb::FotaPause : NodeBreadcrumb::FotaResume;
@@ -1514,8 +1519,12 @@ void owner_task(void*) {
             // HIL injection replaces only the electrical/optical observation.
             // Everything from EventKind admission onward is the production path.
             sensed = EventKind::Motion;
-            ESP_LOGI(kTag, "HIL synthetic sensing boundary accepted");
+            ESP_LOGI(kTag, "HIL_MOTION outcome=consumed");
         }
+#endif
+#if GS_HIL_CONTROL
+        if (pending != 0U && maintenance)
+            ESP_LOGI(kTag, "HIL_MOTION outcome=rejected");
 #endif
         if (sensed) {
             ++accepted_pir;
@@ -1534,6 +1543,10 @@ void owner_task(void*) {
                     !activity_episode.needs_first(motion_room, now,
                                                   runtime.outage_profile())) {
                     activity_episode.note_repeat(now);
+#if GS_HIL_CONTROL
+                    if (pending != 0U)
+                        ESP_LOGI(kTag, "HIL_MOTION outcome=aggregated");
+#endif
                     breadcrumb = NodeBreadcrumb::PirAccepted;
                 } else {
 #endif
@@ -1569,11 +1582,20 @@ void owner_task(void*) {
                         activity_episode.note_first(motion_room, now,
                                                     runtime.outage_profile());
 #endif
+#if GS_HIL_CONTROL
+                    if (pending != 0U)
+                        ESP_LOGI(kTag, "HIL_MOTION outcome=standalone session=%llu seq=%llu",
+                                 static_cast<unsigned long long>(key->session_id),
+                                 static_cast<unsigned long long>(key->sequence));
+#endif
                     breadcrumb = NodeBreadcrumb::EventRecordOk;
                     GS_NODE_PROGRESS_LOG(kTag, "PIR -> NodeRuntime session=%llu seq=%llu",
                              static_cast<unsigned long long>(key->session_id),
                              static_cast<unsigned long long>(key->sequence));
                 } else {
+#if GS_HIL_CONTROL
+                    if (pending != 0U) ESP_LOGI(kTag, "HIL_MOTION outcome=rejected");
+#endif
                     ++rejected_pir;
                     const bool store_full = runtime.stats().store_full != store_full_before;
                     breadcrumb = store_full ? NodeBreadcrumb::StoreFull
@@ -1620,6 +1642,11 @@ void owner_task(void*) {
                     *key, security_link.binding()->device_id.c_str());
 #endif
                 activity_episode.summary_committed();
+#if GS_HIL_CONTROL
+                ESP_LOGI(kTag, "HIL_MOTION_SUMMARY session=%llu seq=%llu",
+                         static_cast<unsigned long long>(key->session_id),
+                         static_cast<unsigned long long>(key->sequence));
+#endif
                 ESP_LOGD(kTag, "Motion summary committed count=%u coalesced=%llu omitted=%llu",
                          static_cast<unsigned>(summary.aggregate.additional_count),
                          static_cast<unsigned long long>(activity_episode.coalesced()),
@@ -2222,13 +2249,14 @@ bool hil_take_gs117_fresh_commissioning_request() {
 void hil_log_state() {
     const esp_partition_t* running_partition = esp_ota_get_running_partition();
     ESP_LOGI(kTag,
-             "HIL_STATE role=c3 session=%llu retained=%u in_flight=%u sensing_live=%u runtime_live=%u pending_inject=%u heap=%u min_heap=%u ota_slot=%s power_mode=%s hil_build=%d hil_control=%d physical_wake=%d",
+             "HIL_STATE role=c3 session=%llu retained=%u in_flight=%u sensing_live=%u runtime_live=%u pending_inject=%u episode_active=%d heap=%u min_heap=%u ota_slot=%s power_mode=%s hil_build=%d hil_control=%d physical_wake=%d",
              static_cast<unsigned long long>(g_session_id),
              static_cast<unsigned>(g_hil_retained.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_in_flight.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_sensing_live.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_runtime_live.load(std::memory_order_acquire)),
              static_cast<unsigned>(g_hil_motion_pending.load(std::memory_order_acquire)),
+             g_hil_episode_active.load(std::memory_order_acquire),
              static_cast<unsigned>(esp_get_free_heap_size()),
              static_cast<unsigned>(esp_get_minimum_free_heap_size()),
              running_partition == nullptr ? "unknown" : running_partition->label,

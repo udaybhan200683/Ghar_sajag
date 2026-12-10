@@ -170,7 +170,7 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
     complete_lines = fragments[:-1] if len(fragments) > 1 else []
     for line in complete_lines:
         safe = "".join(c for c in line if 32 <= ord(c) < 127).strip()
-        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX)|GS40T/1|PIR -> NodeRuntime|NodeMessage sent|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
+        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE|MOTION)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX)|GS40T/1|HIL synthetic sensing boundary accepted|PIR -> NodeRuntime|NodeMessage sent|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
             # Keep challenge nonce/public-key parsing compatible with bootstrap.
             # The existing bootstrap-evidence redactor removes those fields before persistence.
             safe = re.sub(r"(?i)(\b(?:credential|secret|private[_. -]?key|session[_. -]?key|installer[_. -]?code|wifi_psk|psk|password|token|authorization|ssid|certificate|payload|authentication|encrypted[_ -]?(?:envelope|config))\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
@@ -1288,6 +1288,10 @@ def run(config: dict, *, monotonic=None) -> dict:
             error = ValueError("TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED")
             error.captured_observation = readiness_evidence
             raise error
+        if re.search(r"\bepisode_active=1\b", mode_line):
+            error = ValueError("TC001_STANDALONE_MOTION_EPISODE_ACTIVE")
+            error.captured_observation = readiness_evidence
+            raise error
         c3_state = mode_line
         runtime_value, sensing_value = int(live[1]), int(sensing[1])
         # Drain already buffered runtime diagnostics before the single HIL
@@ -1305,6 +1309,8 @@ def run(config: dict, *, monotonic=None) -> dict:
         while clock() < deadline:
             c3_tail = collect(c3_stream, c3_tail, c3_lines, clock=clock)
             pair = node_event_pair(c3_lines)
+            if motion_outcome(c3_lines) in {"AGGREGATED", "REJECTED", "AMBIGUOUS"}:
+                break
             if pair is not None and c3_durable_ack(c3_lines, *pair):
                 break
         pair = node_event_pair(c3_lines)
@@ -1334,12 +1340,26 @@ def c3_durable_ack(lines: list[str], session: int, sequence: int) -> bool:
     return any(expected.search(line) for line in lines)
 
 
+def motion_outcome(lines: list[str]) -> str:
+    outcomes = [m[1] for line in lines if
+                (m := re.search(r"\bHIL_MOTION outcome=(consumed|aggregated|standalone|rejected)\b", line))]
+    if not outcomes:
+        return "LEGACY_CONSUMED" if any("HIL synthetic sensing boundary accepted" in line for line in lines) else "LEGACY_UNOBSERVED"
+    if outcomes.count("consumed") != 1 or len(outcomes) > 2 or outcomes[0] != "consumed":
+        return "AMBIGUOUS"
+    return outcomes[-1].upper()
+
+
 def node_event_pair(lines: list[str]) -> tuple[int, int] | None:
     if not any("HIL_OK command=INJECT_MOTION" in line for line in lines):
         return None
+    outcome = motion_outcome(lines)
+    if outcome not in {"LEGACY_UNOBSERVED", "LEGACY_CONSUMED", "STANDALONE"}:
+        return None
+    marker = "HIL_MOTION outcome=standalone" if outcome == "STANDALONE" else "PIR -> NodeRuntime"
     pairs = []
     for line in lines:
-        match = re.search(r"PIR -> NodeRuntime session=(\d+) seq=(\d+)", line)
+        match = re.search(marker + r" session=(\d+) seq=(\d+)", line)
         if match:
             pairs.append((int(match[1]), int(match[2])))
     return pairs[0] if len(pairs) == 1 else None

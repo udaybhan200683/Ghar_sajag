@@ -13866,3 +13866,28 @@ and 6.288 s backend verification. Ingress COMMITTED at 11:18:02.013 UTC.
 One PostgreSQL business event, one authorized caregiver projection and
 zero duplicate business rows. APK appearance and reopen await evidence.
 No write, configuration change or commanded reset in this trial.
+
+
+### 2026-12-10 — standalone motion stimulus outcome
+
+Run 112914Z-9093f665 saved command acceptance but no standalone EventKey.
+Subsequent 161/28 was MOTION_SUMMARY with one PostgreSQL row and one
+caregiver projection. The original stimulus-to-summary link remains
+unverified. The C3 online aggregation quiet interval is 45 seconds.
+The older portal omitted even the legacy sensing-consumption line.
+
+The portal now preserves legacy consumption evidence and recognizes
+explicit Engineering C3 outcomes for consumed, standalone, aggregated,
+and rejected input. The helper stops promptly on a verified aggregation
+or rejection. It checks positive active-episode status before injection
+when the installed firmware reports it. An unrelated summary cannot
+satisfy standalone acceptance. Summary admission now has a diagnostic
+EventKey, but exact cross-run stimulus attribution to an aggregate is
+still open. Existing authorization, production motion aggregation and
+durable ACK behavior remain in use.
+
+Six portal motion tests, GS-150 (1,531 checks), bounded encrypted Node
+recovery persistence, and Engineering C3 adapter compilation passed.
+The adapter compile used the existing dirty worktree; the unrelated
+rejoin changes were excluded from this commit. A full compatible image
+and authorized physical validation remain pending.

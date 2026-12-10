@@ -896,15 +896,29 @@ def active_hub_ingress_listener() -> dict:
                 "reason": reason}
 
 
+def motion_outcome(lines: list[str]) -> str:
+    outcomes = [m[1] for line in lines if
+                (m := re.search(r"\bHIL_MOTION outcome=(consumed|aggregated|standalone|rejected)\b", line))]
+    if not outcomes:
+        return "LEGACY_CONSUMED" if any("HIL synthetic sensing boundary accepted" in line for line in lines) else "LEGACY_UNOBSERVED"
+    if outcomes.count("consumed") != 1 or len(outcomes) > 2 or outcomes[0] != "consumed":
+        return "AMBIGUOUS"
+    return outcomes[-1].upper()
+
+
 def physical_key(lines: list[str]) -> tuple[int, int] | None:
     if not any("HIL_OK command=INJECT_MOTION" in line for line in lines):
         return None
-    candidates = []
+    outcome = motion_outcome(lines)
+    if outcome not in {"LEGACY_UNOBSERVED", "LEGACY_CONSUMED", "STANDALONE"}:
+        return None
+    marker = "HIL_MOTION outcome=standalone" if outcome == "STANDALONE" else "PIR -> NodeRuntime"
+    pairs = []
     for line in lines:
-        match = re.search(r"PIR -> NodeRuntime session=(\d+) seq=(\d+)", line)
+        match = re.search(marker + r" session=(\d+) seq=(\d+)", line)
         if match:
-            candidates.append((int(match[1]), int(match[2])))
-    return candidates[0] if len(candidates) == 1 else None
+            pairs.append((int(match[1]), int(match[2])))
+    return pairs[0] if len(pairs) == 1 else None
 
 
 def s3_durable_event(lines: list[str], session: int, sequence: int,
@@ -2274,7 +2288,7 @@ class Controller:
                     "serial helper returned S3 UART evidence; S3 UART must remain unopened")
             report["serial_evidence"] = {
                 "c3": [line for line in c3 if any(marker in line for marker in
-                       ("HIL_OK command=INJECT_MOTION", "PIR -> NodeRuntime", "NodeMessage sent", "Application ACK"))][:20],
+                       ("HIL_OK command=INJECT_MOTION", "HIL_MOTION", "HIL synthetic sensing boundary accepted", "PIR -> NodeRuntime", "NodeMessage sent", "Application ACK"))][:20],
                 "s3_uart_opened": False,
                 "s3_admission_source": serial.get("s3_admission_source"),
             }
@@ -2298,6 +2312,16 @@ class Controller:
                 return
             self.mark(report, "c3_injection", "PASS", "physical C3 acknowledged existing HIL command; profile and positive runtime/sensing were checked before injection")
             pair = physical_key(c3)
+            stimulus_outcome = motion_outcome(c3)
+            report["motion_stimulus_outcome"] = stimulus_outcome
+            if stimulus_outcome == "AGGREGATED":
+                self.mark(report, "node_event_key", "BLOCKED",
+                          "C3 consumed the stimulus into an active episode. Standalone motion requires a quiet episode. A summary EventKey is not correlated.")
+                return
+            if stimulus_outcome in {"CONSUMED", "REJECTED", "AMBIGUOUS"}:
+                self.mark(report, "node_event_key", "FAIL",
+                          "C3 stimulus outcome: " + stimulus_outcome.lower())
+                return
             if pair is None or list(pair) in before["keys"]:
                 self.mark(report, "node_event_key", "FAIL", "one fresh C3 NodeRuntime session/sequence was not observed")
                 return

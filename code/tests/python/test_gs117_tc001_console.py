@@ -2344,6 +2344,21 @@ class TC001Test(unittest.TestCase):
             with self.subTest(altered=altered):
                 self.assertFalse(tc.s3_durable_event([altered], 12, 3, "test-c3-bedroom"))
 
+    def test_motion_stimulus_correlation_does_not_adopt_unrelated_summary(self):
+        accepted = "HIL_OK command=INJECT_MOTION"
+        consumed = "HIL_MOTION outcome=consumed"
+        standalone = "HIL_MOTION outcome=standalone session=12 seq=3"
+        summary = "HIL_MOTION_SUMMARY session=12 seq=4"
+        for parser in (tc.physical_key, tc_serial.node_event_pair):
+            self.assertEqual(parser([accepted, consumed, standalone, summary]), (12, 3))
+            for lines in ([accepted], [accepted, consumed, summary],
+                          [accepted, consumed, "HIL_MOTION outcome=aggregated", summary],
+                          [accepted, consumed, "HIL_MOTION outcome=rejected"],
+                          [accepted, consumed, standalone, standalone]):
+                self.assertIsNone(parser(lines))
+        self.assertEqual(tc.motion_outcome([accepted, consumed, "HIL_MOTION outcome=aggregated"]),
+                         "AGGREGATED")
+
     def test_matching_class_zero_node_ack_is_the_s3_durable_admission_evidence(self):
         good = "Application ACK session=12 seq=3 class=0 retired=1"
         self.assertTrue(tc.c3_application_durable_ack([good], 12, 3))
