@@ -1250,6 +1250,7 @@ def run(config: dict, *, monotonic=None) -> dict:
                 get_state_ack_received=False, host_write_receipts=host_write_receipts,
                 host_write_status="SERIAL_STARTUP_NOT_QUIET")
             raise failure
+        blocked_state_count = 0
         send_get_state(clock())
         while clock() < deadline:
             c3_tail = collect(c3_stream, c3_tail, c3_lines,
@@ -1261,16 +1262,25 @@ def run(config: dict, *, monotonic=None) -> dict:
             pending = re.search(r"\bpending_inject=([0-9]+)\b", mode_line)
             retained = re.search(r"\bretained=([0-9]+)\b", mode_line)
             in_flight = re.search(r"\bin_flight=([0-9]+)\b", mode_line)
-            ready = (all(marker in mode_line for marker in (
+            live_profile = (all(marker in mode_line for marker in (
                 "power_mode=HIL_AWAKE_TEST_ONLY", "hil_build=0", "hil_control=1",
                 "physical_wake=0")) and live and sensing and pending and retained and
-                     in_flight and int(live[1]) > 0 and int(sensing[1]) > 0 and
-                     int(pending[1]) == 0 and int(retained[1]) == 0 and
-                     int(in_flight[1]) == 0)
-            get_state_ack_received = any(
-                "HIL_OK command=GET_STATE" in line for line in c3_lines)
+                            in_flight and int(live[1]) > 0 and int(sensing[1]) > 0 and
+                            int(pending[1]) == 0 and int(in_flight[1]) == 0)
+            ready = bool(live_profile and int(retained[1]) == 0)
+            state_count = sum("HIL_STATE role=c3" in line for line in c3_lines)
+            ack_count = sum("HIL_OK command=GET_STATE" in line for line in c3_lines)
+            get_state_ack_received = ack_count > 0
             if ready and get_state_ack_received:
                 break
+            if live_profile and state_count >= 2 and ack_count >= 2:
+                # Two GET_STATE responses establish a persistent retained
+                # queue blocker without exhausting the missing-response budget.
+                if blocked_state_count and state_count > blocked_state_count:
+                    break
+                blocked_state_count = state_count
+            elif live_profile and get_state_ack_received:
+                blocked_state_count = state_count
             now = clock()
             if now >= deadline:
                 break

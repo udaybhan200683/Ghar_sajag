@@ -14065,3 +14065,22 @@ failure, DACL normalization, and each completion step. Forty focused Python
 tests passed. The live portal still returned Windows HTTP 200.
 Native Scheduler, protected ACL behavior and visual acceptance remain live
 deployment gates. No production maintenance invocation was made.
+
+
+### 2026-12-11 — recurring retained-event pre-injection block
+
+Saved run 2d5a8aaa confirms three GET_STATE acknowledgements, positive
+runtime and sensing, and retained=2 as the sole failed predicate. No
+INJECT_MOTION was issued. Retained identities and the missing retirement
+boundary remain unverified. Existing ingress commits do not identify the
+retained records. The last documented installed image is the OTA1 recovery
+build (8efd7cb6); 976188a is a separate qualified-build artifact.
+General authenticated control paths can reset attempt counters in source;
+that is not evidence of the live failure.
+
+The helper now exits after two acknowledged positive-profile observations
+when the retained queue still blocks injection. Isolated regression uses
+two queries and finishes in under 12 seconds versus the 30-second budget.
+The test prerequisite and normal device retry/retention remain intact.
+Physical latency and original event recovery require the approved bounded
+serial observation. No hardware or protected executor operation was issued.

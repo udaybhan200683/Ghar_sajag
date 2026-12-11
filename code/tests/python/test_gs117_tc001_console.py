@@ -2931,6 +2931,16 @@ class TC001Test(unittest.TestCase):
                 self.assertFalse(evidence["raw_state_line_retained"])
                 self.assertLessEqual(len(json.dumps(evidence).encode()), 16384)
 
+    def test_retained_only_block_stops_after_second_state(self):
+        state = ("HIL_STATE role=c3 power_mode=HIL_AWAKE_TEST_ONLY hil_build=0 "
+                 "hil_control=1 physical_wake=0 runtime_live=4 sensing_live=5 "
+                 "pending_inject=0 retained=2 in_flight=0")
+        error, stream, _ = self._run_c3_readiness_case(state)
+        self.assertEqual(stream.writes, [b"GET_STATE\n"] * 2)
+        evidence = error.captured_observation
+        self.assertEqual(evidence["failed_predicates"], ["retained_is_0"])
+        self.assertLess(evidence["observation_elapsed_ms"], 12000)
+
     def test_get_state_short_host_write_fails_closed_before_injection(self):
         ready = ("I (99) gs_node_runtime: HIL_STATE role=c3 "
                  "power_mode=HIL_AWAKE_TEST_ONLY hil_build=0 hil_control=1 physical_wake=0 "
