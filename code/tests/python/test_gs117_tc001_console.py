@@ -4596,6 +4596,16 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
         driver.inspect.assert_not_called()
         authorize.assert_not_called()
 
+    def test_d96337e_c3_candidate_preserves_last_selected_app_as_rollback(self):
+        reviewed = tc_serial.C3_REVIEWED_UPDATES[
+            "cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e"]
+        self.assertEqual(reviewed["installed"], {
+            "active_slot": 1,
+            "rollback_slot_sha256": "8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73",
+            "bootloader_sha256": "65a208754270687749b53c75a4c1c32df84d5106ec133eac560879881f26a659",
+            "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
+        })
+
     class Driver:
         def __init__(self, owner, *, interrupt_after_erase=False, fail_selector=False):
             self.owner = owner
