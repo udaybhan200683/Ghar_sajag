@@ -238,3 +238,39 @@ channel 6 at processing. The clocks and frame transactions are not
 correlated across devices, so this is not proof of a simultaneous
 channel mismatch. Session-290 counters cannot determine the result of
 session 291. The recurring failure is still unlocalized.
+
+## 2026-12-11 paired observation readiness
+
+Commit `3e6769af976db884910d65cd1095c6c43ed3437d` forwards the
+configured C3 state query interval to the reviewed Windows observer.
+The focused observer run passed 17 tests. Context preflight and the
+current WSL listener and trusted Windows ingress route checks passed.
+The local portal returned HTTP 200. These checks do not establish
+authenticated Hub reachability. A separate diagnostic collector suite
+attempt stopped on its existing CLI cancellation case, which propagated
+`KeyboardInterrupt`. No complete pass is claimed for that suite.
+
+The normal paired observer allows up to 60 seconds. The separately
+authorized Engineering profile allows 90 seconds, but it does not cover
+the initial 180-second Hello or Final ambiguity window, which may grow
+to 3,600 seconds. Retries can occur inside a capture without a session
+change. Use a retry or exchange already in progress to time a fresh
+approved capture if current evidence establishes that timing. Preserve
+the duration and one-use receipt boundaries. A capture that misses the
+exchange has no negative inference.
+
+The Hub owner records response preparation before calling the sender.
+The sender reports peer setup, fragmentation, ESP-NOW submission and
+callback failures. It has no positive log for a successful response.
+Use C3 acceptance and application-ready evidence tied to the same peer
+and session as positive evidence of response delivery. Then correlate a
+retained EventKey with Hub admission or duplicate recognition, its
+durable ACK and C3 retirement. Aggregate counters cannot establish
+exact-key retirement. If acceptance is absent and neither side records
+a decisive result, the installed diagnostics cannot distinguish a
+silent successful submission from all downstream failure modes. Establish
+a reliable trigger or obtain review for narrowly scoped positive
+transmission evidence before spending another receipt on a blind capture.
+
+No physical observation occurred. Session 291 remains unresolved,
+and the historical evidence does not establish the original S3 failure.
