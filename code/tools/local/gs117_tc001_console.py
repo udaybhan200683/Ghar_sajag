@@ -2533,6 +2533,11 @@ class Controller:
                 report["serial_diagnostics"] = {"c3_readiness": observation}
             target = next((name for name in STAGES if report["stages"][name]["reason"] == "not reached"), "environment")
             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+            if (target == "c3_injection" and report.get("backlog_mode") and
+                    isinstance(observation, dict) and
+                    observation.get("backlog_admission_ready") is False):
+                reason = ("C3 backlog admission is unavailable: authentication, radio readiness "
+                          "or motion capacity is not confirmed. No motion command was sent.")
             if (target == "c3_injection" and reason == "TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED"
                     and isinstance(observation, dict)
                     and observation.get("schema") == "GS117_C3_HIL_READINESS_V1"

@@ -209,3 +209,12 @@ by guarded session b321480bbb23935ec265fd0b55e5339e. The application readback
 matched SHA-256, OTA1 sequence 12 was selected, USB re-enumerated, and NVS,
 bootloader, partition table, PHY and OTA0 rollback bytes were unchanged.
 Runtime recovery, backlog delivery and APK acceptance remain unverified.
+
+The first live backlog run after deployment,
+`TC001-USB-ONE-EVENT-20261211T145659Z-31432d72`, was blocked with 28
+retained events. It sent no motion command. The generic readiness report
+incorrectly attributed the block solely to the retained count and omitted
+the admission diagnostic, so the failure cannot distinguish authentication
+from capacity. The helper now saves the current progress line and reports
+backlog admission failure without attributing it to retained count alone.
+The full 117-test TC001 suite passed after the change.

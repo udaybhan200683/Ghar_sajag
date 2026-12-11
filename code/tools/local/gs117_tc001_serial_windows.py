@@ -1394,6 +1394,12 @@ def run(config: dict, *, monotonic=None) -> dict:
             capture=readiness_capture, guard_ready=bool(ready),
             get_state_ack_received=get_state_ack_received,
             host_write_receipts=host_write_receipts)
+        if backlog:
+            readiness_evidence["backlog_mode"] = True
+            readiness_evidence["backlog_admission_ready"] = bool(backlog_ready)
+            readiness_evidence["backlog_progress"] = next(
+                (line[:384] for line in c3_lines[last_state_index + 1:]
+                 if "GS117_DEV_PROGRESS role=c3" in line), None)
         if not (ready and get_state_ack_received):
             error = ValueError("TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED")
             error.captured_observation = readiness_evidence
