@@ -485,3 +485,8 @@ attribution. Keep exception handling and core dumps at their current
 settings. No target changes or physical observation were made in this
 review. A permanent correction requires the caller stack or an
 independently reproduced failure at an identified source operation.
+
+The independently matched earlier ELF (SHA prefix `e37de227a`)
+maps session 291 capture address `0x420f1de2` to the same exception
+allocation abort stub. This confirms recurrence across both builds
+at the stub level. The initiating caller remains unresolved.
