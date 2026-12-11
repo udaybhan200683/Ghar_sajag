@@ -3354,7 +3354,9 @@ class TC001Test(unittest.TestCase):
             report = self.report()
             with self.subTest(development=development, pending=pending), \
                     patch.object(tc, "development_input_trial", return_value=development), \
-                    patch.object(tc.time, "sleep") as sleep:
+                    patch.object(tc, "time", wraps=tc.time) as scoped_time:
+                scoped_time.sleep = unittest.mock.Mock()
+                sleep = scoped_time.sleep
                 self.execute(report, {"c3": ["HIL_OK command=INJECT_MOTION",
                     "PIR -> NodeRuntime session=12 seq=3",
                     "Application ACK session=12 seq=3 class=0 retired=1"]},

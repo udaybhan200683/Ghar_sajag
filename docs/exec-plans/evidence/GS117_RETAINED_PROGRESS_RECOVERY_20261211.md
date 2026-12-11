@@ -199,3 +199,13 @@ ran 117 tests with one timing-mock failure; that test passed in isolation.
 Battery invariants passed 11 tests. No live firmware deployment or backlog
 stimulus occurred. The existing incident capture has not established
 Hub Hello acceptance, retained-key identities or C3 durable retirement.
+
+## Backlog candidate installation
+
+The portal timing test now mocks the module's time dependency rather than
+the shared Python time module. The complete TC001Test suite passed 117/117.
+The 7b61ebb3 backlog-admission candidate was installed on registered COM4
+by guarded session b321480bbb23935ec265fd0b55e5339e. The application readback
+matched SHA-256, OTA1 sequence 12 was selected, USB re-enumerated, and NVS,
+bootloader, partition table, PHY and OTA0 rollback bytes were unchanged.
+Runtime recovery, backlog delivery and APK acceptance remain unverified.
