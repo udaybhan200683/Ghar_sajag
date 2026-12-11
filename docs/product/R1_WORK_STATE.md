@@ -14047,3 +14047,21 @@ These fixtures exercise production gates and ordering with simulated Scheduler
 effects. They do not establish native task/controller concurrency, Windows
 observation failures end to end, protected ACL behavior during cutover, or
 every interruption state of the full command. Phase B remains unauthorized.
+
+
+### 2026-12-11 — Tick maintenance command qualification
+
+The Windows command fixture ran 37 invocations of the complete maintenance
+script with temporary artifact paths and simulated administrator, Scheduler,
+ACL, and network/WSL boundaries. All three operations passed. Negative cases
+covered administrator rejection, invalid task action/settings, running/queued
+executor, competing maintenance file ownership, WSL admission refusal, TCP,
+UDP, forwarding and task inventory failures, guard hash mismatch, rejected
+candidate ACL, task disable/enable and admission cleanup failures. Simulated
+interruption after each of the three replacement writes restored the original
+bytes. Completion, preparation retry, repeated install rejection and baseline
+admission recovery were verified. Earlier helper fixtures cover rollback write
+failure, DACL normalization, and each completion step. Forty focused Python
+tests passed. The live portal still returned Windows HTTP 200.
+Native Scheduler, protected ACL behavior and visual acceptance remain live
+deployment gates. No production maintenance invocation was made.
