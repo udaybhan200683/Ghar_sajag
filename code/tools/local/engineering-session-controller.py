@@ -194,6 +194,9 @@ def main(argv=None):
     lock=acquire_controller_lock(directory)
     if lock is None:
         print('EXISTING_CONTROLLER_REUSED',flush=True);return 0
+    maintenance = Path('/mnt/c/ProgramData/GharSajagEngineeringIngress/reviewed-tick-baseline/pending')
+    if maintenance.exists():
+        raise ValueError('engineering_executor_maintenance_pending')
     from gs179_verified_endpoint import (engineering_functional_admission,
         development_network_authority,issue_development_sublease,development_sublease_authority)
     engineering_functional_admission()

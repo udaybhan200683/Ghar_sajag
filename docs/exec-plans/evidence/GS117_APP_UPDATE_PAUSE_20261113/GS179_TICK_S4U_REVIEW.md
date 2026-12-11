@@ -71,3 +71,26 @@ registered host and a coordinated stop of the existing GS-117 controller.
 Approval must cover the reviewed replacement implementation and rollback.
 The initial install command rejects an existing installation and is
 insufficient for this procedure. No manifest or protected file was changed.
+
+## Phase A implementation, 2026-12-11
+
+`code/tools/local/gs179-maintain-tick.ps1` implements the fixed reviewed Tick
+installation and baseline restore. It verifies old and new fingerprints,
+installation and fixed task identity, protected ACLs and quiescence. It
+preserves protected backup bytes and task evidence. The transaction journal
+and disabled executor protect mismatched intermediate states. An interrupted
+transaction with a journal is recovered using RestoreReviewedBaseline before
+unmasking the unit. The existing controller also rejects a pending journal.
+Windows fixture tests cover success, identity and drift rejection, baseline
+restore and a fault during writes. No protected writes were exercised.
+
+Generate the pinned candidate with `bash code/tools/local/gs179-prepare-reviewed-tick.sh`
+redirected to an unprivileged staging file. During approved installation an
+administrator stages those exact bytes as `gs179-reviewed-tick-candidate.ps1`
+in the existing protected installation with the installed proxy's ACL.
+The supported operations are InstallReviewedTick and RestoreReviewedBaseline,
+both with the candidate SHA-256 above. Since the local unit lives under
+~/.config/systemd/user, stop it, preserve its unit definition outside the unit
+search path and mask the name; restore the definition only after readback.
+Keep the caregiver unit running. The procedure still requires security
+review, administrator consent and a coordinated idle maintenance window.

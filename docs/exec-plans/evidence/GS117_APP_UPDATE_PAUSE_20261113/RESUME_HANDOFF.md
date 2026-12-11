@@ -1447,3 +1447,14 @@ reject missing or invalid modes, and controller readiness checks that the fresh
 ingress status reports the configured mode. Explicit OFF remains available for
 legacy fixtures. Home binding, TLS verification and the guarded route contract
 are unchanged. Bash syntax and all 36 focused GS-179 tests passed.
+
+
+### 2026-12-11 — reviewed Tick maintenance implementation
+
+Phase A now contains an executable fixed-scope Windows maintenance command,
+a fingerprint-checked candidate generator and a WSL quiescence guard.
+Isolated PowerShell transaction and rollback fixtures, two quiescence tests,
+and 36 focused GS-179 tests passed. The reviewed live proxy and installed
+executor remain at the baseline. Phase B requires security review and
+Windows administrator consent. See the existing GS179_TICK_S4U_REVIEW.md.
+Live S4U, visual cycles, lease rotation and expiry remain unqualified.
