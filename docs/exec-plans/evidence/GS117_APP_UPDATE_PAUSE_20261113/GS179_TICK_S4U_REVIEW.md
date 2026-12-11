@@ -94,3 +94,23 @@ both with the candidate SHA-256 above. Since the local unit lives under
 search path and mask the name; restore the definition only after readback.
 Keep the caregiver unit running. The procedure still requires security
 review, administrator consent and a coordinated idle maintenance window.
+
+
+### 2026-12-11 — executor maintenance security review corrections
+
+The live executor remains untouched. The maintenance candidate now inventories
+WSL listeners and child processes, checks Windows TCP/UDP and forwarding,
+publishes a protected admission marker before quiescence, validates the approved
+task DACL and settings, and runs the hash-pinned staged guard bytes as the
+registered WSL user. Restore verifies rollback readback and reports failure
+separately. Baseline-only preparation retries archive prior evidence.
+Regression is isolated. End-to-end interruption, protected ACL enforcement,
+live S4U, rotation, expiry and visual cycles still require qualification.
+
+Stage both the candidate and the exact guard under the protected executor
+directory with the reviewed ACL. The maintainer reads the guard once, verifies
+its hash, and passes those bytes to isolated Python under the registered WSL
+user. No mutable checkout guard is executed in the administrator invocation.
+Current controller source checks the protected admission marker after taking
+its per-directory lock. Controller files on disk must be verified before the
+unit is stopped and masked for deployment.

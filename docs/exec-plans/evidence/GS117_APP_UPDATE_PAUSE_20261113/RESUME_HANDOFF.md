@@ -1458,3 +1458,15 @@ and 36 focused GS-179 tests passed. The reviewed live proxy and installed
 executor remain at the baseline. Phase B requires security review and
 Windows administrator consent. See the existing GS179_TICK_S4U_REVIEW.md.
 Live S4U, visual cycles, lease rotation and expiry remain unqualified.
+
+
+### 2026-12-11 — executor maintenance security review corrections
+
+The live executor remains untouched. The maintenance candidate now inventories
+WSL listeners and child processes, checks Windows TCP/UDP and forwarding,
+publishes a protected admission marker before quiescence, validates the approved
+task DACL and settings, and runs the hash-pinned staged guard bytes as the
+registered WSL user. Restore verifies rollback readback and reports failure
+separately. Baseline-only preparation retries archive prior evidence.
+Regression is isolated. End-to-end interruption, protected ACL enforcement,
+live S4U, rotation, expiry and visual cycles still require qualification.

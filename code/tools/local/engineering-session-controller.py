@@ -195,7 +195,12 @@ def main(argv=None):
     if lock is None:
         print('EXISTING_CONTROLLER_REUSED',flush=True);return 0
     maintenance = Path('/mnt/c/ProgramData/GharSajagEngineeringIngress/reviewed-tick-baseline/pending')
-    if maintenance.exists():
+    # Permission and I/O errors propagate. Only a missing marker permits start.
+    for marker in (maintenance, maintenance.parents[1] / 'reviewed-tick-admission'):
+        try:
+            marker.lstat()
+        except FileNotFoundError:
+            continue
         raise ValueError('engineering_executor_maintenance_pending')
     from gs179_verified_endpoint import (engineering_functional_admission,
         development_network_authority,issue_development_sublease,development_sublease_authority)

@@ -20,11 +20,10 @@ class TickMaintenanceGuardTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "stopped_and_masked"):
                     guard.verify_quiescence()
 
-    def test_rejects_held_controller_lock_and_active_listener(self):
+    def test_rejects_held_controller_lock(self):
         with TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)), \
                 patch.object(guard.subprocess, "check_output",
-                             return_value="LoadState=masked\nActiveState=inactive"), \
-                patch.object(guard.socket, "socket") as socket:
+                             return_value="LoadState=masked\nActiveState=inactive"):
             session = Path(tmp) / ".local/state/ghar-sajag/gs117-tc001/fixture"
             session.mkdir(parents=True)
             lock = session / "controller.lock"
@@ -32,12 +31,32 @@ class TickMaintenanceGuardTest(unittest.TestCase):
                 fcntl.flock(handle, fcntl.LOCK_EX)
                 with self.assertRaises(BlockingIOError):
                     guard.verify_quiescence()
-            probe = socket.return_value.__enter__.return_value
-            probe.connect_ex.return_value = 0
-            with self.assertRaisesRegex(ValueError, "listener_still_active"):
+
+    def test_socket_inventory_all_bindings_and_unrelated_backend(self):
+        unit = "LoadState=masked\nActiveState=inactive"
+        with TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
+            (Path(tmp) / ".local/state/ghar-sajag/gs117-tc001").mkdir(parents=True)
+            for address in ("127.0.0.1:18791", "172.17.152.10:8445",
+                            "0.0.0.0:8445", "[::]:8445", "192.168.1.6:4468"):
+                with self.subTest(address=address), patch.object(
+                    guard.subprocess, "check_output",
+                    side_effect=[unit, f"tcp LISTEN 0 8 {address} 0.0.0.0:*"]
+                ):
+                    with self.assertRaisesRegex(ValueError, "listener_still_active"):
+                        guard.verify_quiescence()
+            with patch.object(guard.subprocess, "check_output",
+                              side_effect=[unit, "tcp LISTEN 0 8 127.0.0.1:55432 0.0.0.0:*", ""]):
                 guard.verify_quiescence()
-            probe.connect_ex.return_value = 111
-            guard.verify_quiescence()
+            with patch.object(guard.subprocess, "check_output", side_effect=[unit, "unparseable"]):
+                with self.assertRaisesRegex(ValueError, "listener_observation_invalid"):
+                    guard.verify_quiescence()
+            with patch.object(guard.subprocess, "check_output", side_effect=[unit, "",
+                                                                              "python /tmp/gs117-active-ingress.py"]):
+                with self.assertRaisesRegex(ValueError, "process_still_active"):
+                    guard.verify_quiescence()
+            with patch.object(guard.subprocess, "check_output", side_effect=[unit, OSError("denied")]):
+                with self.assertRaises(OSError):
+                    guard.verify_quiescence()
 
 
 if __name__ == "__main__":
