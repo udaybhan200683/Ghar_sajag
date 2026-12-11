@@ -2492,7 +2492,16 @@ class Controller:
                     observation.get("schema") == "GS117_C3_HIL_READINESS_V1"):
                 report["serial_diagnostics"] = {"c3_readiness": observation}
             target = next((name for name in STAGES if report["stages"][name]["reason"] == "not reached"), "environment")
-            self.mark(report, target, "BLOCKED", str(error) if isinstance(error, ValueError) else type(error).__name__)
+            reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+            if (target == "c3_injection" and reason == "TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED"
+                    and isinstance(observation, dict)
+                    and observation.get("schema") == "GS117_C3_HIL_READINESS_V1"
+                    and observation.get("failed_predicates") == ["retained_is_0"]):
+                retained = (observation.get("values") or {}).get("retained")
+                if type(retained) is int and retained > 0:
+                    reason = (f"C3 still retains {retained} event(s) awaiting durable acknowledgement. "
+                              "No motion command was sent.")
+            self.mark(report, target, "BLOCKED", reason)
         finally:
             if any(item["status"] == "FAIL" for item in report["stages"].values()):
                 report["overall"] = "FAIL"

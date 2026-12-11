@@ -3058,23 +3058,29 @@ class TC001Test(unittest.TestCase):
                      "android_apk": {"status": "PASS"}, "hub_ingress": {"status": "PASS"}}
         observation = {"schema": "GS117_C3_HIL_READINESS_V1", "response_status": "STATE_ABSENT",
                        "values": {"runtime_live": None}, "failed_predicates": ["c3_state_received"]}
-        serial_error = ValueError("TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED")
-        serial_error.captured_observation = observation
-        report = self.report()
-        controller = tc.Controller()
-        with tempfile.TemporaryDirectory() as directory:
-            with (patch.object(tc, "STATE", Path(directory)),
-                  patch.object(controller, "readiness", return_value=readiness),
-                  patch.object(tc, "powershell", side_effect=[ports, serial_error]),
-                  patch.object(tc, "backend", return_value={
-                      "authority_ready": True, "enrollment_generation": 7, "keys": []})):
-                controller.execute(report, fixture_override=fixture)
-            self.assertEqual(report["stages"]["c3_injection"]["status"], "BLOCKED")
-            self.assertEqual(report["stages"]["c3_injection"]["reason"],
-                             "TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED")
-            self.assertEqual(report["serial_diagnostics"]["c3_readiness"], observation)
-            persisted = json.loads((Path(directory) / (report["run_id"] + ".json")).read_text())
-            self.assertEqual(persisted["serial_diagnostics"]["c3_readiness"], observation)
+        for evidence, expected in (
+            (observation, "TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED"),
+            ({**observation, "response_status": "STATE_REPORTED_NOT_READY",
+              "values": {"retained": 2}, "failed_predicates": ["retained_is_0"]},
+             "C3 still retains 2 event(s) awaiting durable acknowledgement. No motion command was sent."),
+        ):
+            serial_error = ValueError("TC001_INSTALLED_C3_HIL_MODE_UNVERIFIED")
+            serial_error.captured_observation = evidence
+            report = self.report()
+            controller = tc.Controller()
+            with tempfile.TemporaryDirectory() as directory:
+                with (patch.object(tc, "STATE", Path(directory)),
+                      patch.object(controller, "readiness", return_value=readiness),
+                      patch.object(tc, "powershell", side_effect=[ports, serial_error]),
+                      patch.object(tc, "backend", return_value={
+                          "authority_ready": True, "enrollment_generation": 7, "keys": []})):
+                    controller.execute(report, fixture_override=fixture)
+                self.assertEqual(report["stages"]["c3_injection"]["status"], "BLOCKED")
+                self.assertEqual(report["stages"]["c3_injection"]["reason"],
+                                 expected)
+                self.assertEqual(report["serial_diagnostics"]["c3_readiness"], evidence)
+                persisted = json.loads((Path(directory) / (report["run_id"] + ".json")).read_text())
+                self.assertEqual(persisted["serial_diagnostics"]["c3_readiness"], evidence)
 
     def test_five_run_approval_is_exact_owner_only_and_keeps_s3_uart_closed(self):
         fixture = {"home_id": "gs177-test-product", "physical_device_id": "c3-146393c5d158",
