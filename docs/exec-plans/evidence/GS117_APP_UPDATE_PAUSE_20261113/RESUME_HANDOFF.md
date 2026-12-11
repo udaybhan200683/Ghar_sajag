@@ -1605,3 +1605,32 @@ fresh applicable one-use bounded C3 GET_STATE/S3 fixture-status observation to
 verify build/runtime health, authenticated rejoin and exact original retained
 event recovery. Do not inject a replacement, clear queues or reset either board
 as a workaround.
+
+### 2026-12-11 — second C3 preparation handoff
+
+Owner identified the new second C3 at COM11 and clarified that the S3 formerly
+on COM11 has been removed and is powered separately. Current read-only Windows
+PnP confirms distinct COM11 serial `14:63:93:C5:BB:50`, while first C3 remains
+COM4 / `14:63:93:C5:D1:58`. USB descriptor alone does not prove silicon model.
+No serial port was opened; second-board chip ID, app, partition table, OTA
+selector, NVS and provisioning remain NOT_VERIFIED.
+
+Validated application remains
+`/tmp/gs117-c3-d96337e-20261211.qZ4LGK/clean-build/gs_hw_m1_node.bin`,
+965,840 bytes, SHA-256
+`cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e`; no
+rebuild. Existing guarded updater/standing authorization are fixed to first
+C3 COM4. The repository's documented initial-flash recipes either rebuild and
+flash an HIL pair or lack a repeatable signed first-install writer, so neither
+is appropriate for this second device. Do not copy identity or credentials.
+Owner procedure and gating are in
+`docs/exec-plans/evidence/GS117_SECOND_C3_PREPARATION_20261211.md`.
+
+Next executable action: obtain/establish the separately authorized identity
+and commissioning scope for COM11 (current standing consent covers COM4 only),
+then prepare a reviewed read-only chip/partition/app/rollback preflight. Based
+on that evidence, determine whether an app-only update is supported or a
+separately reviewed initial provisioning procedure is required. No reviewed
+second-device registration or COM11 update procedure was found. Do not run a
+generic flash tool. First C3 and S3 remain untouched; no deployment or physical
+motion acceptance occurred.

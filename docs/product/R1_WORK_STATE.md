@@ -14164,3 +14164,30 @@ fresh applicable one-use bounded C3 GET_STATE/S3 fixture-status observation to
 verify build/runtime health, authenticated rejoin and exact original retained
 event recovery. Do not inject a replacement, clear queues or reset either board
 as a workaround.
+
+### 2026-12-11 — second C3 preparation
+
+Owner identified the newly connected second C3 at COM11 and clarified that the
+S3 formerly connected there has been removed and is powered separately. A
+read-only Windows PnP enumeration confirms distinct USB serial
+`14:63:93:C5:BB:50` at COM11, while the first C3 remains COM4 /
+`14:63:93:C5:D1:58`. The generic Espressif `303A:1001` USB Serial/JTAG
+descriptor does not prove silicon model. No COM port was opened, so COM11 chip
+ID, existing app, partitions, OTA selector, NVS and provisioning state remain
+NOT_VERIFIED.
+
+The previously validated `d96337e-gs117-rejoin-20261211` application remains
+965,840 bytes with SHA-256
+`cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e`; it was
+rehashed without rebuilding. The maintained app-only updater and standing
+authorization accept only the first C3 identity on COM4. The FOTA guide has no
+repeatable signed initial-install path for a new Node; its HIL fixture command
+rebuilds/flashes a pair and is not suitable for deploying this existing image
+to COM11. No credentials are to be copied between nodes. The second-board
+procedure and exact gate are recorded in
+`docs/exec-plans/evidence/GS117_SECOND_C3_PREPARATION_20261211.md`. Deployment
+is NOT_RUN; whether initial provisioning is needed remains UNKNOWN pending a
+separately authorized reviewed preflight. Existing standing authorization
+covers only COM4; no reviewed second-device registration or COM11 update
+procedure was found. No S3, first C3 or device storage was changed. GS-117
+remains In Progress.
