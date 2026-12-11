@@ -3290,6 +3290,15 @@ class TC001Test(unittest.TestCase):
                               report["stages"]["android_apk"]["reason"])
         observer.assert_not_called()
 
+    def test_backlog_snapshot_requires_current_authenticated_capacity(self):
+        state = "HIL_STATE role=c3"
+        good = "GS117_DEV_PROGRESS role=c3 security_phase=0 motion_admissible=1"
+        self.assertTrue(tc_serial.backlog_admission_ready([state, good], 0))
+        self.assertFalse(tc_serial.backlog_admission_ready([good, state], 1))
+        self.assertFalse(tc_serial.backlog_admission_ready([state, good.replace("security_phase=0", "security_phase=1")], 0))
+        self.assertFalse(tc_serial.backlog_admission_ready([state, good.replace("motion_admissible=1", "motion_admissible=0")], 0))
+        self.assertFalse(tc_serial.backlog_admission_ready([state], 0))
+
     def test_optional_hub_usb_preserves_conflict_detection(self):
         hub = {"port": "COM10", "serial_number": "hub", "usb_hwid": "SER=hub"}
         self.assertEqual(tc_serial.optional_hub_usb(hub, []), "ABSENT")

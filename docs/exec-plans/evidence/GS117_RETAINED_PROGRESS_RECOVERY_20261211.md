@@ -182,3 +182,20 @@ Windows still enumerated COM4 and COM10 during this verification, so
 disconnected Hub acceptance was not exercised. No stimulus was issued.
 The backlog gate still needs live authenticated readiness and admission
 capacity from C3 before it can safely allow injection with retained work.
+
+## Backlog coexistence implementation
+
+The owner reports an on-demand motion-admissible snapshot from the
+existing radio and retained-store capacity and current authenticated radio
+state. The owner rechecks these conditions when consuming the stimulus.
+The portal has a distinct backlog action. It requires the current snapshot,
+normal authorization and fixture checks, and a standalone stimulus outcome
+with a unique EventKey. Standalone TC-001 still requires an empty queue.
+Neither mode treats an unrelated ACK as delivery of the fresh key.
+
+The Engineering target build passed with HIL control enabled. C++ 1563,
+GS-130 133, GS-150 1579 and rejoin host checks passed. TC001 host suite
+ran 117 tests with one timing-mock failure; that test passed in isolation.
+Battery invariants passed 11 tests. No live firmware deployment or backlog
+stimulus occurred. The existing incident capture has not established
+Hub Hello acceptance, retained-key identities or C3 durable retirement.

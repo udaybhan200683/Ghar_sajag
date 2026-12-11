@@ -144,6 +144,7 @@ std::atomic<bool> g_hil_force_health{false};
 std::atomic<bool> g_hil_gs117_reassociation_requested{false};
 std::atomic<bool> g_hil_gs117_fresh_commissioning_requested{false};
 std::atomic<std::uint32_t> g_hil_retained{0};
+std::atomic<bool> g_hil_motion_admissible{false};
 std::atomic<std::uint32_t> g_hil_event_results{0};
 std::atomic<std::uint32_t> g_hil_event_retries{0};
 std::atomic<std::uint32_t> g_hil_durable_acks{0};
@@ -1616,15 +1617,23 @@ void owner_task(void*) {
                !g_hil_motion_pending.compare_exchange_weak(
                    pending, pending - 1U, std::memory_order_acq_rel)) {}
         if (pending != 0U) {
-            // HIL injection replaces only the electrical/optical observation.
-            // Everything from EventKind admission onward is the production path.
-            sensed = EventKind::Motion;
-            ESP_LOGI(kTag, "HIL_MOTION outcome=consumed");
-        }
+#if !GS_HIL_BUILD
+            // Recheck in the owner at consumption. The earlier status
+            // snapshot is advisory and can become stale.
+            const bool eligible = security_link.ready() &&
+                !g_security_phase.load(std::memory_order_acquire) &&
+                !radio_restore_pending && !maintenance && runtime.can_admit_motion();
+#else
+            const bool eligible = !maintenance;
 #endif
-#if GS_HIL_CONTROL
-        if (pending != 0U && maintenance)
-            ESP_LOGI(kTag, "HIL_MOTION outcome=rejected");
+            if (eligible) {
+                sensed = EventKind::Motion;
+                ESP_LOGI(kTag, "HIL_MOTION outcome=consumed");
+            } else {
+                pending = 0;
+                ESP_LOGI(kTag, "HIL_MOTION outcome=rejected");
+            }
+        }
 #endif
         if (sensed) {
             ++accepted_pir;
@@ -2100,6 +2109,14 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
         g_hil_last_hub_contact_ms.store(last_authenticated_contact_ms, std::memory_order_relaxed);
 #endif
+        g_hil_motion_admissible.store(
+#if !GS_HIL_BUILD
+            security_link.ready() && !g_security_phase.load(std::memory_order_acquire) &&
+            !radio_restore_pending && !maintenance &&
+#else
+            false &&
+#endif
+            runtime.can_admit_motion(), std::memory_order_release);
         g_hil_retained.store(static_cast<std::uint32_t>(runtime.persisted()),
                              std::memory_order_release);
         g_hil_in_flight.store(in_flight ? 1U : 0U, std::memory_order_release);
@@ -2411,9 +2428,10 @@ void hil_log_state() {
              "SLEEP_ENABLED",
 #endif
              GS_HIL_BUILD, GS_HIL_CONTROL, GS_BAT_C8_PHYSICAL_WAKE);
-    ESP_LOGI(kTag, "GS117_DEV_PROGRESS role=c3 channel=%u security_phase=%d event_results=%u event_retries=%u durable_acks=%u health_acks=%u last_hub_contact_ms=%lld",
+    ESP_LOGI(kTag, "GS117_DEV_PROGRESS role=c3 channel=%u security_phase=%d motion_admissible=%d event_results=%u event_retries=%u durable_acks=%u health_acks=%u last_hub_contact_ms=%lld",
              static_cast<unsigned>(g_radio_channel.load(std::memory_order_relaxed)),
              g_security_phase.load(std::memory_order_relaxed),
+             g_hil_motion_admissible.load(std::memory_order_acquire),
              static_cast<unsigned>(g_hil_event_results.load(std::memory_order_relaxed)),
              static_cast<unsigned>(g_hil_event_retries.load(std::memory_order_relaxed)),
              static_cast<unsigned>(g_hil_durable_acks.load(std::memory_order_relaxed)),

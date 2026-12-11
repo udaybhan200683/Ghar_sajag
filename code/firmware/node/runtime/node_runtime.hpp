@@ -16,6 +16,7 @@
 #include "storage/node_store.hpp"
 
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -69,6 +70,14 @@ public:
     void set_power_telemetry(const NodePowerTelemetry& power) { power_telemetry_ = power; }
     const std::optional<NodePowerTelemetry>& power_telemetry() const { return power_telemetry_; }
     void transport_result(const EventKey& key, bool accepted_by_radio, Milliseconds now_ms);
+    // Owner-only snapshot for bounded admission diagnostics.
+    bool can_admit_motion() const {
+        return radio_.can_enqueue(EventKind::Motion) && store_.size() < store_.capacity() &&
+            session_id_ != 0 && session_id_ != std::numeric_limits<std::uint64_t>::max() &&
+            next_sequence_ != std::numeric_limits<std::uint64_t>::max() &&
+            report_generation_ != std::numeric_limits<std::uint64_t>::max() &&
+            pending_generation_ != std::numeric_limits<std::uint64_t>::max();
+    }
     std::size_t persisted() const { return store_.size(); }
     std::size_t pending() const { return radio_.pending(); }
     bool gap_marker_required() const { return store_.gap_marker_required(); }

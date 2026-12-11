@@ -114,6 +114,15 @@ void test_node_modules() {
     check(!radio.apply_ack({"node-1", 7, 2}, gs::AckClass::ReceivedVolatile), "radio preserves business event on volatile ack");
     check(radio.apply_ack({"node-1", 7, 2}, gs::AckClass::Durable), "radio retires durable ack");
 
+    gs::node::NodeRuntime bounded("node-capacity", 7, 2, 4);
+    check(bounded.can_admit_motion(), "empty runtime admits motion");
+    const auto admitted_first = bounded.record(gs::EventKind::Motion, "room", 1, 0);
+    const auto admitted_second = bounded.record(gs::EventKind::Motion, "room", 2, 0);
+    check(admitted_first && admitted_second && !bounded.can_admit_motion(),
+          "full retained store rejects motion even when radio has space");
+    check(bounded.acknowledge(*admitted_first, gs::AckClass::Durable) &&
+          bounded.can_admit_motion(), "durable retirement restores motion capacity");
+
     gs::node::NodeRadio paced_radio(2);
     check(paced_radio.enqueue(event(10, gs::EventKind::DoorOpen, 101), 0) &&
           paced_radio.enqueue(event(11, gs::EventKind::DoorClosed, 102), 0),

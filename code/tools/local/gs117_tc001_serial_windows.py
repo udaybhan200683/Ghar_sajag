@@ -218,7 +218,7 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
     complete_lines = fragments[:-1] if len(fragments) > 1 else []
     for line in complete_lines:
         safe = "".join(c for c in line if 32 <= ord(c) < 127).strip()
-        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE|MOTION)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX)|GS40T/1|HIL synthetic sensing boundary accepted|PIR -> NodeRuntime|NodeMessage sent|MAC result|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
+        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE|MOTION)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX|PROGRESS)|GS40T/1|HIL synthetic sensing boundary accepted|PIR -> NodeRuntime|NodeMessage sent|MAC result|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
             # Keep challenge nonce/public-key parsing compatible with bootstrap.
             # The existing bootstrap-evidence redactor removes those fields before persistence.
             safe = re.sub(r"(?i)(\b(?:credential|secret|private[_. -]?key|session[_. -]?key|installer[_. -]?code|wifi_psk|psk|password|token|authorization|ssid|certificate|payload|authentication|encrypted[_ -]?(?:envelope|config))\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
@@ -1199,6 +1199,16 @@ def optional_hub_usb(board: dict, candidates: list[dict]) -> str:
     return "MISMATCH"
 
 
+def backlog_admission_ready(lines: list[str], state_index: int) -> bool:
+    # A diagnostic from an earlier GET_STATE cannot authorize a later state.
+    if state_index < 0:
+        return False
+    progress = next((line for line in lines[state_index + 1:]
+                     if "GS117_DEV_PROGRESS role=c3" in line), "")
+    return bool(re.search(r"\bsecurity_phase=0\b", progress) and
+                re.search(r"\bmotion_admissible=1\b", progress))
+
+
 def run(config: dict, *, monotonic=None) -> dict:
     """Run one approved C3 injection; enumerate S3, but never open its UART.
 
@@ -1208,6 +1218,9 @@ def run(config: dict, *, monotonic=None) -> dict:
     GS-179 using the original EventKey.
     """
     c3, s3 = config["c3"], config["s3"]
+    backlog = config.get("backlog_mode", False)
+    if type(backlog) is not bool:
+        raise ValueError("TC001_BACKLOG_MODE_INVALID")
     if (c3.get("hil_control") is not True or c3.get("hil_build") is not False or
             c3.get("physical_wake") is not False):
         raise ValueError("TC001_C3_PROFILE_MUST_BE_PRODUCT_RUNTIME_HIL_CONTROL_AWAKE")
@@ -1340,13 +1353,17 @@ def run(config: dict, *, monotonic=None) -> dict:
                 "physical_wake=0")) and live and sensing and pending and retained and
                             in_flight and int(live[1]) > 0 and int(sensing[1]) > 0 and
                             int(pending[1]) == 0 and int(in_flight[1]) == 0)
-            ready = bool(live_profile and int(retained[1]) == 0)
+            last_state_index = next((i for i in range(len(c3_lines)-1, -1, -1)
+                                     if "HIL_STATE role=c3" in c3_lines[i]), -1)
+            backlog_ready = backlog_admission_ready(c3_lines, last_state_index)
+            ready = bool(live_profile and
+                         (backlog_ready if backlog else int(retained[1]) == 0))
             state_count = sum("HIL_STATE role=c3" in line for line in c3_lines)
             ack_count = sum("HIL_OK command=GET_STATE" in line for line in c3_lines)
             get_state_ack_received = ack_count > 0
             if ready and get_state_ack_received:
                 break
-            if live_profile and state_count >= 2 and ack_count >= 2:
+            if not backlog and live_profile and state_count >= 2 and ack_count >= 2:
                 # Two GET_STATE responses establish a persistent retained
                 # queue blocker without exhausting the missing-response budget.
                 if blocked_state_count and state_count > blocked_state_count:
@@ -1399,7 +1416,9 @@ def run(config: dict, *, monotonic=None) -> dict:
             if pair is not None and c3_durable_ack(c3_lines, *pair):
                 break
         pair = node_event_pair(c3_lines)
-        return {"c3": c3_lines, "s3": [], "s3_serial_opened": False,
+        if backlog and motion_outcome(c3_lines) != "STANDALONE":
+            pair = None
+        return {"backlog_mode": backlog, "c3": c3_lines, "s3": [], "s3_serial_opened": False,
                 "c3_serial_opened": True, "c3_power_mode": "HIL_AWAKE_TEST_ONLY",
                 "c3_state": c3_state, "runtime_live": runtime_value,
                 "sensing_live": sensing_value,
