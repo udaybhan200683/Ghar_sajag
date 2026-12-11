@@ -1652,3 +1652,23 @@ or readback writer exists yet. Next: prepare a separately authorized
 second-device registration plus reviewed read-only baseline capture; only its
 results can select app-only versus initial installation. Do not access COM11,
 COM4 or S3 outside its current authorization.
+
+
+### 2026-12-11 — COM11 read-only qualification handoff
+
+Design update: COM11 remains unregistered and blocked. Windows USB identity
+`14:63:93:C5:BB:50` is not a chip/device credential. The production updater is
+still fixed to COM4, and its C3 readback helper resets the selected registered
+board into ROM and back; do not invoke it for COM11. New evidence and a future
+fixed-scope observer design are in
+`docs/exec-plans/evidence/GS117_SECOND_C3_READ_ONLY_QUALIFICATION_20261211.md`.
+No serial port was opened and no board was changed.
+
+Focused `S3ApplicationUpdateIntegrationTest`: 18/18 PASS, including COM11,
+identity/port substitution, missing identity and no writer fallback cases.
+This is mocked software regression only. App-only eligibility is not
+established; whether initial firmware/partition provisioning is required is
+UNKNOWN. Separate review and device-owner approval are required before any
+reset-capable COM11 observation. Next action: review and implement only the
+fixed-scope observer/authorization path, then request explicit authorization
+before hardware execution. Preserve COM4 and S3.

@@ -4565,6 +4565,66 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
         self.assertEqual(layout, tc_serial.C3_UPDATE_LAYOUT)
         self.assertEqual(target_chip_id, 5)
 
+    def test_second_c3_identity_and_port_substitution_fail_closed(self):
+        """A port locator or copied COM4 fields cannot authorize another C3."""
+        registered = dict(tc_serial.C3_UPDATE_TARGET)
+        rejected = (
+            ("COM11 distinct USB identity", {
+                **registered, "port": "COM11",
+                "serial_number": "14:63:93:C5:BB:50",
+                "device_id": "c3-unregistered-test-target",
+            }),
+            ("COM11 spoofing COM4 serial", {
+                **registered, "port": "COM11",
+            }),
+            ("COM4 with second-board serial", {
+                **registered, "serial_number": "14:63:93:C5:BB:50",
+            }),
+            ("COM11 with copied COM4 device id", {
+                **registered, "port": "COM11",
+                "serial_number": "14:63:93:C5:BB:50",
+            }),
+            ("missing USB serial", {
+                **registered, "port": "COM11", "serial_number": None,
+            }),
+            ("missing device identity", {
+                **registered, "port": "COM11", "device_id": None,
+            }),
+        )
+        for label, target in rejected:
+            with self.subTest(target=label):
+                with self.assertRaisesRegex(
+                        ValueError,
+                        "s3_update_registered_target_or_partition_contract_invalid"):
+                    tc_serial.application_update_profile(target)
+
+        # The existing registered profile and its partition contract remain
+        # byte-for-byte equivalent to the policy loaded before the probes.
+        self.assertEqual(tc_serial.C3_UPDATE_TARGET, registered)
+        contract, layout, chip_id = tc_serial.application_update_profile(registered)
+        self.assertEqual(contract, tc_serial.C3_UPDATE_PARTITION_CONTRACT)
+        self.assertEqual(layout, tc_serial.C3_UPDATE_LAYOUT)
+        self.assertEqual(chip_id, 5)
+
+    def test_second_c3_preflight_decision_has_no_hardware_fallback(self):
+        """Unknown identity cannot fall back to COM4 or trigger port I/O."""
+        candidate = {
+            **tc_serial.C3_UPDATE_TARGET,
+            "device_id": "c3-unregistered-test-target",
+            "port": "COM11",
+            "serial_number": "14:63:93:C5:BB:50",
+        }
+        with patch.object(tc_serial, "serial", create=True) as serial_module:
+            with self.assertRaises(ValueError):
+                tc_serial.application_update_profile(candidate)
+            serial_module.Serial.assert_not_called()
+
+        # The only updater C3 target remains COM4; no second profile was
+        # silently introduced by these read-only negative-path checks.
+        self.assertEqual(tc_serial.C3_UPDATE_TARGET["port"], "COM4")
+        self.assertEqual(tc_serial.C3_UPDATE_TARGET["serial_number"],
+                         "14:63:93:C5:D1:58")
+
     def test_c3_partition_plan_rejects_s3_image_and_protected_write(self):
         import hashlib
         target = tc_serial.C3_UPDATE_TARGET

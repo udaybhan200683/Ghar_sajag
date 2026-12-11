@@ -14210,3 +14210,17 @@ and updater still cover COM4 only. A separate per-device identity/owner scope
 and reviewed readback/initial-install path are required before deployment.
 Details: `docs/exec-plans/evidence/GS117_SECOND_C3_PREPARATION_20261211.md`.
 GS-117 remains In Progress.
+
+
+### 2026-12-11 — COM11 independent C3 qualification design
+
+COM11 remains `BLOCKED_UNKNOWN`. Prior PnP evidence for USB serial
+`14:63:93:C5:BB:50` is a locator only; chip identity, app, partition/OTA state,
+rollback and enrollment are NOT_VERIFIED. Existing updater authorization and
+profile remain limited to COM4 / `14:63:93:C5:D1:58`. The existing
+`gs117_tc001_readback.py --role c3` is fixed to COM4 and performs ROM-entry
+and application-restoration resets; it is not a COM11 inspection path. A
+reset-aware, fixed-scope COM11 observer and independent commissioning flow
+need review before separately authorized hardware use. No hardware was opened
+or changed. Focused updater integration tests passed 18/18. See
+`docs/exec-plans/evidence/GS117_SECOND_C3_READ_ONLY_QUALIFICATION_20261211.md`.
