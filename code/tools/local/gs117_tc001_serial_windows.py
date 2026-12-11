@@ -89,6 +89,20 @@ C3_REVIEWED_UPDATES = {
 }
 
 
+def _c3_reviewed_device_state_evidence(expected, observed):
+    """Return only the allowlisted, non-secret C3 rollback identity fields."""
+    keys = ("active_slot", "rollback_slot_sha256", "bootloader_sha256",
+            "partition_table_sha256")
+    expected_fields = {key: expected.get(key) for key in keys}
+    observed_fields = {key: observed.get(key) for key in keys}
+    return {
+        "expected": expected_fields,
+        "observed": observed_fields,
+        "mismatched_fields": [key for key in keys
+                              if expected_fields[key] != observed_fields[key]],
+    }
+
+
 S3_RECOVERY_SHA256 = "487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6"
 S3_UPDATE_WRITE_BOUNDARIES = frozenset({
     "application_erase", "application_write", "selector_update", "selector_recovery",
@@ -2312,6 +2326,8 @@ class _S3IDFUpdateDriver:
                 "partition_table_sha256": observed["partition_table_sha256"],
             }
             if actual != review["installed"]:
+                self.c3_reviewed_device_state_evidence = _c3_reviewed_device_state_evidence(
+                    review["installed"], actual)
                 raise ValueError("c3_update_reviewed_device_state_changed")
         self.original_otadata = otadata
         self.protected = protected
@@ -2555,6 +2571,9 @@ def run_s3_application_update(config, authorize, driver=None):
         raise
     except Exception as error:
         result.update(status="FAIL", failure=str(error)[:240])
+        state_evidence = getattr(driver, "c3_reviewed_device_state_evidence", None)
+        if isinstance(state_evidence, dict):
+            result["c3_reviewed_device_state"] = state_evidence
         if selector_write_started and plan is not None:
             try:
                 driver.recover_selector(plan_sha256)

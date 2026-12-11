@@ -4606,6 +4606,18 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
             "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
         })
 
+    def test_c3_baseline_failure_evidence_is_bounded_and_reports_drift(self):
+        expected = tc_serial.C3_REVIEWED_UPDATES[
+            "cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e"]["installed"]
+        observed = dict(expected, active_slot=0,
+                        rollback_slot_sha256="1" * 64)
+        evidence = tc_serial._c3_reviewed_device_state_evidence(expected, observed)
+        self.assertEqual(evidence["mismatched_fields"],
+                         ["active_slot", "rollback_slot_sha256"])
+        self.assertEqual(set(evidence["observed"]), {
+            "active_slot", "rollback_slot_sha256", "bootloader_sha256",
+            "partition_table_sha256"})
+
     class Driver:
         def __init__(self, owner, *, interrupt_after_erase=False, fail_selector=False):
             self.owner = owner
