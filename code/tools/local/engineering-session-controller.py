@@ -79,6 +79,15 @@ def acquire_controller_lock(directory):
     return handle
 
 
+def assert_executor_maintenance_clear(base):
+    for marker in (base / 'reviewed-tick-baseline/pending', base / 'reviewed-tick-admission'):
+        try:
+            marker.lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError('engineering_executor_maintenance_pending')
+
+
 def approved_network():
     command="$p=Get-NetConnectionProfile -InterfaceAlias 'Wi-Fi'; if($p.Name -ne 'Airtel_Agrim' -or $p.NetworkCategory -ne 'Private'){exit 2}; $a=@(Get-NetIPAddress -InterfaceAlias 'Wi-Fi' -AddressFamily IPv4|Where-Object AddressState -eq Preferred); if($a.Count -ne 1 -or $a[0].IPAddress -ne '192.168.1.6'){exit 2}"
     try:
@@ -194,14 +203,7 @@ def main(argv=None):
     lock=acquire_controller_lock(directory)
     if lock is None:
         print('EXISTING_CONTROLLER_REUSED',flush=True);return 0
-    maintenance = Path('/mnt/c/ProgramData/GharSajagEngineeringIngress/reviewed-tick-baseline/pending')
-    # Permission and I/O errors propagate. Only a missing marker permits start.
-    for marker in (maintenance, maintenance.parents[1] / 'reviewed-tick-admission'):
-        try:
-            marker.lstat()
-        except FileNotFoundError:
-            continue
-        raise ValueError('engineering_executor_maintenance_pending')
+    assert_executor_maintenance_clear(Path('/mnt/c/ProgramData/GharSajagEngineeringIngress'))
     from gs179_verified_endpoint import (engineering_functional_admission,
         development_network_authority,issue_development_sublease,development_sublease_authority)
     engineering_functional_admission()

@@ -64,6 +64,18 @@ class ContinuousEngineeringLifecycleTest(unittest.TestCase):
         def revoked():raise ValueError('revoked')
         with self.assertRaisesRegex(ValueError,'revoked'):self.controller.lease_needs_rotation(revoked)
 
+    def test_startup_admission_rejects_pending_or_unreadable_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            self.controller.assert_executor_maintenance_clear(base)
+            marker = base / "reviewed-tick-admission"
+            marker.symlink_to(base / "missing")
+            with self.assertRaisesRegex(ValueError, "maintenance_pending"):
+                self.controller.assert_executor_maintenance_clear(base)
+            with patch.object(Path, "lstat", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    self.controller.assert_executor_maintenance_clear(base)
+
     def test_controller_lock_prevents_duplicate(self):
         with tempfile.TemporaryDirectory() as temp:
             first=self.controller.acquire_controller_lock(Path(temp))
