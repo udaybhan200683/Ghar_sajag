@@ -101,3 +101,10 @@ SHA-256 `f8ee2b41da9a8045d43a9dd91970362bbdf6f25ca7e54b0e5cc4284da4830633`.
 Battery invariant tests (11) and authenticated rejoin host tests passed.
 The candidate is staged. Live rejoin, backlog stimulus authorization and
 admission, retained-key recovery, and downstream acceptance remain open.
+
+The consolidated image was installed on registered COM4 in guarded session
+`8ae0a0235ca37a60cefea9a7def2befc`. Its app readback matched the staged SHA-256,
+OTA0 was selected at sequence 11, and USB re-enumerated. The updater confirmed
+NVS, PHY, bootloader, partition table and OTA1 rollback bytes unchanged.
+GS-130 (133), GS-150 (1579), and updater integration (18) passed. Post-update
+radio counters and exact event recovery remain unverified.
