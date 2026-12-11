@@ -3614,8 +3614,9 @@ class TC001Test(unittest.TestCase):
         }
         challenge = b"GS40T/1 CHALLENGE nonce=fixture-test\n"
         ready = b"HIL_FIXTURE_READY protocol=1 commands=FIXTURE_STATUS\n"
-        for startup in (challenge, ready + challenge, b""):
-            with self.subTest(startup=startup):
+        for startup, delayed in ((challenge, b""), (ready + challenge, b""),
+                                 (b"", b""), (b"", ready), (b"", challenge + ready)):
+            with self.subTest(startup=startup, delayed=delayed):
                 FakeSerial.startup = startup
                 streams = [FakeSerial(), FakeSerial()]
                 iterator = iter(streams)
@@ -3623,16 +3624,22 @@ class TC001Test(unittest.TestCase):
                 def clock():
                     return tick[0]
 
+                def sleep(seconds):
+                    previous = tick[0]
+                    tick[0] += seconds
+                    if previous < 5 <= tick[0]:
+                        streams[0].buffer.extend(delayed)
+
                 result = tc_serial.observe(
                     {"c3": boards["c3"], "s3": boards["s3"], "query_s3_status": True,
                      "s3_boot_reset": False, "observation_seconds": 10},
                     serial_factory=lambda: next(iterator),
                     port_finder=lambda: [boards["c3"], boards["s3"]],
-                    clock=clock, sleep=lambda seconds: tick.__setitem__(0, tick[0] + seconds))
-                self.assertEqual(result["s3_config_receive_pending"], bool(startup))
-                self.assertEqual(result["s3_status_command_ready"], ready in startup)
-                self.assertFalse(result["s3_status_command_sent"])
-                self.assertEqual(streams[0].writes, [])
+                    clock=clock, sleep=sleep)
+                self.assertEqual(result["s3_config_receive_pending"], challenge in startup + delayed)
+                self.assertEqual(result["s3_status_command_ready"], ready in startup + delayed)
+                self.assertEqual(result["s3_status_command_sent"], delayed == ready)
+                self.assertEqual(streams[0].writes, [b"FIXTURE_STATUS\n"] if delayed == ready else [])
                 self.assertEqual(streams[1].writes, [b"GET_STATE\n"])
                 self.assertTrue(all(not stream.is_open for stream in streams))
 

@@ -117,3 +117,19 @@ on channels 6–9. Positive MAC callbacks followed the channel 6 and 7
 submissions. These callbacks lack transaction correlation and do not
 establish authenticated Hello acceptance. No Hub serial evidence or
 authenticated challenge was captured. The one-use approval was consumed.
+
+## Hub observer readiness
+
+The consolidated firmware capture opened the registered COM10 interface
+but read zero S3 bytes. It saw no bootstrap challenge and no fixture
+readiness banner, so it sent no S3 status command. This does not locate
+a failure in the Hub radio receive path.
+
+The paired observer previously evaluated S3 readiness only at the end
+of a four-second warm-up. It now honors a later protocol-1 readiness
+banner that explicitly lists FIXTURE_STATUS, revalidates USB identity
+before the write, and sends at most once within the original deadline.
+Any observed GS40 bootstrap challenge prevents the query for the
+remainder of that capture. A completely silent Hub still receives no
+command. The focused test covers late readiness, concurrent bootstrap
+evidence, and silence. No new hardware capture or deployment occurred.

@@ -813,15 +813,28 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
             sleep(max(0, min(0.02, warmup_deadline - clock())))
         if query(c3_stream, b"GET_STATE\n"):
             c3_status_queries += 1
-        s3_config_receive_pending = any("GS40T/1 CHALLENGE" in line for line in s3_lines)
-        s3_status_command_ready = any(
-            "HIL_FIXTURE_READY" in line and "FIXTURE_STATUS" in line for line in s3_lines)
-        if query_s3_status and s3_status_command_ready and not s3_config_receive_pending:
-            s3_status_command_sent = query(s3_stream, b"FIXTURE_STATUS\n")
+        def maybe_query_s3_status():
+            nonlocal s3_config_receive_pending, s3_status_command_ready, s3_status_command_sent
+            # Bootstrap evidence is sticky for the whole capture. A later
+            # readiness line cannot authorize a write into a pending exchange.
+            s3_config_receive_pending |= any("GS40T/1 CHALLENGE" in line for line in s3_lines)
+            s3_status_command_ready |= any(
+                "FIXTURE_STATUS" in match[1].split(",")
+                for line in s3_lines
+                if (match := re.search(r"HIL_FIXTURE_READY protocol=1 commands=([A-Z0-9_,]+)", line))
+            )
+            if (query_s3_status and s3_status_command_ready and
+                    not s3_config_receive_pending and not s3_status_command_sent):
+                if not exact_port(s3, port_finder()):
+                    raise ValueError("TC001_VERIFIED_USB_INTERFACE_MISMATCH")
+                s3_status_command_sent = query(s3_stream, b"FIXTURE_STATUS\n")
+
+        maybe_query_s3_status()
         next_c3_status = (clock() + c3_status_interval_seconds
                           if c3_status_interval_seconds else None)
         while clock() < deadline:
             sample_pair()
+            maybe_query_s3_status()
             if next_c3_status is not None and clock() >= next_c3_status:
                 if query(c3_stream, b"GET_STATE\n"):
                     c3_status_queries += 1
