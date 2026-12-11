@@ -274,3 +274,67 @@ transmission evidence before spending another receipt on a blind capture.
 
 No physical observation occurred. Session 291 remains unresolved,
 and the historical evidence does not establish the original S3 failure.
+
+## 2026-12-11 RejoinAck transmission trace review
+
+The saved observation has 8 C3 and 32 S3 evidence lines. The retained S3
+lines contain one ACK-ready marker and no control TX failure, watchdog,
+panic, allocation or overflow marker. The bounded capture cannot rule
+out earlier faults, silent drops, stranded work, storage backpressure
+or a reset outside its window. HTTPS readiness does not resolve those
+radio hypotheses.
+
+The C3 retry ladder reaches 60 seconds plus up to 100 ms of jitter.
+A capture started at an arbitrary point cannot guarantee that it sees
+even the next attempt with time remaining for its response and event
+retry. The installed read-only state response does not expose the
+next rejoin deadline. The saved capture and current ingress do not
+supply a live trigger. Do not spend a receipt on another blind capture.
+
+### Proposed Engineering-only trace
+
+Use the existing Hub Engineering diagnostic logging path under
+`GS40_TEST_ONLY_CLOUDSYNC_BUILD`. For a RejoinAck only, bind the Hub boot
+ID and Final receive sequence to the accepted session, registered peer,
+receive channel and current STA channel/readback status. Record the
+local fragment transaction and fragment index alongside every
+`esp_now_send` return, including immediate failures. Log metadata
+only, excluding encoded bodies, signatures, keys and credentials.
+
+The current adapter writes all ESP-NOW completions to a one-element
+Boolean queue. Asynchronous event ACKs, epoch notices and FOTA sends
+share the callback, and clearing the queue cannot exclude a late
+callback from an earlier send. A peer match alone would still leave
+multiple same-peer sends ambiguous. Do not label that queue result as
+a correlated RejoinAck completion. A future positive callback claim
+requires driver-provided per-frame identity or demonstrated exclusive
+ownership with no unresolved earlier submission across every sender
+that shares the callback. A timeout cannot by itself establish such
+ownership. Until correlation is available, record callback attribution
+as unknown and use authenticated C3 acceptance as proof of delivery.
+Keep submission, MAC result, authenticated acceptance and durable
+retirement as separate observations. This is a source-reviewed proposal,
+not a firmware change or deployment authorization.
+
+The next physical evidence must start from a fresh approved live
+trigger or an independently reviewed diagnostic path. Match Hub boot
+and receive sequence within S3 logs, then peer and session across
+devices. Only claim retained-event retirement when the same EventKey
+appears in the C3 retry, S3 admission or exact duplicate recognition,
+durable ACK and persistent C3 retirement evidence.
+
+### Collector cancellation regression
+
+The observer already closed its handles and attached bounded partial
+evidence before rethrowing cooperative cancellation. The CLI only
+caught `Exception`, which excludes `KeyboardInterrupt`. It now emits
+the existing failure response and exits 2 when the interrupt carries
+that evidence. An interrupt without captured evidence still propagates.
+
+The diagnostic suite passed 28/28 and observer selection passed 17/17.
+The full console suite passed 239 of 240 with the existing
+`engineering_bootstrap_embedded_serial_helper_pin_changed` error.
+Neither protected launcher pins nor receipts were changed. Renew the
+reviewed helper fingerprint before using a procedure that requires it.
+The guarded Windows and WSL ingress probe passed. No COM port was
+opened, and no firmware change, build or deployment was performed.

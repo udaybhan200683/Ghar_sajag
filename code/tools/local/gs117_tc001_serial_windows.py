@@ -2788,7 +2788,9 @@ if __name__ == "__main__":
         else:
             raise ValueError("TC001_SERIAL_ACTION_NOT_ALLOWED")
         print(json.dumps(value))
-    except Exception as error:
+    except (Exception, KeyboardInterrupt) as error:
+        if isinstance(error, KeyboardInterrupt) and not hasattr(error, "captured_observation"):
+            raise
         failure = {"error": str(error) if isinstance(error, ValueError) else type(error).__name__}
         if hasattr(error, "captured_observation"):
             failure["observation"] = error.captured_observation
