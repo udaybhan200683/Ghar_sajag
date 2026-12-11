@@ -30,3 +30,44 @@ and coherent fingerprints, and start a new guarded lease. Qualification must
 verify renewed Tick execution, independent expiry, Windows route and portal
 readiness, then observe multiple minute cycles on the desktop. A coordinated
 rollback must restore the reviewed canonical and installed versions together.
+
+## Proposed replacement and rollback checkpoints
+
+This proposal is for review. It requires a Windows administrator at the
+registered host and a coordinated stop of the existing GS-117 controller.
+
+1. Before the outage, verify the installed manifest's exact four-file set,
+   protected ownership and ACLs, all four installed hashes, canonical
+   comparison rules, and the fixed executor task action, principal and
+   security descriptor. Verify the candidate is exactly the hash above and
+   differs only in the Tick principal registration. Preserve the original
+   proxy, manifest, task XML and security descriptor in administrator-owned
+   storage. Export the current Tick and expiry definitions for comparison.
+2. Confirm the portal is idle and no hardware operation is active. Explicitly
+   stop the supervised GS-117 unit and let the existing controller close its
+   lease. Confirm the executor is idle, the old lease is closed, the old
+   session tasks have been removed by cleanup, and port 8445 is unbound.
+   Keep the caregiver backend running. Abort if any of these checks fail.
+3. In an approved replacement implementation, stage the new protected proxy
+   and manifest in the same protected installation directory. Validate their
+   fingerprints and ACLs before replacement. Keep the executor quiesced while
+   changing the protected proxy, its manifest entries and the canonical source.
+   Preserve the task definition and security descriptor. Keep administrator
+   rollback copies until live qualification passes. Any interrupted or
+   partial update must leave GS-117 stopped until the coherent pair has been
+   verified or restored. Never launch the executor with mismatched versions.
+4. After all three proxy fingerprints agree and protected checks pass, start
+   the existing supervised controller. Verify a successful guarded Start,
+   S4U Tick with the same SID and run level, exact session binding, PT1M,
+   successful Tick results, independent SYSTEM expiry, and live portal and
+   caregiver availability. Observe at least ten desktop cycles and a real
+   lease rotation. Qualify expiry under the existing independent procedure.
+5. On failed qualification, stop the controller through its existing close
+   path before restoring the exact backed-up canonical proxy, installed
+   proxy and manifest. Verify original hashes and task security, then start
+   the reviewed baseline. If cleanup cannot be verified, leave replacement
+   paused for the established expiry/cleanup path.
+
+Approval must cover the reviewed replacement implementation and rollback.
+The initial install command rejects an existing installation and is
+insufficient for this procedure. No manifest or protected file was changed.
