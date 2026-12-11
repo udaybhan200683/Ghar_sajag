@@ -434,3 +434,21 @@ and restored normal USB identity.
 This confirms selector and flash readback, not successful application
 startup, healthy S3 radio/CloudSync, authenticated C3 rejoin or event
 delivery. Those require a separately authorized bounded observation.
+
+### Installed trace observation
+
+Approved one-use observation `OBSERVE-20261211T161501-0e36805e`
+captured session 318. S3 authenticated Hello and processed Final for
+the registered C3, then recorded RejoinAck submission `ESP_OK` with
+callback attribution unknown. The C3 next reported security phase 0
+and advanced its transmit and retry counters by one. Its 28 retained
+events, zero durable ACKs and zero health ACKs remained unchanged
+in the observed window. No exact-key retirement was established.
+
+The S3 log then recorded an abort on core 1 and software CPU reset.
+It booted from OTA0 at 0x20000 with ELF prefix 8a0c0992d and reported
+ESP-NOW ready on channel 6. The matching ELF maps abort caller
+0x420f1f6e to `__wrap___cxa_allocate_exception`. The capture has no
+caller backtrace that would identify the throw site. This establishes
+a runtime abort after RejoinAck submission in this exchange. It does
+not establish the throw source or the original outage cause.
