@@ -1525,3 +1525,34 @@ two queries and finishes in under 12 seconds versus the 30-second budget.
 The test prerequisite and normal device retry/retention remain intact.
 Physical latency and original event recovery require the approved bounded
 serial observation. No hardware or protected executor operation was issued.
+### 2026-12-11 — C3 no-challenge rejoin recovery correction
+
+Observation `OBSERVE-20261211T061335-664548f7` found C3 OTA1, session 180,
+retained=2 and a rejoin Hello submitted on requested/actual channel 4. The MAC
+send callback reported `cb_ok=0`; the paired S3 capture did not include its
+radio channel or a correlated Hello/challenge. The first observed failure is
+the C3 send callback. The physical channel cause remains unverified.
+
+Source review found a permanent rejoin state-machine gap: the Hub rejects a
+replayed or stale Hello before issuing an authenticated challenge, while the
+Node advanced its durable session only after a challenge and repeated Final
+attempts. That left a no-challenge rejoin able to retry the same rejected
+session indefinitely. C3 now advances its durable monotonic session after a
+bounded 180-second no-challenge window, then doubles the window to a one-hour
+cap while continuing the normal allowed-channel scan. Authenticated identity,
+Hub replay rejection, event keys, durable ACK matching and retirement remain
+unchanged. Rejoin sleep scheduling includes this deadline. HIL logging now
+labels asynchronous radio submission separately from positive MAC callback
+and durable/application delivery.
+
+Focused host regressions passed: `make rejoin-host-test`,
+`make gs58-wifi-host-test`, `make battery-c8-host-test` (including 11 battery
+invariant tests), and `make gs150-host-test`. The changed adapter has not been
+built for ESP32-C3 because ESP-IDF/idf.py is unavailable in this WSL session.
+Latest live capture proves the C3 is on OTA1 but does not read back the image
+hash. Last documented OTA1 image hash is
+`8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73`; the
+qualified `976188a` / `8b8ea113` candidate is a separate build, not proven
+installed. No firmware was flashed, boards were not reset, and queues were not
+cleared. The 30-minute physical campaign and actual channel synchronization
+remain unverified pending a target build and approved bounded paired capture.
