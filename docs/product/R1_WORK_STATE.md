@@ -14191,3 +14191,22 @@ separately authorized reviewed preflight. Existing standing authorization
 covers only COM4; no reviewed second-device registration or COM11 update
 procedure was found. No S3, first C3 or device storage was changed. GS-117
 remains In Progress.
+
+### 2026-12-11 — reusable second-C3 qualification preparation
+
+Added a per-device qualification record template and explicit decision between
+`APP_ONLY_SUPPORTED`, `INITIAL_PROVISIONING_REQUIRED` and `BLOCKED_UNKNOWN`.
+The record binds owner scope, Home, USB and ROM identity, device ID, app and
+rollback slot hashes, OTA selector, full partition map, bootloader/table,
+candidate provenance, permitted/protected writes and restore procedure. Added
+a regression that rejects COM11 (`14:63:93:C5:BB:50`) as an unregistered update
+target while preserving the registered COM4 layout/profile. Focused
+`S3ApplicationUpdateIntegrationTest`: 16/16 PASS. The validated image hash
+remains unchanged; no rebuild or hardware access occurred.
+
+COM11's current firmware/layout and provisioning remain NOT_VERIFIED; first
+firmware provisioning need remains UNKNOWN. Existing standing authorization
+and updater still cover COM4 only. A separate per-device identity/owner scope
+and reviewed readback/initial-install path are required before deployment.
+Details: `docs/exec-plans/evidence/GS117_SECOND_C3_PREPARATION_20261211.md`.
+GS-117 remains In Progress.

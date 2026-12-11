@@ -1634,3 +1634,21 @@ separately reviewed initial provisioning procedure is required. No reviewed
 second-device registration or COM11 update procedure was found. Do not run a
 generic flash tool. First C3 and S3 remain untouched; no deployment or physical
 motion acceptance occurred.
+
+### 2026-12-11 — second-C3 procedure and regression follow-up
+
+Added a reusable per-device qualification record/decision procedure in
+`docs/exec-plans/evidence/GS117_SECOND_C3_PREPARATION_20261211.md`, covering
+identity, owner scope, app/partition/bootloader/NVS/selector/rollback evidence,
+fixed write ranges and restoration. Added a production-target regression:
+unregistered COM11 is rejected while registered COM4 retains its exact profile.
+Focused `S3ApplicationUpdateIntegrationTest` passed 16/16. Image hash rechecked;
+no rebuild, serial open, reset or write occurred.
+
+COM11 identity/firmware/layout/provisioning are still not established; whether
+initial firmware provisioning is needed is UNKNOWN. Standing authorization and
+the guarded updater cover COM4 only, and no reviewed second-device commissioning
+or readback writer exists yet. Next: prepare a separately authorized
+second-device registration plus reviewed read-only baseline capture; only its
+results can select app-only versus initial installation. Do not access COM11,
+COM4 or S3 outside its current authorization.

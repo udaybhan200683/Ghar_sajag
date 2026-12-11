@@ -105,6 +105,43 @@ approved artifact handling process and recheck the SHA-256 above at the staged
 path. Its current `/tmp` build location is not a durable deployment artifact;
 do not trust a moved filename or silently rebuild in place of hash verification.
 
+## Reusable per-C3 qualification record
+
+Use one record per physical Node; never inherit the COM4 record for another
+unit. Before a target is added to any updater or authorization policy, the
+reviewed per-device record must include:
+
+- Owner authorization reference and intended Home/TEST_ONLY scope.
+- USB port and USB serial, plus ROM-confirmed chip family, chip/MAC identity,
+  flash size, and independently assigned device ID.
+- Current app version and full active-app-slot digest; active OTA selector and
+  exact partition names, offsets, and lengths.
+- Bootloader and partition-table digests; rollback app-slot digest and evidence
+  that the prior app boots. Keep NVS private and preserve it; record only
+  required non-secret state evidence.
+- Candidate image version, source/provenance, size, digest, target compatibility,
+  and trusted signature profile if required.
+- Explicit decision: `APP_ONLY_SUPPORTED`, `INITIAL_PROVISIONING_REQUIRED`,
+  or `BLOCKED_UNKNOWN`, with the evidence supporting it.
+- Fixed permitted write ranges, protected ranges, restore image/hash, selector
+  recovery plan, and post-boot checks bound to this exact board identity.
+
+The updater must remain closed to a board until its independently authorized
+record is reviewed and the exact device profile is installed in the supported
+policy. A matching COM port, USB VID/PID, or caller-supplied device ID is not
+registration. Tests must prove that an additional target is rejected until
+that profile exists, and that existing registered targets retain their
+partition and rollback checks. At present, no second-C3 enrollment, identity
+assignment, protected target profile, or writer path is approved; the record
+for COM11 is therefore incomplete and stays `BLOCKED_UNKNOWN`.
+
+The existing signed initial-image flow is also not generally executable from
+the repository: the HIL initial-flash recipe rebuilds and flashes a fixture
+pair, while a repeatable signed first-install writer is documented as
+unavailable. A future owner procedure must specify how the initial partition
+layout and independently generated identity are installed, and must verify
+recovery, before it can be called reusable or deployment-ready.
+
 ## Current decision
 
 Second-board application deployment: `BLOCKED / NOT AUTHORIZED BY EXISTING
@@ -115,3 +152,22 @@ independent registration and prepare the narrow COM11-specific inspection and
 write procedure against its observed baseline. No supported owner-executable
 COM11 procedure exists yet; no unsupported generic flash command is supplied.
 No S3 firmware, first-C3 state, or board storage was changed.
+
+## 2026-12-11 follow-up qualification
+
+The reusable per-device record and conditional app-only/initial-provisioning
+decision steps above are prepared. Added a regression that presents the
+COM11 serial as an unregistered C3 target and verifies the production
+`application_update_profile` rejects it, while the registered COM4 profile
+still returns the existing C3 layout and chip identifier. The complete
+`S3ApplicationUpdateIntegrationTest` class passed 16/16 tests. The image was
+rehashed at its current temporary path and remained 965,840 bytes with the
+expected SHA-256. No target build or board operation was run.
+
+This does not make COM11 registered or deployment-ready. A separately
+authorized independent identity is needed for authenticated product use, but
+whether the board needs firmware/partition initial provisioning versus an
+app-only update is still unknown until the authorized read-only preflight is
+performed. The repository has no reviewed second-device readback/commissioning
+writer, and standing authorization remains COM4-only. COM4 and the S3 were not
+accessed or modified.

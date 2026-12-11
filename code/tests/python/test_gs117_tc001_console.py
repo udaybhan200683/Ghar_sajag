@@ -4547,6 +4547,24 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
 
 class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
+    def test_additional_c3_requires_an_independent_registered_update_profile(self):
+        second = {
+            **tc_serial.C3_UPDATE_TARGET,
+            "device_id": "c3-unregistered-test-target",
+            "port": "COM11",
+            "serial_number": "14:63:93:C5:BB:50",
+        }
+        with self.assertRaisesRegex(
+                ValueError,
+                "s3_update_registered_target_or_partition_contract_invalid"):
+            tc_serial.application_update_profile(second)
+
+        contract, layout, target_chip_id = tc_serial.application_update_profile(
+            tc_serial.C3_UPDATE_TARGET)
+        self.assertEqual(contract, tc_serial.C3_UPDATE_PARTITION_CONTRACT)
+        self.assertEqual(layout, tc_serial.C3_UPDATE_LAYOUT)
+        self.assertEqual(target_chip_id, 5)
+
     def test_c3_partition_plan_rejects_s3_image_and_protected_write(self):
         import hashlib
         target = tc_serial.C3_UPDATE_TARGET
