@@ -4532,7 +4532,7 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
     def test_active_bootstrap_matches_reviewed_serial_helper(self):
         files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
-        script = next(path for path in files if path.name.endswith("development-v32.py"))
+        script = next(path for path in files if path.name.endswith("development-v33.py"))
         text = script.read_text()
         helper_hash = hil_auth.digest(hil_auth.Path(hil_auth.__file__).parent /
                                       "gs117_tc001_serial_windows.py")

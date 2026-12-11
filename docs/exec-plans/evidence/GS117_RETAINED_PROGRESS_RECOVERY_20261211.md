@@ -369,3 +369,14 @@ embedded helper fingerprint before running review tests. It cannot
 renew an already mismatched launcher in place. A reviewed replacement
 launcher and source review are needed for that path. Existing pins,
 authorization and historical receipts remain intact.
+
+### Protected launcher successor
+
+The private v33 launcher is a byte-for-byte derivative of verified v32
+apart from one embedded serial-helper digest. Its SHA-256 is
+`f24bf0791a8018163564b4b59209b98bf30d1510a642c19e754d0cb96567b87d`.
+The checked-in selector binds that exact digest. The full console suite
+passed 240/240, including rejection of a mismatched helper. The consumed
+reboot launcher, older launchers, grants and receipts were preserved.
+The guarded ingress route and context preflight passed. Deployment and
+paired observation remain separate hardware authorization gates.
