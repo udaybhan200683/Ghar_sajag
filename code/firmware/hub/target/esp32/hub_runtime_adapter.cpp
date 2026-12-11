@@ -978,7 +978,12 @@ esp_err_t add_runtime_peer(const HubSecurityLink::Mac& mac) {
 }
 
 bool send_security_message(const HubSecurityLink::Outbound& outbound,
-                           std::uint8_t receive_channel = 0) {
+                           std::uint8_t receive_channel = 0
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                           , const ReceivedFrame* final_frame = nullptr,
+                           const EnrolledNode* active_node = nullptr
+#endif
+                           ) {
     const auto kind = static_cast<unsigned>(outbound.message.kind);
     const auto failed = [&](const char* stage, const char* result) {
         ESP_LOGW(kTag,
@@ -994,10 +999,40 @@ bool send_security_message(const HubSecurityLink::Outbound& outbound,
     if (transaction == 0) transaction = 1;
     if (!security::wire::fragment(outbound.message, transaction, packets))
         return failed("wire_fragment", "rejected");
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    const bool trace_ack = outbound.message.kind == security::wire::Kind::RejoinAck &&
+        final_frame != nullptr && active_node != nullptr &&
+        final_frame->source_mac == outbound.destination;
+    unsigned fragment_index = 0;
+#endif
     for (const auto& packet : packets) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        std::uint8_t station_channel = 0;
+        wifi_second_chan_t secondary{};
+        const auto channel_result = trace_ack
+            ? esp_wifi_get_channel(&station_channel, &secondary) : ESP_ERR_INVALID_STATE;
+#endif
         (void)xQueueReset(g_security_send_queue);
         const auto send_result = esp_now_send(outbound.destination.data(),
             packet.bytes.data(), packet.size);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        if (trace_ack) {
+            const auto& peer = outbound.destination;
+            // The shared Boolean completion queue cannot identify this frame.
+            ESP_LOGI(kTag, "GS117_DEV_TX role=s3 kind=9 boot_id=%08x final_rx_seq=%u "
+                "session=%llu peer=%02x%02x%02x%02x%02x%02x rx_ch=%u sta_ch=%u "
+                "channel_read=%s transaction=%u fragment_index=%u fragment_count=%u "
+                "submission=%s submission_code=%d callback_attribution=unknown",
+                static_cast<unsigned>(g_gs117_diagnostic_boot_id),
+                static_cast<unsigned>(final_frame->gs117_rx_sequence),
+                static_cast<unsigned long long>(active_node->last_session),
+                peer[0], peer[1], peer[2], peer[3], peer[4], peer[5],
+                static_cast<unsigned>(receive_channel), static_cast<unsigned>(station_channel),
+                esp_err_to_name(channel_result), static_cast<unsigned>(transaction),
+                fragment_index++, static_cast<unsigned>(packets.size()),
+                esp_err_to_name(send_result), static_cast<int>(send_result));
+        }
+#endif
         if (send_result != ESP_OK)
             return failed("esp_now_submit", esp_err_to_name(send_result));
         bool delivered = false;
@@ -1795,7 +1830,11 @@ void secure_owner_task(void*) {
                 ESP_LOGI(kTag, "Prior physical Node revoked after replacement peer=%s",
                          esp_err_to_name(peer_result));
             }
-            if (outbound && !send_security_message(*outbound, control.channel))
+            if (outbound && !send_security_message(*outbound, control.channel
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                    , &control, security_link.ready_node(control.source_mac)
+#endif
+                    ))
                 ESP_LOGW(kTag,
                     "Authenticated control reply delivery failed kind=%u rx_channel=%u",
                     static_cast<unsigned>(outbound->message.kind),

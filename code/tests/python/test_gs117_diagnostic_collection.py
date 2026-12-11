@@ -335,6 +335,16 @@ class CollectionTests(unittest.TestCase):
                                            clock=clock, wall_clock=lambda: 1234.5)
         return lines, capture
 
+    def test_hub_rejoin_ack_submission_is_retained_without_implying_delivery(self):
+        trace = ("I (42) gs_hub_runtime: GS117_DEV_TX role=s3 kind=9 boot_id=01234567 "
+                 "final_rx_seq=8 session=291 peer=146393c5d158 rx_ch=6 sta_ch=6 "
+                 "channel_read=ESP_OK transaction=13 fragment_index=0 fragment_count=1 "
+                 "submission=ESP_OK submission_code=0 callback_attribution=unknown")
+        lines, _ = self.collect_text(trace + "\n")
+        self.assertEqual(lines, [trace])
+        self.assertEqual(serial_tool.classify_radio_observation([], lines),
+                         serial_tool.classify_radio_observation([], []))
+
     def test_twdt_headings_tasks_and_frames_keep_order_and_timestamps(self):
         text = ("E (85936) task_wdt: Task watchdog got triggered.\n"
                 "E (85936) task_wdt: The following tasks/users did not reset the watchdog in time:\n"

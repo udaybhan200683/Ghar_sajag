@@ -338,3 +338,34 @@ Neither protected launcher pins nor receipts were changed. Renew the
 reviewed helper fingerprint before using a procedure that requires it.
 The guarded Windows and WSL ingress probe passed. No COM port was
 opened, and no firmware change, build or deployment was performed.
+
+### RejoinAck submission trace implementation
+
+The S3 security owner now supplies the accepted Final receive frame and
+installed peer session to the existing sender in Engineering builds.
+Each RejoinAck submission logs the Hub boot ID, Final receive sequence,
+session, target peer, receive channel, station channel readback and
+status, fragment transaction and index/count, and the exact driver
+return. It logs neither payloads nor credentials. Callback attribution
+is explicitly unknown. The collector regression verifies that the new
+line survives capture and cannot establish delivery by itself.
+
+The shared callback Boolean is consumed only by the control sender.
+A misattributed failure can stop a multi-fragment control message early,
+including commissioning traffic. A misattributed success can make the
+owner log progress even though the peer missed the frame. The RejoinAck
+wire body is a 32-byte confirmation and fits a single fragment. For
+that reply, the callback is read after submission. Its outcome does
+not undo the already persisted session or suppress the subsequent Hub
+runtime authorization. C3 still needs authenticated Ack acceptance and
+can retry Final. Event, health, retirement, epoch and FOTA submissions
+do not consume this queue result. No incident capture proves a
+misattributed completion or ties one to the retained-event stall.
+Changing the shared send lifecycle would exceed the evidence for this
+incident. The existing protections and callback behavior are preserved.
+
+The protected bootstrap source review validates the private launcher's
+embedded helper fingerprint before running review tests. It cannot
+renew an already mismatched launcher in place. A reviewed replacement
+launcher and source review are needed for that path. Existing pins,
+authorization and historical receipts remain intact.
