@@ -122,11 +122,18 @@ void test_node_modules() {
     check(paced_first && paced_first->key.sequence == 10,
           "paced radio selects the first due identity");
     paced_radio.record_transport_result(paced_first->key, false, 0);
-    check(!paced_radio.next_due(200),
-          "global opportunity gate prevents retry bursts before backoff");
-    const auto paced_second = paced_radio.next_due(400);
+    check(paced_radio.next_due_at() == 0,
+          "older retry does not postpone the fresh event deadline");
+    const auto paced_second = paced_radio.next_due(0);
     check(paced_second && paced_second->key.sequence == 11,
-          "round-robin retry selection prevents one identity monopolizing transport");
+          "fresh event transmits while the older event awaits its own retry");
+    paced_radio.record_transport_result(paced_second->key, true, 0);
+    check(paced_radio.apply_ack(paced_second->key, gs::AckClass::Durable) &&
+          paced_radio.contains(paced_first->key) && !paced_radio.next_due(200),
+          "fresh ACK leaves the old identity and backoff intact");
+    const auto old_retry = paced_radio.next_due(*paced_radio.next_due_at());
+    check(old_retry && old_retry->key.str() == paced_first->key.str(),
+          "old event remains independently eligible for retry");
 
     gs::node::NodeRadio outage_motion_radio(4);
     const auto old_motion = event(20, gs::EventKind::Motion, 100);

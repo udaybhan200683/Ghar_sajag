@@ -60,7 +60,9 @@ public:
     bool contains(const EventKey& key) const;
     std::optional<Milliseconds> next_due_at() const {
         if (!earliest_due_ms_) return std::nullopt;
-        auto next = std::max(*earliest_due_ms_, next_radio_opportunity_ms_);
+        auto next = outage_profile_
+            ? std::max(*earliest_due_ms_, next_radio_opportunity_ms_)
+            : *earliest_due_ms_;
         if (outage_profile_ && earliest_new_critical_ms_)
             next = std::min(next, *earliest_new_critical_ms_);
         if (outage_profile_ && earliest_new_motion_ms_) {

@@ -75,7 +75,7 @@ std::optional<DomainEvent> NodeRadio::next_due(Milliseconds now_ms) {
             }
         }
     }
-    if (now_ms < next_radio_opportunity_ms_) return std::nullopt;
+    if (outage_profile_ && now_ms < next_radio_opportunity_ms_) return std::nullopt;
     if (outage_profile_) {
         for (std::size_t offset = 0; offset < queue_.size(); ++offset) {
             const std::size_t index = (round_robin_cursor_ + offset) % queue_.size();
@@ -120,9 +120,9 @@ void NodeRadio::record_transport_result(const EventKey& key, bool accepted_by_ra
     it->next_attempt_ms = now_ms + base + deterministic_jitter;
     if (first_outage_motion)
         next_new_motion_opportunity_ms_ = it->next_attempt_ms;
-    // One global opportunity gate prevents N retained events from becoming an
-    // N-packet burst every backoff period while the Hub is absent.
-    next_radio_opportunity_ms_ = it->next_attempt_ms;
+    // During outage, cap shared radio use. Online, each identity retains
+    // its own deadline and cannot delay another eligible event.
+    if (outage_profile_) next_radio_opportunity_ms_ = it->next_attempt_ms;
     if (it->attempt < NodeProtocolPolicy::retry_delays_ms.size()) ++it->attempt;
     if ((outage_profile_ ||
          index == NodeProtocolPolicy::retry_delays_ms.size() - 1U) &&

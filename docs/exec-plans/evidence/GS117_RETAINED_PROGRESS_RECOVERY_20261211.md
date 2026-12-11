@@ -62,3 +62,24 @@ reported the authenticated Hub owner ready on channel 6 and C3 OTA1 session
 reception was captured in that window. The earlier C3 channel 11 sample
 cannot establish a concurrent mismatch. The observation receipt was consumed.
 No stimulus or firmware write occurred during this observation.
+
+## Independent event progress
+
+Online scheduling had a shared deadline inherited from the most recent
+event attempt. It now uses each event's deadline and the existing round-robin
+cursor. During outage the bounded shared probe and priority policies remain
+in effect. Secure sealing failures now count toward bounded session recovery
+and return through the normal power and scheduling loop. Encoding failures
+continue to retry their own identities under backoff.
+
+Host regression covers fresh transmission and exact-key retirement while an
+older event remains pending, followed by the original event's own retry.
+C++ 1560, GS-130 133, GS-150 1579 and authenticated rejoin checks passed.
+ESP-IDF 6.0.3 Engineering build with GS_HIL_CONTROL enabled passed the OTA
+size check. Candidate `gs117-independent-progress` is 965920 bytes, SHA-256
+`df4e71144bdb4249f9c6c58ec33ec610f4339c161ea7e9e9df4e71cfc3926e94`.
+
+The live rejoin failure and exact retained keys are still unverified. The
+candidate was not deployed. A portal backlog test requires current node-side
+authentication and motion admission capacity evidence plus independent
+fresh-key correlation. Existing standalone readiness remains enforced.

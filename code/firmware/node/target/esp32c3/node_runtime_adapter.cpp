@@ -2029,47 +2029,54 @@ void owner_task(void*) {
                     if (!security_link.frames()->seal(security::RuntimeDirection::Uplink,
                                                       encoded.frame, protected_message)) {
                         runtime.transport_result(key, false, now);
+                        if (first_event_attempt_ms < 0) first_event_attempt_ms = now;
+                        ++completed_event_attempts;
                         last_error = NodeHealthError::EncodeFailed;
                         breadcrumb = NodeBreadcrumb::RetryBackoff;
-                        continue;
-                    }
-                    ++send_attempts;
-#if GS_GS68_NODE_OBSERVER
-                    gs::node::target::gs68::publish_transmission_attempt(
-                        key, security_link.binding()->device_id.c_str());
-#endif
-                    if (first_event_attempt_ms < 0) first_event_attempt_ms = now;
-                    const esp_err_t sent = esp_now_send(security_link.hub_mac().data(),
-                                                        protected_message.bytes.data(),
-                                                        protected_message.size);
-#else
-                    ++send_attempts;
-                    const esp_err_t sent = esp_now_send(kQualifiedHubMac.data(),
-                                                        encoded.frame.bytes.data(),
-                                                        encoded.frame.size);
-#endif
-                    energy.record_mac_attempt(true, sent == ESP_OK);
-                    if (sent == ESP_OK) {
-                        in_flight = key;
-                        sent_at_ms = now;
-                        breadcrumb = NodeBreadcrumb::WaitMac;
-                        GS_NODE_PROGRESS_LOG(kTag, "NodeMessage sent session=%llu seq=%llu bytes=%u",
+                        ESP_LOGW(kTag, "NodeMessage sealing failed session=%llu seq=%llu",
                                  static_cast<unsigned long long>(key.session_id),
-                                 static_cast<unsigned long long>(key.sequence),
-                                 static_cast<unsigned>(encoded.frame.size));
+                                 static_cast<unsigned long long>(key.sequence));
                     } else {
-                        runtime.transport_result(key, false, now);
+                        ++send_attempts;
+#if GS_GS68_NODE_OBSERVER
+                        gs::node::target::gs68::publish_transmission_attempt(
+                            key, security_link.binding()->device_id.c_str());
+#endif
+                        if (first_event_attempt_ms < 0) first_event_attempt_ms = now;
+                        const esp_err_t sent = esp_now_send(security_link.hub_mac().data(),
+                                                            protected_message.bytes.data(),
+                                                            protected_message.size);
+#else
+                        ++send_attempts;
+                        const esp_err_t sent = esp_now_send(kQualifiedHubMac.data(),
+                                                            encoded.frame.bytes.data(),
+                                                            encoded.frame.size);
+#endif
+                        energy.record_mac_attempt(true, sent == ESP_OK);
+                        if (sent == ESP_OK) {
+                            in_flight = key;
+                            sent_at_ms = now;
+                            breadcrumb = NodeBreadcrumb::WaitMac;
+                            GS_NODE_PROGRESS_LOG(kTag, "NodeMessage sent session=%llu seq=%llu bytes=%u",
+                                     static_cast<unsigned long long>(key.session_id),
+                                     static_cast<unsigned long long>(key.sequence),
+                                     static_cast<unsigned>(encoded.frame.size));
+                        } else {
+                            runtime.transport_result(key, false, now);
 #if GS_BAT_C8_ACK_TRACE
-                        c8_ack_wait_trace.note_mac_result(key, false, now);
+                            c8_ack_wait_trace.note_mac_result(key, false, now);
 #endif
 #if !GS_HIL_BUILD
-                        ++completed_event_attempts;
+                            ++completed_event_attempts;
 #endif
-                        ack_listening.application_transport_completed(now, false);
-                        last_error = NodeHealthError::SendRejected;
-                        breadcrumb = NodeBreadcrumb::RetryBackoff;
-                        ESP_LOGW(kTag, "esp_now_send failed error=%s", esp_err_to_name(sent));
+                            ack_listening.application_transport_completed(now, false);
+                            last_error = NodeHealthError::SendRejected;
+                            breadcrumb = NodeBreadcrumb::RetryBackoff;
+                            ESP_LOGW(kTag, "esp_now_send failed error=%s", esp_err_to_name(sent));
+                        }
+#if !GS_HIL_BUILD
                     }
+#endif
                 }
             }
         }
