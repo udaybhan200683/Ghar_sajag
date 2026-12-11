@@ -1,0 +1,15 @@
+--- a/code/tools/local/gs179-windows-lan-proxy.ps1
++++ b/code/tools/local/gs179-windows-lan-proxy.ps1
+@@ -340,9 +340,11 @@
+         Set-PhysicalExpiryTask $state
+         $state.timeProcess=(Get-PhysicalObservation $state).timeProcess
+         Save-PhysicalSession $state
++        # Match the existing noninteractive Engineering executor principal.
++        $tickPrincipal=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -LogonType S4U -RunLevel Highest
+         Register-ScheduledTask -TaskName $state.tickTask -Action (New-ScheduledTaskAction -Execute $exe -Argument $tickArgs) `
+             -Trigger (New-ScheduledTaskTrigger -Once -At ([DateTimeOffset]::Parse($state.started)).AddSeconds(1).LocalDateTime -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Seconds ([Math]::Max(60,([int]([DateTimeOffset]::Parse($state.deadline)-[DateTimeOffset]::Parse($state.started)).TotalSeconds))))) `
+-            -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -RunLevel Highest -Settings $settings -ErrorAction Stop | Out-Null
++            -Principal $tickPrincipal -Settings $settings -ErrorAction Stop | Out-Null
+     } catch { Close-PhysicalSession $state;throw }
+ }
+ 
