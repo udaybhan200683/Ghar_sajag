@@ -1556,3 +1556,52 @@ qualified `976188a` / `8b8ea113` candidate is a separate build, not proven
 installed. No firmware was flashed, boards were not reset, and queues were not
 cleared. The 30-minute physical campaign and actual channel synchronization
 remain unverified pending a target build and approved bounded paired capture.
+
+### 2026-12-11 — C3 corrected application built and deployed
+
+Resumed from `18c14cd73e54fb60d9af90388b8b7457a5b70cb3`. The ESP-IDF issue
+was resolved by sourcing the installed ESP-IDF 6.0.3 environment and using an
+isolated clean build directory with explicit `esp32c3`, temporary `SDKCONFIG`,
+and the C3 HIL defaults. No repository firmware configuration or unrelated
+dirty files were used as build inputs. Source contains rejoin correction
+`d96337e` and the approved online 30 s / maximum 120 s / offline 1800 s
+aggregation policy.
+
+Built C3 app: 965840 bytes, SHA-256
+`cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e`; app
+version `d96337e-gs117-rejoin-20261211`; ELF SHA-256
+`21f7db0bb4571afda940fc9d31acfd068414a41114ace71f087254672ce6ff65`. The
+checksum and ESP32-C3 chip ID validate. The `C3_R1_NVS_OTA_1E0000` layout has
+two 1,920 KiB slots; this app leaves 1,001,264 bytes free. Target build and
+partition-size checks passed. Updater regression passed 32 tests.
+
+The reviewed updater initially rejected the new image and then rejected a
+stale pre-update baseline. Bounded evidence established that the updater's
+rollback fingerprint is over the full OTA slot (including erased padding),
+not the app file: live slot 1 digest
+`84f0537ddc96e19679f29cc26684e611eb84176af3a471c58be2382e45a318f8`, with
+unchanged bootloader `65a20875…26a659` and partition table
+`219614d3…799469`. The reviewed candidate entry is now pinned to that exact
+state; the updater continues to compare all values before any write.
+
+The existing guarded app-only writer completed with
+`WRITTEN_READBACK_VERIFIED_SELECTED`: app readback matched the candidate SHA,
+OTA0 selected (valid sequence 9), protected regions unchanged, previous app
+retained in OTA1 for rollback, and USB identity re-enumerated after normal
+boot restoration. NVS, bootloader and partition table were not written. No S3
+firmware, queue contents or enrollment data were intentionally altered.
+
+Physical runtime acceptance remains unverified. No post-update `HIL_STATE`,
+authenticated S3 rejoin, retained EventKey retirement or delivery was captured.
+The supervised controller remains active but reports
+`WAITING_FOR_APPROVED_DEPENDENCY / expected_private_wifi_unavailable`; local
+portal HTTP check returned 000, and the last ingress log ends
+`GS117_BOUNDED_INGRESS_STOPPED`. The one-use read-only serial-observation
+approval file is absent; the earlier C3 preflight receipt is already consumed.
+Do not reuse or recreate either receipt.
+
+Next: restore the existing approved private Wi-Fi/ingress dependency, then use a
+fresh applicable one-use bounded C3 GET_STATE/S3 fixture-status observation to
+verify build/runtime health, authenticated rejoin and exact original retained
+event recovery. Do not inject a replacement, clear queues or reset either board
+as a workaround.
