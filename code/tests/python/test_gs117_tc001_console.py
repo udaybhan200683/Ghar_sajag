@@ -3317,6 +3317,19 @@ class TC001Test(unittest.TestCase):
                 controller.start_android_verification(report["run_id"])
             self.assertFalse(controller.lock.locked())
 
+    def test_missing_ack_preserves_failure_even_when_backend_has_event(self):
+        report = self.report()
+        self.execute(report, {"c3": [
+            "HIL_OK command=INJECT_MOTION",
+            "PIR -> NodeRuntime session=12 seq=3",
+            "MAC result session=12 seq=3 accepted=1",
+            "Application ACK session=12 seq=2 class=0 retired=0",
+        ]}, outcome={"durable_count": 1, "caregiver_count": 1})
+        self.assertEqual(report["overall"], "FAIL")
+        self.assertEqual(report["stages"]["s3_admission"]["status"], "FAIL")
+        self.assertEqual(report["ack_failure_backend_observation"]["durable_count"], 1)
+        self.assertIn("MAC result session=12 seq=3 accepted=1", report["serial_evidence"]["c3"])
+
     def test_dev_wait_accepts_late_genuine_commit_but_remains_bounded_and_separate(self):
         for development, pending, expected, attempts in ((True, 16, "PASS", 17),
                 (False, 16, "FAIL", 15), (True, 100, "FAIL", 90)):

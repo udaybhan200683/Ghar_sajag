@@ -2352,7 +2352,8 @@ class Controller:
                     "serial helper returned S3 UART evidence; S3 UART must remain unopened")
             report["serial_evidence"] = {
                 "c3": [line for line in c3 if any(marker in line for marker in
-                       ("HIL_OK command=INJECT_MOTION", "HIL_MOTION", "HIL synthetic sensing boundary accepted", "PIR -> NodeRuntime", "NodeMessage sent", "Application ACK"))][:20],
+                       ("HIL_OK command=INJECT_MOTION", "HIL_MOTION", "HIL synthetic sensing boundary accepted", "PIR -> NodeRuntime", "NodeMessage sent", "MAC result", "Application ACK",
+                        "Authenticated Hub contact expired", "ACK retirement commit failed"))][:40],
                 "s3_uart_opened": False,
                 "s3_admission_source": serial.get("s3_admission_source"),
             }
@@ -2400,6 +2401,19 @@ class Controller:
                 self.mark(report, "s3_admission", "PASS", "C3 observed matching authenticated class-0 application ACK; S3 serial was not opened")
             else:
                 self.mark(report, "s3_admission", "FAIL", "matching authenticated durable S3 application ACK absent")
+                # A commit can coexist with a lost ACK. Record this independent
+                # exact-key observation without granting admission or ACK PASS.
+                try:
+                    observed = backend(request)
+                    report["ack_failure_backend_observation"] = {
+                        "at": utc(),
+                        "durable_count": observed.get("durable_count"),
+                        "caregiver_count": observed.get("caregiver_count"),
+                    }
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    report["ack_failure_backend_observation"] = {
+                        "at": utc(), "status": "NOT_VERIFIED",
+                    }
                 return
             operation_started = self.begin_operation(report, "Verifying PostgreSQL commit and caregiver projection")
             development_wait = development_input_trial(fixture)
