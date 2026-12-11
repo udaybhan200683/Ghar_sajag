@@ -170,3 +170,15 @@ USB identity fails closed. The campaign and physical diagnostic admission
 rules are unchanged. TC-001 host regression passed 116 tests. No new
 hardware observation was authorized or run for this change. Live radio
 recovery, backlog mode, and downstream physical acceptance remain open.
+
+### Running portal verification
+
+The idle GS-117 Engineering service was restarted through its existing
+user systemd unit. The new portal process served HTTP and its launch
+manifest SHA-256 matched the d149b08 portal source. After lease startup
+the portal reported the trusted Windows and WSL ingress route active.
+The backend recorded a Hub configuration HTTP 200 after reload.
+Windows still enumerated COM4 and COM10 during this verification, so
+disconnected Hub acceptance was not exercised. No stimulus was issued.
+The backlog gate still needs live authenticated readiness and admission
+capacity from C3 before it can safely allow injection with retained work.
