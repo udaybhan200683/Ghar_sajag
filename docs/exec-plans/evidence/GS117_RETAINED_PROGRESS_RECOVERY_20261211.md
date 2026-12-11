@@ -398,3 +398,16 @@ Artifact directory is the canonical outbox Engineering run
 passed. This is build qualification. Live partition and rollback
 checks belong to the reviewed app-only updater. No hardware was
 accessed and no reliable paired observation trigger was established.
+
+### Authorized application update stopped at rollback guard
+
+The app-only updater identified registered COM10, read the partition
+table and rejected the proposed OTA1 target before authorizing an
+application write. Exact failure was
+`s3_update_retained_ota1_recovery_would_be_overwritten`. USB identity
+re-enumerated after the updater restored normal boot mode. The failure
+receipt does not attest protected-region readback or runtime health.
+The trace candidate was not installed. A separate selector-only
+operation would first have to verify the existing OTA1 recovery image
+and select it, leaving OTA0 available for the diagnostic image.
+No selector operation or paired observation was attempted.
