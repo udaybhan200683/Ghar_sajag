@@ -226,3 +226,15 @@ RejoinAck. C3's earlier session-290 sample showed 28 retained, 15 transport
 results, 12 retries, zero durable and health ACKs, and motion admission
 unavailable. The capture did not establish C3 receipt of the final ACK or
 any exact EventKey admission or retirement. The one-use receipt was consumed.
+
+Full session-291 review: C3 logged Final submission to the registered
+Hub. S3 processed Final and produced RejoinAck. In this source path,
+producing RejoinAck follows persistent registry admission and installation
+of the Hub runtime session, and the owner then calls the control sender.
+The saved capture has no positive S3 send result or C3 Ack acceptance
+for that response. No subsequent event or durable ACK for session 291
+was observed. C3 logged channel 5 for its submission and S3 sampled
+channel 6 at processing. The clocks and frame transactions are not
+correlated across devices, so this is not proof of a simultaneous
+channel mismatch. Session-290 counters cannot determine the result of
+session 291. The recurring failure is still unlocalized.
