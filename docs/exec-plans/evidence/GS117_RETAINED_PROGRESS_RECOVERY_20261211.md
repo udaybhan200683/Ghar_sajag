@@ -53,3 +53,12 @@ OTA1 at sequence 10, confirmed the protected regions and OTA0 rollback
 image byte-identical, and observed normal USB re-enumeration. The 18 focused
 updater integration tests passed. Runtime boot health, authenticated rejoin,
 retained-event delivery and APK display still require post-update observation.
+
+The next portal run, `TC001-USB-ONE-EVENT-20261211T133035Z-cd7c0a51`,
+confirmed OTA1 runtime and sensing with 25 retained events in two samples.
+The approved 60-second paired capture `OBSERVE-20261211T133304-1428d44e`
+reported the authenticated Hub owner ready on channel 6 and C3 OTA1 session
+246 with 28 retained events. Neither a C3 Hello submission nor a Hub Hello
+reception was captured in that window. The earlier C3 channel 11 sample
+cannot establish a concurrent mismatch. The observation receipt was consumed.
+No stimulus or firmware write occurred during this observation.

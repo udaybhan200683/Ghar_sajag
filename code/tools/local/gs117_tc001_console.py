@@ -36,6 +36,7 @@ from gs179_verified_endpoint import verify_caregiver_origin_alias, wsl_ipv4, eng
 STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
+POST_UPDATE_RETAINED_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-post-update-retained-observe"
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
 PAIRED_RETAINED_OBSERVATION_REF = "owner-chat-approval-gs117-retained-queue-observe"
 PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-2-observe"
@@ -121,6 +122,7 @@ def read_only_observe_approval(path: Path) -> dict:
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
+                POST_UPDATE_RETAINED_OBSERVATION_REF,
                 PAIRED_RETAINED_OBSERVATION_REF,
                 "owner-chat-approval-2026-12-11-gs117-retained-eight-observe",
                 *S3_PASSIVE_OBSERVATION_REFS) or
@@ -1738,7 +1740,8 @@ class Controller:
             report["approval_receipt_consumed"] = True
 
             try:
-                if approval["approval_ref"] in (PAIRED_REJOIN_OBSERVATION_REF,
+                if approval["approval_ref"] in (POST_UPDATE_RETAINED_OBSERVATION_REF,
+                                                PAIRED_REJOIN_OBSERVATION_REF,
                                                 PAIRED_159_2_OBSERVATION_REF,
                                                 PAIRED_RETAINED_OBSERVATION_REF):
                     boards["observation_seconds"] = 60
