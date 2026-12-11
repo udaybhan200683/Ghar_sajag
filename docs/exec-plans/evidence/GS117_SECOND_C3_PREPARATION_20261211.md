@@ -100,6 +100,11 @@ preserving its recovery state.
    COM11's independent USB serial/MAC and device ID. No PIR or motion
    qualification is required for this board because no PIR is attached.
 
+Before any future write, stage the already validated image through the
+approved artifact handling process and recheck the SHA-256 above at the staged
+path. Its current `/tmp` build location is not a durable deployment artifact;
+do not trust a moved filename or silently rebuild in place of hash verification.
+
 ## Current decision
 
 Second-board application deployment: `BLOCKED / NOT AUTHORIZED BY EXISTING
