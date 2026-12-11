@@ -122,6 +122,7 @@ def read_only_observe_approval(path: Path) -> dict:
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
                 PAIRED_RETAINED_OBSERVATION_REF,
+                "owner-chat-approval-2026-12-11-gs117-retained-eight-observe",
                 *S3_PASSIVE_OBSERVATION_REFS) or
             approval.get("approval_scope") != (S3_PUBLICATION_OBSERVATION_SCOPE if s3_only else
             "C3 GET_STATE and S3 FIXTURE_STATUS only; one serial-open observation; reset risk accepted") or

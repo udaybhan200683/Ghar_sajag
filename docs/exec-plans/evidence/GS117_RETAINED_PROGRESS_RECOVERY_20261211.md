@@ -25,3 +25,12 @@ incident is unverified. The one-use paired observation receipt was
 absent. Use a separately authorized paired observation to correlate C3
 retry and rejoin with S3 durable ACKs, then verify the original retained
 keys and any subsequent authorized motion without clearing the queue.
+
+Owner-approved follow-up `OBSERVE-20261211T125439-436294c9` consumed
+one receipt. COM4 on OTA0 reported session 232 and ten retained events.
+A rejoin Hello was submitted on channel 11 to the registered Hub MAC,
+followed by a failed MAC callback from that peer without a transaction ID.
+The S3 capture did not establish its actual channel or observe a correlated
+Hello. The first observed failure in the follow-up was at radio/rejoin,
+before any evidence of durable event admission. Channel mismatch and
+individual retained keys remain unverified. No stimulus or flash occurred.
