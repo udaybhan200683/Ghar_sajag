@@ -452,3 +452,36 @@ ESP-NOW ready on channel 6. The matching ELF maps abort caller
 caller backtrace that would identify the throw site. This establishes
 a runtime abort after RejoinAck submission in this exchange. It does
 not establish the throw source or the original outage cause.
+
+### Session 318 abort caller review
+
+The deployed ELF was built with C++ exceptions disabled, panic printing
+enabled, zero panic reboot delay, and core dumps disabled. The linked
+`__wrap___cxa_allocate_exception` immediately calls `abort()`.
+Disassembly and symbolization found direct callers for allocation failure,
+invalid array length, length and range errors, system errors, and
+libstdc++ lock and stream failures. The captured address identifies the
+common abort stub. It cannot distinguish these causes or identify the
+calling task. The Hub owner, reconnect, cloud health and authority tasks
+are created without core affinity in this adapter, so core 1 is insufficient
+to identify the task. No S3 heap or stack sample accompanies this abort.
+The C3 heap values are from a different device.
+
+The saved capture retains the abort line and subsequent boot markers,
+with no reported capture overflow or truncation. It contains no
+backtrace and the observer retains only filtered serial lines. Two earlier
+retained S3 captures also contain abort markers, with different image
+identities. Their raw addresses cannot be compared against the session-318
+ELF. No exact retained-event processing or durable admission is logged
+between the RejoinAck submission and abort.
+
+The smallest proposed target diagnostic is an Engineering-only short
+panic reboot delay using the existing ESP-IDF panic console and backtrace.
+The installed native USB panic writer has a bounded FIFO wait and the
+image currently reboots immediately after panic output. A delay may allow
+pending USB bytes to reach the already-open observer. Validate capture
+on an approved diagnostic fixture before relying on it for incident
+attribution. Keep exception handling and core dumps at their current
+settings. No target changes or physical observation were made in this
+review. A permanent correction requires the caller stack or an
+independently reproduced failure at an identified source operation.
