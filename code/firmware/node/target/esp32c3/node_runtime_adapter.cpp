@@ -144,6 +144,11 @@ std::atomic<bool> g_hil_force_health{false};
 std::atomic<bool> g_hil_gs117_reassociation_requested{false};
 std::atomic<bool> g_hil_gs117_fresh_commissioning_requested{false};
 std::atomic<std::uint32_t> g_hil_retained{0};
+std::atomic<std::uint32_t> g_hil_event_results{0};
+std::atomic<std::uint32_t> g_hil_event_retries{0};
+std::atomic<std::uint32_t> g_hil_durable_acks{0};
+std::atomic<std::uint32_t> g_hil_matched_health_acks{0};
+std::atomic<Milliseconds> g_hil_last_hub_contact_ms{-1};
 std::atomic<std::uint32_t> g_hil_in_flight{0};
 std::atomic<std::uint32_t> g_hil_runtime_live{0};
 std::atomic<std::uint32_t> g_hil_sensing_live{0};
@@ -1280,6 +1285,9 @@ void owner_task(void*) {
                         security_link.health_ack_supported(),
                         outstanding_health_sequence, *health_ack.value)) {
                     outstanding_health_sequence.reset();
+#if GS_HIL_CONTROL
+                    g_hil_matched_health_acks.fetch_add(1U, std::memory_order_relaxed);
+#endif
                     health_cadence.observe_authenticated_contact(now);
                     last_authenticated_contact_ms = now;
                 }
@@ -1787,8 +1795,12 @@ void owner_task(void*) {
         const bool suppress_for_pending = false;
         const bool suppress_for_outage = false;
 #else
-        const bool suppress_for_pending = runtime.pending() != 0 && !boot_health_probe;
-        const bool suppress_for_outage = runtime.outage_profile() && !boot_health_probe;
+        // With negotiated health ACKs, use the existing cadence in gaps
+        // between application attempts to check authenticated reachability.
+        const bool suppress_stalled_health =
+            !security_link.health_ack_supported() && !boot_health_probe;
+        const bool suppress_for_pending = runtime.pending() != 0 && suppress_stalled_health;
+        const bool suppress_for_outage = runtime.outage_profile() && suppress_stalled_health;
 #endif
 #if GS_BAT_C8_PHYSICAL_WAKE
 #if GS_BAT_C8_ACK_TRACE
@@ -2082,6 +2094,12 @@ void owner_task(void*) {
         }
 
 #if GS_HIL_CONTROL
+        g_hil_event_results.store(runtime.radio_stats().transport_results, std::memory_order_relaxed);
+        g_hil_event_retries.store(runtime.radio_stats().retries, std::memory_order_relaxed);
+        g_hil_durable_acks.store(runtime.stats().durable_acks, std::memory_order_relaxed);
+#if !GS_HIL_BUILD
+        g_hil_last_hub_contact_ms.store(last_authenticated_contact_ms, std::memory_order_relaxed);
+#endif
         g_hil_retained.store(static_cast<std::uint32_t>(runtime.persisted()),
                              std::memory_order_release);
         g_hil_in_flight.store(in_flight ? 1U : 0U, std::memory_order_release);
@@ -2137,8 +2155,8 @@ void owner_task(void*) {
         bool returned_from_light_sleep = false;
 #if !GS_HIL_BUILD
         const Milliseconds sleep_now = monotonic_ms();
-        const bool sleep_health_suppressed = runtime.pending() != 0 ||
-            runtime.outage_profile() || maintenance;
+        const bool sleep_health_suppressed = !security_link.ready() ||
+            suppress_for_pending || suppress_for_outage || maintenance;
         const Milliseconds sleep_health_deadline =
             !sleep_health_suppressed || boot_health_probe
                 ? health_cadence.next_due_ms() : -1;
@@ -2393,6 +2411,14 @@ void hil_log_state() {
              "SLEEP_ENABLED",
 #endif
              GS_HIL_BUILD, GS_HIL_CONTROL, GS_BAT_C8_PHYSICAL_WAKE);
+    ESP_LOGI(kTag, "GS117_DEV_PROGRESS role=c3 channel=%u security_phase=%d event_results=%u event_retries=%u durable_acks=%u health_acks=%u last_hub_contact_ms=%lld",
+             static_cast<unsigned>(g_radio_channel.load(std::memory_order_relaxed)),
+             g_security_phase.load(std::memory_order_relaxed),
+             static_cast<unsigned>(g_hil_event_results.load(std::memory_order_relaxed)),
+             static_cast<unsigned>(g_hil_event_retries.load(std::memory_order_relaxed)),
+             static_cast<unsigned>(g_hil_durable_acks.load(std::memory_order_relaxed)),
+             static_cast<unsigned>(g_hil_matched_health_acks.load(std::memory_order_relaxed)),
+             static_cast<long long>(g_hil_last_hub_contact_ms.load(std::memory_order_relaxed)));
 }
 
 void hil_log_test_qr() {

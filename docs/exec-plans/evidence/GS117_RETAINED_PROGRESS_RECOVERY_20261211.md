@@ -83,3 +83,21 @@ The live rejoin failure and exact retained keys are still unverified. The
 candidate was not deployed. A portal backlog test requires current node-side
 authentication and motion admission capacity evidence plus independent
 fresh-key correlation. Existing standalone readiness remains enforced.
+
+## Authenticated reachability during backlog
+
+The C3 owner suppressed NodeHealth whenever any application event remained
+pending or outage mode was active. Sessions that negotiate authenticated
+health ACKs now use the existing cadence when no application event is due
+and the radio is idle. Matching health ACKs update reachability without
+resetting the event-retirement timer. Legacy session suppression remains.
+The HIL status query now reports the current channel, security phase,
+event results and retries, durable ACKs, matched health ACKs, and last
+authenticated contact. These counters do not identify individual events.
+
+The consolidated Engineering target build `gs117-reachability` passed
+with HIL control enabled and fits both OTA slots. Size 966384 bytes,
+SHA-256 `f8ee2b41da9a8045d43a9dd91970362bbdf6f25ca7e54b0e5cc4284da4830633`.
+Battery invariant tests (11) and authenticated rejoin host tests passed.
+The candidate is staged. Live rejoin, backlog stimulus authorization and
+admission, retained-key recovery, and downstream acceptance remain open.
