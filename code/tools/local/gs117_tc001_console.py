@@ -517,7 +517,7 @@ def powershell(action: str, fixture: dict | None = None) -> object:
     if not re.fullmatch(r"[A-Za-z0-9+/=]+", encoded):
         raise ValueError("invalid_serial_helper_payload")
     command = ["/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
-               "-NoProfile", "-NonInteractive", "-Command",
+               "-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-Command",
                'py -3 "' + script + '" "' + encoded + '"']
     timeout = 90 if action in {"AndroidVerify", "AndroidVerifyDecision"} else 50
     if action == "ObserveS3":
@@ -848,7 +848,7 @@ def active_hub_ingress_listener() -> dict:
             text=True, timeout=5).strip()
         audit_result = subprocess.run(
             ["/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
-             "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+             "-WindowStyle", "Hidden", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
              "-File", script, "-Action", "Audit", "-EndpointKind",
              "PhysicalHubIngress", "-WslAddress", current_wsl],
             capture_output=True, text=True, timeout=60, check=False)

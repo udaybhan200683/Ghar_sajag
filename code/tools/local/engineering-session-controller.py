@@ -82,7 +82,7 @@ def acquire_controller_lock(directory):
 def approved_network():
     command="$p=Get-NetConnectionProfile -InterfaceAlias 'Wi-Fi'; if($p.Name -ne 'Airtel_Agrim' -or $p.NetworkCategory -ne 'Private'){exit 2}; $a=@(Get-NetIPAddress -InterfaceAlias 'Wi-Fi' -AddressFamily IPv4|Where-Object AddressState -eq Preferred); if($a.Count -ne 1 -or $a[0].IPAddress -ne '192.168.1.6'){exit 2}"
     try:
-        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',command],
+        result=subprocess.run(['powershell.exe','-WindowStyle','Hidden','-NoProfile','-NonInteractive','-Command',command],
                               capture_output=True,text=True,timeout=20)
     except subprocess.TimeoutExpired as error:
         raise TemporaryUnavailable('windows_network_inspection_timeout') from error
@@ -105,7 +105,7 @@ def approved_network():
 def invoke_executor(operation, directory, lease_id):
     if operation not in ('Start','Close') or len(lease_id)!=64 or any(c not in '0123456789abcdef' for c in lease_id):
         raise ValueError('fixed_engineering_operation_required')
-    command=['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
+    command=['powershell.exe','-WindowStyle','Hidden','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
              '-File',r'C:\ProgramData\GharSajagEngineeringIngress\gs179-windows-lan-proxy.ps1',
              '-Action','InvokeEngineeringExecutor','-EndpointKind','PhysicalHubIngress',
              '-EngineeringOperation',operation,'-ControllerPid',str(os.getpid()),
@@ -160,7 +160,7 @@ def close_session(directory, lease):
     except RuntimeError:
         # An independently expired session has no matching live Close target.
         # Preserve that failed receipt; never label it automatic-cleanup PASS.
-        probe=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',
+        probe=subprocess.run(['powershell.exe','-WindowStyle','Hidden','-NoProfile','-NonInteractive','-Command',
             '$n=@(Get-NetTCPConnection -State Listen -LocalPort 8445 -ErrorAction SilentlyContinue); if($n.Count -ne 0){exit 2}'],
             capture_output=True,text=True,timeout=20)
         if probe.returncode:raise

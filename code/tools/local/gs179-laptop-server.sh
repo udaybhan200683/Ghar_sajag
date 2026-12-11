@@ -35,7 +35,7 @@ fail() { printf 'GS179_LOCAL_SERVER BLOCKED: %s\n' "$1" >&2; exit 2; }
 windows_powershell() {
     local executable="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
     [[ -x "$executable" ]] || fail "windows_powershell_executable_unavailable"
-    "$executable" "$@"
+    "$executable" -WindowStyle Hidden "$@"
 }
 
 load_config() {
