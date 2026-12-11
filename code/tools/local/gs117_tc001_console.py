@@ -123,6 +123,7 @@ def read_only_observe_approval(path: Path) -> dict:
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
+                "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation",
                 REACHABILITY_OBSERVATION_REF,
                 POST_UPDATE_RETAINED_OBSERVATION_REF,
                 PAIRED_RETAINED_OBSERVATION_REF,
@@ -1749,7 +1750,7 @@ class Controller:
                                                 PAIRED_159_2_OBSERVATION_REF,
                                                 PAIRED_RETAINED_OBSERVATION_REF):
                     boards["observation_seconds"] = 60
-                if approval["approval_ref"] == REACHABILITY_OBSERVATION_REF:
+                if approval["approval_ref"] in (REACHABILITY_OBSERVATION_REF, "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation"):
                     boards.update(observation_seconds=60, c3_status_interval_seconds=15)
                 observed = powershell("ObserveS3" if s3_only else "Observe", boards)
             except Exception as error:

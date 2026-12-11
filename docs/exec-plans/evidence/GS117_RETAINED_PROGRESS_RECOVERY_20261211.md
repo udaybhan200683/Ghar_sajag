@@ -218,3 +218,11 @@ the admission diagnostic, so the failure cannot distinguish authentication
 from capacity. The helper now saves the current progress line and reports
 backlog admission failure without attributing it to retained count alone.
 The full 117-test TC001 suite passed after the change.
+
+Approved capture `OBSERVE-20261211T150746-3a352402` restored Hub console
+evidence. S3 received and authenticated Hello for session 291 on channel 6,
+prepared Challenge, then processed Final and prepared the authenticated
+RejoinAck. C3's earlier session-290 sample showed 28 retained, 15 transport
+results, 12 retries, zero durable and health ACKs, and motion admission
+unavailable. The capture did not establish C3 receipt of the final ACK or
+any exact EventKey admission or retirement. The one-use receipt was consumed.
