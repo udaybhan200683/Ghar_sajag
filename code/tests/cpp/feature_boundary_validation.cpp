@@ -197,7 +197,7 @@ void recovery_boundaries(){
  using P=node::SessionRecoveryPolicy;
  require(!P::active_deadline(1000,2,0),"insufficient attempts cannot force session recovery");
  require(P::active_deadline(1000,3,0)==11000&&!P::active_expired(10999,1000,3,0)&&P::active_expired(11000,1000,3,0),"10 second active boundary preserved");
- require(!P::active_expired(11000,1000,3,1001),"new authenticated contact cancels active recovery");
+ require(!P::active_expired(11000,1000,3,1001),"new authenticated contact defers fast recovery");
  require(!P::idle_expired(true,430999,1000)&&P::idle_expired(true,431000,1000)&&!P::idle_expired(true,999,1000),"idle timeout exact boundary with backwards-clock safety");
  require(P::health_ack_matches(true,7,7)&&!P::health_ack_matches(true,7,8)&&!P::health_ack_matches(true,std::nullopt,7)&&!P::health_ack_matches(true,0,0),"health ACK must match nonzero outstanding nonce");
  require(P::may_fallback(false,false,2,30000)&&!P::may_fallback(false,false,2,29999)&&!P::may_fallback(true,false,2,30000)&&!P::may_fallback(false,true,2,30000),"pinned or authenticated capability cannot downgrade");

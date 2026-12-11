@@ -15,15 +15,19 @@ struct SessionRecoveryPolicy {
     static constexpr std::int64_t maximum_ambiguity_window_ms = 3600000;
     static constexpr std::int64_t active_contact_timeout_ms = 10000;
 
+    static constexpr std::int64_t active_progress_timeout_ms = 120000;
+
     // Pending application traffic expects authenticated ACKs on every version.
     // Only idle health-heartbeat detection depends on the negotiated capability.
     static std::optional<std::int64_t> active_deadline(
                                std::int64_t first_attempt,
                                unsigned completed_attempts,
                                std::int64_t last_contact) {
-        if (first_attempt < 0 || completed_attempts < 3 ||
-            last_contact > first_attempt) return std::nullopt;
-        return first_attempt + active_contact_timeout_ms;
+        if (first_attempt < 0 || completed_attempts < 3) return std::nullopt;
+        // Other authenticated traffic proves reachability, but cannot
+        // postpone recovery indefinitely without durable event progress.
+        return first_attempt + (last_contact > first_attempt
+            ? active_progress_timeout_ms : active_contact_timeout_ms);
     }
 
     static bool idle_expired(bool negotiated, std::int64_t now,

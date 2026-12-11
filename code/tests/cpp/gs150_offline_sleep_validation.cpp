@@ -69,7 +69,7 @@ void policy_matrix() {
     require(evaluate_light_sleep(o).eligible, "quiet rejoin backoff sleeps without losing pending events");
     require(SessionRecoveryPolicy::active_deadline(100, 3, 0) == 10100 &&
         !SessionRecoveryPolicy::active_deadline(100, 2, 0) &&
-        !SessionRecoveryPolicy::active_deadline(100, 3, 101), "existing active rejoin cutoff unchanged");
+        SessionRecoveryPolicy::active_deadline(100, 3, 101) == 120100, "active rejoin remains bounded with authenticated contact");
     QualifiedInput pir(EventKind::Motion, std::nullopt, 150, 1000);
     require(!pir.sample(false, 0) && pir.safe_for_sleep(150), "powered PIR baseline");
     require(!pir.sample(true, 200) && !pir.sample(false, 220) && !pir.sample(true, 240), "bounce does not admit");

@@ -1268,8 +1268,6 @@ void owner_task(void*) {
                     g_control_queue_drops.fetch_add(1U, std::memory_order_relaxed);
                 else {
                     last_authenticated_contact_ms = now;
-                    first_event_attempt_ms = -1;
-                    completed_event_attempts = 0;
                 }
                 continue;
             }
@@ -1284,8 +1282,6 @@ void owner_task(void*) {
                     outstanding_health_sequence.reset();
                     health_cadence.observe_authenticated_contact(now);
                     last_authenticated_contact_ms = now;
-                    first_event_attempt_ms = -1;
-                    completed_event_attempts = 0;
                 }
                 continue;
             }
@@ -1310,8 +1306,6 @@ void owner_task(void*) {
                     next_retirement_retry_ms = now;
                 }
                 last_authenticated_contact_ms = now;
-                first_event_attempt_ms = -1;
-                completed_event_attempts = 0;
                 continue;
             }
             if (control_class == transport::FrameClass::NodeRetirementAck) {
@@ -1363,11 +1357,13 @@ void owner_task(void*) {
             if (matched_pending) {
                 health_cadence.observe_authenticated_contact(now);
                 last_authenticated_contact_ms = now;
-                first_event_attempt_ms = -1;
-                completed_event_attempts = 0;
             }
 #endif
             if (retired) {
+#if !GS_HIL_BUILD
+                first_event_attempt_ms = -1;
+                completed_event_attempts = 0;
+#endif
                 ack_listening.authenticated_progress(runtime.pending() == 0);
                 power_policy.observe_authenticated_contact();
                 runtime.set_outage_profile(false, now);

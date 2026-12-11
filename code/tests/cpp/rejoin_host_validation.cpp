@@ -245,7 +245,10 @@ int main() {
         require(!SessionRecoveryPolicy::active_expired(10000, 0, 2, 0) &&
                 !SessionRecoveryPolicy::active_expired(9999, 0, 3, 0) &&
                 SessionRecoveryPolicy::active_expired(10000, 0, 3, 0) &&
-                !SessionRecoveryPolicy::active_expired(10000, 0, 3, 5000),
+                !SessionRecoveryPolicy::active_expired(10000, 0, 3, 5000) &&
+                !SessionRecoveryPolicy::active_expired(119999, 0, 3, 119998) &&
+                SessionRecoveryPolicy::active_expired(120000, 0, 3, 119999) &&
+                !SessionRecoveryPolicy::active_expired(120000, -1, 0, 119999),
                 "active event trigger boundaries failed");
         // A v1 link has no health heartbeat. Pending application traffic
         // still supplies enough evidence to leave a stale authenticated session.
