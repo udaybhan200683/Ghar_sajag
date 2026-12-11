@@ -17,8 +17,57 @@ Assert-ExecutorDacl "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;$sid)(A;;FR;;;$sid
 Assert-ExecutorDacl "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;$sid)" $sid
 Assert-Throws { Assert-ExecutorDacl "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;$sid)" $sid } 'executor_task_dacl_invalid'
 Assert-Throws { Assert-ExecutorDacl 'D:(A;;FA;;;SY)(A;;FA;;;BA)' $sid } 'executor_task_dacl_invalid'
+$scenarioCount = 0
+foreach ($state in @('Running','Queued','Unknown')) {
+    Assert-Throws { Assert-WindowsQuiescent $state @() @() @() @() } 'ingress_not_quiescent'
+    $scenarioCount++
+}
+foreach ($observed in @(
+    @{tasks=@('expiry');tcp=@();udp=@();maps=@()},
+    @{tasks=@();tcp=@('8445');udp=@();maps=@()},
+    @{tasks=@();tcp=@();udp=@('4468');maps=@()},
+    @{tasks=@();tcp=@();udp=@();maps=@('192.168.1.6 8445 172.17.152.10 8445')}
+)) {
+    Assert-Throws { Assert-WindowsQuiescent Ready $observed.tasks $observed.tcp $observed.udp $observed.maps } 'ingress_not_quiescent'
+    $scenarioCount++
+}
+Assert-WindowsQuiescent Ready @() @() @() @('192.168.1.6 443 172.17.152.10 8444')
+$scenarioCount++
+foreach ($failure in @(0,1,2,3,-1)) {
+    $observed = [System.Collections.Generic.List[int]]::new()
+    $steps = @(0..3 | ForEach-Object {
+        $step = $_
+        { if ($step -eq $failure) { throw 'interrupted' }; $observed.Add($step) }.GetNewClosure()
+    })
+    $failureName = $null
+    try { Complete-ReviewedTransaction $steps[0] $steps[1] $steps[2] $steps[3] }
+    catch { $failureName = $_.Exception.Message }
+    $count = if ($failure -eq -1) { 4 } else { $failure }
+    if ($observed.Count -ne $count -or ($failure -ne -1 -and $failureName -ne 'interrupted') -or
+        ($failure -eq -1 -and $failureName)) { throw 'unsafe_completion_transition' }
+    $scenarioCount++
+}
+$cleared = [System.Collections.Generic.List[string]]::new()
+Assert-Throws { Recover-BaselineAdmission $true Ready {} { $cleared.Add('bad') } } 'baseline_admission_recovery_blocked'
+Assert-Throws { Recover-BaselineAdmission $false Disabled {} { $cleared.Add('bad') } } 'baseline_admission_recovery_blocked'
+Assert-Throws { Recover-BaselineAdmission $false Ready { throw 'drift' } { $cleared.Add('bad') } } 'drift'
+Recover-BaselineAdmission $false Ready {} { $cleared.Add('verified') }
+if (($cleared -join ',') -ne 'verified') { throw 'unsafe_admission_recovery' }
+$scenarioCount += 4
 $root = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 try {
+    New-Item -ItemType Directory -Path $root | Out-Null
+    $lockPath = Join-Path $root 'maintenance.lock'
+    $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    try {
+        $rejected = $false
+        try { $conflict = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None'); $conflict.Dispose() }
+        catch [System.IO.IOException] { $rejected = $true }
+        if (!$rejected) { throw 'concurrent_maintenance_not_rejected' }
+    } finally { $lock.Dispose() }
+    $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+    $lock.Dispose()
+    $scenarioCount += 2
     $installed = Join-Path $root installed
     $canonical = Join-Path $root canonical
     New-Item -ItemType Directory -Path $installed,$canonical | Out-Null
@@ -61,7 +110,7 @@ try {
     Assert-ReviewedState $manifest fixture $installed $canonical $hash
     function Write-ExistingBytes($Path,$Bytes) { throw 'injected_write_and_restore_failure' }
     Assert-Throws { Invoke-ReviewedWrite @(@{Path=$path;Before=$old;After=$new}) } 'maintenance_rollback_failed_executor_remains_disabled'
-    'TICK_MAINTENANCE_FIXTURES_PASS'
+    "TICK_MAINTENANCE_FIXTURES_PASS added_scenarios=$scenarioCount"
 } finally {
     if (Test-Path $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

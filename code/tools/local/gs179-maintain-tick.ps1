@@ -1,7 +1,7 @@
 # One-time reviewed maintenance for the registered Engineering executor.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('InstallReviewedTick','RestoreReviewedBaseline')][string]$Operation,
+    [Parameter(Mandatory)][ValidateSet('InstallReviewedTick','RestoreReviewedBaseline','RecoverBaselineAdmission')][string]$Operation,
     [Parameter(Mandatory)][string]$CandidateSha256
 )
 $ErrorActionPreference = 'Stop'
@@ -97,6 +97,26 @@ function Invoke-ReviewedWrite($Writes) {
     }
 }
 
+function Assert-WindowsQuiescent($TaskState, $SessionTasks, $Tcp, $Udp, $Mappings) {
+    if ($TaskState -notin @('Ready','Disabled') -or @($SessionTasks).Count -or
+        @($Tcp).Count -or @($Udp).Count -or ($Mappings -match '^\s*\S+\s+8445\s+')) {
+        throw 'ingress_not_quiescent'
+    }
+}
+
+function Complete-ReviewedTransaction($Verify, $Enable, $RemovePending, $RemoveAdmission) {
+    & $Verify
+    & $Enable
+    & $RemovePending
+    & $RemoveAdmission
+}
+
+function Recover-BaselineAdmission($Pending, $TaskState, $Verify, $RemoveAdmission) {
+    if ($Pending -or $TaskState -ne 'Ready') { throw 'baseline_admission_recovery_blocked' }
+    & $Verify
+    & $RemoveAdmission
+}
+
 $baseline = '8c3f3ecd83e5bf854a5188028fa87fe8cc823b49d0638e1b806d7307c5ff9056'
 $reviewed = '52dd8f71092b90f7699672a389da5ad2eb31dd96b2ccd9a549d9a0f62f37fbb1'
 if ($CandidateSha256 -cne $reviewed) { throw 'candidate_not_reviewed' }
@@ -167,9 +187,17 @@ try {
     $udp = @(Get-NetUDPEndpoint -ErrorAction Stop | Where-Object LocalPort -eq 4468)
     $mappings = & netsh.exe interface portproxy show all
     if ($LASTEXITCODE -ne 0) { throw 'portproxy_observation_failed' }
-    if ($task.State -in @('Running','Queued') -or
-        @(Get-ScheduledTask | Where-Object TaskName -like 'GharSajag-PhysicalIngress-*').Count -or
-        $tcp.Count -or $udp.Count -or ($mappings -match '^\s*\S+\s+8445\s+')) { throw 'ingress_not_quiescent' }
+    Assert-WindowsQuiescent $task.State @(Get-ScheduledTask | Where-Object TaskName -like 'GharSajag-PhysicalIngress-*') $tcp $udp $mappings
+
+    if ($Operation -eq 'RecoverBaselineAdmission') {
+        Recover-BaselineAdmission (Test-Path -LiteralPath $pending) $task.State {
+            Assert-ReviewedState (Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json) $sid $base $canonical $baseline
+        } {
+            Remove-Item -LiteralPath $admission
+        }
+        Write-Output 'REVIEWED_BASELINE_ADMISSION_RECOVERED'
+        return
+    }
 
     if ($Operation -eq 'InstallReviewedTick') {
         if ($task.State -ne 'Ready' -or (Test-Path -LiteralPath $pending)) { throw 'maintenance_already_started' }
@@ -256,13 +284,21 @@ try {
     )
     foreach ($write in $writes) { $write.Before = [IO.File]::ReadAllBytes($write.Path) }
     Invoke-ReviewedWrite $writes
-    Assert-ReviewedState (Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json) $sid $base $canonical $targetHash
-    foreach ($path in @($proxy,$manifestPath)) { Assert-ProtectedFile $path $sid }
-    $afterDescriptor = $registered.GetSecurityDescriptor(7)
-    Assert-ExecutorDacl $afterDescriptor $sid
-    if ($afterDescriptor -ne $descriptor) { throw 'executor_task_security_changed' }
-    Enable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
-    Remove-Item -LiteralPath $pending
-    Remove-Item -LiteralPath $admission
+    Complete-ReviewedTransaction {
+        Assert-ReviewedState (Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json) $sid $base $canonical $targetHash
+        foreach ($path in @($proxy,$manifestPath)) { Assert-ProtectedFile $path $sid }
+        $afterDescriptor = $registered.GetSecurityDescriptor(7)
+        Assert-ExecutorDacl $afterDescriptor $sid
+        if ($afterDescriptor -ne $descriptor) { throw 'executor_task_security_changed' }
+    } {
+        Enable-ScheduledTask -TaskName $taskName -TaskPath '\' | Out-Null
+        if ((Get-ScheduledTask -TaskName $taskName -TaskPath '\').State -ne 'Ready') {
+            throw 'executor_enable_not_verified'
+        }
+    } {
+        Remove-Item -LiteralPath $pending
+    } {
+        Remove-Item -LiteralPath $admission
+    }
     Write-Output 'REVIEWED_TICK_MAINTENANCE_VERIFIED'
 } finally { $transactionLock.Dispose() }

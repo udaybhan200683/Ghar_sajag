@@ -114,3 +114,21 @@ user. No mutable checkout guard is executed in the administrator invocation.
 Current controller source checks the protected admission marker after taking
 its per-directory lock. Controller files on disk must be verified before the
 unit is stopped and masked for deployment.
+
+
+### 2026-12-11 — Tick maintenance completion and admission recovery fixtures
+
+Added 19 isolated scenarios. They cover Windows quiescence decisions, a
+conflicting exclusive maintenance file open, failures at each of the four
+completion steps, and baseline admission recovery. The fixed
+RecoverBaselineAdmission operation requires a coherent reviewed baseline,
+Ready executor, no pending transaction, and the existing protected guard
+and quiescence checks. It removes only the admission marker and preserves
+preparation evidence. Interrupted replacements require baseline restore.
+The completion path verifies executor enablement before removing either
+marker. All protected snapshot hashes still match the live manifest.
+
+These fixtures exercise production gates and ordering with simulated Scheduler
+effects. They do not establish native task/controller concurrency, Windows
+observation failures end to end, protected ACL behavior during cutover, or
+every interruption state of the full command. Phase B remains unauthorized.
