@@ -133,3 +133,23 @@ Any observed GS40 bootstrap challenge prevents the query for the
 remainder of that capture. A completely silent Hub still receives no
 command. The focused test covers late readiness, concurrent bootstrap
 evidence, and silence. No new hardware capture or deployment occurred.
+
+## COM10 diagnostic availability check
+
+Windows still enumerated the native USB Serial/JTAG COM10 endpoint as OK.
+A read-only process inventory found no process advertising COM10 in its
+command line. That does not enumerate kernel serial handles. Earlier in
+this same incident, COM10 emitted the channel-6 authenticated-owner banner,
+so the endpoint has carried application logs and the untracked local
+sdkconfig is not evidence of a live UART mismatch. The last silent
+observation opened COM10 successfully and read zero bytes. The ingress
+trace separately recorded S3 configuration HTTP 200 through 14:10:15 UTC.
+
+The Hub source already emits receive queue, owner dequeue and validation
+diagnostics. Neither USB enumeration nor the HTTPS trace can supply those
+observations. The previous no-reset bootstrap also captured zero bytes.
+A reset-aware capture has produced Hub boot telemetry in prior approved
+runs, but it can interrupt RAM-only connectivity and must use the reviewed
+bootstrap procedure. The existing bootstrap helper has a source-pin gap;
+no receipt or bootstrap fingerprint was modified. No second blind capture
+or firmware update was performed.
