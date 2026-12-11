@@ -3290,6 +3290,15 @@ class TC001Test(unittest.TestCase):
                               report["stages"]["android_apk"]["reason"])
         observer.assert_not_called()
 
+    def test_optional_hub_usb_preserves_conflict_detection(self):
+        hub = {"port": "COM10", "serial_number": "hub", "usb_hwid": "SER=hub"}
+        self.assertEqual(tc_serial.optional_hub_usb(hub, []), "ABSENT")
+        self.assertEqual(tc_serial.optional_hub_usb(hub, [hub]), "MATCHED")
+        self.assertEqual(tc_serial.optional_hub_usb(hub, [hub, hub]), "MISMATCH")
+        self.assertEqual(tc_serial.optional_hub_usb(hub, [{**hub, "port": "COM11"}]), "MISMATCH")
+        self.assertEqual(tc_serial.optional_hub_usb(hub, [
+            {**hub, "serial_number": "other", "usb_hwid": "SER=other"}]), "MISMATCH")
+
     def test_portal_separates_single_event_from_android_and_keeps_campaign_gate(self):
         self.assertEqual(tc.HTML.count(
             "const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS'"), 1)
@@ -3987,6 +3996,28 @@ class TC001Test(unittest.TestCase):
         self.execute(report, {}, ports_override=[{"port": "COM10", "usb_hwid": "c3", "serial_number": "c3s"}])
         self.assertEqual(report["stages"]["s3_identity"]["status"], "BLOCKED")
         self.assertEqual(report["stages"]["c3_injection"]["status"], "NOT_VERIFIED")
+
+    def test_single_motion_with_wireless_hub_requires_backend_authority(self):
+        report = self.report()
+        report["execution_kind"] = "SINGLE_EVENT"
+        controller = tc.Controller()
+        c3 = {"port": "COM4", "usb_hwid": "c3", "serial_number": "c3s"}
+        s3 = {"port": "COM10", "usb_hwid": "s3", "serial_number": "s3s"}
+        fixture = {"c3": {**c3, "image_sha256": "c", "firmware_source_head": "c"},
+                   "s3": {**s3, "image_sha256": "s", "firmware_source_head": "s"},
+                   "home_id": "home", "hub_id": "hub", "installation_epoch": 1,
+                   "physical_device_id": "node", "expected_caregiver_origin": "origin"}
+        ready = {"backend": {"POSTGRES_READY": "PASS", "CAREGIVER_HTTPS_READY": "PASS"},
+                 "caregiver_home": {"caregiver_home_ready": True, "backend_origin": "origin"},
+                 "hub_ingress": {"status": "PASS"}}
+        with (patch.object(controller, "motion_readiness", return_value=ready),
+              patch.object(controller, "save"),
+              patch.object(tc, "powershell", return_value=[c3]) as hardware,
+              patch.object(tc, "backend", return_value={"authority_ready": False})):
+            with self.assertRaises(hil_auth.AuthorizationSafetyFailure):
+                controller.execute(report, fixture_override=fixture)
+        self.assertEqual(report["s3_usb_inventory"], "ABSENT")
+        hardware.assert_called_once_with("List")
 
     def test_revoked_hub_or_node_enrollment_blocks_before_injection(self):
         report = self.report()

@@ -153,3 +153,20 @@ runs, but it can interrupt RAM-only connectivity and must use the reviewed
 bootstrap procedure. The existing bootstrap helper has a source-pin gap;
 no receipt or bootstrap fingerprint was modified. No second blind capture
 or firmware update was performed.
+
+## Externally powered Hub
+
+The owner clarified that S3 was disconnected from COM10 between tests
+and operated on external power. Prior capture and inventory timestamps
+are independent snapshots. A silent capture cannot establish a radio
+failure, and later enumeration cannot establish USB availability between
+tests.
+
+Standalone portal motion now permits an absent S3 diagnostic USB endpoint.
+C3 USB identity, backend authority for the registered Hub/Home/epoch and
+Node, current fixture and authorization, and exact-key durable ACK and
+delivery checks still apply. A conflicting or relocated registered Hub
+USB identity fails closed. The campaign and physical diagnostic admission
+rules are unchanged. TC-001 host regression passed 116 tests. No new
+hardware observation was authorized or run for this change. Live radio
+recovery, backlog mode, and downstream physical acceptance remain open.

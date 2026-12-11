@@ -1186,6 +1186,19 @@ def c3_hil_readiness_evidence(lines: list[str], *, get_state_commands_sent: int,
     }
 
 
+def optional_hub_usb(board: dict, candidates: list[dict]) -> str:
+    """Classify optional diagnostic USB without accepting conflicting identity."""
+    relevant = [item for item in candidates if
+                str(item.get("port", "")).casefold() == board["port"].casefold() or
+                str(item.get("serial_number") or "").casefold() == board["serial_number"].casefold() or
+                board["serial_number"].casefold() in str(item.get("usb_hwid") or "").casefold()]
+    if not relevant:
+        return "ABSENT"
+    if len(relevant) == 1 and exact_port(board, relevant):
+        return "MATCHED"
+    return "MISMATCH"
+
+
 def run(config: dict, *, monotonic=None) -> dict:
     """Run one approved C3 injection; enumerate S3, but never open its UART.
 
@@ -1202,11 +1215,10 @@ def run(config: dict, *, monotonic=None) -> dict:
     inventory_started = clock()
     candidates = ports()
     inventory_ms = round((clock() - inventory_started) * 1000)
-    if (c3["port"] == s3["port"] or
-            not all(exact_port(board, candidates) for board in (c3, s3))):
+    if (c3["port"] == s3["port"] or not exact_port(c3, candidates) or
+            optional_hub_usb(s3, candidates) == "MISMATCH"):
         raise ValueError("TC001_VERIFIED_USB_INTERFACE_MISMATCH")
-    # Current USB descriptors are checked for both devices. Only COM4 is
-    # opened; DTR/RTS low is not represented as proof of reset safety.
+    # Only COM4 is opened. Hub delivery is verified over the application path.
     c3_stream = serial.Serial()
     c3_stream.port = c3["port"]
     c3_stream.baudrate = 115200
