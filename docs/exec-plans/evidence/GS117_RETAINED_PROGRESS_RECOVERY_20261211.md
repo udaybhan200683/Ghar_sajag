@@ -108,3 +108,12 @@ OTA0 was selected at sequence 11, and USB re-enumerated. The updater confirmed
 NVS, PHY, bootloader, partition table and OTA1 rollback bytes unchanged.
 GS-130 (133), GS-150 (1579), and updater integration (18) passed. Post-update
 radio counters and exact event recovery remain unverified.
+
+Approved runtime capture `OBSERVE-20261211T140503-29446d2e` confirmed
+OTA0, session 262, 28 retained, four event transport results and three
+retries, zero durable or health ACKs, and last authenticated Hub contact
+at C3 uptime 35901 ms. The C3 was in security phase and submitted Hellos
+on channels 6–9. Positive MAC callbacks followed the channel 6 and 7
+submissions. These callbacks lack transaction correlation and do not
+establish authenticated Hello acceptance. No Hub serial evidence or
+authenticated challenge was captured. The one-use approval was consumed.
