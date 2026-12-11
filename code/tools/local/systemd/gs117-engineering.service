@@ -8,7 +8,7 @@ Type=simple
 Environment=WSL_INTEROP=/run/WSL/1_interop
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/mnt/c/Windows/System32:/mnt/c/Windows/System32/WindowsPowerShell/v1.0
 ExecStart=/bin/bash %h/projects/Ghar_sajag_r1/code/tools/local/gs179-laptop-server.sh engineering-runtime
-Restart=on-failure
+Restart=always
 RestartSec=30
 TimeoutStopSec=200
 KillMode=mixed
