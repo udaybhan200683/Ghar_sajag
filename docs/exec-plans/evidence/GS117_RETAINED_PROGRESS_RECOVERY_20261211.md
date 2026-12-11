@@ -411,3 +411,26 @@ The trace candidate was not installed. A separate selector-only
 operation would first have to verify the existing OTA1 recovery image
 and select it, leaving OTA0 available for the diagnostic image.
 No selector operation or paired observation was attempted.
+
+### Recovery selection and diagnostic image deployment
+
+Following fresh approval in this session, the maintained selector-only
+procedure selected the independently verified OTA1 recovery image.
+Session `57a98d4458e5aa403f738911443035b1` read back the exact 4 MiB
+recovery image hash
+`487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`,
+selected OTA1 (selector copy 1, sequence 46), verified protected regions
+unchanged, and restored normal USB identity.
+
+The previously approved app-only update then installed the qualified
+Engineering diagnostic image to OTA0. Session
+`f92706660139bdcfdc19bbbe873e15a3` read back the exact 2,304,656-byte
+image, SHA-256
+`56606f9ac702d026c74c598744314b179a4829b5686c60471ff614095cfcaf99`,
+and selected OTA0 (selector copy 0, sequence 47). The updater verified
+protected regions unchanged, including the OTA1 recovery hash above,
+and restored normal USB identity.
+
+This confirms selector and flash readback, not successful application
+startup, healthy S3 radio/CloudSync, authenticated C3 rejoin or event
+delivery. Those require a separately authorized bounded observation.
