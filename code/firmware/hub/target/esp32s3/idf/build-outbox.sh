@@ -381,6 +381,9 @@ expected_cmake = {
 }
 for key, wanted in expected_cmake.items():
     require(cache.get(key) == wanted, f"CMake option {key} expected {wanted}, got {cache.get(key)}")
+require(config.get("CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS") ==
+        ("2" if profile == "engineering" else "0"),
+        "panic reboot delay does not match the selected profile")
 profile_defaults = cache.get("SDKCONFIG_DEFAULTS", "").split(";")
 shared_defaults = [str(table_csv.parent / "sdkconfig.defaults"),
                    str(table_csv.parent / "sdkconfig.defaults.outbox")]

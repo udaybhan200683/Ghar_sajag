@@ -4338,16 +4338,21 @@ class TC001Test(unittest.TestCase):
                 {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
                  "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"},
             ]
+            backtrace = "Backtrace: 0x420f1f6e:0x3fca1000 0x420d3d95:0x3fca1030"
             serial_result = {
                 "c3": ["I (1) HIL_STATE role=c3 power_mode=HIL_AWAKE_TEST_ONLY "
                        "hil_build=0 hil_control=1 physical_wake=0 runtime_live=0 sensing_live=0",
                        "HIL_OK command=GET_STATE"],
-                "s3": ["HIL_FIXTURE_STATUS state=authenticated_rejoin"],
+                "s3": ["HIL_FIXTURE_STATUS state=authenticated_rejoin"] +
+                      ["gs_hub_runtime: status"] * 80 +
+                      [backtrace, "Backtrace: unexpected payload"],
             }
             controller = tc.Controller()
             with patch.object(tc, "powershell", side_effect=[visible, serial_result]) as hardware:
                 report = controller.observe_once(approval_path=receipt, evidence_path=evidence)
             self.assertEqual(report["overall"], "PASS")
+            self.assertEqual(report["s3_panic_backtraces"], [backtrace])
+            self.assertNotIn(backtrace, report["serial_evidence"]["s3"])
             self.assertEqual(report["tc001_acceptance"], "NOT_RUN")
             self.assertEqual(report["stages"]["c3_get_state"], "PASS")
             self.assertEqual(report["stages"]["s3_fixture_status"], "PASS")

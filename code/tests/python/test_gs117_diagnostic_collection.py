@@ -345,6 +345,12 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(serial_tool.classify_radio_observation([], lines),
                          serial_tool.classify_radio_observation([], []))
 
+    def test_collector_preserves_maximum_xtensa_panic_backtrace(self):
+        backtrace = "Backtrace:" + " 0x420f1f6e:0x3fca1000" * 101 + " |<-CONTINUES"
+        lines, capture = self.collect_text(backtrace + "\r\n")
+        self.assertEqual(lines, [backtrace])
+        self.assertEqual(capture["truncated_chars"], 0)
+
     def test_twdt_headings_tasks_and_frames_keep_order_and_timestamps(self):
         text = ("E (85936) task_wdt: Task watchdog got triggered.\n"
                 "E (85936) task_wdt: The following tasks/users did not reset the watchdog in time:\n"

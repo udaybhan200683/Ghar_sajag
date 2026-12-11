@@ -1787,6 +1787,12 @@ class Controller:
                        any(marker.casefold() in line.casefold() for marker in safe_markers)][:80]
                 for role, lines in (("c3", c3), ("s3", s3))
             }
+            # Preserve address pairs beyond the general serial evidence limit.
+            report["s3_panic_backtraces"] = [
+                line for line in s3 if isinstance(line, str) and re.fullmatch(
+                    r"Backtrace:(?: 0x[0-9a-fA-F]{8}:0x[0-9a-fA-F]{8})+"
+                    r"(?: \|<-(?:CORRUPTED|CONTINUES))?", line)
+            ][:8]
             for field in ("radio_diagnostic", "serial_capture", "phase_timing"):
                 if isinstance(observed, dict) and field in observed:
                     report[field] = observed[field]

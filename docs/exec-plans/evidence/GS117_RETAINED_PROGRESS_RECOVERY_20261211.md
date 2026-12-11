@@ -490,3 +490,27 @@ The independently matched earlier ELF (SHA prefix `e37de227a`)
 maps session 291 capture address `0x420f1de2` to the same exception
 allocation abort stub. This confirms recurrence across both builds
 at the stub level. The initiating caller remains unresolved.
+
+### Owner pause and resume checkpoint
+
+The Engineering S3 profile now waits two seconds after panic output
+before reboot. The canonical build checks the configured delay for both
+Engineering and Release. The observer retains a full ESP-IDF Xtensa
+backtrace of up to 101 address pairs and preserves address-only panic
+evidence beyond the general report limit. The collector suite passed
+30 tests and the focused observer suite passed 17, including the
+maximum-depth line and report retention. These are host fixtures.
+
+One signed Engineering outbox build is running under session 75791.
+Inspect `/tmp/gs117-panic-build.log` and the existing build directory
+`20261211T162406Z-157530-tCMUQW/build` on resume. Collect its terminal
+result before restarting any build. Verify the binary digest, ELF,
+partition contract and generated panic delay. The serial helper source
+changed, so a reviewed successor to the private v33 bootstrap launcher
+is required if bootstrap is needed. Keep its old pins and receipts.
+
+No hardware action occurred at this checkpoint. The live S3 remains
+on the previously verified diagnostic deployment. Physical backtrace
+retention and timed reboot have not been demonstrated. Resume with
+build readback, then a separately authorized diagnostic fixture check.
+The actual initiating caller, root cause and fix remain open.

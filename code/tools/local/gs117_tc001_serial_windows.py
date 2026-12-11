@@ -156,7 +156,8 @@ def ports() -> list[dict[str, str]]:
 MAX_CAPTURE_LINES = 300
 MAX_CAPTURE_CHARS = 1024
 MAX_SERIAL_CHUNK = 4096
-MAX_PENDING_CHARS = 2048
+MAX_BACKTRACE_CHARS = 2304
+MAX_PENDING_CHARS = MAX_BACKTRACE_CHARS
 OBSERVATION_IO_MARGIN_SECONDS = 0.005
 GET_STATE_QUERY_INTERVAL_SECONDS = 10
 _DISCARD_PARTIAL = "\x00GS117_DISCARD_PARTIAL"
@@ -233,6 +234,8 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
             # The existing bootstrap-evidence redactor removes those fields before persistence.
             safe = re.sub(r"(?i)(\b(?:credential|secret|private[_. -]?key|session[_. -]?key|installer[_. -]?code|wifi_psk|psk|password|token|authorization|ssid|certificate|payload|authentication|encrypted[_ -]?(?:envelope|config))\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
                           r"\1[REDACTED]", safe)
+            line_limit = (MAX_BACKTRACE_CHARS if safe.startswith("Backtrace: ")
+                          else MAX_CAPTURE_CHARS)
             if capture is not None:
                 # Marker epochs are serial evidence boundaries, NOT a physical reset count.
                 # Never infer a reset by comparing two boards' uptime clocks.
@@ -243,7 +246,7 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
                             "host_received_at": host_time, "host_monotonic": received})
                     else:
                         capture["boot_markers_dropped"] += 1
-                capture["truncated_chars"] += max(0, len(safe) - MAX_CAPTURE_CHARS)
+                capture["truncated_chars"] += max(0, len(safe) - line_limit)
             if len(lines) < MAX_CAPTURE_LINES:
                 if capture is not None:
                     uptime = re.search(r"^[IWEVD]\s*\(([0-9]+)\)", safe)
@@ -251,7 +254,7 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
                         "host_received_at": host_time, "host_monotonic": received,
                         "target_uptime_ms": int(uptime[1]) if uptime else None,
                         "boot_epoch": capture["boot_epoch"]})
-                lines.append(safe[:MAX_CAPTURE_CHARS])
+                lines.append(safe[:line_limit])
             elif capture is not None:
                 capture["dropped_lines"] += 1
         elif capture is not None:
