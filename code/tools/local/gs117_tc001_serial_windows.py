@@ -75,13 +75,14 @@ C3_REVIEWED_UPDATES = {
     },
     # Clean ESP-IDF 6.0.3 C3 candidate from reviewed source 18c14cd,
     # including d96337e rejoin recovery and the approved 30/120/1800 s policy.
-    # The prior guarded update selected 8efd7cb6 into OTA1; this baseline keeps
-    # that exact image as the rollback application. inspect() still verifies
-    # live selector, rollback app, bootloader and partition-table fingerprints.
+    # The prior guarded update selected 8efd7cb6 into OTA1. The rollback
+    # fingerprint is the full 1.92 MiB OTA slot readback (including erased
+    # padding), not the standalone application image digest. inspect() still
+    # verifies live selector, rollback app, bootloader and partition-table.
     "cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e": {
         "installed": {
             "active_slot": 1,
-            "rollback_slot_sha256": "8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73",
+            "rollback_slot_sha256": "84f0537ddc96e19679f29cc26684e611eb84176af3a471c58be2382e45a318f8",
             "bootloader_sha256": "65a208754270687749b53c75a4c1c32df84d5106ec133eac560879881f26a659",
             "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
         },

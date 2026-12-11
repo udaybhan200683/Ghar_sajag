@@ -4601,7 +4601,7 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
             "cac936c53c0b2a50960d8ce9ef9a33ba2968c596122017940ab1001b3c8e440e"]
         self.assertEqual(reviewed["installed"], {
             "active_slot": 1,
-            "rollback_slot_sha256": "8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73",
+            "rollback_slot_sha256": "84f0537ddc96e19679f29cc26684e611eb84176af3a471c58be2382e45a318f8",
             "bootloader_sha256": "65a208754270687749b53c75a4c1c32df84d5106ec133eac560879881f26a659",
             "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
         })
