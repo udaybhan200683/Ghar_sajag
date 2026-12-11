@@ -60,6 +60,17 @@ struct SessionRecoveryPolicy {
                final_transmissions >= 4 && now - first_final >= window_ms;
     }
 
+    // A Hub rejects a replayed/stale Hello without a challenge. In that
+    // state there is no Final transmission to drive ambiguity_expired(), so
+    // the Node must advance its durable session after a bounded no-challenge
+    // window while continuing its normal channel scan.
+    static bool no_challenge_expired(std::int64_t now, std::int64_t hello_started,
+                                     bool challenge_seen,
+                                     std::int64_t window_ms) {
+        return !challenge_seen && hello_started >= 0 && now >= hello_started &&
+               window_ms > 0 && now - hello_started >= window_ms;
+    }
+
     static std::int64_t next_ambiguity_window(std::int64_t current_ms) {
         return std::min(current_ms * 2, maximum_ambiguity_window_ms);
     }

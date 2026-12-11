@@ -684,10 +684,12 @@ bool send_rejoin_message(const NodeSecurityLink::Outbound& outbound,
     }
     const bool delivered = send_security_message(outbound, wait_for_callback, submitted_to_radio);
 #if GS_HIL_CONTROL && !GS_HIL_BUILD && !GS_BAT_C8_PHYSICAL_WAKE
-    ESP_LOGI(kTag, "GS117_DEV_REJOIN kind=%u channel=%u delivered=%d challenge_pinned=%d",
+    const char* outcome = !delivered ? "send_not_accepted" :
+        wait_for_callback ? "mac_callback_positive" : "submitted_only";
+    ESP_LOGI(kTag, "GS117_DEV_REJOIN kind=%u channel=%u outcome=%s challenge_pinned=%d",
              static_cast<unsigned>(outbound.message.kind),
              static_cast<unsigned>(g_radio_channel.load(std::memory_order_acquire)),
-             delivered, discovery.candidate_pinned());
+             outcome, discovery.candidate_pinned());
 #endif
     return delivered;
 }
@@ -743,6 +745,7 @@ void owner_task(void*) {
     Milliseconds rejoin_started_ms = monotonic_ms();
     Milliseconds final_started_ms = -1;
     Milliseconds ambiguity_window_ms = kInitialAmbiguityWindowMs;
+    Milliseconds no_challenge_window_ms = kInitialAmbiguityWindowMs;
     unsigned final_transmissions = 0;
     unsigned security_retry_stage = 0;
     Milliseconds next_security_retry_ms = monotonic_ms() +
@@ -826,6 +829,49 @@ void owner_task(void*) {
                 next_security_retry_ms = security_now +
                     rejoin_retry_delay(security_retry_stage++, security_link.session());
             }
+        }
+        // A Hub reboot may leave the Node running with the same session the
+        // Hub has already committed. The Hub correctly rejects that replayed
+        // session before issuing a challenge, so the final-message ambiguity
+        // path below can never advance it. After the existing bounded
+        // no-challenge window, advance the durable Node session and retry the
+        // normal authenticated Hello. The window grows exponentially while
+        // the Hub is unreachable, bounding NVS writes. This does not relax Hub replay
+        // protection or replace the enrolled identity/key.
+        if (last_outbound &&
+            last_outbound->message.kind == security::wire::Kind::RejoinHello &&
+            SessionRecoveryPolicy::no_challenge_expired(
+                security_now, rejoin_started_ms, security_link.challenge_seen(),
+                no_challenge_window_ms)) {
+            const auto previous_session = security_link.session();
+            const auto next_session = allocate_nvs_session_id();
+            channel_discovery.begin_rejoin();
+            if (!next_session || !security_link.start_rejoin(
+                    *next_session, security_link.rejoin_version())) {
+                ESP_LOGE(kTag, "Rejoin session refresh failed closed");
+                vTaskDelete(nullptr);
+                return;
+            }
+            g_session_id = *next_session;
+            last_outbound = security_link.initial_message();
+            if (!last_outbound) {
+                ESP_LOGE(kTag, "Rejoin session refresh produced no authenticated Hello");
+                vTaskDelete(nullptr);
+                return;
+            }
+            ESP_LOGW(kTag,
+                     "No authenticated rejoin challenge; advancing durable session old=%llu new=%llu",
+                     static_cast<unsigned long long>(previous_session),
+                     static_cast<unsigned long long>(*next_session));
+            (void)send_rejoin_message(*last_outbound, channel_discovery);
+            rejoin_started_ms = security_now;
+            final_started_ms = -1;
+            final_transmissions = 0;
+            security_retry_stage = 0;
+            next_security_retry_ms = security_now +
+                rejoin_retry_delay(security_retry_stage++, security_link.session());
+            no_challenge_window_ms = SessionRecoveryPolicy::next_ambiguity_window(
+                no_challenge_window_ms);
         }
         if (SessionRecoveryPolicy::ambiguity_expired(
                 security_now, final_started_ms, final_transmissions,
@@ -913,6 +959,7 @@ void owner_task(void*) {
     Milliseconds rejoin_final_started_ms = -1;
     Milliseconds rejoin_next_attempt_ms = -1;
     Milliseconds rejoin_ambiguity_window_ms = kInitialAmbiguityWindowMs;
+    Milliseconds rejoin_no_challenge_window_ms = kInitialAmbiguityWindowMs;
     unsigned rejoin_final_transmissions = 0;
     unsigned rejoin_retry_stage = 0;
     Milliseconds security_callback_settle_until_ms = -1;
@@ -1058,6 +1105,7 @@ void owner_task(void*) {
                 outstanding_health_sequence.reset();
                 rejoin_outbound.reset();
                 rejoin_ambiguity_window_ms = kInitialAmbiguityWindowMs;
+                rejoin_no_challenge_window_ms = kInitialAmbiguityWindowMs;
                 health_cadence.observe_authenticated_contact(now);
                 runtime.set_outage_profile(false, now);
                 ack_listening.authenticated_progress();
@@ -1076,7 +1124,47 @@ void owner_task(void*) {
                             rejoin_retry_delay(rejoin_retry_stage++, security_link.session());
                     }
                 }
-                if (SessionRecoveryPolicy::ambiguity_expired(
+                if (rejoin_outbound &&
+                    rejoin_outbound->message.kind == security::wire::Kind::RejoinHello &&
+                    SessionRecoveryPolicy::no_challenge_expired(
+                        now, rejoin_candidate_started_ms,
+                        security_link.challenge_seen(),
+                        rejoin_no_challenge_window_ms)) {
+                    const auto candidate = allocate_nvs_session_id();
+                    channel_discovery.begin_rejoin();
+                    if (!candidate || !security_link.start_rejoin(
+                            *candidate, security_link.rejoin_version())) {
+                        ESP_LOGE(kTag,
+                                 "No-challenge session recovery failed closed");
+                        vTaskDelete(nullptr);
+                        return;
+                    }
+                    g_session_id = *candidate;
+                    rejoin_outbound = security_link.initial_message();
+                    if (!rejoin_outbound) {
+                        ESP_LOGE(kTag,
+                                 "No-challenge recovery produced no authenticated Hello");
+                        vTaskDelete(nullptr);
+                        return;
+                    }
+                    (void)send_rejoin(*rejoin_outbound);
+                    ESP_LOGW(kTag,
+                             "No authenticated rejoin challenge; advancing durable session session=%llu next_window_ms=%lld",
+                             static_cast<unsigned long long>(*candidate),
+                             static_cast<long long>(
+                                 SessionRecoveryPolicy::next_ambiguity_window(
+                                     rejoin_no_challenge_window_ms)));
+                    rejoin_candidate_started_ms = now;
+                    rejoin_final_started_ms = -1;
+                    rejoin_final_transmissions = 0;
+                    rejoin_retry_stage = 0;
+                    rejoin_next_attempt_ms = now +
+                        rejoin_retry_delay(rejoin_retry_stage++,
+                                           security_link.session());
+                    rejoin_no_challenge_window_ms =
+                        SessionRecoveryPolicy::next_ambiguity_window(
+                            rejoin_no_challenge_window_ms);
+                } else if (SessionRecoveryPolicy::ambiguity_expired(
                         now, rejoin_final_started_ms, rejoin_final_transmissions,
                         rejoin_ambiguity_window_ms)) {
                     const auto candidate = allocate_nvs_session_id();
@@ -1469,6 +1557,7 @@ void owner_task(void*) {
             rejoin_final_started_ms = -1;
             rejoin_final_transmissions = 0;
             rejoin_retry_stage = 0;
+            rejoin_no_challenge_window_ms = kInitialAmbiguityWindowMs;
             rejoin_next_attempt_ms = now +
                 rejoin_retry_delay(rejoin_retry_stage++, security_link.session());
             first_event_attempt_ms = -1;
@@ -2087,6 +2176,11 @@ void owner_task(void*) {
             if (!security_link.pinned_v2() && !security_link.challenge_seen() &&
                 security_link.rejoin_version() == 2)
                 consider_security(rejoin_candidate_started_ms + SessionRecoveryPolicy::v2_fallback_ms);
+            if (rejoin_outbound &&
+                rejoin_outbound->message.kind == security::wire::Kind::RejoinHello &&
+                !security_link.challenge_seen())
+                consider_security(rejoin_candidate_started_ms +
+                                  rejoin_no_challenge_window_ms);
             if (rejoin_final_started_ms >= 0 && rejoin_final_transmissions >= 4)
                 consider_security(rejoin_final_started_ms + rejoin_ambiguity_window_ms);
         }

@@ -67,6 +67,24 @@ int main() {
         require(!stale.accept(*hello, &reason) &&
                 reason == HubRejoin::HelloResult::StaleSession,
                 "Hub did not report the persisted session floor");
+        NodeRejoin stale_floor_node(crypto, binding, 2);
+        const auto stale_floor_hello = stale_floor_node.begin();
+        require(stale_floor_hello.has_value() &&
+                !stale.accept(*stale_floor_hello, &reason) &&
+                reason == HubRejoin::HelloResult::StaleSession,
+                "replayed persisted Hello must be rejected before challenge");
+        NodeRejoin recovered_session_node(crypto, binding, 3);
+        HubRejoin recovered_session_hub(crypto, binding, 2);
+        const auto recovered_hello = recovered_session_node.begin();
+        const auto recovered_challenge = recovered_hello
+            ? recovered_session_hub.accept(*recovered_hello, &reason) : std::nullopt;
+        const auto recovered_final = recovered_challenge
+            ? recovered_session_node.accept(*recovered_challenge) : std::nullopt;
+        const auto recovered_ack = recovered_final
+            ? recovered_session_hub.confirm(*recovered_final) : std::nullopt;
+        require(recovered_ack.has_value() && recovered_session_node.commit(*recovered_ack) &&
+                recovered_session_node.session_salt() == recovered_session_hub.session_salt(),
+                "higher durable session must recover after pre-challenge stale rejection");
         auto foreign_binding = binding;
         foreign_binding.home_id = "other-home";
         HubRejoin foreign(crypto, foreign_binding, 1);
@@ -240,6 +258,16 @@ int main() {
                 !SessionRecoveryPolicy::may_fallback(false, true, 2, 30000) &&
                 !SessionRecoveryPolicy::may_fallback(false, false, 2, 29999),
                 "v2 downgrade policy failed");
+        require(!SessionRecoveryPolicy::no_challenge_expired(179999, 0, false, 180000) &&
+                SessionRecoveryPolicy::no_challenge_expired(180000, 0, false, 180000) &&
+                !SessionRecoveryPolicy::no_challenge_expired(360000, 0, true, 180000) &&
+                !SessionRecoveryPolicy::no_challenge_expired(179999, 180000, false, 180000) &&
+                SessionRecoveryPolicy::no_challenge_expired(360000, 180000, false, 180000),
+                "no-challenge recovery must advance only after its bounded Hello window");
+        require(SessionRecoveryPolicy::next_ambiguity_window(180000) == 360000 &&
+                SessionRecoveryPolicy::next_ambiguity_window(1800000) == 3600000 &&
+                SessionRecoveryPolicy::next_ambiguity_window(3600000) == 3600000,
+                "no-challenge session refresh must back off exponentially to a one-hour cap");
         require(!SessionRecoveryPolicy::ambiguity_expired(180000, -1, 8, 180000) &&
                 !SessionRecoveryPolicy::ambiguity_expired(179999, 0, 4, 180000) &&
                 !SessionRecoveryPolicy::ambiguity_expired(180000, 0, 3, 180000) &&
