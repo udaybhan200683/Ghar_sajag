@@ -380,3 +380,21 @@ passed 240/240, including rejection of a mismatched helper. The consumed
 reboot launcher, older launchers, grants and receipts were preserved.
 The guarded ingress route and context preflight passed. Deployment and
 paired observation remain separate hardware authorization gates.
+
+### Signed Engineering S3 candidate qualification
+
+The original canonical ESP-IDF 6.0.3 build and GS-150 run completed
+without restart. GS-150 passed 1,579 host checks and the authenticated
+rejoin host check passed. The signed Engineering ESP32-S3 image is
+2,304,656 bytes, SHA-256
+`56606f9ac702d026c74c598744314b179a4829b5686c60471ff614095cfcaf99`.
+The build was started on base 003dfe95 with the adapter trace later
+committed in 4a18ea9. The binary contains that RejoinAck submission
+marker with unknown callback attribution. The generated partition
+check passed with two 4 MiB OTA slots at 0x20000 and 0x420000, a
+4 MiB outbox at 0x820000 and 256 KiB state at 0xC20000.
+Artifact directory is the canonical outbox Engineering run
+`20261211T152436Z-141008-L0gGoX/build`. Preflight and guarded ingress
+passed. This is build qualification. Live partition and rollback
+checks belong to the reviewed app-only updater. No hardware was
+accessed and no reliable paired observation trigger was established.
