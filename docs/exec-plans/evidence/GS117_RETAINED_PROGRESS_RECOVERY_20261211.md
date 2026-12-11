@@ -34,3 +34,22 @@ The S3 capture did not establish its actual channel or observe a correlated
 Hello. The first observed failure in the follow-up was at radio/rejoin,
 before any evidence of durable event admission. Channel mismatch and
 individual retained keys remain unverified. No stimulus or flash occurred.
+
+## Canonical Engineering deployment
+
+The 941,824-byte candidate omitted GS_HIL_CONTROL according to the adapter
+compiler command. A clean build at 42e7375 with GS_HIL_CONTROL enabled and
+GS_HIL_BUILD disabled produced version `42e7375-gs117-ack-progress` with
+ESP-IDF 6.0.3. The 965,824-byte app fits both OTA slots and its checksum,
+validation hash and ELF provenance passed. Application SHA-256 is
+`4573f9cd6a73dd67401fc65176cde9a0cdf36ef2d43daa8fb49956603430f351`.
+ELF SHA-256 is
+`16186d86db7b6b61b704da92723b7005ad116de64b39afcb53c299ee6c531db3`.
+
+The registered COM4 updater matched its live rollback baseline against
+the previous full-slot readback before writing. Session
+`37102333531612ab79a993168b22b61a` verified the app readback, selected
+OTA1 at sequence 10, confirmed the protected regions and OTA0 rollback
+image byte-identical, and observed normal USB re-enumeration. The 18 focused
+updater integration tests passed. Runtime boot health, authenticated rejoin,
+retained-event delivery and APK display still require post-update observation.

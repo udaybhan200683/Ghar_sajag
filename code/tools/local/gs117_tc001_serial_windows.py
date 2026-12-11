@@ -65,6 +65,16 @@ def application_update_profile(target):
 # GS-D034 evidence policy: match reviewed hardware and rollback bytes.
 # NVS is compared within the write transaction because normal boots update it.
 C3_REVIEWED_UPDATES = {
+    # Canonical 42e7375 Engineering build with GS_HIL_CONTROL enabled.
+    # Baseline comes from the verified full OTA0 readback of deployment 3957997.
+    "4573f9cd6a73dd67401fc65176cde9a0cdf36ef2d43daa8fb49956603430f351": {
+        "installed": {
+            "active_slot": 0,
+            "rollback_slot_sha256": "c7fb7562f7bd42acb9ef0ac3e898cd668ea171b72320ae58f48e1f3d4cd38b82",
+            "bootloader_sha256": "65a208754270687749b53c75a4c1c32df84d5106ec133eac560879881f26a659",
+            "partition_table_sha256": "219614d3586ae564ce51dfc462e6e7773b590abe41048a10bc513e1a7d799469",
+        },
+    },
     "8efd7cb67d1cf98cef19271b905641b94117fa3c5e41cdaa9eeb1312814f7e73": {
         "installed": {
             "active_slot": 0,
