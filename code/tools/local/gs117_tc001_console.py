@@ -521,6 +521,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
     if action == "Observe":
         payload.update({"query_s3_status": True, "s3_boot_reset": False,
                         "observation_seconds": fixture.get("observation_seconds", 10)})
+        if "c3_status_interval_seconds" in fixture:
+            payload["c3_status_interval_seconds"] = fixture["c3_status_interval_seconds"]
     if action == "ObserveS3":
         payload["s3"] = fixture["s3"]
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()

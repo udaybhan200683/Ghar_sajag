@@ -1569,6 +1569,24 @@ class TC001Test(unittest.TestCase):
         self.assertEqual(payload['s3']['serial_number'], 'E0:72:A1:D3:8D:34')
         self.assertEqual(payload['observation_seconds'], 30)
 
+    def test_paired_payload_forwards_on_demand_status_interval(self):
+        fixture = {
+            "c3": {"port": "COM4", "usb_hwid": "c3-exact", "serial_number": "c3"},
+            "s3": {"port": "COM10", "usb_hwid": "s3-exact", "serial_number": "s3"},
+            "observation_seconds": 60,
+        }
+        with (patch.object(tc.subprocess, "check_output", return_value="observer.py"),
+              patch.object(tc.subprocess, "run",
+                           return_value=SimpleNamespace(stdout="{}", returncode=0)) as run):
+            tc.powershell("Observe", fixture)
+            default_payload = json.loads(base64.b64decode(run.call_args.args[0][-1].split('"')[-2]))
+            tc.powershell("Observe", dict(fixture, c3_status_interval_seconds=15))
+            payload = json.loads(base64.b64decode(run.call_args.args[0][-1].split('"')[-2]))
+        self.assertNotIn("c3_status_interval_seconds", default_payload)
+        self.assertEqual(payload["c3_status_interval_seconds"], 15)
+        self.assertEqual(payload["observation_seconds"], 60)
+        self.assertFalse(payload["s3_boot_reset"])
+
     def test_windows_helper_preserves_specific_failure_before_exit_status(self):
         for output, reason in ((json.dumps({'error': 'TC001_ANDROID_SETTINGS_NAVIGATION_NOT_FOUND'}),
                 'TC001_ANDROID_SETTINGS_NAVIGATION_NOT_FOUND'),
