@@ -4325,6 +4325,21 @@ class TC001Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
                 tc.read_only_observe_approval(receipt)
 
+    def test_current_consolidated_jira_approval_accepts_only_read_only_receipt_scope(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "approval.json"
+            approval = self._write_read_only_observation_approval(receipt)
+            approval["approval_ref"] = tc.CONSOLIDATED_SCOPE_APPROVAL_REF
+            receipt.write_text(json.dumps(approval)); receipt.chmod(0o600)
+            self.assertEqual(tc.read_only_observe_approval(receipt), approval)
+
+            approval["motion_injection_authorized"] = True
+            receipt.write_text(json.dumps(approval)); receipt.chmod(0o600)
+            with patch.object(tc, "powershell") as hardware:
+                with self.assertRaisesRegex(ValueError, "scope_or_identity_mismatch"):
+                    tc.Controller().observe_once(approval_path=receipt)
+                hardware.assert_not_called()
+
     def test_passive_s3_receipt_never_selects_c3(self):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "approval.json"

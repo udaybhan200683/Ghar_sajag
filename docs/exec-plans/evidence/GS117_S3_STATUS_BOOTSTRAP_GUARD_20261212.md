@@ -248,3 +248,26 @@ signing/deployment and proceed to paired recovery/event observation. No
 authenticated rejoin, retained-key status, C3 retirement, backend/API/APK
 delivery or S3 crash-root-cause result is established by this deployment.
 GS-117 remains In Progress.
+
+## 2026-12-12 — bind current approved scope to existing observer receipt
+
+The maintained observer previously accepted only historical fixed approval
+references, all of which are now present in the consumed-receipt archive. Added
+`GS-117#12287` as a permitted reference for the existing exact read-only paired
+observation scope (COM4 GET_STATE plus COM10 FIXTURE_STATUS, one serial-open,
+reset risk accepted, reset-safe UART false, motion injection false). No new
+scope, receipt, activation, motion permission or reset permission was created.
+The scope validator still rejects a receipt that enables motion injection or
+changes identity/reset constraints. Regression `test_current_consolidated_jira_approval_accepts_only_read_only_receipt_scope`
+passed; the focused console suite passed 242/242. The existing source-bound
+bootstrap review was rerun because the controller is one of its reviewed
+sources and returned receipt
+`2e4e55f96a690535704dfc2efe0cdceaa9a853365b281dcd9a2e7ae9f361250a`.
+
+This only lets the existing owner-managed receipt flow bind a new receipt to
+the already approved Jira scope. The private one-use receipt is still absent
+and must be issued through that owner-managed process; all earlier accepted
+receipt references, including the 2026-12-12 paired-diagnostics reference,
+are consumed. The expired HIL policy, missing motion-event grant, and
+unavailable approved RSA-3072 image signer remain unchanged. No hardware was
+opened for observation and no new motion command was sent.

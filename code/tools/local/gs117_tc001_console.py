@@ -41,6 +41,7 @@ TRACE_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-installed-s3-trace
 REACHABILITY_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-reachability-observe"
 POST_UPDATE_RETAINED_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-post-update-retained-observe"
 PAIRED_DIAGNOSTIC_OBSERVATION_REF = "owner-chat-approval-2026-12-12-gs117-paired-diagnostics"
+CONSOLIDATED_SCOPE_APPROVAL_REF = "GS-117#12287"
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
 PAIRED_RETAINED_OBSERVATION_REF = "owner-chat-approval-gs117-retained-queue-observe"
 PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-2-observe"
@@ -125,6 +126,7 @@ def read_only_observe_approval(path: Path) -> dict:
             approval.get("profile") != "GS179_TEST_ONLY" or
             approval.get("approval_ref") not in (
                 "owner-chat-approval-2026-10-26-read-only-observe",
+                CONSOLIDATED_SCOPE_APPROVAL_REF,
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
                 "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation",
                 PAIRED_DIAGNOSTIC_OBSERVATION_REF,

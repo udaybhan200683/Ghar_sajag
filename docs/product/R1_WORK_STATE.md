@@ -14263,3 +14263,13 @@ activate private policy/receipt files or provide signing material. No policy,
 ledger or receipt was created, edited, reset or reused. See
 `docs/exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md` for the
 exact owner-managed actions and full hashes. GS-117 remains In Progress.
+
+The observer now accepts current owner approval `GS-117#12287` only for the
+existing fixed read-only paired receipt scope; it still requires an owner-
+issued one-use receipt and rejects motion injection in that receipt. The prior
+paired-diagnostics receipt was consumed. Regression and console suite passed
+242/242; source-bound bootstrap review receipt
+`2e4e55f96a690535704dfc2efe0cdceaa9a853365b281dcd9a2e7ae9f361250a` recorded
+after this controller change. No authorization artifact or ledger was issued
+or changed. The expired HIL policy, absent one-use motion grant and unavailable
+approved C3 image signer remain blockers.

@@ -1715,3 +1715,13 @@ the already approved protected RSA-3072 image signer. After those are active,
 verify S3 runtime through the capability-gated observer, sign/deploy the exact
 C3 artifact, correlate rejoin and original EventKey ACK/retirement, and resume
 TC-001. Keep GS-117 In Progress. Do not repeat S3 deployment or selector work.
+
+The controller's fixed read-only observer approval list now includes current
+owner scope `GS-117#12287`, with the existing COM4/COM10 identities, serial-open
+reset-risk acceptance and `motion_injection_authorized=false` unchanged. New
+regression passed in the 242/242 console suite, and the source-bound bootstrap
+review returned `2e4e55f96a690535704dfc2efe0cdceaa9a853365b281dcd9a2e7ae9f361250a`.
+This reference binding does not issue a receipt or activate HIL policy. All
+previous accepted one-use observation references, including paired diagnostics,
+are consumed. Owner-managed activation and a new receipt remain required; the
+separate motion grant and approved C3 signing service/key path are also absent.
