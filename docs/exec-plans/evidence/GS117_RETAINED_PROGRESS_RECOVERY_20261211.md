@@ -562,3 +562,21 @@ outbox and state partitions. An app-only deployment is ineligible.
 The inspection left the board in download mode and wrote no flash.
 Panic testing remains pending a compatible separate fixture or a
 separately reviewed provisioning plan that accounts for existing data.
+
+### First-install review for COM12
+
+ROM security readback on the replacement MAC `7C:4F:AD:B5:F2:DC`
+reported Secure Boot and Flash Encryption disabled. A private 16 MiB
+factory readback was started under the existing read-only scope.
+Restoration has not been exercised.
+
+The first-device provisioning SOP is draft and non-executable.
+The S3 bring-up README specifies private backup and explicit flash
+ranges, but does not provide independent enrollment or a controlled
+panic test for this board. The exact panic candidate was built for the
+incident pair. Its signed TEST_ONLY configuration and security paths
+bind the incident Hub ID and Home. It cannot qualify as an independently
+configured fixture under the existing procedure. No flash write,
+credential issuance or panic test was performed. Resolve the need for
+an independently scoped diagnostic build and reviewed panic procedure
+before requesting write consent.
