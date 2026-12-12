@@ -131,3 +131,18 @@ The writer verified protected regions unchanged and the registered USB
 identity re-enumerated. Recovery application startup remains unverified.
 Confirm startup through a reviewed runtime observation before deploying the
 existing OTA0 candidate.
+
+## Consolidated authorization follow-up
+
+The owner approved the consolidated GS-117 hardware/signing scope. The
+established runtime-bootstrap source review was run before opening COM10 and
+failed closed with
+`engineering_bootstrap_embedded_serial_helper_pin_changed`. The protected
+v33 launcher pins an older serial helper. No COM port was opened by this
+attempt. The already approved OTA1 selector operation is complete. The
+remaining prerequisite is a reviewed successor launcher/helper binding through
+the existing protected process. Do not edit the protected v33 artifact or
+bypass the pin. After the review admits the existing observer, continue the
+approved bounded startup observation, then the S3 app-only update and C3
+signing/deployment procedures. Preserve separate operation guards and
+artifacts.
