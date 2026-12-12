@@ -514,3 +514,16 @@ on the previously verified diagnostic deployment. Physical backtrace
 retention and timed reboot have not been demonstrated. Resume with
 build readback, then a separately authorized diagnostic fixture check.
 The actual initiating caller, root cause and fix remain open.
+
+### 2026-12-12 candidate readback
+
+The existing build directory contains a valid ESP32-S3 application of
+2,304,736 bytes with SHA-256
+`6059677c53c0209f5b5a8075407490dc1162a3cb2bc5693ef7942bdbd6cd7a93`.
+The embedded ELF digest matches the saved ELF
+`bf56f0d79363c667ecd509dde00e433fb61204c247f18229f012e22b0d919752`.
+Decoded partitions match the 4 MiB OTA slots, 4 MiB outbox and 256 KiB
+state contract. Generated configuration confirms the two-second panic
+reboot delay with C++ exceptions and core dumps disabled. The original
+temporary wrapper log is unavailable. Physical fixture validation and
+the initiating exception caller remain open.
