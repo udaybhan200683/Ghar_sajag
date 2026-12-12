@@ -120,6 +120,14 @@ void test_node_modules() {
     const auto admitted_second = bounded.record(gs::EventKind::Motion, "room", 2, 0);
     check(admitted_first && admitted_second && !bounded.can_admit_motion(),
           "full retained store rejects motion even when radio has space");
+    check(bounded.motion_admission_blocks() == gs::node::NodeRuntime::StoreCapacity,
+          "admission diagnostics distinguish retained-store exhaustion");
+    gs::node::NodeRuntime radio_limited("node-radio-capacity", 7, 8, 4);
+    for (int i = 0; i < 3; ++i)
+        check(radio_limited.record(gs::EventKind::Motion, "room", i + 1, 0).has_value(),
+              "ordinary motion uses unreserved radio slots");
+    check(radio_limited.motion_admission_blocks() == gs::node::NodeRuntime::RadioCapacity,
+          "admission diagnostics distinguish the radio priority reserve");
     check(bounded.acknowledge(*admitted_first, gs::AckClass::Durable) &&
           bounded.can_admit_motion(), "durable retirement restores motion capacity");
 

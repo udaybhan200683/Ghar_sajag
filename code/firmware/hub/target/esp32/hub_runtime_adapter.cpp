@@ -37,6 +37,7 @@
 #endif
 
 #include "esp_event.h"
+#include "esp_app_desc.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -278,6 +279,49 @@ std::unique_ptr<S3AuthenticatedTimeRandomSource> g_gs40_test_random;
 std::unique_ptr<AuthenticatedHubTimeProvider> g_gs40_test_time;
 std::unique_ptr<Gs40TestOnlyMaterialSource> g_gs40_test_material;
 std::unique_ptr<Gs40TestOnlyAuthorityLeaseVerifier> g_gs40_test_authority_verifier;
+std::atomic<bool> g_gs117_status_requested{false};
+std::atomic<TaskHandle_t> g_gs117_status_console_task{nullptr};
+
+void gs117_status_console_task(void*) {
+    std::array<char, 32> line{};
+    std::size_t used = 0;
+    // Reuse the observer's existing read-only S3 command gate. The normal
+    // fixture control task is absent in this TEST_ONLY profile, so advertise
+    // only the status operation this task actually accepts.
+    ESP_LOGI(kTag, "HIL_FIXTURE_READY protocol=1 commands=FIXTURE_STATUS");
+    ESP_LOGI(kTag, "GS117_STATUS_READY commands=FIXTURE_STATUS only");
+    for (;;) {
+        const int value = std::fgetc(stdin);
+        if (value == EOF) {
+            clearerr(stdin);
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+        const char ch = static_cast<char>(value);
+        if (ch == '\r') continue;
+        if (ch == '\n') {
+            if (used == 14U && std::memcmp(line.data(), "FIXTURE_STATUS", 14U) == 0) {
+                g_gs117_status_requested.store(true, std::memory_order_release);
+                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000)) == 0)
+                    ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=owner_snapshot_timeout");
+                else {
+                    ESP_LOGI(kTag, "HIL_FIXTURE_STATUS state=runtime_snapshot");
+                    ESP_LOGI(kTag, "HIL_OK command=FIXTURE_STATUS");
+                }
+            } else if (used != 0) {
+                ESP_LOGW(kTag, "HIL_ERROR unknown_read_only_command");
+            }
+            line.fill('\0');
+            used = 0;
+        } else if (used < line.size() - 1U) {
+            line[used++] = ch;
+        } else {
+            ESP_LOGW(kTag, "HIL_ERROR command_too_long");
+            line.fill('\0');
+            used = 0;
+        }
+    }
+}
 
 struct CloudAuthorityRefreshContext {
     Gs40TestOnlyMaterialSource* material{nullptr};
@@ -1629,6 +1673,43 @@ void secure_owner_task(void*) {
     for (;;) {
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
         drain_gs117_receive_diagnostics();
+        if (g_gs117_status_requested.exchange(false, std::memory_order_acq_rel)) {
+            wifi_ap_record_t ap{};
+            const auto association = esp_wifi_sta_get_ap_info(&ap);
+            std::uint8_t channel = 0;
+            wifi_second_chan_t secondary{};
+            const auto channel_result = esp_wifi_get_channel(&channel, &secondary);
+            esp_now_peer_num_t peer_counts{};
+            const auto peer_result = esp_now_get_peer_num(&peer_counts);
+            std::uint64_t fs_total = 0;
+            std::uint64_t fs_used = 0;
+            const bool fs_ok = outbox_storage.filesystem_usage(fs_total, fs_used);
+            ESP_LOGI(kTag,
+                "HIL_STATE role=hub status=on_demand boot_id=%08x firmware=%s uptime_ms=%llu reset_reason=%d wifi_associated=%d wifi_error=%s wifi_channel=%u radio_channel=%u radio_read=%s esp_now_ready=%d peer_count=%u peer_read=%s security_queue=%u data_queue=%u control_queue=%u health_queue=%u enrolled_ready=%u outbox_records=%llu backend_completed=%u filesystem_used_bytes=%llu filesystem_total_bytes=%llu filesystem_read=%s admission_open=%d fota_active=%d cloud_task=%d security_owner_alive=1 owner_stack_min=%u heap=%u largest_heap=%u minimum_heap=%u",
+                static_cast<unsigned>(g_gs117_diagnostic_boot_id), esp_app_get_description()->version,
+                static_cast<unsigned long long>(esp_timer_get_time() / 1000),
+                static_cast<int>(esp_reset_reason()), association == ESP_OK,
+                esp_err_to_name(association), static_cast<unsigned>(ap.primary),
+                static_cast<unsigned>(channel), esp_err_to_name(channel_result),
+                peer_result == ESP_OK, static_cast<unsigned>(peer_counts.total_num),
+                esp_err_to_name(peer_result), static_cast<unsigned>(uxQueueMessagesWaiting(g_security_queue)),
+                static_cast<unsigned>(uxQueueMessagesWaiting(g_data_queue)),
+                static_cast<unsigned>(uxQueueMessagesWaiting(g_control_queue)),
+                static_cast<unsigned>(uxQueueMessagesWaiting(g_health_queue)),
+                static_cast<unsigned>(authorized.size()),
+                static_cast<unsigned long long>(durable_outbox.record_count()),
+                static_cast<unsigned>(durable_outbox.backend_completed_count()),
+                static_cast<unsigned long long>(fs_used),
+                static_cast<unsigned long long>(fs_total), fs_ok,
+                runtime.durable_admission_open(),
+                fota_guard.active(), cloud_task_handle != nullptr,
+                static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+            const auto console_task = g_gs117_status_console_task.load(std::memory_order_acquire);
+            if (console_task != nullptr) xTaskNotifyGive(console_task);
+        }
 #endif
         if (security_link.faulted()) {
             ESP_LOGE(kTag, "Hub security owner faulted; refusing event admission");
@@ -2590,6 +2671,7 @@ esp_err_t start_runtime_adapter() {
                  esp_err_to_name(result));
         return result;
     }
+    if (std::setvbuf(stdin, nullptr, _IONBF, 0) != 0) return ESP_FAIL;
 #endif
     g_data_queue = xQueueCreateStatic(kDataQueueDepth, sizeof(ReceivedFrame),
                                       g_data_storage.data(), &g_data_queue_state);
@@ -2692,6 +2774,15 @@ esp_err_t start_runtime_adapter() {
 #endif
         return ESP_ERR_NO_MEM;
     }
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    TaskHandle_t status_task = nullptr;
+    if (xTaskCreate(gs117_status_console_task, "gs117_status", 3072, nullptr, 4,
+                    &status_task) == pdPASS) {
+        g_gs117_status_console_task.store(status_task, std::memory_order_release);
+    } else {
+        ESP_LOGW(kTag, "GS117 on-demand status console unavailable; product owner remains active");
+    }
+#endif
     return ESP_OK;
 }
 

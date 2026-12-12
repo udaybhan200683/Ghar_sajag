@@ -53,6 +53,25 @@ class RadioTests(unittest.TestCase):
         self.assertRegex(result.stdout, r"GS117 RADIO DIAGNOSTICS checks=[1-9][0-9]* PASS")
         print(result.stdout.strip())
 
+    def test_s3_status_snapshot_uses_the_existing_read_only_fixture_command(self):
+        hub = (ROOT / "firmware/hub/target/esp32/hub_runtime_adapter.cpp").read_text()
+        status = between(hub, "void gs117_status_console_task(void*)", "struct CloudAuthorityRefreshContext")
+        self.assertIn("HIL_FIXTURE_READY protocol=1 commands=FIXTURE_STATUS", status)
+        self.assertIn('std::memcmp(line.data(), "FIXTURE_STATUS", 14U)', status)
+        self.assertIn("HIL_OK command=FIXTURE_STATUS", status)
+        self.assertIn("HIL_FIXTURE_ERROR reason=owner_snapshot_timeout", status)
+        state = between(hub, '"HIL_STATE role=hub status=on_demand', 'const auto console_task')
+        for field in ("wifi_associated", "wifi_channel", "radio_channel", "esp_now_ready",
+                      "security_queue", "outbox_records", "filesystem_total_bytes",
+                      "owner_stack_min", "largest_heap"):
+            self.assertIn(field, state)
+        self.assertNotIn("COMMISSION_EXPECTED_NODE", status)
+        node = (ROOT / "firmware/node/target/esp32c3/node_runtime_adapter.cpp").read_text()
+        self.assertIn("GS117_DEV_RUNTIME role=c3 identity_read=%s", node)
+        for field in ("device_mac=", "boot_id=%08x", "firmware=%s", "uptime_ms=%llu",
+                      "reset_reason=%d", "session=%llu"):
+            self.assertIn(field, node)
+
     def test_legacy_callback_and_production_profile_keep_transport_behavior(self):
         for sdk, diagnostic in ((5, True), (6, False)):
             with self.subTest(sdk=sdk, diagnostic=diagnostic):

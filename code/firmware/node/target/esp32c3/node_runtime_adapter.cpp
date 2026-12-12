@@ -21,9 +21,11 @@
 #include "sensing/sensing.hpp"
 
 #include "driver/gpio.h"
+#include "esp_app_desc.h"
 #include "esp_event.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_now.h"
 #include "esp_random.h"
@@ -137,6 +139,7 @@ std::atomic<bool> g_esp_now_active{false};
 std::atomic<std::uint8_t> g_radio_channel{
     gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
 #if GS_HIL_CONTROL
+std::atomic<std::uint32_t> g_hil_diagnostic_boot_id{0};
 std::atomic<std::uint32_t> g_hil_motion_pending{0};
 std::atomic<Milliseconds> g_hil_episode_deadline_ms{-1};
 std::atomic<bool> g_hil_summary_pending{false};
@@ -144,7 +147,19 @@ std::atomic<bool> g_hil_force_health{false};
 std::atomic<bool> g_hil_gs117_reassociation_requested{false};
 std::atomic<bool> g_hil_gs117_fresh_commissioning_requested{false};
 std::atomic<std::uint32_t> g_hil_retained{0};
-std::atomic<bool> g_hil_motion_admissible{false};
+std::atomic<unsigned> g_hil_motion_blocks{1};
+std::atomic<std::uint32_t> g_hil_radio_pending{0};
+std::atomic<std::uint32_t> g_hil_radio_capacity{0};
+std::atomic<std::uint32_t> g_hil_retained_capacity{0};
+std::atomic<std::uint32_t> g_hil_last_hub_channel{0};
+std::atomic<std::uint32_t> g_hil_discovery_next_channel{0};
+std::atomic<std::uint32_t> g_hil_discovery_hello_selections{0};
+std::atomic<std::uint32_t> g_hil_discovery_sweeps{0};
+std::atomic<std::int64_t> g_hil_next_rejoin_attempt_ms{-1};
+std::atomic<std::uint32_t> g_hil_rejoin_retry_stage{0};
+std::atomic<std::uint8_t> g_hil_requested_channel{
+    gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
+std::atomic<std::int32_t> g_hil_channel_set_result{ESP_OK};
 std::atomic<std::uint32_t> g_hil_event_results{0};
 std::atomic<std::uint32_t> g_hil_event_retries{0};
 std::atomic<std::uint32_t> g_hil_durable_acks{0};
@@ -162,7 +177,9 @@ Milliseconds monotonic_ms() {
 esp_err_t set_node_radio_channel(std::uint8_t channel) {
     if (!gs::connectivity::IndiaWifiProfileV1::allows_channel(channel))
         return ESP_ERR_INVALID_ARG;
+    g_hil_requested_channel.store(channel, std::memory_order_relaxed);
     const auto result = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+    g_hil_channel_set_result.store(static_cast<std::int32_t>(result), std::memory_order_relaxed);
     if (result == ESP_OK) g_radio_channel.store(channel, std::memory_order_release);
     return result;
 }
@@ -911,6 +928,17 @@ void owner_task(void*) {
             next_security_retry_ms = monotonic_ms() +
                 rejoin_retry_delay(security_retry_stage++, security_link.session());
         }
+#if GS_HIL_CONTROL
+        g_hil_discovery_next_channel.store(channel_discovery.next_channel(),
+                                           std::memory_order_release);
+        g_hil_discovery_hello_selections.store(channel_discovery.hello_attempts(),
+                                               std::memory_order_release);
+        g_hil_discovery_sweeps.store(channel_discovery.completed_sweeps(),
+                                     std::memory_order_release);
+        g_hil_next_rejoin_attempt_ms.store(next_security_retry_ms,
+                                           std::memory_order_release);
+        g_hil_rejoin_retry_stage.store(security_retry_stage, std::memory_order_release);
+#endif
     }
     if (!channel_discovery.complete_authenticated_session(
             g_radio_channel.load(std::memory_order_acquire))) {
@@ -918,6 +946,8 @@ void owner_task(void*) {
         vTaskDelete(nullptr);
         return;
     }
+    g_hil_last_hub_channel.store(channel_discovery.last_authenticated_channel(),
+                                 std::memory_order_release);
     if (rejoining_existing_association) energy.authenticated_rejoins = 1;
     g_security_phase.store(false, std::memory_order_release);
     const Milliseconds initial_authenticated_contact_ms = monotonic_ms();
@@ -1103,6 +1133,8 @@ void owner_task(void*) {
                     vTaskDelete(nullptr);
                     return;
                 }
+                g_hil_last_hub_channel.store(channel_discovery.last_authenticated_channel(),
+                                             std::memory_order_release);
                 g_session_id = security_link.session();
                 security_callback_settle_until_ms = now + kSendCallbackTimeoutMs;
                 last_authenticated_contact_ms = now;
@@ -2109,16 +2141,35 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
         g_hil_last_hub_contact_ms.store(last_authenticated_contact_ms, std::memory_order_relaxed);
 #endif
-        g_hil_motion_admissible.store(
+        auto motion_blocks = runtime.motion_admission_blocks();
 #if !GS_HIL_BUILD
-            security_link.ready() && !g_security_phase.load(std::memory_order_acquire) &&
-            !radio_restore_pending && !maintenance &&
+        if (!security_link.ready()) motion_blocks |= NodeRuntime::AuthenticationNotReady;
+        if (g_security_phase.load(std::memory_order_acquire)) motion_blocks |= NodeRuntime::SecurityPhaseActive;
+        if (radio_restore_pending) motion_blocks |= NodeRuntime::RadioRestorePending;
+        if (maintenance) motion_blocks |= NodeRuntime::MaintenanceActive;
 #else
-            false &&
+        motion_blocks |= 1U << 0;
 #endif
-            runtime.can_admit_motion(), std::memory_order_release);
+        g_hil_motion_blocks.store(motion_blocks, std::memory_order_release);
         g_hil_retained.store(static_cast<std::uint32_t>(runtime.persisted()),
                              std::memory_order_release);
+        g_hil_radio_pending.store(static_cast<std::uint32_t>(runtime.pending()),
+                                  std::memory_order_release);
+        g_hil_radio_capacity.store(static_cast<std::uint32_t>(runtime.radio_capacity()),
+                                   std::memory_order_release);
+        g_hil_retained_capacity.store(static_cast<std::uint32_t>(runtime.retained_capacity()),
+                                      std::memory_order_release);
+#if !GS_HIL_BUILD
+        g_hil_discovery_next_channel.store(channel_discovery.next_channel(),
+                                           std::memory_order_release);
+        g_hil_discovery_hello_selections.store(channel_discovery.hello_attempts(),
+                                               std::memory_order_release);
+        g_hil_discovery_sweeps.store(channel_discovery.completed_sweeps(),
+                                     std::memory_order_release);
+        g_hil_next_rejoin_attempt_ms.store(rejoin_outbound ? rejoin_next_attempt_ms : -1,
+                                          std::memory_order_release);
+        g_hil_rejoin_retry_stage.store(rejoin_retry_stage, std::memory_order_release);
+#endif
         g_hil_in_flight.store(in_flight ? 1U : 0U, std::memory_order_release);
         g_hil_runtime_live.store(runtime_liveness, std::memory_order_release);
         g_hil_sensing_live.store(sensing_liveness, std::memory_order_release);
@@ -2405,8 +2456,22 @@ bool hil_take_gs117_fresh_commissioning_request() {
 
 void hil_log_state() {
     const esp_partition_t* running_partition = esp_ota_get_running_partition();
+    std::uint8_t actual_channel = 0;
+    std::uint8_t device_mac[6]{};
+    const auto device_mac_result = esp_read_mac(device_mac, ESP_MAC_WIFI_STA);
+    wifi_second_chan_t secondary_channel{};
+    const auto actual_channel_result = esp_wifi_get_channel(&actual_channel, &secondary_channel);
     const auto episode_deadline = g_hil_episode_deadline_ms.load(std::memory_order_acquire);
     const auto remaining = std::max<Milliseconds>(0, episode_deadline - monotonic_ms());
+    ESP_LOGI(kTag,
+             "GS117_DEV_RUNTIME role=c3 identity_read=%s device_mac=%02x%02x%02x%02x%02x%02x boot_id=%08x firmware=%s uptime_ms=%llu reset_reason=%d session=%llu",
+             esp_err_to_name(device_mac_result), device_mac[0], device_mac[1], device_mac[2],
+             device_mac[3], device_mac[4], device_mac[5],
+             static_cast<unsigned>(g_hil_diagnostic_boot_id.load(std::memory_order_acquire)),
+             esp_app_get_description()->version,
+             static_cast<unsigned long long>(esp_timer_get_time() / 1000),
+             static_cast<int>(esp_reset_reason()),
+             static_cast<unsigned long long>(g_session_id));
     ESP_LOGI(kTag,
              "HIL_STATE role=c3 session=%llu retained=%u in_flight=%u sensing_live=%u runtime_live=%u pending_inject=%u episode_active=%d episode_remaining_ms=%lld summary_pending=%d heap=%u min_heap=%u ota_slot=%s power_mode=%s hil_build=%d hil_control=%d physical_wake=%d",
              static_cast<unsigned long long>(g_session_id),
@@ -2428,10 +2493,40 @@ void hil_log_state() {
              "SLEEP_ENABLED",
 #endif
              GS_HIL_BUILD, GS_HIL_CONTROL, GS_BAT_C8_PHYSICAL_WAKE);
-    ESP_LOGI(kTag, "GS117_DEV_PROGRESS role=c3 channel=%u security_phase=%d motion_admissible=%d event_results=%u event_retries=%u durable_acks=%u health_acks=%u last_hub_contact_ms=%lld",
-             static_cast<unsigned>(g_radio_channel.load(std::memory_order_relaxed)),
+    const auto motion_blocks = g_hil_motion_blocks.load(std::memory_order_acquire);
+    const auto radio_capacity = g_hil_radio_capacity.load(std::memory_order_acquire);
+    const auto radio_pending = g_hil_radio_pending.load(std::memory_order_acquire);
+    const auto reserved = std::min<std::uint32_t>(4U, radio_capacity / 4U);
+    const auto motion_limit = radio_capacity >= reserved ? radio_capacity - reserved : 0U;
+    const auto motion_slots = radio_pending >= motion_limit ? 0U : motion_limit - radio_pending;
+    const auto retained = g_hil_retained.load(std::memory_order_acquire);
+    const auto retained_capacity = g_hil_retained_capacity.load(std::memory_order_acquire);
+    const auto next_attempt = g_hil_next_rejoin_attempt_ms.load(std::memory_order_acquire);
+    const auto now_ms = monotonic_ms();
+    const auto next_attempt_in = next_attempt < 0 ? -1 : std::max<Milliseconds>(0, next_attempt - now_ms);
+    ESP_LOGI(kTag, "GS117_DEV_PROGRESS role=c3 session=%llu requested_channel=%u actual_channel=%u channel_read=%s last_authenticated_hub_channel=%u discovery_next_channel=%u hello_selections=%u completed_sweeps=%u rejoin_retry_stage=%u next_rejoin_in_ms=%lld channel_set_error=0x%x security_phase=%d motion_admissible=%d admission_blocks=0x%02x auth_ready=%d security_phase_active=%d radio_restore_pending=%d maintenance=%d radio_capacity_blocked=%d store_capacity_blocked=%d identity_blocked=%d radio_pending=%u radio_capacity=%u priority_reserved=%u motion_slots=%u retained=%u retained_capacity=%u event_results=%u event_retries=%u durable_acks=%u health_acks=%u last_hub_contact_ms=%lld",
+             static_cast<unsigned long long>(g_session_id),
+             static_cast<unsigned>(g_hil_requested_channel.load(std::memory_order_acquire)),
+             static_cast<unsigned>(actual_channel), esp_err_to_name(actual_channel_result),
+             static_cast<unsigned>(g_hil_last_hub_channel.load(std::memory_order_acquire)),
+             static_cast<unsigned>(g_hil_discovery_next_channel.load(std::memory_order_acquire)),
+             static_cast<unsigned>(g_hil_discovery_hello_selections.load(std::memory_order_acquire)),
+             static_cast<unsigned>(g_hil_discovery_sweeps.load(std::memory_order_acquire)),
+             static_cast<unsigned>(g_hil_rejoin_retry_stage.load(std::memory_order_acquire)),
+             static_cast<long long>(next_attempt_in),
+             static_cast<unsigned>(g_hil_channel_set_result.load(std::memory_order_acquire)),
              g_security_phase.load(std::memory_order_relaxed),
-             g_hil_motion_admissible.load(std::memory_order_acquire),
+             motion_blocks == 0, motion_blocks,
+             (motion_blocks & NodeRuntime::AuthenticationNotReady) == 0,
+             (motion_blocks & NodeRuntime::SecurityPhaseActive) != 0,
+             (motion_blocks & NodeRuntime::RadioRestorePending) != 0,
+             (motion_blocks & NodeRuntime::MaintenanceActive) != 0,
+             (motion_blocks & NodeRuntime::RadioCapacity) != 0,
+             (motion_blocks & NodeRuntime::StoreCapacity) != 0,
+             (motion_blocks & NodeRuntime::IdentityOrGeneration) != 0,
+             static_cast<unsigned>(radio_pending), static_cast<unsigned>(radio_capacity),
+             static_cast<unsigned>(reserved), static_cast<unsigned>(motion_slots),
+             static_cast<unsigned>(retained), static_cast<unsigned>(retained_capacity),
              static_cast<unsigned>(g_hil_event_results.load(std::memory_order_relaxed)),
              static_cast<unsigned>(g_hil_event_retries.load(std::memory_order_relaxed)),
              static_cast<unsigned>(g_hil_durable_acks.load(std::memory_order_relaxed)),
@@ -2483,6 +2578,9 @@ void hil_log_test_qr() {
 #endif
 
 esp_err_t start_runtime_adapter() {
+#if GS_HIL_CONTROL
+    g_hil_diagnostic_boot_id.store(esp_random(), std::memory_order_release);
+#endif
     esp_err_t result = nvs_flash_init();
     if (result != ESP_OK) {
         ESP_LOGE(kTag, "NVS init failed; refusing reusable session identity: %s",

@@ -14224,3 +14224,9 @@ reset-aware, fixed-scope COM11 observer and independent commissioning flow
 need review before separately authorized hardware use. No hardware was opened
 or changed. Focused updater integration tests passed 18/18. See
 `docs/exec-plans/evidence/GS117_SECOND_C3_READ_ONLY_QUALIFICATION_20261211.md`.
+
+### 2026-12-12 — GS-117 S3/C3 diagnostic candidate checkpoint
+
+Added S3 on-demand `FIXTURE_STATUS` runtime readback and C3 identity/channel/discovery/admission diagnostics without changing scan timing or adding periodic radio traffic. Validation: diagnostic suite 5 tests/194 checks PASS; C++ 1,568 checks PASS; GS-58 79 checks PASS; rejoin host regression PASS. S3 Engineering candidate is 2,318,576 bytes (`d8248de0207a397621fcdcc9eea553f28b1497d7ec29a802365fa0bc97d7bc3e`), matching ELF `74c43a954e2e6f8d09ffda770f591dc419bef23fa42806c02239f25226aa4f37`; partition and diagnostic/panic settings verified. C3 HIL-control image compiled (983,040 bytes, `23bd96b19ca03d509ad9cd64111b5afec56cda2afc84215fd2db47a41200d5c2`) but is unsigned and not eligible for flashing.
+
+Airtel_Agrim is connected; portal HTTP 200 and ingress listener are available. No serial access or device write occurred. Deployment/read-only paired observation remain blocked by stale reviewed-procedure fingerprints, inactive/expired HIL observation scope and missing approved C3 RSA signing key. Wireless failure boundary, exact current retained identities and original-key retirement are not verified. GS-117 remains In Progress. Detailed checkpoint: `docs/exec-plans/evidence/GS117_DIAGNOSTIC_DEPLOYMENT_20261212.md`.

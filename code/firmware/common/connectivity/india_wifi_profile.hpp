@@ -48,6 +48,7 @@ public:
         if (candidate_pinned_) return candidate_channel_;
         candidate_channel_ = next_channel_;
         next_channel_ = IndiaWifiProfileV1::next_channel(next_channel_);
+        ++hello_attempts_;
         return candidate_channel_;
     }
 
@@ -89,6 +90,11 @@ public:
         return last_authenticated_channel_;
     }
     bool candidate_pinned() const { return candidate_pinned_; }
+    std::uint8_t next_channel() const { return next_channel_; }
+    std::uint32_t hello_attempts() const { return hello_attempts_; }
+    std::uint32_t completed_sweeps() const {
+        return hello_attempts_ / IndiaWifiProfileV1::channel_count;
+    }
 
 private:
     std::uint8_t next_channel_{IndiaWifiProfileV1::first_2ghz_channel};
@@ -96,6 +102,7 @@ private:
     std::uint8_t last_authenticated_channel_{0};
     bool search_active_{true};
     bool candidate_pinned_{false};
+    std::uint32_t hello_attempts_{0};
 };
 
 }  // namespace gs::connectivity

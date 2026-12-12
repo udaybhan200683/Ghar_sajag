@@ -71,15 +71,36 @@ public:
     const std::optional<NodePowerTelemetry>& power_telemetry() const { return power_telemetry_; }
     void transport_result(const EventKey& key, bool accepted_by_radio, Milliseconds now_ms);
     // Owner-only snapshot for bounded admission diagnostics.
-    bool can_admit_motion() const {
-        return radio_.can_enqueue(EventKind::Motion) && store_.size() < store_.capacity() &&
-            session_id_ != 0 && session_id_ != std::numeric_limits<std::uint64_t>::max() &&
+    enum MotionAdmissionBlock : unsigned {
+        AuthenticationNotReady = 1U << 0,
+        SecurityPhaseActive = 1U << 1,
+        RadioRestorePending = 1U << 2,
+        MaintenanceActive = 1U << 3,
+        RadioCapacity = 1U << 4,
+        StoreCapacity = 1U << 5,
+        IdentityOrGeneration = 1U << 6,
+    };
+    unsigned motion_admission_blocks() const {
+        unsigned blocks = 0;
+        if (!radio_.can_enqueue(EventKind::Motion)) blocks |= RadioCapacity;
+        if (store_.size() >= store_.capacity()) blocks |= StoreCapacity;
+        if (!motion_identity_available()) blocks |= IdentityOrGeneration;
+        return blocks;
+    }
+    bool motion_identity_available() const {
+        return session_id_ != 0 && session_id_ != std::numeric_limits<std::uint64_t>::max() &&
             next_sequence_ != std::numeric_limits<std::uint64_t>::max() &&
             report_generation_ != std::numeric_limits<std::uint64_t>::max() &&
             pending_generation_ != std::numeric_limits<std::uint64_t>::max();
     }
+    bool can_admit_motion() const {
+        return radio_.can_enqueue(EventKind::Motion) && store_.size() < store_.capacity() &&
+            motion_identity_available();
+    }
     std::size_t persisted() const { return store_.size(); }
+    std::size_t retained_capacity() const { return store_.capacity(); }
     std::size_t pending() const { return radio_.pending(); }
+    std::size_t radio_capacity() const { return radio_.capacity(); }
     bool gap_marker_required() const { return store_.gap_marker_required(); }
     std::uint64_t next_sequence() const { return next_sequence_; }
     std::optional<EventKey> oldest_pending_key() const { return radio_.oldest_key(); }

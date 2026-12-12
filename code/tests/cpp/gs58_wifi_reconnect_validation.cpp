@@ -170,6 +170,9 @@ void test_bounded_authenticated_channel_discovery() {
     check(discovery.next_rejoin_hello_channel() ==
               std::optional<std::uint8_t>{1},
           "bounded channel discovery wraps at thirteen without channel fourteen");
+    check(discovery.hello_attempts() == 14 && discovery.completed_sweeps() == 1 &&
+              discovery.next_channel() == 2,
+          "diagnostics expose bounded Hello selections and completed discovery sweeps");
     check(!discovery.pin_authenticated_challenge(14) &&
               !discovery.pin_authenticated_challenge(0),
           "out-of-profile channel cannot pin a rejoin candidate");
@@ -178,6 +181,8 @@ void test_bounded_authenticated_channel_discovery() {
               discovery.next_rejoin_hello_channel() ==
                   std::optional<std::uint8_t>{7},
           "authenticated challenge pins its channel through session retries");
+    check(discovery.hello_attempts() == 14,
+          "pinned authenticated retries do not advance discovery counters");
     check(discovery.complete_authenticated_session(7) &&
               discovery.last_authenticated_channel() == 7,
           "only a complete authenticated session records the preferred channel");

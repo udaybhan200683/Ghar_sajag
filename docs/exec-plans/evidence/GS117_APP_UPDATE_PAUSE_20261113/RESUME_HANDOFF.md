@@ -1672,3 +1672,11 @@ UNKNOWN. Separate review and device-owner approval are required before any
 reset-capable COM11 observation. Next action: review and implement only the
 fixed-scope observer/authorization path, then request explicit authorization
 before hardware execution. Preserve COM4 and S3.
+
+### 2026-12-12 — correlated radio diagnostic candidate checkpoint
+
+S3/C3 Engineering diagnostics were completed and target-built. The S3 snapshot uses the existing read-only `FIXTURE_STATUS` command; C3 `GET_STATE` now reports identity, actual/requested channels, discovery/retry state, admission blockers, queue capacities and priority reserve. Channel counter instrumentation does not alter discovery timing. Focused diagnostic/sanitizer checks passed 5 tests / 194 checks; C++ 1,568 checks, GS-58 79 checks and authenticated rejoin host regression passed.
+
+S3 image: 2,318,576 bytes, SHA-256 `d8248de0207a397621fcdcc9eea553f28b1497d7ec29a802365fa0bc97d7bc3e`; matching ELF SHA-256 `74c43a954e2e6f8d09ffda770f591dc419bef23fa42806c02239f25226aa4f37`. Generated outbox layout remains compatible. Two-second Engineering panic delay, bounded UART coredump, disabled exceptions/flash dump/DRAM capture were verified. C3 target image compiled at 983,040 bytes, SHA-256 `23bd96b19ca03d509ad9cd64111b5afec56cda2afc84215fd2db47a41200d5c2`; it is unsigned and not deployable.
+
+Airtel_Agrim is currently connected; portal HTTP 200 and guarded ingress `172.17.152.10:8445` are reachable. No hardware was opened or changed. Physical evidence is not refreshed: last historical sample was 28 retained and zero durable/health ACKs. Wireless root cause and current disposition of 189/98–100 remain unresolved. Deployment is gated by stale reviewed-procedure hashes, inactive HIL/observation scope, and the unavailable approved C3 RSA signing key. See `GS117_DIAGNOSTIC_DEPLOYMENT_20261212.md` for exact results and next steps.
