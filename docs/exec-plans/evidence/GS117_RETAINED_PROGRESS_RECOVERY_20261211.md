@@ -863,3 +863,30 @@ attempt, so an arbitrary 60-second capture cannot cover the full sweep.
 GS-58 Wi-Fi host checks 77/77 and authenticated rejoin host passed.
 No new defect was established. No physical observation or deployment
 occurred during this review.
+
+### Automatic recovery policy review
+
+Router inspection is not a product recovery prerequisite. Hub ESP-NOW peers
+use STA with channel zero, which follows the current radio channel. Existing
+Hub association logs report the channel on natural reconnect, and the
+collector already recognizes that marker. The sequence-49 private capture
+contains no association marker. C3 applies each permitted channel before
+sending Hello and preserves scan progress across candidate renewal.
+The saved evidence does not identify a confirmed recovery code defect.
+
+At saturated backoff, 13 intervals take 780–781.3 seconds before accounting
+for task scheduling. With an immediate first Hello and the existing initial
+backoff, the first-to-last interval across 13 channels is 494.5–495.7 seconds
+without a candidate renewal. A possible policy for review is one faster
+bounded first sweep and a return to current prolonged-outage backoff.
+For example, one attempt every two seconds would span 24 seconds from
+first to last and still use 13 Hello transmissions, while compressing
+their receive windows and radio work in time. Firmware traces cannot
+establish energy impact. A sleep-enabled target must measure the awake
+and receive windows and charge per sweep before a policy change.
+No timing or radio behavior was changed.
+
+The guarded portal currently waits for its approved private Wi-Fi
+dependency (expected_private_wifi_unavailable). This host readiness
+condition is separate from product wireless recovery. No physical
+operation or further blind capture was performed.
