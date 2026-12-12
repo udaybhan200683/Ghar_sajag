@@ -1725,3 +1725,12 @@ This reference binding does not issue a receipt or activate HIL policy. All
 previous accepted one-use observation references, including paired diagnostics,
 are consumed. Owner-managed activation and a new receipt remain required; the
 separate motion grant and approved C3 signing service/key path are also absent.
+
+Physical motion injection also depends on a separate one-use Scope A readback
+receipt: current readback authorization and scope-issuance state are absent,
+and the motion grant status is BLOCKED. The maintained issuer requires exact
+C3/S3 partition, OTA metadata and active-app readbacks, with at most one ROM
+entry and one normal app restore per board, one connection attempt and no retry
+resets. The procedure prohibits writes, erases, NVS/credential/eFuse reads and
+selector changes. No readback was attempted. Include this bounded readback
+authorization/evidence in the owner-managed preparation for motion testing.

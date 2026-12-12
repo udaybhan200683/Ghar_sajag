@@ -271,3 +271,22 @@ receipt references, including the 2026-12-12 paired-diagnostics reference,
 are consumed. The expired HIL policy, missing motion-event grant, and
 unavailable approved RSA-3072 image signer remain unchanged. No hardware was
 opened for observation and no new motion command was sent.
+
+## Motion-event grant dependency check
+
+Read-only status of the existing authorization module shows both
+`readback-receipt-authorization.json` and `motion-event-once-11933.json` absent,
+with no scope-issuance state directory. `motion_event_once_status()` therefore
+returns BLOCKED. The maintained motion-grant issuer requires a successful
+Scope A active-image readback receipt for both exact devices before it can
+issue/activate the single-event grant. Scope A is read-only and bounded to the
+registered C3 partition table, OTA metadata and active app, plus S3 bootloader
+region, partition table, OTA metadata and selected active app. Its reset budget
+is at most one ROM entry and one normal-application restoration per board, one
+connection attempt, and zero additional retry resets; writes, erases, NVS,
+credentials, eFuses and selector changes are prohibited. No such receipt or
+hardware readback was attempted. The existing scope-issuance source review also
+binds an exact clean tracked checkpoint, so it cannot be replaced by a Jira
+approval or a hand-written policy. This readback authorization and evidence
+must be included in the owner-managed activation plan if physical motion
+injection is to proceed.

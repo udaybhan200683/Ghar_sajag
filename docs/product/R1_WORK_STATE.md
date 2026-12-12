@@ -14273,3 +14273,13 @@ paired-diagnostics receipt was consumed. Regression and console suite passed
 after this controller change. No authorization artifact or ledger was issued
 or changed. The expired HIL policy, absent one-use motion grant and unavailable
 approved C3 image signer remain blockers.
+
+The existing grant issuer adds a prerequisite for physical motion injection:
+an owner-authorized one-use Scope A readback receipt for both registered
+boards. Current readback policy and scope-issuance state are absent, and the
+motion-event grant status is BLOCKED. Scope A is limited to exact partition,
+OTA metadata and active-app ranges with at most one ROM entry and one normal
+application restore per board, one connect attempt and no retry resets; it
+prohibits writes, erases, NVS/credential/eFuse access and selector changes.
+No readback was attempted. Include this exact Scope A authorization in the
+owner-managed activation rather than bypassing the issuer.
