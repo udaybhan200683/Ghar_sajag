@@ -496,6 +496,18 @@ distinguish these paths from a concurrent task. Neither historical ELF maps the
 abort stub to the throwing caller. The saved evidence establishes no specific
 allocation failure, state transition defect or reason to change Hub behavior.
 
+#### Confirmed concurrent enrollment registry access
+
+The CloudSync worker resolves original event enrollment from a separate task.
+Its lookup could dereference the old registry while the owner replaced and
+destroyed it during Final processing. Commissioning and revocation also
+replace the registry and its bindings. Protect publication and the complete
+enrollment lookup with one mutex. Registry persistence and network I/O remain
+outside the lock. A source-level host regression covers all publication sites
+and the lookup. Existing checkpoint failure-injection and authenticated
+rejoin host tests passed. The historical abort remains unattributed. Live
+recovery and retained-key retirement still require correlated target evidence.
+
 The smallest proposed target diagnostic is an Engineering-only short
 panic reboot delay using the existing ESP-IDF panic console and backtrace.
 The installed native USB panic writer has a bounded FIFO wait and the

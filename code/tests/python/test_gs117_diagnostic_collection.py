@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -66,6 +67,23 @@ class Stream:
 
 
 class CollectionTests(unittest.TestCase):
+    def test_hub_enrollment_lookup_and_owner_publication_share_lock(self):
+        source = (Path(__file__).resolve().parents[2] /
+                  "firmware/hub/target/esp32/hub_security_link.cpp").read_text()
+        guard = "const std::lock_guard<std::mutex> lock(enrollment_publication_mutex_);"
+        # Commissioning, revocation and Final all publish a replacement registry.
+        publications = list(re.finditer(
+            r"^( +)registry_ = std::move\(candidate\);", source, re.MULTILINE))
+        self.assertEqual(len(publications), 3)
+        for match in publications:
+            indent = match[1]
+            block_start = source.rfind("\n" + indent[:-4] + "{\n", 0, match.start())
+            self.assertGreaterEqual(block_start, 0)
+            self.assertIn("\n" + indent + guard, source[block_start:match.start()])
+        lookup = source.split("bool HubSecurityLink::resolve_enrollment_binding(", 1)[1]
+        self.assertLess(lookup.index(guard), lookup.index("registry_->find("))
+        self.assertLess(lookup.index(guard), lookup.index("binding_for("))
+
     def run_observation(self, *, bootstrap_seconds=0, configure=None, private_path=None):
         clock = Clock()
         streams = [Stream(clock), Stream(clock)]

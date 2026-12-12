@@ -390,11 +390,14 @@ HubSecurityLink::Removal HubSecurityLink::remove_node(const std::string& device_
         active_.clear();
         return outcome;
     }
-    for (auto& old : bindings_)
-        if (old.device_id == device_id)
-            crypto_.secure_zero(old.installation_key.data(), old.installation_key.size());
-    registry_ = std::move(candidate);
-    bindings_ = std::move(next_bindings);
+    {
+        const std::lock_guard<std::mutex> lock(enrollment_publication_mutex_);
+        for (auto& old : bindings_)
+            if (old.device_id == device_id)
+                crypto_.secure_zero(old.installation_key.data(), old.installation_key.size());
+        registry_ = std::move(candidate);
+        bindings_ = std::move(next_bindings);
+    }
     active_.erase(outcome.radio_mac);
     rejoining_.erase(outcome.radio_mac);
     assemblers_.erase(outcome.radio_mac);
@@ -539,14 +542,17 @@ std::optional<HubSecurityLink::Outbound> HubSecurityLink::accept(
             next_bindings.push_back(binding);
         }
         if (!persist_candidate(*candidate, next_bindings)) return std::nullopt;
-        if (already || replacing) {
-            for (auto& old : bindings_)
-                if (old.device_id == (replacing ? replacing_device_id_ : binding.device_id))
-                    crypto_.secure_zero(old.installation_key.data(),
-                                        old.installation_key.size());
+        {
+            const std::lock_guard<std::mutex> lock(enrollment_publication_mutex_);
+            if (already || replacing) {
+                for (auto& old : bindings_)
+                    if (old.device_id == (replacing ? replacing_device_id_ : binding.device_id))
+                        crypto_.secure_zero(old.installation_key.data(),
+                                            old.installation_key.size());
+            }
+            registry_ = std::move(candidate);
+            bindings_ = std::move(next_bindings);
         }
-        registry_ = std::move(candidate);
-        bindings_ = std::move(next_bindings);
         if (replacing) {
             active_.erase(replacing->radio_mac);
             rejoining_.erase(replacing->radio_mac);
@@ -619,7 +625,10 @@ std::optional<HubSecurityLink::Outbound> HubSecurityLink::accept(
                 crypto_, pending.binding);
             if (!frames->start(pending.protocol.authenticated_session(),
                                *pending.protocol.session_salt())) return std::nullopt;
-            registry_ = std::move(candidate);
+            {
+                const std::lock_guard<std::mutex> lock(enrollment_publication_mutex_);
+                registry_ = std::move(candidate);
+            }
             auto record = registry_->find(pending.binding.device_id);
             if (!record) return std::nullopt;
             active_[source] = ActiveSession{*record, std::move(frames),
@@ -671,6 +680,7 @@ bool HubSecurityLink::retirement_enrollment_binding(
 bool HubSecurityLink::resolve_enrollment_binding(
         const std::string& physical_device_id, const std::string& claimed_logical_id,
         transport::RetirementEnrollmentBinding& out) const {
+    const std::lock_guard<std::mutex> lock(enrollment_publication_mutex_);
     if (faulted() || !registry_ || physical_device_id.empty() ||
         claimed_logical_id.empty()) return false;
     const auto record = registry_->find(physical_device_id);

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -135,6 +136,9 @@ private:
     hub::RegistryMigrationBarrier registry_migration_{};
     std::unique_ptr<hub::HubRegistryRepository> repository_;
     std::unique_ptr<hub::NodeRegistry> registry_;
+    // CloudSync resolves enrollment on a different task. Serialize that lookup
+    // with owner-task publication of the registry and its matching bindings.
+    mutable std::mutex enrollment_publication_mutex_;
     std::vector<security::CommissioningBinding> bindings_;
     std::unique_ptr<security::HubCommissioning> commissioning_;
     std::optional<ExpectedNode> expected_;
