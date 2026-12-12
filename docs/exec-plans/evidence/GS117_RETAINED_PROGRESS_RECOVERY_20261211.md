@@ -617,3 +617,13 @@ ESP32-S3 compiler syntax check. The full build was started in
 continues under `com12-factory-7c4fadb5f2dc` in local GS-117 state.
 Neither terminal result was available at this checkpoint. Review and
 authorization must bind the resulting verified artifacts and scope.
+
+The standalone target build subsequently completed successfully.
+Its application is 155,392 bytes, SHA-256
+`48a7de0b438fe0719f0bcc574525d7a110bff36d4c58bad242bf59d42a218a16`.
+The validated image header embeds the matching ELF SHA-256
+`605294e4802ad3202c8e904f488235af23c9beeba625c5c35a33db8f30586930`.
+The decoded table confirms both 4 MiB OTA slots, 4 MiB outbox and
+256 KiB state. The generated write offsets are 0x0, 0x8000, 0xf000
+and 0x20000. The factory backup remained in progress. No physical
+qualification or hardware write occurred.
