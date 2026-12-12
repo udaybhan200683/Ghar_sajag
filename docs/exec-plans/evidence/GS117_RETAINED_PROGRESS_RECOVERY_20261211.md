@@ -540,3 +540,11 @@ entry point for this separate board was identified in the repository.
 Only USB enumeration was performed. The next scope is device-specific,
 read-only chip identity and flash/partition inspection before any
 separate registration, write, or panic qualification.
+
+The owner approved read-only inspection of COM7. After rechecking the
+USB descriptor, esptool's flash identity probe exited 2 with
+`No serial data received`. The ROM handshake did not complete. Chip
+identity, capacity and partition layout remain unknown. No partition
+read, firmware write or panic test took place. If the owner puts the
+replacement board in ROM download mode, re-enumerate before retrying
+because its port or descriptor may change.
