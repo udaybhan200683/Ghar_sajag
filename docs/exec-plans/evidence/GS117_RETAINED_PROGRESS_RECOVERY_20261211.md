@@ -475,6 +475,27 @@ identities. Their raw addresses cannot be compared against the session-318
 ELF. No exact retained-event processing or durable admission is logged
 between the RejoinAck submission and abort.
 
+#### Owner task boundary after RejoinAck
+
+Final confirmation, registry snapshot/restore and persistence, runtime frame
+security allocation, active-session insertion, ACK encoding and packet-vector
+construction all precede the session 318 submission marker. Those operations
+completed for the logged ACK. After the marker the sender waits on the shared
+completion queue for up to one second. The capture does not prove the wait
+returned or associate a callback with this packet.
+
+The next owner operations authorize the runtime peer, update required coverage
+and checkpoint state if the journal was replayed. They then update offline
+timeout and authenticated-contact maps, insert the session into the adapter's
+authorized index and attempt a storage-epoch advertisement. Map insertions and
+checkpoint construction can allocate. The epoch advertisement has separate
+durability, epoch, session, encoding and sealing gates. Existing Engineering
+`authorize_begin`, `owner_index_begin` and `rejoin_complete` markers bracket
+these operations in the current image. Use them and a matching-ELF backtrace to
+distinguish these paths from a concurrent task. Neither historical ELF maps the
+abort stub to the throwing caller. The saved evidence establishes no specific
+allocation failure, state transition defect or reason to change Hub behavior.
+
 The smallest proposed target diagnostic is an Engineering-only short
 panic reboot delay using the existing ESP-IDF panic console and backtrace.
 The installed native USB panic writer has a bounded FIFO wait and the

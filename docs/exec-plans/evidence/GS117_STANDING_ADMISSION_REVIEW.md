@@ -33,3 +33,21 @@ verify that consecutive valid standing operations require no new owner
 confirmation and that app-only updates and motion retain their existing gates.
 Implementation, validation and activation require the protected-change review
 and adult-owner authorization specified in AGENTS.md and Engineering Principles.
+
+### Confirmed observer tooling defects
+
+- The maintained controller validates and consumes an owner-only receipt.
+  The repository provides no owner-facing issuance command or Portal action.
+  The minimum reviewed resolution is to extend the existing console with an
+  explicit local owner-only issuance action for the fixed registered pair.
+  Review how the action establishes owner authority independently of the agent
+  account before implementing it. Reuse the existing scope, private receipt,
+  exclusive creation and consumption history. Review issuance independently
+  of any standing-policy migration. A Jira reference alone cannot issue it.
+- `GS-117#12287` passes receipt validation but is absent from the controller's
+  60-second paired observation list. The collector defaults to 10 seconds.
+  Review binding that reference to the existing bounded 60-second paired
+  setting. Require a mocked controller regression that verifies duration,
+  exact identities, one-use consumption and no motion commands. Keep current
+  bootstrap capability gating and refresh affected source review only after
+  the protected change is approved and implemented.
