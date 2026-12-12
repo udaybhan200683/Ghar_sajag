@@ -87,3 +87,18 @@ status to the installed older image without an explicit capability banner.
 After a valid protected deployment path exists, observe the safe protocol 2
 bootstrap and protocol 1 runtime snapshots, then resume correlated physical
 recovery testing. GS-117 remains In Progress.
+
+## Resume safety check
+
+The observer now checks the latest observed S3 boot epoch and current serial
+connection before sending status. A new GS40 challenge invalidates earlier
+capabilities. Disconnects invalidate the prior connection's capability while
+preserving its diagnostic records. The regression covers stale banners before
+a reboot or a subsequent challenge. Console regression passed 241/241.
+
+The S3 binary and ELF hashes matched the fingerprints above. The development
+and HIL policy checks still reject execution. The maintained source review
+requires a clean tracked tree, and unrelated tracked changes are present in
+the canonical worktree. Coordinate isolation of those changes with their
+owner before running source review. The C3 candidate still lacks an approved
+signature. No hardware was opened or written in this follow-up.

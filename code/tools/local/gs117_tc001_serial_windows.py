@@ -813,8 +813,10 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
                        "termination_reason": "running"})
         c3_tail = s3_tail = ""
 
+        s3_connection_start = 0
+
         def sample_pair():
-            nonlocal c3_tail, s3_tail
+            nonlocal c3_tail, s3_tail, s3_connection_start
             c3_tail = collect(c3_stream, c3_tail, c3_lines, capture=captures["c3"],
                               deadline=deadline, clock=clock, wall_clock=wall_clock)
             try:
@@ -829,6 +831,7 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
                 if raw_file is None:
                     raise
                 s3_stream.close()
+                s3_connection_start = len(s3_lines)
                 s3_tail = ""
                 save_raw(b"\n[COM10 disconnected]\n")
             if any(value["deadline_overruns"] for value in captures.values()):
@@ -864,7 +867,16 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
             # advertised the exact accepted command before the host sends it.
             preconfig_ready = False
             runtime_ready = False
-            for line in s3_lines:
+            challenge_pending = False
+            for record in captures["s3"]["records"]:
+                index = record["line_index"]
+                if (index < s3_connection_start or
+                        record["boot_epoch"] != captures["s3"]["boot_epoch"]):
+                    continue
+                line = s3_lines[index]
+                if "GS40T/1 CHALLENGE" in line:
+                    challenge_pending = True
+                    runtime_ready = preconfig_ready = False
                 match = re.search(
                     r"HIL_FIXTURE_READY protocol=(1|2) commands=([A-Z0-9_,]+)", line)
                 if not match:
@@ -873,10 +885,8 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
                 preconfig_ready |= match[1] == "2" and "FIXTURE_STATUS_PRECONFIG" in commands
                 runtime_ready |= match[1] == "1" and "FIXTURE_STATUS" in commands
             s3_status_banner_observed |= preconfig_ready or runtime_ready
-            s3_config_receive_pending = (
-                any("GS40T/1 CHALLENGE" in line for line in s3_lines) and
-                not (preconfig_ready or runtime_ready))
-            s3_status_command_ready = preconfig_ready or runtime_ready
+            s3_status_command_ready = s3_stream.is_open and (preconfig_ready or runtime_ready)
+            s3_config_receive_pending = challenge_pending and not s3_status_command_ready
             if (query_s3_status and s3_status_command_ready and
                     not s3_status_command_sent):
                 if not exact_port(s3, port_finder()):

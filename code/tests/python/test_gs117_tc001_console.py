@@ -3656,7 +3656,8 @@ class TC001Test(unittest.TestCase):
         preconfig_ready = b"HIL_FIXTURE_READY protocol=2 commands=FIXTURE_STATUS_PRECONFIG\n"
         for startup, delayed in ((challenge, b""), (ready + challenge, b""),
                                  (b"", b""), (b"", ready),
-                                 (challenge + preconfig_ready, b"")):
+                                 (challenge + preconfig_ready, b""),
+                                 (ready + b"ESP-ROM:esp32s3\n" + challenge, b"")):
             with self.subTest(startup=startup, delayed=delayed):
                 FakeSerial.startup = startup
                 streams = [FakeSerial(), FakeSerial()]
@@ -3677,8 +3678,9 @@ class TC001Test(unittest.TestCase):
                     serial_factory=lambda: next(iterator),
                     port_finder=lambda: [boards["c3"], boards["s3"]],
                     clock=clock, sleep=sleep)
-                ready_observed = (ready in startup + delayed or
-                                  preconfig_ready in startup + delayed)
+                current_boot = (startup + delayed).split(b"ESP-ROM:")[-1]
+                current_phase = current_boot.split(challenge)[-1]
+                ready_observed = ready in current_phase or preconfig_ready in current_phase
                 self.assertEqual(result["s3_config_receive_pending"],
                                  challenge in startup + delayed and not ready_observed)
                 expected_sent = ready_observed
