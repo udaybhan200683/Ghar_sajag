@@ -580,3 +580,40 @@ configured fixture under the existing procedure. No flash write,
 credential issuance or panic test was performed. Resolve the need for
 an independently scoped diagnostic build and reviewed panic procedure
 before requesting write consent.
+
+### Independent COM12 panic fixture — preparation
+
+The opt-in `GS_S3_PANIC_FIXTURE` mode uses the existing standalone S3
+diagnostic composition with the canonical outbox table. Product and
+Release compositions reject that mode. This fixture uses the hardware
+MAC as its local identity and has no Hub enrollment, network setup or
+incident credential inputs. It checks the MAC before accepting a USB
+command. The command reader disarms after 60 seconds or a mismatch.
+A reboot only restarts the listener. It does not replay the command.
+
+Before any write, review the private factory backup and compare it with
+an independent flash readback. Verify the exact MAC, live flash size and
+security state again. The bring-up procedure requires the reviewed
+bootloader, partition table, OTA metadata and application ranges from
+the new build, with authorization for those ranges on this board.
+The backup permits a reviewed same-board restore of affected sectors.
+Restoration has not been demonstrated. Keep the backup outside Git.
+
+For the separately authorized fixture trial, open native USB on the
+verified MAC using the existing collector. Wait for
+`PANIC_FIXTURE_READY`, send `GS117_FIXTURE_PANIC 7c:4f:ad:b5:f2:dc`
+followed by LF once, and collect through the first restart and second
+ready marker. Preserve the panic address pairs and host timestamps.
+Symbolize the program counters against this fixture ELF and verify the
+controlled abort caller. Compare the panic and restart timing against
+the configured two-second pause, accounting for USB and boot latency.
+A missing frame, ambiguous boot boundary or incomplete log leaves the
+physical check open.
+
+Host collector tests passed 30/30 and the COM12 source passed the
+ESP32-S3 compiler syntax check. The full build was started in
+`/tmp/gs117-com12-panic-build` with log
+`/tmp/gs117-com12-panic-build.log`. The existing private factory read
+continues under `com12-factory-7c4fadb5f2dc` in local GS-117 state.
+Neither terminal result was available at this checkpoint. Review and
+authorization must bind the resulting verified artifacts and scope.

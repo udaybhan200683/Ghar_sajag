@@ -11,6 +11,52 @@
 #include "freertos/task.h"
 #include <stdint.h>
 
+#if defined(GS_S3_PANIC_FIXTURE)
+#include "driver/usb_serial_jtag.h"
+#include "esp_mac.h"
+#include <stdlib.h>
+#include <string.h>
+
+#if !CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG || CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS != 2 || \
+    defined(CONFIG_COMPILER_CXX_EXCEPTIONS) || defined(CONFIG_ESP_COREDUMP_ENABLE)
+#error "The panic fixture requires the reviewed native USB panic configuration"
+#endif
+
+static void panic_fixture(void) {
+    const uint8_t fixture_mac[] = {0x7c, 0x4f, 0xad, 0xb5, 0xf2, 0xdc};
+    uint8_t mac[sizeof(fixture_mac)];
+    if (esp_efuse_mac_get_default(mac) != ESP_OK || memcmp(mac, fixture_mac, sizeof(mac)) != 0) {
+        ESP_LOGE("gs_s3_diag", "PANIC_FIXTURE_IDENTITY_MISMATCH");
+        return;
+    }
+    usb_serial_jtag_driver_config_t config = {.tx_buffer_size = 256, .rx_buffer_size = 256};
+    if (usb_serial_jtag_driver_install(&config) != ESP_OK) {
+        ESP_LOGE("gs_s3_diag", "PANIC_FIXTURE_USB_UNAVAILABLE");
+        return;
+    }
+    ESP_LOGI("gs_s3_diag", "PANIC_FIXTURE_READY mac=7c:4f:ad:b5:f2:dc");
+    const char command[] = "GS117_FIXTURE_PANIC 7c:4f:ad:b5:f2:dc\n";
+    const TickType_t start = xTaskGetTickCount();
+    size_t position = 0;
+    while (xTaskGetTickCount() - start < pdMS_TO_TICKS(60000)) {
+        char byte;
+        if (usb_serial_jtag_read_bytes(&byte, 1, pdMS_TO_TICKS(50)) != 1) {
+            continue;
+        }
+        if (byte != command[position++]) {
+            break;
+        }
+        if (position == sizeof(command) - 1) {
+            ESP_LOGI("gs_s3_diag", "PANIC_FIXTURE_TRIGGER");
+            abort();
+        }
+    }
+    ESP_LOGI("gs_s3_diag", "PANIC_FIXTURE_DISARMED");
+    usb_serial_jtag_driver_uninstall();
+}
+#endif
+
+#if !defined(GS_S3_PANIC_FIXTURE)
 static void memory_log(const char *stage) {
     ESP_LOGI("gs_s3_diag", "MEMORY stage=%s internal_free=%u internal_min=%u internal_largest=%u psram_size=%u psram_free=%u",
         stage, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -19,7 +65,12 @@ static void memory_log(const char *stage) {
         (unsigned)esp_psram_get_size(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
+#endif
+
 void app_main(void) {
+#if defined(GS_S3_PANIC_FIXTURE)
+    panic_fixture();
+#else
     esp_chip_info_t chip = {0};
     esp_chip_info(&chip);
     uint32_t flash = 0;
@@ -56,4 +107,5 @@ void app_main(void) {
         memory_log("alive");
     }
     ESP_LOGI("gs_s3_diag", "DIAGNOSTIC_COMPLETE=PASS physical_R1_qualification=PENDING");
+#endif
 }
