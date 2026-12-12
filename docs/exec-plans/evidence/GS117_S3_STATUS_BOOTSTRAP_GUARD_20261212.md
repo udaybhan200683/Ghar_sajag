@@ -119,3 +119,15 @@ using the reviewed OTA1 snapshot (SHA-256
 Require live slot verification and verified startup before retrying the same
 diagnostic image into OTA0. C3 remains pending approved RSA signing. Paired
 observation still requires fresh authorization.
+
+## Approved OTA1 selector transition
+
+The original COM10 Hub completed selector-only session
+`e38859aa5c43782590f2204bfa969ec7` with
+`WRITTEN_READBACK_VERIFIED_SELECTED`. Selector copy 1, sequence 52, selected
+OTA1. Recovery application readback matched SHA-256
+`487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`.
+The writer verified protected regions unchanged and the registered USB
+identity re-enumerated. Recovery application startup remains unverified.
+Confirm startup through a reviewed runtime observation before deploying the
+existing OTA0 candidate.
