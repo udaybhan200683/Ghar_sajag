@@ -548,3 +548,17 @@ identity, capacity and partition layout remain unknown. No partition
 read, firmware write or panic test took place. If the owner puts the
 replacement board in ROM download mode, re-enumerate before retrying
 because its port or descriptor may change.
+
+### Separate fixture ROM inspection
+
+With the owner's read-only approval, the replacement board enumerated
+in download mode on COM12 with USB serial and chip MAC
+`7C:4F:AD:B5:F2:DC`. ROM inspection confirmed ESP32-S3 revision v0.2,
+8 MiB PSRAM and 16 MiB flash. The partition table decoded and verified.
+It contains NVS, PHY initialization, a 1,984 KiB factory application
+and a 6 MiB FAT VFS. The 2,304,736-byte diagnostic candidate exceeds
+the factory slot, and this board lacks the required dual OTA slots,
+outbox and state partitions. An app-only deployment is ineligible.
+The inspection left the board in download mode and wrote no flash.
+Panic testing remains pending a compatible separate fixture or a
+separately reviewed provisioning plan that accounts for existing data.
