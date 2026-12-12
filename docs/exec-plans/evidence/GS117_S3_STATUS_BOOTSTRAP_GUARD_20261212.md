@@ -102,3 +102,20 @@ requires a clean tracked tree, and unrelated tracked changes are present in
 the canonical worktree. Coordinate isolation of those changes with their
 owner before running source review. The C3 candidate still lacks an approved
 signature. No hardware was opened or written in this follow-up.
+
+## Live app-only update attempt
+
+The maintained application-flash entry point uses the standing Engineering
+functional session, separate from bootstrap source review. It admitted the
+existing S3 candidate to technical preflight with the tracked edits still in
+place. The COM10 writer connected and read the partition table, then stopped
+with `s3_update_retained_ota1_recovery_would_be_overwritten` before writing the
+application. The writer reset via RTS on exit. Application readiness and radio
+state after the reset remain unverified.
+
+The next S3 operation is a separately authorized recovery selector transition
+using the reviewed OTA1 snapshot (SHA-256
+`487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`).
+Require live slot verification and verified startup before retrying the same
+diagnostic image into OTA0. C3 remains pending approved RSA signing. Paired
+observation still requires fresh authorization.
