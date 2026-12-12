@@ -51,3 +51,18 @@ and adult-owner authorization specified in AGENTS.md and Engineering Principles.
   exact identities, one-use consumption and no motion commands. Keep current
   bootstrap capability gating and refresh affected source review only after
   the protected change is approved and implemented.
+
+### Technical review findings supplied by the owner
+
+The owner reported a separate ChatGPT technical review of baseline
+`1f249a0ea2daf79faac1d6269b42d20bb1f0588b`. It confirmed the duration defect
+and supported the bounded 60-second correction. It confirmed the missing
+issuer and the need to establish owner authority independently of the agent
+account. It found revocable standing observation and readback reasonable
+subject to protected review, required verification of selector-derived OTA
+bounds, and found no need to redesign standing updates or USB motion.
+
+This is technical evidence. The owner explicitly preserved the formal
+protected review and authorization gates. The current receipt validator
+still reports `one_use_read_only_observation_approval_missing_or_consumed`.
+No approved C3 signer reference was found in the checked local configuration.
