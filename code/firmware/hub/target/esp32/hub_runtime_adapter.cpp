@@ -46,6 +46,9 @@
 #include "esp_system.h"
 #include "esp_wifi.h"
 #include "freertos/task.h"
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#include "esp_heap_caps.h"
+#endif
 #include "nvs_flash.h"
 
 #include <array>
@@ -1133,6 +1136,19 @@ void log_gs117_security_receive(const ReceivedFrame& frame,
 }
 #endif
 
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+void trace_owner_stage(const char* stage, std::uint64_t session, unsigned detail) {
+    constexpr unsigned caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    ESP_LOGI(kTag, "GS117_DEV_RADIO role=s3 boot_id=%08x stage=%s session=%llu detail=%u heap=%u largest=%u minimum=%u stack_min=%u",
+             static_cast<unsigned>(g_gs117_diagnostic_boot_id), stage,
+             static_cast<unsigned long long>(session), detail,
+             static_cast<unsigned>(heap_caps_get_free_size(caps)),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(caps)),
+             static_cast<unsigned>(heap_caps_get_minimum_free_size(caps)),
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+}
+#endif
+
 void secure_owner_task(void*) {
     ESP_LOGI(kTag, "GS40 config=%s heartbeat=%u offline=%u", deployment::sha256,
              deployment::policy.heartbeat_seconds, deployment::policy.offline_seconds);
@@ -1848,15 +1864,24 @@ void secure_owner_task(void*) {
                         g_fixture_commissioning_state.publish(
                             FixtureCommissioningStatus::AuthenticatedRejoin);
 #endif
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                    trace_owner_stage("authorize_begin", node->last_session, 0);
+#endif
                     runtime.authorize_node(node->logical_id, node->last_session, true);
                     const auto profile = deployment::for_device(node->device_id);
                     runtime.set_node_offline_timeout(node->logical_id,
                         profile ? std::optional<std::uint32_t>{profile->offline_seconds} : std::nullopt);
                     (void)runtime.observe_authenticated_contact(
                         node->logical_id, node->last_session, now_ms);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                    trace_owner_stage("owner_index_begin", node->last_session, 0);
+#endif
                     authorized[control.source_mac] = node->last_session;
                     epoch_confirmed.erase(control.source_mac);
                     advertise_storage_epoch(control.source_mac);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                    trace_owner_stage("rejoin_complete", node->last_session, 0);
+#endif
                     ESP_LOGI(kTag, "Authenticated rejoin device=%s logical=%s session=%llu",
                              node->device_id.c_str(), node->logical_id.c_str(),
                              static_cast<unsigned long long>(node->last_session));
@@ -2231,6 +2256,9 @@ void secure_owner_task(void*) {
             continue;
         }
         if (classification != transport::FrameClass::NodeMessage) continue;
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        trace_owner_stage("event_decode_begin", node->last_session, static_cast<unsigned>(plain.size));
+#endif
         const auto decoded = transport::decode_node_message(plain.bytes.data(), plain.size);
         if (!decoded || decoded.value->node_id != node->logical_id) continue;
         transport::RetirementEnrollmentBinding event_owner{};
@@ -2261,6 +2289,9 @@ void secure_owner_task(void*) {
                 node->last_session, hub_received_at,
                 static_cast<std::uint64_t>(esp_timer_get_time() / 1000),
                 event_owner.slot, event_owner.generation, event_owner.digest)) continue;
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        trace_owner_stage("event_admission_begin", node->last_session, 0);
+#endif
         const auto processed = runtime.run_state_once(local_minute, decision_authority);
         if (!processed) continue;
 #if (GS_HIL_COMMISSIONING || GS_HIL_C8_ACK_HOLD || GS_HIL_SIGNED_FOTA) && CONFIG_IDF_TARGET_ESP32S3
@@ -2332,6 +2363,9 @@ void secure_owner_task(void*) {
             vTaskDelay(pdMS_TO_TICKS(50));
             esp_restart();
         }
+#endif
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        trace_owner_stage("event_ack_begin", node->last_session, static_cast<unsigned>(processed->ack));
 #endif
         const auto ack = make_node_ack(processed->key, processed->ack,
                                        hub_received_at, ack_reason(*processed));

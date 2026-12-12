@@ -384,6 +384,17 @@ for key, wanted in expected_cmake.items():
 require(config.get("CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS") ==
         ("2" if profile == "engineering" else "0"),
         "panic reboot delay does not match the selected profile")
+require(config.get("CONFIG_ESP_COREDUMP_ENABLE_TO_UART", "n") ==
+        ("y" if profile == "engineering" else "n"),
+        "UART core dump does not match the selected profile")
+require(config.get("CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH", "n") == "n" and
+        config.get("CONFIG_COMPILER_CXX_EXCEPTIONS", "n") == "n",
+        "outbox profile must leave flash core dumps and C++ exceptions disabled")
+if profile == "engineering":
+    require(config.get("CONFIG_ESP_COREDUMP_MAX_TASKS_NUM") == "4" and
+            config.get("CONFIG_ESP_COREDUMP_STACK_SIZE") == "2048" and
+            config.get("CONFIG_ESP_COREDUMP_CAPTURE_DRAM", "n") == "n",
+            "Engineering core dump bounds do not match the reviewed profile")
 profile_defaults = cache.get("SDKCONFIG_DEFAULTS", "").split(";")
 shared_defaults = [str(table_csv.parent / "sdkconfig.defaults"),
                    str(table_csv.parent / "sdkconfig.defaults.outbox")]

@@ -732,3 +732,46 @@ handle the expected USB COM disconnect/re-enumeration without losing the
 startup transcript. No further reset or panic operation was performed in this
 capture. The original incident S3 and C3 remain untouched; GS-117 remains In
 Progress.
+
+### 2026-12-12 — Original Hub owner traces
+
+The Engineering Hub owner logs boot and session IDs around runtime
+authorization, insertion into the owner index, rejoin completion, event
+decoding, the durable admission call and ACK construction. Each marker uses
+a fixed format with numeric resource counters (internal free, largest and
+minimum heap, and stack high-water mark) and stage-specific frame size or
+ACK class. The trace code constructs no strings or payload copies. It uses
+the existing text logger and emits only when those operations run. Collector
+recognition uses the existing GS117_DEV_RADIO marker. The two-second Engineering
+panic delay and address-only backtrace preservation remain in place.
+
+Source inspection and the saved session 291/318 captures still leave the
+throwing caller unknown. Separate fixture testing is recommended for capture
+confidence. No explicit separate-fixture prerequisite was found in GS-D034
+or the R1 release contract for a registered Engineering app-only update.
+The normal image, identity, preservation and rollback checks still apply.
+The local supervised portal was inactive and port 18791 had no WSL listener.
+No physical testing or deployment was performed during this build review.
+
+Collector 30/30, GS-150 1579 checks, authenticated rejoin host, GS68 Node
+protocol 1738 checks and GS-130 runner 116 tests passed. Host and dry-run
+results do not establish physical delivery or battery qualification.
+
+Owner follow-up enables native UART core dumps in the Engineering profile.
+The candidate limits the dump to four tasks and reserves a 2048-byte dump
+stack. Optional DRAM capture is disabled. Task stacks can still contain
+sensitive data. Keep complete dumps in access-restricted local storage and
+publish only sanitized symbolized findings. The normal observer filters
+serial evidence and is not a raw core dump recorder. Physical collection
+requires a separately reviewed private capture path. Release remains
+configured without core dumps and the partition layout is unchanged.
+
+The consolidated Engineering build passed partition and profile checks.
+Image 2,317,680 bytes, SHA-256
+`a9c5698a121258e1cb6b572a84c7854cbeddce485ccedfd2e30942a0b0d2eae9`.
+The image header matches ELF SHA-256
+`007022c8637710e0bd136e94488e4acbc9bf90b7772a126b67689074f65018d6`.
+Build run `20261212T042809Z-26155-iwoGDI` used ESP-IDF 6.0.3 and base
+`7cf21aa4ed5c60da01a97aedb21c6fe64225d024` with the trace and core
+dump diff recorded in this commit. Image checksum and validation hash
+passed. GS148 storage ASan/UBSan passed. Physical qualification remains open.
