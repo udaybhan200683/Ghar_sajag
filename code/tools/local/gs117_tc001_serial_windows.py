@@ -731,6 +731,7 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
     bootstrap_tx_bytes = None
     c3_status_queries = 0
     s3_config_receive_pending = s3_status_command_ready = s3_status_command_sent = False
+    s3_status_banner_observed = False
 
     def snapshot():
         # Finalize already-read buffers without further UART sampling. Do not
@@ -743,6 +744,7 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
                 "radio_diagnostic": classify_radio_observation(c3_lines, s3_lines),
                 "s3_config_receive_pending": s3_config_receive_pending,
                 "s3_status_command_ready": s3_status_command_ready,
+                "s3_status_banner_observed": s3_status_banner_observed,
                 "s3_status_command_sent": s3_status_command_sent}
 
     raw_capture = config.get("private_s3_capture")
@@ -854,17 +856,29 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
         if query(c3_stream, b"GET_STATE\n"):
             c3_status_queries += 1
         def maybe_query_s3_status():
-            nonlocal s3_config_receive_pending, s3_status_command_ready, s3_status_command_sent
-            # Bootstrap evidence is sticky for the whole capture. A later
-            # readiness line cannot authorize a write into a pending exchange.
-            s3_config_receive_pending |= any("GS40T/1 CHALLENGE" in line for line in s3_lines)
-            s3_status_command_ready |= any(
-                "FIXTURE_STATUS" in match[1].split(",")
-                for line in s3_lines
-                if (match := re.search(r"HIL_FIXTURE_READY protocol=1 commands=([A-Z0-9_,]+)", line))
-            )
+            nonlocal s3_config_receive_pending, s3_status_command_ready
+            nonlocal s3_status_banner_observed, s3_status_command_sent
+            # Never infer command support from silence or USB identity. Protocol
+            # 2 is the explicit pre-authenticated-config multiplexer; protocol 1
+            # is the post-startup runtime command. In either case the target has
+            # advertised the exact accepted command before the host sends it.
+            preconfig_ready = False
+            runtime_ready = False
+            for line in s3_lines:
+                match = re.search(
+                    r"HIL_FIXTURE_READY protocol=(1|2) commands=([A-Z0-9_,]+)", line)
+                if not match:
+                    continue
+                commands = set(match[2].split(","))
+                preconfig_ready |= match[1] == "2" and "FIXTURE_STATUS_PRECONFIG" in commands
+                runtime_ready |= match[1] == "1" and "FIXTURE_STATUS" in commands
+            s3_status_banner_observed |= preconfig_ready or runtime_ready
+            s3_config_receive_pending = (
+                any("GS40T/1 CHALLENGE" in line for line in s3_lines) and
+                not (preconfig_ready or runtime_ready))
+            s3_status_command_ready = preconfig_ready or runtime_ready
             if (query_s3_status and s3_status_command_ready and
-                    not s3_config_receive_pending and not s3_status_command_sent):
+                    not s3_status_command_sent):
                 if not exact_port(s3, port_finder()):
                     raise ValueError("TC001_VERIFIED_USB_INTERFACE_MISMATCH")
                 s3_status_command_sent = query(s3_stream, b"FIXTURE_STATUS\n")

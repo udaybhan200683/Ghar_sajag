@@ -1,0 +1,89 @@
+# GS-117 — S3 bootstrap/status command guard, 2026-12-12
+
+## Finding
+
+The authorized paired capture `OBSERVE-20261212T073148-9b4e99e8` exposed an
+observer-induced S3 startup failure. The observer sent `FIXTURE_STATUS\n`
+because it had not seen a startup capability banner. The S3 was still waiting
+for the authenticated GS40 configuration envelope. Its bootstrap parser read
+the command's first four bytes as the envelope length (`0x46495854`), rejected
+the size with `ESP_ERR_INVALID_SIZE`, and the startup path aborted and rebooted.
+This is a separate, directly attributable failure from the earlier
+`__cxa_allocate_exception` crashes; it does not identify those crashes' caller
+or the original wireless outage cause.
+
+Capture facts, sanitized from the private owner-authorized record:
+
+- C3 session 675; retained 28, in-flight 0; durable ACKs 0; health ACKs 0;
+  motion admission closed. The C3 attempted Hello on channel 7 after its
+  progress channel 6; no authenticated response was observed.
+- S3 running image reported `gs40-renewal-1bef19f9-outbox-en`, which did not
+  contain the new diagnostics. It received the observer command while waiting
+  for authenticated configuration and recorded `ESP_ERR_INVALID_SIZE`,
+  startup refusal and reboot. This capture does not establish the actual S3
+  radio channel or a C3/S3 rejoin exchange.
+- The raw capture remains in the private local state directory; it is not
+  copied into the repository or Jira.
+
+## Correction
+
+The S3 Engineering bootstrap parser now emits the explicit
+`HIL_FIXTURE_READY protocol=2 commands=FIXTURE_STATUS_PRECONFIG` capability
+only after its binary-envelope receiver is ready. While waiting for the
+configuration, it recognizes only the exact bounded `FIXTURE_STATUS\n` line,
+returns a non-sensitive bootstrap-wait snapshot, and resumes the same
+authenticated envelope receive. The existing envelope size checks,
+signature/authentication validation and persistence path are unchanged.
+
+The observer no longer treats silence or an already-open serial port as proof
+that a command is safe. It sends the pre-configuration status request only
+after the protocol 2 capability marker, or uses the existing protocol 1
+runtime command only after that runtime capability is explicitly advertised.
+It sends nothing when no supported capability is observed. The regression also
+asserts the protected v33 launcher mismatch fails closed while preserving the
+`REVIEWED_SERIAL_HELPER_CHANGED` guard before any bootstrap action.
+
+## Validation and candidate
+
+- `make gs40-test-only-bootstrap-test`: 204 C++ bootstrap checks PASS, including
+  exact command recognition and rejection of malformed prefix/terminator.
+- Focused observer/capability tests PASS.
+- `PYTHONPATH=tests/python python3 -m unittest test_gs117_tc001_console`: 241
+  tests PASS. The previous run had one error because the protected v33
+  bootstrap embeds a stale helper fingerprint; the test now verifies that
+  this state is refused safely instead of misreporting it as valid.
+- Canonical `./build-outbox.sh engineering`: PASS. Candidate size 2,319,200
+  bytes; SHA-256
+  `3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643`.
+  Matching ELF SHA-256:
+  `828a3cc1e8b72796639216d663d79c19f5dda8d6c07150c172cc46f8e0532b31`.
+  Generated partition validation confirms OTA0 and OTA1 are 4 MiB each,
+  `gs_outbox` is 4 MiB and `gs_state` is 256 KiB. The image contains the
+  protocol 2 capability string. Engineering config retains two-second panic
+  reboot delay, UART core dump limited to four tasks, exceptions disabled,
+  flash core dumps disabled and optional DRAM capture disabled.
+
+The image was built from the source tree at parent commit
+`1f3c056fd8520ac4cdfa40e4ecf7abc2f3110704` plus the exact uncommitted source
+changes subsequently recorded by the task fix commit. The embedded app version
+therefore names the parent; the binary hash above is the authoritative
+candidate identity.
+
+## Deployment and remaining work
+
+No new physical operation followed the capture. The current S3 image remains
+the previously installed sequence-49 application; the new image is not
+deployed. The maintained `--dev-policy-status` check fails closed with
+`development_reviewed_procedure_changed`; `--hil-policy-status` returns
+`BLOCKED / standing_policy_inactive_expired_or_scope_mismatch`. The protected
+bootstrap launcher is not modified and no authorization guard was bypassed.
+Therefore runtime health, authenticated rejoin, original EventKey recovery,
+PostgreSQL/API delivery and Android display remain unverified.
+
+Next executable action: complete the existing reviewed source-pin/bootstrap
+successor process while preserving its ledger and protected v33 artifact; then
+rerun the guarded S3 app-only update/readback/rollback preflight. Do not send
+status to the installed older image without an explicit capability banner.
+After a valid protected deployment path exists, observe the safe protocol 2
+bootstrap and protocol 1 runtime snapshots, then resume correlated physical
+recovery testing. GS-117 remains In Progress.

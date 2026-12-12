@@ -1,5 +1,6 @@
 #include "gs40_test_only_runtime.hpp"
 #include "gs40_test_only_wifi.hpp"
+#include "gs40_test_only_startup_policy.hpp"
 #include "firmware/common/security/nvs_association_blob_store.hpp"
 #include "firmware/common/security/psa_commissioning_crypto.hpp"
 #include "firmware/common/security/target_wrapping_key.hpp"
@@ -425,32 +426,65 @@ esp_err_t gs40_test_only_receive_config(Gs40TestOnlyRuntimeConfig& config) {
         hex(challenge.data(), challenge.size()).c_str(),
         hex(target_public.data(), target_public.size()).c_str(),
         static_cast<unsigned>(Gs40TestOnlyEnvelopeSession::kMaximumEnvelopeBytes));
+    // Protocol 2 advertises that this parser can safely multiplex the exact
+    // read-only status command while waiting for the authenticated envelope.
+    // Older images lack this marker, so the host must never guess from silence.
+    std::printf("HIL_FIXTURE_READY protocol=2 commands=FIXTURE_STATUS_PRECONFIG\n");
     std::fflush(stdout);
 
     const auto deadline = static_cast<std::uint64_t>(esp_timer_get_time()) + 60000000ULL;
     std::array<std::uint8_t, 4> length_bytes{};
     std::size_t received_bytes = 0;
-    if (!read_exact(length_bytes.data(), length_bytes.size(), deadline,
-                    &received_bytes)) {
+    std::size_t status_queries = 0;
+    std::uint32_t length = 0;
+    for (;;) {
+        if (!read_exact(length_bytes.data(), length_bytes.size(), deadline,
+                        &received_bytes)) {
 #if CONFIG_ESP_CONSOLE_UART_NUM == 0
-        ESP_LOGW("gs40_test_config",
-            "GS40T/1 RX status=timeout stage=length bytes=%u",
-            static_cast<unsigned>(received_bytes));
+            ESP_LOGW("gs40_test_config",
+                "GS40T/1 RX status=timeout stage=length bytes=%u",
+                static_cast<unsigned>(received_bytes));
 #else
-        ESP_LOGW("gs40_test_config",
-            "GS40T/1 RX status=timeout stage=length bytes=%u driver=%d connected=%d buffer=%u",
-            static_cast<unsigned>(received_bytes),
-            usb_serial_jtag_is_driver_installed(), usb_serial_jtag_is_connected(),
-            static_cast<unsigned>(kGs40TestOnlyConfigRxBufferBytes));
+            ESP_LOGW("gs40_test_config",
+                "GS40T/1 RX status=timeout stage=length bytes=%u driver=%d connected=%d buffer=%u",
+                static_cast<unsigned>(received_bytes),
+                usb_serial_jtag_is_driver_installed(), usb_serial_jtag_is_connected(),
+                static_cast<unsigned>(kGs40TestOnlyConfigRxBufferBytes));
 #endif
-        return ESP_ERR_TIMEOUT;
-    }
-    const auto length = (static_cast<std::uint32_t>(length_bytes[0]) << 24) |
-        (static_cast<std::uint32_t>(length_bytes[1]) << 16) |
-        (static_cast<std::uint32_t>(length_bytes[2]) << 8) | length_bytes[3];
-    if (length < 517 || length > Gs40TestOnlyEnvelopeSession::kMaximumEnvelopeBytes) {
-        ESP_LOGW("gs40_test_config", "GS40T/1 RX status=invalid stage=length");
-        return ESP_ERR_INVALID_SIZE;
+            return ESP_ERR_TIMEOUT;
+        }
+        if (gs40_test_only_fixture_status_prefix(length_bytes)) {
+            std::array<std::uint8_t, 11> status_tail{};
+            if (!read_exact(status_tail.data(), status_tail.size(), deadline,
+                            &received_bytes)) {
+                ESP_LOGW("gs40_test_config",
+                    "GS40T/1 RX status=timeout stage=fixture_status_tail bytes=%u",
+                    static_cast<unsigned>(received_bytes));
+                return ESP_ERR_TIMEOUT;
+            }
+            if (!gs40_test_only_fixture_status_tail(status_tail)) {
+                ESP_LOGW("gs40_test_config",
+                    "GS40T/1 RX status=invalid stage=fixture_status");
+                return ESP_ERR_INVALID_SIZE;
+            }
+            ++status_queries;
+            if (status_queries <= 30U) {
+                std::printf("HIL_FIXTURE_STATUS state=awaiting_authenticated_config "
+                            "radio_ready=0 actual_channel=unknown espnow_ready=0 "
+                            "owner_task=bootstrap_wait\n");
+                std::printf("HIL_OK command=FIXTURE_STATUS\n");
+                std::fflush(stdout);
+            }
+            continue;
+        }
+        length = (static_cast<std::uint32_t>(length_bytes[0]) << 24) |
+            (static_cast<std::uint32_t>(length_bytes[1]) << 16) |
+            (static_cast<std::uint32_t>(length_bytes[2]) << 8) | length_bytes[3];
+        if (length < 517 || length > Gs40TestOnlyEnvelopeSession::kMaximumEnvelopeBytes) {
+            ESP_LOGW("gs40_test_config", "GS40T/1 RX status=invalid stage=length");
+            return ESP_ERR_INVALID_SIZE;
+        }
+        break;
     }
     std::vector<std::uint8_t> envelope(length);
     if (!read_exact(envelope.data(), envelope.size(), deadline,

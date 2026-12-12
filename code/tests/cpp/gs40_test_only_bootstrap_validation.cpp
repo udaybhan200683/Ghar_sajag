@@ -271,6 +271,19 @@ void sign_lease(EVP_PKEY* signer, std::vector<std::uint8_t>& wire) {
 }
 
 int main() {
+    const std::array<std::uint8_t, 4> fixture_status_prefix{'F','I','X','T'};
+    const std::array<std::uint8_t, 11> fixture_status_tail{
+        'U','R','E','_','S','T','A','T','U','S','\n'};
+    auto invalid_fixture_status_tail = fixture_status_tail;
+    invalid_fixture_status_tail.back() = '\r';
+    check(gs40_test_only_fixture_status_command(fixture_status_prefix,
+          fixture_status_tail), "exact bounded preconfig status command recognized");
+    check(!gs40_test_only_fixture_status_command(fixture_status_prefix,
+          invalid_fixture_status_tail), "status command with noncanonical terminator rejected");
+    auto invalid_fixture_status_prefix = fixture_status_prefix;
+    invalid_fixture_status_prefix[3] = 'X';
+    check(!gs40_test_only_fixture_status_command(invalid_fixture_status_prefix,
+          fixture_status_tail), "status command with mismatched prefix rejected");
     check(kGs40TestOnlyConfigRxBufferBytes == 4096U,
           "USB config receiver uses a bounded incrementally drained RX ring");
     check(gs40_test_only_local_hub_start_allowed(true, true),

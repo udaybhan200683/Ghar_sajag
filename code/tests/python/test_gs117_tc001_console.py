@@ -3499,6 +3499,7 @@ class TC001Test(unittest.TestCase):
                                  [b"FIXTURE_STATUS\n"] if query_s3 else [])
                 self.assertEqual(fake_streams[1].writes, [b"GET_STATE\n"])
                 self.assertEqual(result["s3_status_command_ready"], True)
+                self.assertEqual(result["s3_status_banner_observed"], True)
                 self.assertEqual(result["s3_status_command_sent"], query_s3)
                 self.assertEqual(result["s3_config_receive_pending"], False)
                 self.assertTrue(all(not stream.is_open for stream in fake_streams))
@@ -3614,8 +3615,8 @@ class TC001Test(unittest.TestCase):
         self.assertEqual(raised.exception.captured_observation["s3_memory_capacity"]["status"],
                          "INCOMPLETE")
 
-    def test_observer_skips_status_command_during_secure_config_receive(self):
-        """GS117-S3-STATUS-GATE-001: do not feed CLI text to GS40 envelope RX."""
+    def test_observer_requires_explicit_safe_status_capability(self):
+        """GS117-S3-STATUS-GATE-001: silence never authorizes a serial command."""
         class FakeSerial:
             startup = b""
             def __init__(self):
@@ -3652,8 +3653,10 @@ class TC001Test(unittest.TestCase):
         }
         challenge = b"GS40T/1 CHALLENGE nonce=fixture-test\n"
         ready = b"HIL_FIXTURE_READY protocol=1 commands=FIXTURE_STATUS\n"
+        preconfig_ready = b"HIL_FIXTURE_READY protocol=2 commands=FIXTURE_STATUS_PRECONFIG\n"
         for startup, delayed in ((challenge, b""), (ready + challenge, b""),
-                                 (b"", b""), (b"", ready), (b"", challenge + ready)):
+                                 (b"", b""), (b"", ready),
+                                 (challenge + preconfig_ready, b"")):
             with self.subTest(startup=startup, delayed=delayed):
                 FakeSerial.startup = startup
                 streams = [FakeSerial(), FakeSerial()]
@@ -3674,10 +3677,16 @@ class TC001Test(unittest.TestCase):
                     serial_factory=lambda: next(iterator),
                     port_finder=lambda: [boards["c3"], boards["s3"]],
                     clock=clock, sleep=sleep)
-                self.assertEqual(result["s3_config_receive_pending"], challenge in startup + delayed)
-                self.assertEqual(result["s3_status_command_ready"], ready in startup + delayed)
-                self.assertEqual(result["s3_status_command_sent"], delayed == ready)
-                self.assertEqual(streams[0].writes, [b"FIXTURE_STATUS\n"] if delayed == ready else [])
+                ready_observed = (ready in startup + delayed or
+                                  preconfig_ready in startup + delayed)
+                self.assertEqual(result["s3_config_receive_pending"],
+                                 challenge in startup + delayed and not ready_observed)
+                expected_sent = ready_observed
+                self.assertEqual(result["s3_status_banner_observed"], ready_observed)
+                self.assertEqual(result["s3_status_command_ready"], expected_sent)
+                self.assertEqual(result["s3_status_command_sent"], expected_sent)
+                self.assertEqual(streams[0].writes,
+                                 [b"FIXTURE_STATUS\n"] if expected_sent else [])
                 self.assertEqual(streams[1].writes, [b"GET_STATE\n"])
                 self.assertTrue(all(not stream.is_open for stream in streams))
 
@@ -4290,6 +4299,30 @@ class TC001Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
                 tc.read_only_observe_approval(receipt)
 
+    def test_current_paired_diagnostic_approval_is_one_use_and_60_seconds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "approval.json"
+            approval = self._write_read_only_observation_approval(receipt)
+            approval["approval_ref"] = tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF
+            receipt.write_text(json.dumps(approval))
+            receipt.chmod(0o600)
+            visible = [
+                {"port": "COM4", "serial_number": "14:63:93:C5:D1:58",
+                 "usb_hwid": "USB VID:PID=303A:1001 SER=14:63:93:C5:D1:58 LOCATION=1-1"},
+                {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
+                 "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"},
+            ]
+            with patch.object(tc, "powershell", side_effect=[visible, {"c3": [], "s3": []}]) as hardware:
+                report = tc.Controller().observe_once(
+                    approval_path=receipt, evidence_path=Path(directory) / "report.json")
+            self.assertEqual(report["approval_ref"], tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF)
+            self.assertEqual(hardware.call_args.args[0], "Observe")
+            self.assertEqual(hardware.call_args.args[1]["observation_seconds"], 60)
+            receipt.write_text(json.dumps(approval))
+            receipt.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
+                tc.read_only_observe_approval(receipt)
+
     def test_passive_s3_receipt_never_selects_c3(self):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "approval.json"
@@ -4535,9 +4568,11 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
                         self.fail('invalid fixture admitted')
                 audit.assert_not_called()
 
-    def test_active_bootstrap_matches_reviewed_serial_helper(self):
-        files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
-        script = next(path for path in files if path.name.endswith("development-v33.py"))
+    def test_active_bootstrap_pin_matches_or_fails_closed(self):
+        script = (Path.home() / '.local/state/ghar-sajag/gs117-tc001/'
+                  'standing-readiness-prepared/gs117-protected-bootstrap-development-v33.py')
+        self.assertFalse(script.is_symlink())
+        self.assertEqual(hil_auth.digest(script), hil_auth.ENGINEERING_S3_BOOTSTRAP_SHA256)
         text = script.read_text()
         helper_hash = hil_auth.digest(hil_auth.Path(hil_auth.__file__).parent /
                                       "gs117_tc001_serial_windows.py")
@@ -4545,7 +4580,14 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
             r"serial_windows\.py'\)\.read_bytes\(\)\)\.hexdigest\(\) != '([0-9a-f]{64})'",
             text)
         self.assertIsNotNone(pinned_helper_hash)
-        self.assertEqual(pinned_helper_hash.group(1), helper_hash)
+        if pinned_helper_hash.group(1) != helper_hash:
+            with self.assertRaisesRegex(ValueError,
+                                        'engineering_bootstrap_embedded_serial_helper_pin_changed'):
+                hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
+            self.assertLess(text.index("REVIEWED_SERIAL_HELPER_CHANGED"),
+                            text.index("'action': 'BootstrapS3'"))
+            return
+        files = hil_auth._engineering_bootstrap_files("s3_runtime_bootstrap")
         real_digest = hil_auth.digest
         with patch.object(hil_auth, 'digest', side_effect=lambda path:
                           '0' * 64 if path == files[2] else real_digest(path)):

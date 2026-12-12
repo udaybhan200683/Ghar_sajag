@@ -40,6 +40,7 @@ PRIVATE_DUMP_OBSERVATION_REF = "owner-chat-approval-gs117-ota0-seq49-private-dum
 TRACE_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-installed-s3-trace"
 REACHABILITY_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-reachability-observe"
 POST_UPDATE_RETAINED_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-post-update-retained-observe"
+PAIRED_DIAGNOSTIC_OBSERVATION_REF = "owner-chat-approval-2026-12-12-gs117-paired-diagnostics"
 PAIRED_REJOIN_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-rejoin-observe"
 PAIRED_RETAINED_OBSERVATION_REF = "owner-chat-approval-gs117-retained-queue-observe"
 PAIRED_159_2_OBSERVATION_REF = "owner-chat-approval-2026-12-09-gs117-paired-159-2-observe"
@@ -126,6 +127,7 @@ def read_only_observe_approval(path: Path) -> dict:
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
                 "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation",
+                PAIRED_DIAGNOSTIC_OBSERVATION_REF,
                 PRIVATE_DUMP_OBSERVATION_REF, TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF,
                 POST_UPDATE_RETAINED_OBSERVATION_REF,
                 PAIRED_RETAINED_OBSERVATION_REF,
@@ -1752,6 +1754,7 @@ class Controller:
 
             try:
                 if approval["approval_ref"] in (POST_UPDATE_RETAINED_OBSERVATION_REF,
+                                                PAIRED_DIAGNOSTIC_OBSERVATION_REF,
                                                 PAIRED_REJOIN_OBSERVATION_REF,
                                                 PAIRED_159_2_OBSERVATION_REF,
                                                 PAIRED_RETAINED_OBSERVATION_REF):
@@ -1815,7 +1818,8 @@ class Controller:
                     r"Backtrace:(?: 0x[0-9a-fA-F]{8}:0x[0-9a-fA-F]{8})+"
                     r"(?: \|<-(?:CORRUPTED|CONTINUES))?", line)
             ][:8]
-            for field in ("radio_diagnostic", "serial_capture", "phase_timing"):
+            for field in ("radio_diagnostic", "serial_capture", "phase_timing",
+                          "s3_status_banner_observed"):
                 if isinstance(observed, dict) and field in observed:
                     report[field] = observed[field]
             c3_state = next((line for line in c3 if "HIL_STATE role=c3" in line), "")
