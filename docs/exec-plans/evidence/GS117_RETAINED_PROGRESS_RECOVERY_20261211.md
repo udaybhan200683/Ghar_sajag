@@ -664,3 +664,38 @@ owner-only. The board remains in ROM mode. The verified backup covers
 every sector in the proposed write plan. Restoration itself remains
 untested. The exact first install and one bounded panic test await
 adult-owner consent.
+
+### 2026-12-12 — COM12 fixture installation and panic-capture attempt
+
+The owner approved the exact first installation and one controlled panic/reboot
+qualification on the separate fixture COM12, MAC `7C:4F:AD:B5:F2:DC`. Before
+writing, Windows enumeration distinguished COM12 from the untouched COM4 C3.
+The local 16 MiB factory backup
+`/home/udaybhan/.local/state/ghar-sajag/gs117-tc001/com12-factory-7c4fadb5f2dc/factory.bin`
+was rehashed as
+`d73b6dd5a15e469a30629798664fb6e9e5c0ee30ef2679d75858d97a72b6fb15`; its
+previous independent full-flash ROM digest match is recorded above.
+
+The verified fixture image remained 155,392 bytes, SHA-256
+`48a7de0b438fe0719f0bcc574525d7a110bff36d4c58bad242bf59d42a218a16`, with
+matching ELF and canonical partition table. Four explicit writes were made
+only at 0x0 (bootloader), 0x8000 (partition table), 0xf000 (initial OTA
+metadata), and 0x20000 (fixture application). The exact artifact hashes are
+in the preceding scope table. ESP-IDF ROM write verification reported a hash
+match for each range. No full-chip erase or incident-Hub/C3 operation occurred.
+
+The first identity-checked COM12 USB observation captured zero bytes and did
+not send the panic command. A non-writing `esptool run` transition was then
+attempted and a second identity-checked 66-second observer also captured zero
+bytes. Neither observation saw `PANIC_FIXTURE_READY`; the command was withheld
+both times. This does not qualify runtime startup, backtrace capture or reboot,
+and it does not establish whether the fixture remains in ROM mode or why the
+application console is silent. COM12 remains enumerated as the expected MAC;
+COM4 remained separate and was not opened. No controlled panic was triggered.
+
+Next action: after the owner releases BOOT if held and taps RESET once on the
+separate COM12 board, attach the existing bounded observer immediately. Send
+the identity-bound panic command only after `PANIC_FIXTURE_READY`, once, and
+capture through the next READY. If the banner remains absent, stop without
+sending a command and diagnose boot/console state from read-only evidence.
+Original incident S3 and C3 remain untouched. GS-117 remains In Progress.
