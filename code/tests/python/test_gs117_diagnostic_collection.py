@@ -66,7 +66,7 @@ class Stream:
 
 
 class CollectionTests(unittest.TestCase):
-    def run_observation(self, *, bootstrap_seconds=0, configure=None):
+    def run_observation(self, *, bootstrap_seconds=0, configure=None, private_path=None):
         clock = Clock()
         streams = [Stream(clock), Stream(clock)]
         boards = [{"port": "COM4", "serial_number": "14:63:93:C5:D1:58", "usb_hwid": "fake-c3"},
@@ -80,11 +80,28 @@ class CollectionTests(unittest.TestCase):
 
         result = serial_tool.observe(
             {"c3": boards[0], "s3": boards[1], "profile": "GS117_DEV_TEST_ONLY",
-             "observation_seconds": 90, "c3_status_interval_seconds": 10},
+             "observation_seconds": 90, "c3_status_interval_seconds": 10,
+             **({"private_s3_capture": private_path} if private_path else {})},
             serial_factory=iter(streams).__next__, port_finder=lambda: boards,
             clock=clock, sleep=clock.sleep, wall_clock=lambda: 1000 + clock(),
             bootstrap_exchange=bootstrap if bootstrap_seconds else None)
         return result, streams, clock
+
+    def test_private_capture_preserves_bytes_across_reconnect(self):
+        import tempfile
+        from pathlib import Path
+
+        def configure(streams, _clock):
+            streams[0].data.extend(b"private bytes\n")
+            streams[0].raise_at_read = 2
+            streams[0].read_error = serial_tool.serial.SerialException("disconnect")
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "s3.raw"
+            report, streams, _ = self.run_observation(configure=configure, private_path=path)
+            self.assertEqual(path.read_bytes(), b"private bytes\n\n[COM10 disconnected]\n")
+            self.assertGreater(len(streams[0].reads), 2)
+            self.assertNotIn("private bytes", str(report))
 
     def assert_bounded(self, result, streams):
         timing = result["phase_timing"]

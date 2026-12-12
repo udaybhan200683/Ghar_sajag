@@ -36,6 +36,7 @@ from gs179_verified_endpoint import verify_caregiver_origin_alias, wsl_ipv4, eng
 STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
+PRIVATE_DUMP_OBSERVATION_REF = "owner-chat-approval-gs117-ota0-seq49-private-dump"
 TRACE_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-installed-s3-trace"
 REACHABILITY_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-reachability-observe"
 POST_UPDATE_RETAINED_OBSERVATION_REF = "owner-chat-approval-2026-12-11-gs117-post-update-retained-observe"
@@ -125,7 +126,7 @@ def read_only_observe_approval(path: Path) -> dict:
                 "owner-chat-approval-2026-10-26-read-only-observe",
                 PAIRED_REJOIN_OBSERVATION_REF, PAIRED_159_2_OBSERVATION_REF,
                 "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation",
-                TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF,
+                PRIVATE_DUMP_OBSERVATION_REF, TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF,
                 POST_UPDATE_RETAINED_OBSERVATION_REF,
                 PAIRED_RETAINED_OBSERVATION_REF,
                 "owner-chat-approval-2026-12-11-gs117-retained-eight-observe",
@@ -524,6 +525,8 @@ def powershell(action: str, fixture: dict | None = None) -> object:
                         "observation_seconds": fixture.get("observation_seconds", 10)})
         if "c3_status_interval_seconds" in fixture:
             payload["c3_status_interval_seconds"] = fixture["c3_status_interval_seconds"]
+        if "private_s3_capture" in fixture:
+            payload["private_s3_capture"] = _windows_path(fixture["private_s3_capture"])
     if action == "ObserveS3":
         payload["s3"] = fixture["s3"]
     encoded = base64.b64encode(json.dumps(payload).encode()).decode()
@@ -1753,8 +1756,27 @@ class Controller:
                                                 PAIRED_159_2_OBSERVATION_REF,
                                                 PAIRED_RETAINED_OBSERVATION_REF):
                     boards["observation_seconds"] = 60
-                if approval["approval_ref"] in (TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF, "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation"):
+                if approval["approval_ref"] in (PRIVATE_DUMP_OBSERVATION_REF, TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF, "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation"):
                     boards.update(observation_seconds=60, c3_status_interval_seconds=15)
+                if approval["approval_ref"] == PRIVATE_DUMP_OBSERVATION_REF:
+                    capture_root = Path.home() / ".local/state/ghar-sajag/gs117-tc001/private-captures"
+                    capture_root.mkdir(mode=0o700, exist_ok=True)
+                    info = capture_root.lstat()
+                    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or
+                            stat.S_IMODE(info.st_mode) != 0o700):
+                        raise ValueError("TC001_PRIVATE_CAPTURE_DIRECTORY_UNSAFE")
+                    capture_dir = capture_root / report["run_id"]
+                    capture_dir.mkdir(mode=0o700)
+                    manifest = capture_dir / "firmware.json"
+                    manifest.write_text(json.dumps({
+                        "application_sha256": "a9c5698a121258e1cb6b572a84c7854cbeddce485ccedfd2e30942a0b0d2eae9",
+                        "elf_sha256": "007022c8637710e0bd136e94488e4acbc9bf90b7772a126b67689074f65018d6",
+                        "selector_sequence": 49,
+                        "association": "deployment_receipt",
+                        "s3": boards["s3"],
+                    }))
+                    manifest.chmod(0o600)
+                    boards["private_s3_capture"] = capture_dir / "s3.raw"
                 observed = powershell("ObserveS3" if s3_only else "Observe", boards)
             except Exception as error:
                 report["overall"] = "FAIL"

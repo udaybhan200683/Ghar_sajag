@@ -174,7 +174,7 @@ def capture_state():
 
 
 def collect(stream, pending: str, lines: list[str], *, capture=None,
-            deadline=None, clock=None, wall_clock=None) -> str:
+            deadline=None, clock=None, wall_clock=None, raw_sink=None) -> str:
     clock = time.monotonic if clock is None else clock
     if deadline is not None:
         remaining = deadline - clock()
@@ -201,6 +201,8 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
             capture["late_read_bytes"] += len(data)
             capture["deadline_overruns"] += 1  # Empty late reads also violate the budget.
         return pending  # A driver overrun is reported, never accepted as in-budget evidence.
+    if raw_sink is not None:
+        raw_sink(data)
     decoded = data.decode("utf-8", "replace")
     if pending == _DISCARD_PARTIAL:
         # Drop an entire overlong partial line, not just its credential label.
@@ -743,7 +745,20 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
                 "s3_status_command_ready": s3_status_command_ready,
                 "s3_status_command_sent": s3_status_command_sent}
 
+    raw_capture = config.get("private_s3_capture")
+    raw_file = None
+    raw_remaining = 2 * 1024 * 1024
+
+    def save_raw(data):
+        nonlocal raw_remaining
+        if len(data) > raw_remaining:
+            raise ValueError("TC001_PRIVATE_CAPTURE_LIMIT")
+        raw_file.write(data)
+        raw_remaining -= len(data)
+
     try:
+        if raw_capture is not None:
+            raw_file = open(raw_capture, "xb")
         for board in (s3, c3):
             stream = serial_factory()
             stream.port = board["port"]
@@ -800,8 +815,20 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
             nonlocal c3_tail, s3_tail
             c3_tail = collect(c3_stream, c3_tail, c3_lines, capture=captures["c3"],
                               deadline=deadline, clock=clock, wall_clock=wall_clock)
-            s3_tail = collect(s3_stream, s3_tail, s3_lines, capture=captures["s3"],
-                              deadline=deadline, clock=clock, wall_clock=wall_clock)
+            try:
+                if raw_file is not None and not s3_stream.is_open:
+                    if deadline <= clock() or not exact_port(s3, port_finder()):
+                        return
+                    s3_stream.open()
+                s3_tail = collect(s3_stream, s3_tail, s3_lines, capture=captures["s3"],
+                                  deadline=deadline, clock=clock, wall_clock=wall_clock,
+                                  **({"raw_sink": save_raw} if raw_file else {}))
+            except serial.SerialException:
+                if raw_file is None:
+                    raise
+                s3_stream.close()
+                s3_tail = ""
+                save_raw(b"\n[COM10 disconnected]\n")
             if any(value["deadline_overruns"] for value in captures.values()):
                 raise ValueError("TC001_SERIAL_READ_EXCEEDED_OBSERVATION_DEADLINE")
             readiness_guard(config, c3_lines, s3_lines)
@@ -907,6 +934,8 @@ def observe(config: dict, *, serial_factory=None, port_finder=None,
         error.captured_observation = {**snapshot(), **partial}
         raise
     finally:
+        if raw_file is not None:
+            raw_file.close()
         cleanup_start = clock()
         errors = 0
         original_error = sys.exc_info()[1]

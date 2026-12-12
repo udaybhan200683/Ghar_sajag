@@ -818,3 +818,16 @@ OTA0 selected at sequence 49, protected regions were unchanged and normal
 USB identity re-enumerated. Portal HTTP 200. Runtime health, authorized
 private crash observation, original-event retirement and physical delivery
 remain unverified.
+
+### Private paired observation preparation
+
+A separate one-use owner receipt enables raw COM10 capture alongside the
+existing filtered paired report. The observer reuses the same handle,
+enforces the original 60-second deadline and a 2 MiB file cap, and
+revalidates the registered port after a disconnect. The private run
+directory records the sequence-49 deployment image and ELF fingerprints
+as provenance. This association is based on deployment readback.
+Collector 31/31 and focused console observer 17/17 passed, including
+mocked disconnect and reconnect. Physical transport and dump completeness
+remain to be measured. Keep all raw files private and use the existing
+frame validator before symbolization.
