@@ -654,3 +654,13 @@ the complete 16 MiB image exists and COM12 re-enumerates with the same
 MAC. It uses the ROM flash digest comparison against the local bytes.
 The local backup is also fingerprinted with SHA-256. Neither a flash
 write nor controlled panic is authorized at this stage.
+
+The private factory backup completed at exactly 16,777,216 bytes.
+SHA-256 is
+`d73b6dd5a15e469a30629798664fb6e9e5c0ee30ef2679d75858d97a72b6fb15`.
+An independent ROM digest comparison against all 16 MiB reported a
+match on COM12, MAC `7C:4F:AD:B5:F2:DC`. The directory and image are
+owner-only. The board remains in ROM mode. The verified backup covers
+every sector in the proposed write plan. Restoration itself remains
+untested. The exact first install and one bounded panic test await
+adult-owner consent.
