@@ -699,3 +699,36 @@ the identity-bound panic command only after `PANIC_FIXTURE_READY`, once, and
 capture through the next READY. If the banner remains absent, stop without
 sending a command and diagnose boot/console state from read-only evidence.
 Original incident S3 and C3 remain untouched. GS-117 remains In Progress.
+
+### 2026-12-12 — COM12 application startup observed; panic gate not met
+
+After the owner's RESET with BOOT released, Windows continued to enumerate
+COM12 as USB Serial/JTAG `303A:1001`, serial/MAC
+`7C:4F:AD:B5:F2:DC`; COM4 remained the separate C3. The first already-open
+observer lost its COM handle during USB reset/re-enumeration with
+`ClearCommError failed (PermissionError 13)`. It sent no command. COM12
+re-enumerated with the same hardware identity. A subsequent bounded capture
+recorded the fixture diagnostic's 60-second timeout and normal app-task return:
+
+```
+I (60884) gs_s3_diag: PANIC_FIXTURE_DISARMED
+I (60884) main_task: Returned from app_main()
+```
+
+The exact 93-byte capture is Base64-encoded at
+`GS117_COM12_PANIC_FIXTURE_STARTUP_20261212.b64`,
+SHA-256 `5b3c99fb4d9493bc93b5e723ff32645352d52f71de8712341288265a99dbd813`.
+This confirms the identity-checked diagnostic app reached its bounded command
+wait and returned normally after timeout. The observer attached about 18
+seconds after that boot, so it did not capture the one-time
+`PANIC_FIXTURE_READY` banner. The panic command was not sent. Therefore
+backtrace collection, symbolization and the two-second panic reboot remain
+NOT_VERIFIED; no panic was triggered. Do not infer panic qualification from
+this startup result.
+
+The approved validation gate requires observing READY before sending the
+command. Any continuation must coordinate the observer before the reset and
+handle the expected USB COM disconnect/re-enumeration without losing the
+startup transcript. No further reset or panic operation was performed in this
+capture. The original incident S3 and C3 remain untouched; GS-117 remains In
+Progress.
