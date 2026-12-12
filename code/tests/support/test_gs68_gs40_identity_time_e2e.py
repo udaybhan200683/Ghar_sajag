@@ -667,6 +667,46 @@ class RuntimeConfigurationRenewalTest(unittest.TestCase):
                 service.close()
             self.assertFalse(service.worker.is_alive())
 
+    def test_signed_time_owner_pipe_eof_releases_socket(self):
+        # GS40-TIME-OWNER-01: reproduce a vanished wrapper with a real pipe.
+        import os
+        read_fd, write_fd = os.pipe()
+        with os.fdopen(read_fd, 'rb') as control:
+            service=SignedTimeService(fixture=TestOnlySignedTimeFixture(
+                private_key=self.authority_signer)).start()
+            owner=threading.Thread(target=service.wait_for_owner,args=(control,),
+                                   kwargs={'lifetime_seconds':5})
+            owner.start()
+            self.assertTrue(service.worker.is_alive())
+            os.close(write_fd)
+            owner.join(timeout=2)
+            self.assertFalse(owner.is_alive())
+            self.assertFalse(service.worker.is_alive())
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
+                probe.bind(('127.0.0.1',service.port))
+
+    def test_signed_time_owner_failure_and_session_bound_release_socket(self):
+        class BrokenOwner:
+            def read(self, _):raise OSError('owner gone')
+        import os
+        for failure in (True,False):
+            service=SignedTimeService(fixture=TestOnlySignedTimeFixture(
+                private_key=self.authority_signer)).start()
+            read_fd,write_fd=os.pipe()
+            try:
+                with os.fdopen(read_fd,'rb') as control:
+                    service.wait_for_owner(BrokenOwner() if failure else control,
+                                           lifetime_seconds=.02)
+                    # Release the blocked observer before closing its buffered
+                    # stream; the service/socket has already stopped on expiry.
+                    os.close(write_fd)
+                    write_fd = None
+                self.assertFalse(service.worker.is_alive())
+                with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as probe:
+                    probe.bind(('127.0.0.1',service.port))
+            finally:
+                if write_fd is not None:os.close(write_fd)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -297,6 +297,29 @@ class SignedTimeService:
         if self.worker.is_alive():
             raise TimeoutError("signed_time_service_shutdown")
 
+    def wait_for_owner(self, control, *, lifetime_seconds=None):
+        """Close the owned carrier on stop input, pipe EOF or owner loss.
+
+        The controller keeps its pipe open after sending configuration. Closing
+        that pipe also works when a WSL owner exits and Windows survives it.
+        An optional session bound is independent of the request counter.
+        """
+        if lifetime_seconds is not None and (
+                type(lifetime_seconds) not in (int, float) or lifetime_seconds <= 0):
+            raise ValueError("invalid_test_time_owner_lifetime")
+        def watch():
+            try:
+                control.read(1)
+            except (OSError, ValueError):
+                pass
+            finally:
+                self.stop.set()
+        threading.Thread(target=watch, daemon=True).start()
+        try:
+            self.stop.wait(lifetime_seconds)
+        finally:
+            self.close()
+
 
 class AuthorityService:
     """Purpose-separated signer around current verified TLS/registry state.
