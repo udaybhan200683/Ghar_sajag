@@ -1,0 +1,35 @@
+# GS-117 protected change review
+
+Review baseline `02fd908e0eca2ebc98da00710bdde1cc15de2f3c`. This packet defines
+the operation-level change for independent review. It grants no authority.
+
+| Entry point | Required change and retained checks |
+| --- | --- |
+| `Controller.observe_once` | Add a distinct standing observation operation to the existing Engineering admission and shared hardware locks. Require an active owner-controlled grant for registered COM4/C3 and COM10/S3 and explicit serial-open reset-risk acceptance. Retain exact USB enumeration, the 60-second paired capture ceiling, current-boot command capability, bounded evidence and no motion command. Leave the one-use route and consumption history intact. A rejected standing request must fail closed. |
+| `readback_receipts_once`, `readback_receipt_session`, `claim_readback_receipt_role` | Keep the existing WSL parent lock and single claim per role per live invocation. Replace repeated human consent for the standing path with a reviewed operation grant. Bind all tool fingerprints, permitted ranges and reset budgets before hardware access. Keep the historical #11933 issuer and ledger isolated. |
+| Registered application update and Portal single event | Reuse the existing GS-D034 standing paths. Preserve signature, target, partition, protected-region and rollback checks, and live runtime, backlog and delivery checks. Keep signer custody independent of authorization to update. |
+
+The current historical Scope A ranges include an S3 OTA1 application at
+`0x420000` and a C3 application range at `0x20000`. The installed S3 is
+currently selected in OTA0. The standing readback path needs independent
+review of the exact allowed partition and selector-derived application bounds
+before it can qualify this pair. Keep one ROM entry, one app restoration, one
+connect attempt and zero retry resets per role. Preserve the prohibitions on
+writes, erases, selector changes, NVS, credentials and eFuse access.
+
+Bind the standing grant to the exact registered Engineering fixture and
+reviewed operations. The adult owner controls activation and revocation.
+Require verifiable approval outside the agent's write authority, consistent
+with the prior issuer review. Jira comments submitted by the implementation
+agent cannot serve as independent review. Before each reservation, verify
+current scope and source/tool binding under the shared locks. Keep unique
+audited invocation IDs, bounded execution and fail-closed behavior on missing
+authority or review drift. Reuse the existing audit and role claim mechanisms.
+
+Review must cover rejection of wrong device, Production mode, changed tool,
+revoked grant, concurrent access, forged or replayed role claim, out-of-range
+read, stale S3 capability and motion through the observation path. Also
+verify that consecutive valid standing operations require no new owner
+confirmation and that app-only updates and motion retain their existing gates.
+Implementation, validation and activation require the protected-change review
+and adult-owner authorization specified in AGENTS.md and Engineering Principles.
