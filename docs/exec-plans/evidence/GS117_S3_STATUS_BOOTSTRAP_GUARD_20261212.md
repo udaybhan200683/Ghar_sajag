@@ -343,3 +343,27 @@ remains ambiguous. Historical successful delivery on December 10 and backlog
 on December 11 do not establish the current cause. The initial faster sweep
 remains a proposal. There is no new runtime, recovery, battery, crash or
 physical TC-001 result in this review.
+
+## 2026-12-12 — USB-triggered milestone and last observed boundary
+
+For this milestone, standalone TC-001 uses the Web Engineering Portal to
+trigger motion over USB on registered C3 COM4. The test requires real C3
+persistent admission, authenticated ESP-NOW, S3 durability, exact durable
+ACK and C3 retirement, HTTPS delivery, exactly-once PostgreSQL/API records
+and automatic Android presentation. Backlog coexistence is a separate run.
+Optical PIR, independent S3 power and broader GS-117 qualification remain open.
+
+Saved session 318 evidence shows S3 dequeued and authenticated Hello, prepared
+Challenge, processed Final and submitted RejoinAck with `ESP_OK` before the
+exception-stub abort. Peer acceptance of RejoinAck and durable event progress
+are unverified. The newer paired log is from the separately diagnosed observer
+startup abort. Saved standalone run `TC001-USB-ONE-EVENT-20261212T080607Z-831bfc7b`
+blocked with 28 retained events and sent no motion command. It predates the
+sequence 53 deployment, so it does not establish current occupancy.
+
+The maintained observer receipt validation still returns
+`one_use_read_only_observation_approval_missing_or_consumed`. The first
+post-deployment paired capture awaits a fresh bounded #12287 receipt through
+the owner-managed process. The approved C3 signer is independently unavailable.
+Use the installed pair for the first capture once admitted. Keep the standalone
+motion test behind its live guards and resume it after retained-event recovery.
