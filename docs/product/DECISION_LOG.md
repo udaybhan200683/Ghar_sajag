@@ -2096,6 +2096,20 @@ shorter connected cap trades additional summary and first-motion
 traffic for finer activity chronology. Physical battery impact
 requires current and endurance measurement.
 
+### 2026-12-12 — Engineering development autonomy and diagnosability (APPROVED)
+
+Routine Engineering work uses reviewed standing authority wherever it already
+applies. Prefer persistent, revocable authorization for exact registered
+Engineering devices, with bounded operation execution and existing technical
+guards. Keep separate authority for destructive and production operations.
+Firmware Definition of Done includes bounded, correlated diagnostic coverage
+with Engineering and Release profiles. See
+[Engineering Principles](ENGINEERING_PRINCIPLES.md).
+
+Any proposed change to protected authorization, including replacing legacy
+one-use observation receipts with standing admission, requires independent
+review and explicit adult-owner authorization before implementation.
+
 ### 2026-12-10 — GS-117 Engineering portal presentation (APPROVED)
 
 Separate Motion Test, Morning Routine and History in the existing portal.

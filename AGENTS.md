@@ -155,6 +155,11 @@ Follow this workflow:
 
 **Check priority → Read Jira/docs/Git/source → Reconcile → Design/document as necessary → Confirm start → Implement → Validate → Update documentation → Commit → Push/verify remote → Update Jira → Close if fully accepted → Report next priority.**
 
+Firmware Definition of Done includes Engineering diagnostic coverage. Design
+and test the critical success, rejection and recovery paths against the
+diagnostic and resource requirements in
+[`ENGINEERING_PRINCIPLES.md`](docs/product/ENGINEERING_PRINCIPLES.md).
+
 ### Implementation rules
 
 - Check what has already been assigned, attempted, implemented and tested.
@@ -217,6 +222,16 @@ Ghar Sajag is currently in the Engineering development phase, preparing for Rele
 ### Standing Engineering authorization
 
 The owner has granted standing authorization for routine registered TEST_ONLY Engineering operations within the existing approved scope, including supported application-only firmware updates.
+
+Proceed under valid reviewed standing authority without a fresh owner
+confirmation on each operation. Use the existing operation-specific checks
+and continue independent work when one operation is blocked. Software
+development, validation and delivery follow normal task authorization.
+Hardware access and use of protected signing services require explicit
+coverage by the applicable reviewed scope. Persistent, revocable scope is
+preferred for routine registered Engineering operations where supported.
+Changes to protected authorization mechanisms require independent review
+and explicit adult-owner authorization.
 
 Do not repeatedly request owner approval for routine authorized Engineering operations.
 

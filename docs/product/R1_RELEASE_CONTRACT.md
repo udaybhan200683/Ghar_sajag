@@ -332,3 +332,17 @@ revocation or controller loss ends access. No fake work timestamps, permanent
 public exposure, Production entitlement or new hardware authority is introduced.
 Product enrollment and 24/7 local monitoring remain independent of these leases.
 See the LOCKED GS-D034 continuous-environment clarification in DECISION_LOG.md.
+
+## Engineering authority and firmware diagnostics
+
+Use existing reviewed standing authority for routine registered Engineering
+operations within their bounds. Each operation retains its identity, access,
+integrity and safety checks. Any change to protected authorization mechanisms
+requires independent review and explicit adult-owner authorization.
+Engineering authority confers no Release or Production entitlement.
+
+Firmware validation includes the diagnostic Definition of Done in
+[Engineering Principles](ENGINEERING_PRINCIPLES.md). Engineering builds
+enable bounded diagnostic coverage of critical decisions and recovery paths.
+Release validation verifies essential errors, security diagnostics and
+operational health, and measures the resource impact of enabled diagnostics.

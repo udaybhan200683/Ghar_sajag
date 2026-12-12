@@ -14283,3 +14283,19 @@ application restore per board, one connect attempt and no retry resets; it
 prohibits writes, erases, NVS/credential/eFuse access and selector changes.
 No readback was attempted. Include this exact Scope A authorization in the
 owner-managed activation rather than bypassing the issuer.
+
+### 2026-12-12 — Permanent Engineering requirements and GS-117 admission correction
+
+Standing Engineering autonomy and firmware diagnosability are permanent
+requirements. The Engineering Principles and GS-D034 decision record define
+the scope and Definition of Done. Protected implementation changes remain
+subject to independent review and explicit adult-owner authorization.
+
+The actual console preflight returned `ENGINEERING_AUTOMATIC` for the
+registered single-motion path. Scope A remains required for the separate
+#11933 grant path. The passive observer separately returned
+`one_use_read_only_observation_approval_missing_or_consumed`. The expired
+bootstrap HIL policy does not gate that observer. S3 sequence 53 readback
+stands and its runtime is unverified. The C3 signer remains unavailable.
+The diagnostic source assessment and next paired capture are recorded in
+[GS-117 evidence](../exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md).

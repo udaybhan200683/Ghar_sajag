@@ -1734,3 +1734,19 @@ entry and one normal app restore per board, one connection attempt and no retry
 resets. The procedure prohibits writes, erases, NVS/credential/eFuse reads and
 selector changes. No readback was attempted. Include this bounded readback
 authorization/evidence in the owner-managed preparation for motion testing.
+
+### 2026-12-12 — Current authorization finding
+
+The maintained passive observer requires the fresh #12287 receipt for
+COM4/COM10. The legacy bootstrap HIL policy and Scope A do not gate this
+observer. The console's actual non-reserving motion authorization returned
+`ENGINEERING_AUTOMATIC`, so Scope A is only a prerequisite if using the
+separate #11933 grant. Live motion guards remain mandatory.
+
+Next executable operation is a bounded capability-gated paired observation
+after owner-managed issuance of the one-use receipt. The approved C3 signer
+can be supplied independently through its protected local mechanism. Review
+the paired trace for the earliest missing or failed handshake boundary, then
+follow original EventKeys through durable ACK and persistent retirement.
+Keep GS-117 In Progress. The permanent requirements and source coverage
+assessment are in [GS-117 evidence](../GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md).

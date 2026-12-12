@@ -290,3 +290,56 @@ binds an exact clean tracked checkpoint, so it cannot be replaced by a Jira
 approval or a hand-written policy. This readback authorization and evidence
 must be included in the owner-managed activation plan if physical motion
 injection is to proceed.
+
+## 2026-12-12 — standing Engineering admission and trace coverage review
+
+The owner approved two permanent development requirements: use reviewed
+standing Engineering authority wherever it applies, and require firmware
+diagnostic coverage in Definition of Done. The canonical Engineering Principles,
+AGENTS and GS-D034 release documentation record both. This approval leaves
+protected authorization implementation changes subject to independent review
+and explicit adult-owner authorization.
+
+### Actual operation admission
+
+| Operation | Verified admission and next dependency |
+| --- | --- |
+| Passive paired diagnostics | The console checks the owner-only one-use observer receipt before enumeration or serial access. Read-only validation returned `one_use_read_only_observation_approval_missing_or_consumed`. The observer itself uses neither the legacy bootstrap HIL grant nor Scope A. Owner-managed issuance of the fresh #12287 receipt for registered COM4/COM10, one bounded read-only observation with serial-open reset risk accepted, is the next dependency. |
+| Legacy bootstrap | Its independent HIL status returned `standing_policy_inactive_expired_or_scope_mismatch`. The existing v34 Engineering source review was verified in place. Only a workflow that actually uses the legacy policy needs its activation. |
+| Application-only updates | GS-D034 already provides standing admission. Installed S3 OTA0 sequence 53 has verified readback and an intact recovery slot. C3 still needs the approved RSA-3072 firmware signer through its protected local mechanism before artifact and device checks. |
+| Routine registered single-motion test | The maintained console returned PASS, `ENGINEERING_AUTOMATIC`, from the actual non-reserving authorization path. Live fixture, environment, runtime, backlog and delivery checks still apply. |
+| Separate #11933 issue and activation route | Scope A is a prerequisite of this fallback grant and independent image qualification, with its exact ranges and reset budget intact. It is unnecessary for the current standing functional path. This corrects the broader statement in the prior checkpoint. |
+
+Minimum proposal for independent review: reuse GS-D034 registered Engineering
+admission and existing locks/audit for explicitly approved routine observation
+and reviewed readback. Bind identity, operation, tool, ranges and reset budget
+as applicable. Keep owner revocation, fail-closed checks, operation evidence, and
+separate destructive/Production authority. Keep signing custody and required
+artifact verification unchanged. Retain the existing one-use path for exceptional
+operations. With review and adult-owner authorization, this could remove repeated
+human confirmations while preserving per-operation checks. No protected mechanism
+was changed in this pass.
+
+### Source and capture coverage
+
+Reviewed maintained source and the changes at `1f3c056f`, `dbecb235`,
+`b2d4722` and `4a18ea9`. Existing traces can guide the next paired
+observation without a firmware rebuild.
+
+| Boundary | Available evidence and limits |
+| --- | --- |
+| Hello / Challenge | C3 transmission result, requested and actual channel, discovery position, retry stage and next deadline. S3 callback/queue admission and owner dequeue share a receive sequence. Hub Hello logging distinguishes parse and validation outcomes and Challenge preparation. Preparation alone does not establish Challenge delivery. |
+| Final / RejoinAck | S3 logs Final queue/owner processing, correlated RejoinAck submission code and activation stages. Several Final rejection paths in `HubSecurityLink::accept` still collapse into no response, including decode, persistence and runtime security initialization. C3 phase and authenticated readiness provide receiver-side corroboration. Shared MAC callbacks lack transaction attribution. |
+| Event / durable ACK / retirement | S3 owner markers surround decode, admission and ACK construction. The authenticated event log reports exact EventKey, ACK class and send result. C3 reports application ACK class and retirement for the exact key. Snapshot occupancy and ACK totals help bracket progress. Counts cannot prove exact persistent retirement or distinguish every duplicate/admission failure. |
+| Runtime and capture | S3 status and C3 progress provide radio/runtime context. The observer gates status on current-connection capability. The older private dump receipt binds S3 sequence 49, so it cannot establish provenance for sequence 53. Exact raw-capture binding must be checked before using a new dump. |
+
+Start with the current paired observer when its receipt is valid. Use boot
+identity, security session, receive sequence, transaction references, actual
+channel and exact EventKey. Use device-local times and schedule any further
+capture around an observed retry deadline. Follow exact keys 189/98, 189/99
+and 189/100 through durable ACK and persistent retirement. Add a targeted
+failure marker only if correlated evidence reaches a boundary whose result
+remains ambiguous. Historical successful delivery on December 10 and backlog
+on December 11 do not establish the current cause. The initial faster sweep
+remains a proposal. There is no new runtime, recovery, battery, crash or
+physical TC-001 result in this review.
