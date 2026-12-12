@@ -845,3 +845,21 @@ retained 2,283 bytes with no disconnect or dump framing. No panic was
 observed during this window. The cause and exact retained keys remain
 unverified. Qualify a channel-correlated receive opportunity before
 another paired capture.
+
+### Channel correlation review
+
+Windows reports its own Wi-Fi association on channel 6. This is not a
+fresh Hub channel observation. Sequence 49 logs the Hub primary channel
+at owner startup and when processing security frames. The previous
+capture contains neither marker. The commissioning FIXTURE_STATUS
+handler does not expose a channel, and commissioning is disabled in
+the deployed profile. Obtain the original Hub's current AP association
+and 2.4 GHz channel from the router before targeting another window.
+
+The maintained C3 discovery cycles channels 1–13. Session renewal during
+an active search clears the candidate pin and preserves the next channel.
+Retry spacing saturates at 60 seconds plus up to 100 ms jitter per
+attempt, so an arbitrary 60-second capture cannot cover the full sweep.
+GS-58 Wi-Fi host checks 77/77 and authenticated rejoin host passed.
+No new defect was established. No physical observation or deployment
+occurred during this review.
