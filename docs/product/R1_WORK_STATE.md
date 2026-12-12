@@ -14236,3 +14236,30 @@ Airtel_Agrim is connected; portal HTTP 200 and ingress listener are available. N
 The authorized paired capture `OBSERVE-20261212T073148-9b4e99e8` exposed an observer defect: absent a startup banner, the host sent `FIXTURE_STATUS` while the S3's GS40 receiver awaited the authenticated binary configuration envelope. The old parser interpreted ASCII `FIXT` as the envelope length, rejected it (`ESP_ERR_INVALID_SIZE`) and aborted startup. This capture-induced abort is separate from the prior `__cxa_allocate_exception` failures and does not identify their caller or the original wireless outage. C3 still showed 28 retained, zero durable/health ACKs and closed motion admission; no rejoin or event delivery was verified.
 
 Corrected the S3 Engineering bootstrap input path to advertise protocol 2 only when the exact bounded preconfiguration status command is safe, while preserving authenticated configuration checks. The observer now requires an explicit protocol 1 runtime or protocol 2 preconfiguration capability and sends nothing on silence. Full portal console regression passed 241/241; C++ bootstrap regression passed 204/204. Canonical S3 Engineering image: 2,319,200 bytes, SHA-256 `3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643`; matching ELF `828a3cc1e8b72796639216d663d79c19f5dda8d6c07150c172cc46f8e0532b31`; required partition map and diagnostic/panic settings verified. Image is not deployed. The guarded development procedure reports `development_reviewed_procedure_changed`; HIL policy is inactive/expired/scope-mismatched. No authorization guard was bypassed. Exact evidence: `docs/exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md`. Original wireless recovery, retained-key disposition, APK delivery and S3 exception caller remain open; GS-117 stays In Progress.
+
+Pause checkpoint implementation commit `dbecb235a9d9da903c5b8ba67f6eac7786470511` is pushed and verified as the actual `origin/feature/r1-commercial-baseline` HEAD. Existing unrelated tracked and untracked modifications remain preserved and outside that commit. The corrected candidate is build-only, not installed; resume at the reviewed procedure/policy gate recorded above.
+
+### 2026-12-12 — GS-117 S3 diagnostic update; authorization activation still required
+
+Under the registered app-only update procedure, S3 update session
+`64382eb9ff06ba2bb689b4d4da701317` wrote candidate
+`3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643` to OTA0
+and verified application readback, then selected OTA0 at sequence 53. OTA1
+recovery hash `487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`
+and bootloader, partition table, NVS, outbox and state readbacks were verified
+unchanged. USB identity re-enumerated. This is deployment/readback evidence;
+application startup and ESP-NOW readiness remain unverified. Private full-slot
+readback remains outside the repository.
+
+Current runtime observation is still blocked by the expired, one-session HIL
+policy (owner ref `OWNER_CHAT_GS117_R2_ONE_SESSION_20261029T172025Z`, expired
+2026-11-05, only `protected_gs40_bootstrap`) and absent one-use observer
+receipt. The maintained observer has no receipt issuance command. The separate
+one-use physical motion-event grant is also absent. The validated C3 image
+(`23bd96b19ca03d509ad9cd64111b5afec56cda2afc84215fd2db47a41200d5c2`)
+remains unsigned; the approved external RSA-3072 image-signing capability is
+not available at a known authorized path. Jira scope approval #12287 does not
+activate private policy/receipt files or provide signing material. No policy,
+ledger or receipt was created, edited, reset or reused. See
+`docs/exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md` for the
+exact owner-managed actions and full hashes. GS-117 remains In Progress.

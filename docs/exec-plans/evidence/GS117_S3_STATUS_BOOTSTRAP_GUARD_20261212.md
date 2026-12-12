@@ -183,3 +183,68 @@ S3 update scope is separate and previously admitted the updater. C3 signing
 still requires the authorized external RSA-3072 key path passed to
 `code/scripts/build_signed_c3.py --signing-key`. No key material is copied
 into the repository or printed.
+
+## 2026-12-12 — S3 diagnostic image installed; runtime remains gated
+
+After the approved OTA1 recovery selector was verified at sequence 52, the
+existing guarded app-only updater wrote the qualified S3 Engineering
+diagnostic candidate to OTA0 on registered COM10 (`hub-e072a1d38d34`). Update
+session `64382eb9ff06ba2bb689b4d4da701317` completed with
+`WRITTEN_READBACK_VERIFIED_SELECTED`; selector copy 0, sequence 53, now selects
+OTA0. Candidate size 2,319,200 bytes, SHA-256
+`3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643`; matching
+ELF SHA-256 remains `828a3cc1e8b72796639216d663d79c19f5dda8d6c07150c172cc46f8e0532b31`.
+The updater's application readback hash equals the candidate. The retained
+OTA1 recovery image hash remains
+`487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`.
+Bootloader, partition table, NVS, outbox and state hashes were captured and
+reported unchanged; the R1 outbox/state/dual-OTA partition contract passed.
+USB identity re-enumerated after the updater. The 4 MiB slot dump is private
+under the updater state directory and must not be copied into the repository.
+
+This proves application write/readback and selection, not application startup
+or radio readiness. No additional COM10 observer was run after deployment.
+The current HIL status remains
+`standing_policy_inactive_expired_or_scope_mismatch`; the owner-only
+`standing-authorization.json` expired 2026-11-05 and allows only the old
+`protected_gs40_bootstrap` procedure. Its audit is already one-session/latched.
+The observer's one-use receipt is missing; the maintained observer validates
+and consumes it but provides no issuance command. The source-bound protected
+v34 review receipt is valid and does not activate either local authorization.
+The independent app-only deployment scope admitted this S3 update.
+
+Read-only status also confirms there is no active one-use motion-event grant
+(`motion-event-once-11933.json` is absent). `development_status()` reports
+the historical owner scope as `GS-117#11897`, one session consumed and
+`observe` not in its `protected_gs40_bootstrap` allowlist; its source pins also
+need the maintained review process before that status can be refreshed. No
+ledger was reset or modified. The C3 unsigned candidate remains
+983,040 bytes / SHA-256
+`23bd96b19ca03d509ad9cd64111b5afec56cda2afc84215fd2db47a41200d5c2`; the
+existing signer requires an external approved RSA-3072 key via
+`code/scripts/build_signed_c3.py --signing-key`. No suitable image-signing key
+was found in the approved signing configuration, and unrelated identity/time
+private keys are not substitutes.
+
+### Exact remaining owner-managed interactions
+
+Use the current owner-controlled authorization activation/issuance process to
+activate a non-expired scope for the exact registered S3/C3 identities and
+permitted operations, then issue the fresh one-use read-only runtime receipt
+required by the observer. Include reset-on-serial-open risk for COM10, keep
+motion injection false in that read-only receipt, and preserve one-use
+consumption. The separate physical motion test requires its own valid
+`motion_event_once` grant under the maintained scope issuer; the existing
+`GS-117#12287` Jira approval is not itself a private policy or receipt.
+Separately, make the approved RSA-3072 firmware signer available through its
+protected existing path/service for the exact unsigned C3 artifact. Do not
+send private key material in chat or place it in the repository. These are the
+remaining owner-managed actions; the already-approved S3 application update
+did not need the expired observation policy.
+
+Next after authorization activation: verify current S3 application startup
+through the capability-gated one-use observer, then perform authorized C3
+signing/deployment and proceed to paired recovery/event observation. No
+authenticated rejoin, retained-key status, C3 retirement, backend/API/APK
+delivery or S3 crash-root-cause result is established by this deployment.
+GS-117 remains In Progress.

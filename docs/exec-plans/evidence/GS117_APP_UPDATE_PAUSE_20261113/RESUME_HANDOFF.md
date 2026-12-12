@@ -1688,3 +1688,30 @@ Latest paired capture `OBSERVE-20261212T073148-9b4e99e8` showed the observer sen
 Corrected the observer to require an explicit status capability and added an Engineering protocol-2 exact-command multiplexer before authenticated configuration. The signed envelope validation remains unchanged. Validation: 241 portal tests and 204 C++ bootstrap checks PASS. Canonical Engineering S3 candidate is 2,319,200 bytes, SHA-256 `3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643`, ELF SHA-256 `828a3cc1e8b72796639216d663d79c19f5dda8d6c07150c172cc46f8e0532b31`; partition contract and Engineering panic settings verified. It has not been deployed. Deployment remains blocked by the guarded `development_reviewed_procedure_changed` result and inactive HIL policy; no serial operation was attempted after the capture. Full details: `docs/exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md`.
 
 Next: use only the established reviewed procedure to refresh the protected helper/bootstrap source review and restore valid deployment scope without editing protected scripts or resetting ledgers. Then apply the existing application-only update guard, verify installed readback/rollback, and resume physical recovery/TC-001. Preserve COM12 pause, COM4, credentials and all retained events. Keep GS-117 In Progress.
+### 2026-12-12 — current resume point after S3 OTA0 update
+
+The protected serial-helper v34 successor review passed (receipt
+`ba91ab87579c1eac221a6ffa0267bb7d6fb887ebf242cf6bf2502f8a71e43046`). The
+already approved registered S3 app-only update then completed without another
+source review: session `64382eb9ff06ba2bb689b4d4da701317`, image
+`3e7e4b54200f7d509626cfceeff03a896c325905f6892c11584744a48e53f643`,
+readback verified, OTA0 selected at sequence 53, OTA1 recovery and protected
+partitions unchanged. This does not prove runtime startup; no COM10 observation
+was attempted after update.
+
+The remaining exact blockers are machine authorization, not firmware: HIL
+policy expired 2026-11-05 with scope only `protected_gs40_bootstrap`; its audit
+is one-session/latched. The observer's fresh one-use read-only receipt is
+absent and the observer only validates/consumes it. The one-use motion grant is
+absent. C3 candidate remains unsigned because the approved RSA-3072 image
+signer is unavailable through a known authorized path. No authorization file,
+receipt or ledger was modified, fabricated or reused. Jira #12287 is an owner
+scope approval but does not activate local policy or receipt records.
+
+**Next:** owner-managed authorization activation for current exact registered
+S3/C3 scope plus issuance of the fresh bounded read-only observer receipt;
+separate valid one-use motion grant for physical event injection; and access to
+the already approved protected RSA-3072 image signer. After those are active,
+verify S3 runtime through the capability-gated observer, sign/deploy the exact
+C3 artifact, correlate rejoin and original EventKey ACK/retirement, and resume
+TC-001. Keep GS-117 In Progress. Do not repeat S3 deployment or selector work.
