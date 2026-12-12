@@ -527,3 +527,16 @@ state contract. Generated configuration confirms the two-second panic
 reboot delay with C++ exceptions and core dumps disabled. The original
 temporary wrapper log is unavailable. Physical fixture validation and
 the initiating exception caller remain open.
+
+### Separate fixture enumeration
+
+Windows enumerated the replacement endpoint on COM7 with VID:PID
+`303A:4001`, USB serial descriptor `123456`, and location `1-2:x.0`.
+COM4 still enumerated with its registered C3 serial. The COM7 descriptor
+does not establish the chip's unique hardware identity, flash capacity,
+or partition layout. The current app-only updater binds the incident
+Hub's COM10 identity and rejects COM7. No reviewed controlled panic
+entry point for this separate board was identified in the repository.
+Only USB enumeration was performed. The next scope is device-specific,
+read-only chip identity and flash/partition inspection before any
+separate registration, write, or panic qualification.
