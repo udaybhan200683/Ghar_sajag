@@ -507,7 +507,6 @@ install_unit() {
     cat > "$UNIT_PATH" <<EOF
 [Unit]
 Description=Ghar Sajag GS-179 local TEST_ONLY PostgreSQL and caregiver HTTPS server
-After=default.target
 StartLimitIntervalSec=120
 StartLimitBurst=4
 

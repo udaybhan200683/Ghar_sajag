@@ -775,3 +775,21 @@ Build run `20261212T042809Z-26155-iwoGDI` used ESP-IDF 6.0.3 and base
 `7cf21aa4ed5c60da01a97aedb21c6fe64225d024` with the trace and core
 dump diff recorded in this commit. Image checksum and validation hash
 passed. GS148 storage ASan/UBSan passed. Physical qualification remains open.
+
+### 2026-12-12 — Portal restored and dump validation prepared
+
+The user service journal showed a boot ordering cycle: the caregiver
+service waited for default.target while default.target also pulled in the
+Engineering portal, which requires the caregiver service. Removed the
+explicit caregiver wait for default.target from the maintained unit
+generator and refreshed the installed unit without restarting workloads.
+Explicitly starting the existing portal restored HTTP 200 on WSL.
+
+The qualified image selects native USB Serial/JTAG. ESP-IDF emits the
+core dump through ROM console printing, with the configured ROM console
+port set to USB Serial/JTAG. The local dump validator checks bounded input,
+exact framing, base64 records, length and SHA-256 without printing memory.
+Four synthetic cases passed. Private raw capture, identity revalidation
+after reconnect, on-device transport and ELF association remain unverified.
+Windows enumerated COM4 and COM10. No serial handles were opened, and no
+firmware update or physical testing occurred.
