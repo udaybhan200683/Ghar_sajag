@@ -627,3 +627,30 @@ The decoded table confirms both 4 MiB OTA slots, 4 MiB outbox and
 256 KiB state. The generated write offsets are 0x0, 0x8000, 0xf000
 and 0x20000. The factory backup remained in progress. No physical
 qualification or hardware write occurred.
+
+### COM12 first-install scope review
+
+The validated fixture bundle has exactly four inputs and uses DIO at
+40 MHz on 16 MiB flash. These are the programmed byte ranges before
+sector rounding.
+
+| Input | Offset | Bytes | SHA-256 |
+| --- | --- | --- | --- |
+| Bootloader | 0x0 | 21,296 | `1cb91bf9a888b7decab50df56d4c2ab4a54b13d23b660b7ec66228b1dca48c86` |
+| Partition table | 0x8000 | 3,072 | `bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a` |
+| Initial OTA metadata | 0xf000 | 8,192 | `7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f` |
+| Panic diagnostic app | 0x20000 | 155,392 | `48a7de0b438fe0719f0bcc574525d7a110bff36d4c58bad242bf59d42a218a16` |
+
+Erase sectors touched by the individual inputs are in the half-open
+ranges 0x0–0x6000, 0x8000–0x9000, 0xf000–0x11000, and
+0x20000–0x46000. These replace the factory bootloader and table and
+overlap factory PHY and application bytes. A same-board restore would
+require restoring the original bytes across all affected sectors and
+verifying boot. Keep the original complete flash backup private.
+Restoration remains untested.
+
+The existing read continues. Independent verification is queued after
+the complete 16 MiB image exists and COM12 re-enumerates with the same
+MAC. It uses the ROM flash digest comparison against the local bytes.
+The local backup is also fingerprinted with SHA-256. Neither a flash
+write nor controlled panic is authorized at this stage.
