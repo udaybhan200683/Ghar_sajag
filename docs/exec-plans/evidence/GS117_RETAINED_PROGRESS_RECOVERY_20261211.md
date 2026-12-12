@@ -793,3 +793,15 @@ Four synthetic cases passed. Private raw capture, identity revalidation
 after reconnect, on-device transport and ELF association remain unverified.
 Windows enumerated COM4 and COM10. No serial handles were opened, and no
 firmware update or physical testing occurred.
+
+### 2026-12-12 — Three original keys confirmed at ingress
+
+Authenticated ingress reported HTTP 201 and COMMITTED for Bedroom C3
+original EventKeys 189/98, 189/99 and 189/100 at 04:42:42–04:42:45 UTC.
+Each response matched the submitted key and recorded duplicate=false.
+These are the three backend commits in the reported APK delivery window.
+Exact APK key visibility, C3 membership in the remaining 28 records and
+local durable ACK or retirement for each key are unverified.
+The later admission snapshot cannot distinguish individual readiness
+conditions. The candidate digest was reverified and portal returned HTTP
+200. No hardware access or fresh stimulus occurred.
