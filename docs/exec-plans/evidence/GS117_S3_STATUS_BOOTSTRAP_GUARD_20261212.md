@@ -146,3 +146,18 @@ bypass the pin. After the review admits the existing observer, continue the
 approved bounded startup observation, then the S3 app-only update and C3
 signing/deployment procedures. Preserve separate operation guards and
 artifacts.
+
+## Protected bootstrap successor v34
+
+Preserved protected v33 at SHA-256
+`f24bf0791a8018163564b4b59209b98bf30d1510a642c19e754d0cb96567b87d`.
+Created private mode-0600 v34 by changing only its embedded serial-helper hash
+from `af62bd7356bc63909d171cce0365ab5d3d7cef745bbea2944b22078878566a88` to
+the reviewed helper SHA-256
+`e3e893d42861dd99cf23e4214d4a579d277b247ff6c6fb5e0f845723f6f66fc3`.
+The resulting v34 SHA-256 is
+`0e594616fd838cc35330b4bdecd564f7c669bedc17aa279249330592f95f0b76`.
+Updated the maintained selector to require this exact successor and updated
+the regression to verify it. Full console suite passed 241/241. This updates
+the reviewed bootstrap procedure binding only. It does not activate an
+observation policy or consume a hardware receipt.

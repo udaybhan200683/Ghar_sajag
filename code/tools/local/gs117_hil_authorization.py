@@ -2723,7 +2723,7 @@ def dispose_reviewed_preoperation_pin_failure(path=None):
                 'source_review_record_sha256': reviews[-1]['record_sha256']}
 
 
-ENGINEERING_S3_BOOTSTRAP_SHA256 = "f24bf0791a8018163564b4b59209b98bf30d1510a642c19e754d0cb96567b87d"
+ENGINEERING_S3_BOOTSTRAP_SHA256 = "0e594616fd838cc35330b4bdecd564f7c669bedc17aa279249330592f95f0b76"
 ENGINEERING_S3_REBOOT_SHA256 = "51ed9527a777afb598d259f559c9a8bca1c1617f9925d58906debf1e4aeeb8ad"
 
 
@@ -2732,7 +2732,7 @@ def _engineering_bootstrap_files(operation="s3_runtime_bootstrap"):
         raise ValueError('engineering_bootstrap_operation_not_authorized')
     reboot = operation == "s3_runtime_bootstrap_reboot_11983"
     root = Path(__file__).resolve().parents[3]
-    script = Path.home()/'.local/state/ghar-sajag/gs117-tc001/standing-readiness-prepared'/('gs117-protected-bootstrap-development-v24.py' if reboot else 'gs117-protected-bootstrap-development-v33.py')
+    script = Path.home()/'.local/state/ghar-sajag/gs117-tc001/standing-readiness-prepared'/('gs117-protected-bootstrap-development-v24.py' if reboot else 'gs117-protected-bootstrap-development-v34.py')
     if script.is_symlink() or digest(script) != (ENGINEERING_S3_REBOOT_SHA256 if reboot else ENGINEERING_S3_BOOTSTRAP_SHA256):
         raise ValueError('engineering_bootstrap_reviewed_script_changed')
     if not reboot:

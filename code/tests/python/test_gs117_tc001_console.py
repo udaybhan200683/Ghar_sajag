@@ -4572,7 +4572,7 @@ class EngineeringBootstrapReviewTest(unittest.TestCase):
 
     def test_active_bootstrap_pin_matches_or_fails_closed(self):
         script = (Path.home() / '.local/state/ghar-sajag/gs117-tc001/'
-                  'standing-readiness-prepared/gs117-protected-bootstrap-development-v33.py')
+                  'standing-readiness-prepared/gs117-protected-bootstrap-development-v34.py')
         self.assertFalse(script.is_symlink())
         self.assertEqual(hil_auth.digest(script), hil_auth.ENGINEERING_S3_BOOTSTRAP_SHA256)
         text = script.read_text()
