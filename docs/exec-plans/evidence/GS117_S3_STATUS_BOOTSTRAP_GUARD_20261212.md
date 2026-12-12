@@ -161,3 +161,25 @@ Updated the maintained selector to require this exact successor and updated
 the regression to verify it. Full console suite passed 241/241. This updates
 the reviewed bootstrap procedure binding only. It does not activate an
 observation policy or consume a hardware receipt.
+
+## Authorization activation result
+
+The v34 source-bound bootstrap review passed and returned receipt
+`ba91ab87579c1eac221a6ffa0267bb7d6fb887ebf242cf6bf2502f8a71e43046`.
+The separate existing HIL policy remains expired and under-scoped. Its owner
+reference is `OWNER_CHAT_GS117_R2_ONE_SESSION_20261029T172025Z`, activated
+2026-10-29, expired 2026-11-05, with one session and procedure
+`protected_gs40_bootstrap` only. It explicitly prohibits flash and readback.
+The local one-use observer receipt file is absent. The maintained observer
+validates and consumes that receipt but has no receipt-issuance command.
+Jira approval #12287 does not write or activate these private local records.
+
+Therefore no COM10 observation was attempted after the selector operation.
+The exact owner interaction required is activation through the existing
+owner-managed authorization process of a current scope permitting the
+bounded COM10 runtime observation, followed by issuance of the observer's
+one-use COM4/COM10 read-only receipt where required. Existing application-only
+S3 update scope is separate and previously admitted the updater. C3 signing
+still requires the authorized external RSA-3072 key path passed to
+`code/scripts/build_signed_c3.py --signing-key`. No key material is copied
+into the repository or printed.
