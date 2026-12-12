@@ -831,3 +831,17 @@ Collector 31/31 and focused console observer 17/17 passed, including
 mocked disconnect and reconnect. Physical transport and dump completeness
 remain to be measured. Keep all raw files private and use the existing
 frame validator before symbolization.
+
+### Approved sequence-49 paired observation
+
+OBSERVE-20261212T052215-7efeee90 consumed the one-use receipt and ran
+60 seconds. C3 session 622 stayed at 28 retained, 138 retries, zero
+durable and health ACKs, with admission closed. It moved from channel
+3 to channel 4 and submitted a Hello; an unattributed failed MAC
+callback followed. No matching Hub receipt or challenge was captured.
+The Hub continued authenticated HTTP 200 calls and idle CloudSync.
+Its actual radio channel was not captured. Private raw S3 capture
+retained 2,283 bytes with no disconnect or dump framing. No panic was
+observed during this window. The cause and exact retained keys remain
+unverified. Qualify a channel-correlated receive opportunity before
+another paired capture.
