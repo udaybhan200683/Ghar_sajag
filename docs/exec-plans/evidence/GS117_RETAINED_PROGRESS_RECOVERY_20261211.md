@@ -805,3 +805,16 @@ local durable ACK or retirement for each key are unverified.
 The later admission snapshot cannot distinguish individual readiness
 conditions. The candidate digest was reverified and portal returned HTTP
 200. No hardware access or fresh stimulus occurred.
+
+### Owner-approved diagnostic deployment
+
+The guarded updater verified original COM10 Hub identity and live partition
+contract. Selector session 075550bbba7b72d8fdadaa8794bb8c60 verified the
+preserved OTA1 recovery image and selected sequence 48. Application session
+f9c6290a3c309a683d313cd578d65886 wrote the qualified diagnostic application
+to OTA0 and verified readback SHA-256
+a9c5698a121258e1cb6b572a84c7854cbeddce485ccedfd2e30942a0b0d2eae9.
+OTA0 selected at sequence 49, protected regions were unchanged and normal
+USB identity re-enumerated. Portal HTTP 200. Runtime health, authorized
+private crash observation, original-event retirement and physical delivery
+remain unverified.
