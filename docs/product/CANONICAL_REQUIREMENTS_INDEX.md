@@ -554,3 +554,8 @@ no fixed one-hour controller/worker lifetime; existing bounded sessions rotate
 automatically while explicitly enabled, retaining independent expiry/cleanup,
 revocation, identity/network checks and audit. This does not qualify automatic
 FOTA, production access or 24/7 endurance. DECISION_LOG.md remains authority.
+
+GS-117 owner-approved 2026-12-13 connected delivery acceptance is defined in
+[R1 Release Contract](R1_RELEASE_CONTRACT.md#gs-117-connected-event-delivery-acceptance).
+Each qualifying physical event must take strictly less than 10 seconds from
+C3 creation to automatic Android presentation of the same EventKey.

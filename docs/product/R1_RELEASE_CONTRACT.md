@@ -29,6 +29,26 @@ Ship a commercially installable, stable fresh-install R1 quickly without weakeni
 
 > Preserve quality by reducing scope, not standards.
 
+### GS-117 connected event-delivery acceptance
+
+Owner-approved 2026-12-13. Under normal connected conditions, the original
+C3 motion EventKey must appear automatically in the installed Android
+caregiver app strictly less than 10 seconds after NodeRuntime creates it.
+Stimulus-to-admission and C3 durable ACK and retirement are measured separately.
+Preserve pending-event recovery, authentication, durable ordering and battery
+policy.
+
+Collect at least 10 independent baseline events before tuning and at least
+30 independent fresh events for final physical acceptance. Classify scenarios
+before evaluation, record each original EventKey and its stage timings,
+and report min, median, mean, P95 and max. Every normal connected acceptance
+event must meet the limit with zero loss, zero duplicate durable events, no
+manual refresh and no unexpected Hub reset. Include approved low-power C3 and
+supported Android foreground/background scenarios. Keep normal retries in
+the sample and report reconnect, retained recovery and applicable cold starts
+separately. Correlate clocks or bound measurement uncertainty before reporting
+cross-device latency. Leave unobserved conditions unverified.
+
 ## Device trust and credential storage — Option A
 
 The approved Engineering and commercial threat model permits software-backed

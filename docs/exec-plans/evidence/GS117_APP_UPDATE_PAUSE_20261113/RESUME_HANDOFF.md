@@ -1836,3 +1836,50 @@ device. Reconnect and unlock the registered Motorola, authorize USB debugging,
 refresh the installed-app identity evidence and use the Portal History
 Android verification for the saved run. Automatic display latency remains
 unmeasured. Broader acceptance and GS-117 remain open.
+
+### 2026-12-13 — Connected latency requirement and partial baseline
+
+The owner approved strictly less than 10 seconds for each normal connected
+C3-creation-to-automatic-APK-presentation event. See the R1 Release Contract
+for the minimum 10-event baseline, 30-event acceptance and measurement rules.
+Owner stopwatch observations were 35, 60, 27, 76 and 29 seconds (mean 45.4,
+median 35). Their EventKeys, scenario classification and exact start and UI
+timestamps were not recorded, so they cannot be paired with the runs below.
+
+Saved Portal runs and signed ingress traces on the working firmware provide
+the following partial baseline. Times are C3 monotonic milliseconds from
+motion creation. Each saved run reports one PostgreSQL row, zero duplicate
+rows and one caregiver API match. Automatic APK presentation was not captured.
+
+| EventKey | C3 ESP-NOW submission times (ms) | C3 durable ACK and retirement (ms) |
+|---|---|---:|
+| 704/1 | 20, 280, 940, 11230 | 12280 |
+| 704/2 | 20, 320, 1020 | 1310 |
+| 704/3 | 20, 260, 900 | 1110 |
+| 704/4 | 20, 300 | 970 |
+| 704/5 | 40, 360, 1080 | 1270 |
+| 704/6 | 20, 260, 900 | 1170 |
+| 704/7 | 60, 340, 1020 | 1070 |
+
+704/1 was recorded during backlog recovery. The retry gap from 940 to
+11230 ms is real, but the C3 trace alone cannot distinguish an earlier
+failed Hub admission, a missing ACK, or retry scheduling influenced by
+retained work. Later keys 704/8 onward appear in signed ingress without
+matching Portal stage reports and are excluded from this stage table.
+The ingress response stamp and the C3 monotonic timestamp are not directly
+comparable. Whole-second backend evidence has insufficient resolution for
+request and commit decomposition.
+
+Source review confirms durable-publication worker notification and the
+existing 2.5-second visible-screen refresh with failure backoff. The Android
+source awaits profile validation, then the selected Home projection, before
+rendering and scheduling the next poll. That indicates which intervals to
+measure, but does not identify the installed APK's bottleneck. No firmware,
+backend or app changes were made based on this incomplete timing evidence.
+
+Windows ADB enumerated no handset. Reconnect and unlock the registered
+Motorola, authorize USB debugging and refresh installed-app identity
+evidence. Confirm the caregiver Home is open and visible before collecting
+the remaining paired automatic-presentation baseline. Preserve the working
+OTA0 image and ELF. Full timing statistics, exceptional-condition
+characterization and final performance acceptance remain unverified.
