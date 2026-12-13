@@ -15,6 +15,11 @@
 #include <charconv>
 #include <limits>
 
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#include "esp_log.h"
+#include "esp_timer.h"
+#endif
+
 namespace gs::hub {
 namespace {
 bool same_morning_policy(const ActivityRuleConfig& left, const ActivityRuleConfig& right) {
@@ -865,16 +870,28 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
     // Keep the original durable timestamp across authenticated retries. All
     // Node payload fields still pass the exact identity digest check below.
     // No missing/reclaimed body is reconstructed or authorized by this step.
-    if (ingress_owner.authenticated() && journal_.contains(event->key)) {
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    const auto receipt_start_us = esp_timer_get_time();
+#endif
+    const bool restore_receipt = ingress_owner.authenticated() && journal_.contains(event->key);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    const auto receipt_lookup_us = esp_timer_get_time() - receipt_start_us;
+    std::int64_t receipt_scan_us = 0;
+#endif
+    if (restore_receipt) {
         struct OriginalReceipt { DomainEvent* incoming; bool found{false}; } receipt{&*event};
-        if (!journal_.for_each([](void* opaque, const DomainEvent& stored) {
+        const bool scanned = journal_.for_each([](void* opaque, const DomainEvent& stored) {
                 auto& receipt = *static_cast<OriginalReceipt*>(opaque);
                 if (stored.key.str() == receipt.incoming->key.str()) {
                     receipt.incoming->received_at = stored.received_at;
                     receipt.found = true;
                 }
                 return true;
-            }, &receipt) || !receipt.found) {
+            }, &receipt);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        receipt_scan_us = esp_timer_get_time() - receipt_start_us - receipt_lookup_us;
+#endif
+        if (!scanned || !receipt.found) {
             return ProcessResult{event->key, AckClass::Rejected, false, {}};
         }
     }
@@ -899,13 +916,30 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
         std::optional<std::uint16_t> original_minute;
         storage::IdentityDecisionAuthorityContext original_decision_context;
         storage::IdentityOwnerEvidence prepared_owner;
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        const auto identity_start_us = esp_timer_get_time();
+#endif
         if (!runtime_state_->lookup_identity(*event, identity_ordinal,
                 original_minute, identity_found, payload_matches,&prepared_owner,
                 nullptr, &original_decision_context)) {
             checkpoint_fault_ = true;
             return ProcessResult{event->key, AckClass::Rejected, false, {}};
         }
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        const auto identity_us = esp_timer_get_time() - identity_start_us;
+#endif
         duplicate = journal_.contains(event->key);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        const auto contains_us = esp_timer_get_time() - identity_start_us - identity_us;
+        if (receipt_lookup_us + receipt_scan_us + identity_us + contains_us >= 250000) {
+            ESP_LOGI("gs_hub_runtime",
+                     "GS117_DEV_ADMISSION event_id=%s receipt_lookup_us=%lld receipt_scan_us=%lld "
+                     "identity_us=%lld contains_us=%lld identity_found=%d body_present=%d payload_match=%d",
+                     event->key.str().c_str(), static_cast<long long>(receipt_lookup_us),
+                     static_cast<long long>(receipt_scan_us), static_cast<long long>(identity_us),
+                     static_cast<long long>(contains_us), identity_found, duplicate, payload_matches);
+        }
+#endif
         if (!identity_found && runtime_state_->has_prepared_identity())
             return ProcessResult{event->key,AckClass::Rejected,false,{}};
         if (identity_found) {

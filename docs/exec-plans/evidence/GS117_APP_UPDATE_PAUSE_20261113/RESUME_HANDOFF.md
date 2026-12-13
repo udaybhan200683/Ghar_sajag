@@ -1934,3 +1934,52 @@ poll interval is unsupported by this evidence. No code or firmware tuning
 was applied before the required paired baseline. The existing seven
 standalone stage reports remain the qualified partial baseline, with APK
 timing and the 30-event acceptance campaign open.
+
+### 2026-12-13 — Duplicate admission timing isolation
+
+Existing deployed image capture `OBSERVE-20261213T105134-95e10db2` reproduced
+S3 admission delays of 18.510 s and 18.050 s for retries of 704/42,
+after an earlier 0.800 s admission for that key. Ingress recorded one
+COMMITTED response for the key. The observed C3 retained count was one.
+Subsequent guarded standalone run `TC001-USB-ONE-EVENT-20261213T105320Z-f2c90638`
+admitted 704/49 after the backlog guard cleared. Its C3 submissions were
+20, 340 and 1060 ms after creation, with exact durable ACK and retirement at
+1310 ms, one PostgreSQL row and one matching caregiver API result. Its
+backend verification helper took 8731 ms with zero poll sleep. No paired
+APK timing is available for this sample.
+
+Source confirms that when an authenticated event's body remains present,
+HubRuntime::run_state_once calls HubJournal::contains, then scans all
+published bodies through OutboxJournalBackend::for_each and
+DurableEventOutbox::for_each. That walk decrypts and decodes every visited
+body to recover one Hub receipt timestamp, even after finding the match.
+The branch predates the December 10 comparison and current mutexes
+(`ceeddc0f`). The later identity lookup and second containment verification
+precede the durable duplicate return. The duplicate return skips checkpoint
+construction and save. A reclaimed body skips the receipt scan.
+A candidate optimization is an indexed authenticated read of the one body
+using the existing durable index and exact-key checks, preserving
+corruption handling and the original payload digest and owner checks.
+
+The diagnostic records four elapsed intervals for slow admissions reaching
+the containment decision, including the receipt scan and identity lookup.
+It emits one keyed record above an aggregate 250 ms threshold, only on the
+Engineering ESP build. It does not tune storage, retries, CloudSync or
+polling. Identity timing includes any store mutex wait. The trace can
+identify whether further lock-level breakdown is warranted. The existing
+capture still cannot allocate the measured 18-second delays to a specific
+suboperation. CloudSync's earlier overlap with a prior HTTPS request is
+consistent with its single worker and does not establish an idle scheduling
+delay. The build preserves the existing firmware, ELF and recovery image.
+
+Checkpoint/replay/exact-identity host regression and canonical Engineering
+target and partition validation passed. Diagnostic build
+`20261213T105133Z-150419-CNt2XK/build` is 2,323,168 bytes;
+application SHA-256 `9837c2325f308b14521a6201dea168f4dae8914ccfe1abe3cce15760b8d1161b`,
+ELF SHA-256 `7c4ce6b9297c7117cbc935020ded56d8ff1ba8bd494b45bfcb0b9c0464010350`.
+Build-only. Use the existing reviewed operator OTA1 selector and OTA0 update
+for diagnostic capture, keeping the working image as the baseline.
+A subsequent standalone attempt stopped before injection on the existing
+environment readiness guard. An earlier probe recorded missing Windows
+8445 ingress; the guarded controller later recorded a successful Start,
+so the earlier route failure alone does not explain the later rejection.
