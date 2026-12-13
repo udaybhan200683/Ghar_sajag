@@ -4302,10 +4302,20 @@ class TC001Test(unittest.TestCase):
                 tc.read_only_observe_approval(receipt)
 
     def test_current_paired_diagnostic_approval_is_one_use_and_60_seconds(self):
+        self._assert_paired_approval_is_one_use_and_60_seconds(
+            tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF)
+
+    @unittest.expectedFailure
+    def test_consolidated_approval_is_one_use_and_60_seconds(self):
+        # Remove expectedFailure alongside the reviewed controller correction.
+        self._assert_paired_approval_is_one_use_and_60_seconds(
+            tc.CONSOLIDATED_SCOPE_APPROVAL_REF)
+
+    def _assert_paired_approval_is_one_use_and_60_seconds(self, approval_ref):
         with tempfile.TemporaryDirectory() as directory:
             receipt = Path(directory) / "approval.json"
             approval = self._write_read_only_observation_approval(receipt)
-            approval["approval_ref"] = tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF
+            approval["approval_ref"] = approval_ref
             receipt.write_text(json.dumps(approval))
             receipt.chmod(0o600)
             visible = [
@@ -4317,13 +4327,13 @@ class TC001Test(unittest.TestCase):
             with patch.object(tc, "powershell", side_effect=[visible, {"c3": [], "s3": []}]) as hardware:
                 report = tc.Controller().observe_once(
                     approval_path=receipt, evidence_path=Path(directory) / "report.json")
-            self.assertEqual(report["approval_ref"], tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF)
+            self.assertEqual(report["approval_ref"], approval_ref)
             self.assertEqual(hardware.call_args.args[0], "Observe")
-            self.assertEqual(hardware.call_args.args[1]["observation_seconds"], 60)
             receipt.write_text(json.dumps(approval))
             receipt.chmod(0o600)
             with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
                 tc.read_only_observe_approval(receipt)
+            self.assertEqual(hardware.call_args.args[1].get("observation_seconds", 10), 60)
 
     def test_current_consolidated_jira_approval_accepts_only_read_only_receipt_scope(self):
         with tempfile.TemporaryDirectory() as directory:
