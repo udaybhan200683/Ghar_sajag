@@ -2464,6 +2464,65 @@ void incremental_completion_reuse_test() {
             "6556 cumulative completions recover after repeated append, compact and refill");
 }
 
+void completion_overlap_recovery_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    MemorySegments flash(4U * 1024U * 1024U);
+    DurableEventOutbox outbox(flash, crypto, key);
+    require(outbox.recover() == OutboxRecovery::Empty, "overlap fixture empty");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32, backend);
+    runtime.authorize_node("room1", 42, true);
+    admit(runtime, 1);
+    admit(runtime, 2);
+
+    const auto first = event(1).key.str();
+    const auto second = event(2).key.str();
+    auto left = flash;
+    auto right = flash;
+    DurableEventOutbox left_writer(left, crypto, key), right_writer(right, crypto, key);
+    require(left_writer.recover() == OutboxRecovery::Ready &&
+            right_writer.recover() == OutboxRecovery::Ready &&
+            left_writer.mark_backend_completed(first) &&
+            right_writer.mark_backend_completed(second), "independent completion prefixes");
+    auto duplicate = left;
+    const auto offset = static_cast<std::uint32_t>(right_writer.completion_bytes());
+    require(right_writer.mark_backend_completed(first), "independent second receipt");
+    Bytes suffix(right_writer.completion_bytes() - offset), head;
+    std::size_t actual = 0;
+    bool found = false;
+    require(right.read_completion(offset, suffix.data(), suffix.size(), actual) &&
+            actual == suffix.size() && duplicate.append_completion(suffix.data(), suffix.size()) &&
+            right.read_completion_publication(head, found) && found &&
+            duplicate.publish_completion_publication(head), "synthetic authenticated duplicate stream");
+    DurableEventOutbox duplicate_reader(duplicate, crypto, key);
+    require(duplicate_reader.recover() == OutboxRecovery::IntegrityFailure,
+            "two published receipts for one event fail closed");
+
+    auto snapshot_stream = flash;
+    DurableEventOutbox snapshot_writer(snapshot_stream, crypto, key);
+    require(snapshot_writer.recover() == OutboxRecovery::Ready &&
+            snapshot_writer.mark_backend_completed(second), "independent snapshot prefix");
+    NodeRetirementProof proof{2, true};
+    RetirementAuthorization authority;
+    authority.checkpoint_boundary = 2;
+    authority.authenticated_report_generation = 1;
+    authority.authenticated_report_digest.fill(0x61);
+    authority.node_retired = node_report_covers_event;
+    authority.context = &proof;
+    require(left_writer.reclaim_completion_metadata(authority) == ReclaimResult::Reclaimed &&
+            snapshot_writer.reclaim_completion_metadata(authority) == ReclaimResult::Reclaimed &&
+            snapshot_writer.mark_backend_completed(first), "independent snapshot histories");
+    Bytes root;
+    require(left.read_lifecycle_root(root, found) && found &&
+            snapshot_stream.publish_lifecycle_root(root), "synthetic snapshot and receipt overlap");
+    DurableEventOutbox snapshot_reader(snapshot_stream, crypto, key);
+    require(snapshot_reader.recover() == OutboxRecovery::IntegrityFailure,
+            "overlapping authenticated snapshot and published receipt fail closed");
+    std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
+}
+
 void incremental_completion_cut_tests() {
     using namespace gs::hub::storage;
     for (unsigned cut = 0; cut < 6; ++cut) {
@@ -2611,7 +2670,12 @@ int main(int argc, char** argv) {
             return 0;
         }
 #endif
+        if (argc == 2 && std::string(argv[1]) == "--completion-overlap") {
+            completion_overlap_recovery_test();
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--incremental-completion") {
+            completion_overlap_recovery_test();
             backend_completion_lifecycle_tests();
             incremental_completion_reuse_test(); incremental_completion_cut_tests();
             std::cout << "PASS: incremental completion reclamation, mixed replay and crash recovery\n";

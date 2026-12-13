@@ -2130,3 +2130,39 @@ legitimate. No queue clearing, flash erase outside the application update,
 performance change or fresh stimulus was performed. The incremental
 completion, mixed replay and crash recovery host suite passed before
 deployment; it did not reproduce this field rejection.
+
+### 2026-12-13 — Completion overlap regression checkpoint and pause
+
+The new maintained `--completion-overlap` test constructs two isolated
+authenticated histories. One combines a published receipt with a second
+published receipt for the same exact event. The other combines an
+authenticated lifecycle snapshot with a same-generation published receipt
+for an event whose completion bit is already set. Both reject with
+IntegrityFailure on current storage code and with the exact outbox
+translation unit from 8dcd43b linked into the same host harness.
+The 8dcd43b and b9d05ec outbox sources are byte-identical. The first
+failing diagnostic was built from the intervening source with admission
+instrumentation. Subsequent outbox changes add rejection logging only.
+This establishes that the rejection predates the recent diagnostics.
+It does not establish how the device produced its state.
+
+Commit inventory from 8dcd43b: 6932b75 and ae5329e are evidence,
+b9d05ec adds admission timing, 63f2bdd adds recovery stage logging,
+080a7bf and e59f323 are evidence, bb1becf changes observer reconnection,
+5945328 adds the outbox marker, 2853494 enables its component flag,
+and 59ebb37 updates operating guidance and records live evidence.
+No persistent format change was identified in this committed range.
+
+At pause, sequence 67 and candidate 2720d815 remain the last verified
+installation, with 22 retained C3 events at the last observation and
+admission closed. No hardware work was started this turn. No revert or
+recovery relaxation was applied. Focused host cases passed; sanitizers,
+new target builds and physical acceptance were not run.
+
+On resume, trace the producer paths for completion publication versus
+lifecycle snapshot publication, including the CloudSync completion call
+and owner reclamation synchronization. The synthetic histories do not
+prove that either can be produced through legitimate ordered writes.
+Identify the field overlap origin or prove the failing interleaving
+before changing recovery. Retain the rejection, all durable records
+and prior latency evidence. GS-117 remains In Progress.

@@ -14309,3 +14309,12 @@ No optimization was applied. At pause OTA1 sequence 60 was verified and the
 guarded rollback to the working OTA0 image was already running. Collect its
 terminal result before another hardware operation. See the existing GS-117
 resume handoff for run identifiers, benchmark and exact recovery steps.
+
+### GS-117 — 2026-12-13 completion overlap pause
+
+Two synthetic authenticated completion-overlap cases fail closed on both
+current and 8dcd43b outbox implementations. The field producer remains
+unidentified. No recovery change or hardware operation was run. Sequence
+67 is the last verified S3 installation and 22 is the last observed
+C3 retained count. Resume producer and synchronization analysis from the
+existing GS-117 handoff. Keep latency optimization paused.
