@@ -1803,3 +1803,36 @@ partition validation passed. Replacement Engineering build
 `1204161cee6ec15f9bc41aa3e9ee5e9292c0cfb46dde157a67b5904846bf7d22`
 and ELF SHA-256
 `9f99483319c5cd84e258fba9542a696bf2426524f53809e83be5088b85f55995`.
+
+#### Physical retest of the PSRAM build
+
+The guarded procedure selected verified OTA1 at sequence 56, then installed
+the replacement in OTA0 at sequence 57 in session
+`afc76488597272db129f91c2efb47c70`. Readback matched the build SHA-256 and
+all protected regions, including OTA1, were verified unchanged. Signed
+desired-config requests returned HTTP 200 and signed physical events returned
+HTTP 201 with matching COMMITTED receipts on the existing ingress. The
+no-reset bootstrap attempt observed no fresh challenge, consistent with the
+signed build restoring its authenticated configuration.
+
+C3 reported 28 retained before rejoin, five remaining and 23 durable ACKs
+in `OBSERVE-20261213T095333-242e7944`, then zero retained and 29 durable ACKs
+in `OBSERVE-20261213T095706-01c256db`. Backend records include original
+189/98, 189/99 and 189/100. No S3 panic was observed in the successful
+replacement capture windows. No queue was cleared and C3 firmware was kept.
+
+Standalone Portal run `TC001-USB-ONE-EVENT-20261213T095508Z-0a65a6e2`
+created original Bedroom EventKey 704/1. The C3 monotonic trace measures
+12.280 seconds from HIL motion creation to authenticated class-0 ACK with
+`retired=1`, versus the previous December 10 sample of 1.050 seconds for
+161/24. Signed ingress recorded COMMITTED at 09:56:19.226977 UTC. The exact
+PostgreSQL lookup returned one row with zero duplicate rows and the caregiver
+API returned the same EventKey once. The test report's backend verification
+phase took 15.998 seconds, including exact lookups.
+
+Android verification remains open. The portal reported the installed-APK
+identity receipt stale or unavailable and Windows ADB listed no attached
+device. Reconnect and unlock the registered Motorola, authorize USB debugging,
+refresh the installed-app identity evidence and use the Portal History
+Android verification for the saved run. Automatic display latency remains
+unmeasured. Broader acceptance and GS-117 remain open.
