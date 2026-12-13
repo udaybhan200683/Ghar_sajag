@@ -923,3 +923,20 @@ The guarded portal currently waits for its approved private Wi-Fi
 dependency (expected_private_wifi_unavailable). This host readiness
 condition is separate from product wireless recovery. No physical
 operation or further blind capture was performed.
+
+### Enrollment registry race fix validation
+
+The canonical signed-request Engineering S3 build for the registry lock fix
+passed, including the dual 4 MiB OTA, 4 MiB outbox and 256 KiB state partition
+checks. The build started before source commit `24b72a5`, so the embedded
+version names `c2cb2f8a`. Candidate size is 2,321,952 bytes, SHA-256
+`ae86d1275500f2677e60f7699d558804cb694846e3561ecf363a390050be7ca2`.
+Matching ELF SHA-256 is
+`cb841064ce9b7c0889441934b89eddf290bc889f7efdff7a1c9667e882d085e7`.
+Artifacts are in the established Engineering build directory
+`20261212T171224Z-23086-aiubQC/build`. The configuration retains a two-second
+panic delay, UART core dumps capped at four tasks and disabled C++ exceptions.
+The storage correctness suite completed under ASan, UBSan and leak detection.
+The source guard failed on the baseline and passed with the lock. These checks
+do not exercise concurrent ESP32 scheduling or establish the field crash cause.
+No hardware deployment or observation was performed.
