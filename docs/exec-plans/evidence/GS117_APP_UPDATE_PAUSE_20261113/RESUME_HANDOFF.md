@@ -2066,3 +2066,21 @@ markers. Next, coordinate a single operator-initiated S3 restart while an
 existing bounded Engineering observer is already listening on COM10. Leave
 C3 in place. Capture the first boot/recovery failure before another flash
 or tuning change. Latency baseline and acceptance remain open.
+
+### 2026-12-13 — Operator restart isolated native recovery rejection
+
+The first capture ended on COM10 disconnect. Commit bb1becf reuses the
+existing private reconnect capture for standing observation; 244 console
+tests passed. Operator restart in OBSERVE-20261213T153111-c7899a9a captured
+6,150 S3 bytes. OTA0 boot and ELF prefix 294f468de matched the installed
+diagnostic. ESP-NOW initialized on channel 6. The pre-outbox checkpoint
+loaded and was present (result 2, 27,782 us). Native outbox recovery
+returned IntegrityFailure (result 4, 23,499,251 us from recovery entry).
+Journal attachment was never reached. C3 reported 11 retained events.
+No flash, queue clearance or event stimulus was performed.
+
+The exact integrity check remains unknown. Preserve the on-device state.
+Next isolate the failing invariant using approved readback and offline
+replay where available, or a focused Engineering recovery rejection marker.
+Keep admission closed pending a verified non-destructive correction.
+Latency diagnostics and acceptance remain pending runtime restoration.
