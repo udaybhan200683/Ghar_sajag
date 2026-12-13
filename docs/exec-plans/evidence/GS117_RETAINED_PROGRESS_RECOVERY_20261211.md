@@ -952,3 +952,29 @@ re-enumeration. Recovery application readiness still needs runtime evidence.
 The observer receipt is missing or consumed. The `ae86d127` candidate has not
 been written. Continue with authorized startup observation, then the guarded
 OTA0 update once recovery readiness is verified.
+
+### Host scheduling regression and adjacent CloudSync state
+
+The focused ASan/UBSan host regression compiles the maintained enrollment
+lookup, binding lookup and Final publication bodies with the real
+NodeRegistry. One thread repeatedly replaces the registry after rejoin while
+another verifies the original enrollment digest, slot and generation and
+rejects an incorrect logical identity. It passed. Target crypto, NVS and
+FreeRTOS scheduling are outside this harness. No firmware source changed.
+
+Existing host binaries also passed authenticated rejoin, recovery scheduling
+including lost ACK replay, encrypted Node recovery persistence, 79 GS-58
+Wi-Fi reconnect checks, and CloudSync protocol and completion persistence.
+The Portal readiness response passed fixture, enrollment, ingress,
+PostgreSQL, caregiver HTTPS and development endpoint checks. Android
+remained NOT_VERIFIED. No motion event was issued.
+
+A distinct concurrent access remains under investigation. CloudSync calls
+HubRuntime::cloud_event_enrollment_generation on its worker while the owner
+can grow or compact the RuntimeStateStore identity index. The lookup uses
+that index and the active file name. Growth frees the old allocation, and
+compaction changes the selected file. The enrollment mutex covers neither
+operation. A correction must coordinate identity lookup with durable
+publication and preserve exact-key ownership and commit ordering without
+holding a lock across HTTPS or reusing the registry lock. This path has no
+concurrent reproduction or target crash attribution yet.
