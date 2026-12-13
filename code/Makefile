@@ -599,9 +599,10 @@ hub-storage-correctness-sanitize:
 
 GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES))
+HUB_CHECKPOINT_TEST_BINARY ?= build/hub_runtime_checkpoint_validation
 hub-runtime-checkpoint-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_runtime_checkpoint_validation.cpp -lcrypto -o build/hub_runtime_checkpoint_validation
-	./build/hub_runtime_checkpoint_validation
+	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_runtime_checkpoint_validation.cpp -pthread -lcrypto -o $(HUB_CHECKPOINT_TEST_BINARY)
+	./$(HUB_CHECKPOINT_TEST_BINARY) $(HUB_CHECKPOINT_TEST_ARGS)
 
 .PHONY: hub-identity-compaction-host-test
 GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp

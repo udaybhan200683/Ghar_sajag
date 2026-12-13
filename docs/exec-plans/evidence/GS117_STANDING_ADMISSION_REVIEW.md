@@ -76,3 +76,15 @@ reviewed tool-level checks remain mandatory. The immediate observer review
 covers owner-authenticated receipt issuance for the registered pair and the
 60-second #12287 correction. Persistent observation and reviewed readback
 remain separate implementation work.
+
+### Engineering and Production admission
+
+Reuse registered Engineering admission for routine app updates and USB
+functional tests. For observation, bind standing consent to the exact pair
+and bounded capture, then reserve each invocation under the shared locks.
+For readback, reuse the parent reservation and per-role claim. Check the
+reviewed tool hashes, live selector, partition bounds and reset budget before
+each read. Keep the existing one-use route for operations outside standing
+scope. Owner revocation stops new reservations. Production cannot inherit
+an Engineering grant or enter a fixture command path. No protected admission
+code or owner authority is changed by this review proposal.

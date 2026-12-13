@@ -188,6 +188,7 @@ bool RuntimeStateStore::read_object(const char* name, Bytes& out, bool& found,
     out.resize(n); return files_.state_read(name,0,out.data(),out.size());
 }
 bool RuntimeStateStore::load_checkpoint(Bytes& plain, std::uint64_t& boundary, bool& found) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     Bytes blob;
     if(!read_object(kCheckpoint,blob,found,maximum_checkpoint_bytes+41)) return fault();
     if(!found) { plain.clear(); boundary=0; return true; }
@@ -195,6 +196,7 @@ bool RuntimeStateStore::load_checkpoint(Bytes& plain, std::uint64_t& boundary, b
     return open(3,blob,boundary,plain) || fault();
 }
 bool RuntimeStateStore::save_checkpoint(const Bytes& plain, std::uint64_t boundary) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || plain.empty() || plain.size()>maximum_checkpoint_bytes || boundary>count_)
         return fault();
     Bytes previous; std::uint64_t old_boundary=0; bool old_found=false;
@@ -290,6 +292,7 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
 }
 bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpoint,
         bool& checkpoint_found, IdentityOwnerEvidence& owner) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (!key_valid_) return false;
     Bytes head, plain; bool found=false; std::uint64_t ordinal=0, boundary=0;
     if (!read_object(kHead,head,found,256) ||
@@ -319,6 +322,7 @@ bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpo
 
 bool RuntimeStateStore::recover(std::uint64_t published_event_highwater,
         InitialEmptyValidator validate_empty, void* context) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     // Evaluate the owner proof before ordinary recovery can truncate a tail.
     const bool proven_empty = validate_empty && published_event_highwater==0 &&
         validate_empty(context);
@@ -418,6 +422,7 @@ bool RuntimeStateStore::recover(std::uint64_t published_event_highwater,
 bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
         std::uint64_t ordinal, std::size_t checkpoint_size, std::uint64_t& workspace,
         const IdentityDecisionAuthorityContext* decision_authority) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     workspace = 0;
     if (!healthy() || ordinal == 0 || checkpoint_size > maximum_checkpoint_bytes)
         return false;
@@ -448,6 +453,7 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                                          std::optional<std::uint16_t> minute,
                                          const IdentityOwnerEvidence* owner,
                                          const IdentityDecisionAuthorityContext* decision_authority) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     const auto& key=event.key;
     if(!healthy() || !ordinal || (minute && *minute>=1440) ||
        (owner != nullptr && !owner->authenticated()) ||
@@ -529,6 +535,7 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
 bool RuntimeStateStore::identity_context(const EventKey& key, std::uint64_t ordinal,
         std::optional<std::uint16_t>& minute, const DomainEvent* expected_event,
         IdentityDecisionAuthorityContext* decision_authority) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || ordinal==0 || ordinal>count_) return false;
     std::uint64_t indexed_ordinal=0;std::uint32_t offset=0;bool found=false;
     if(!find_identity_index(key.str(),indexed_ordinal,offset,found))return false;
@@ -550,6 +557,7 @@ bool RuntimeStateStore::lookup_identity(const DomainEvent& event, std::uint64_t&
         std::optional<std::uint16_t>& local_minute, bool& found, bool& payload_matches,
         IdentityOwnerEvidence* owner, security::Key32* payload_digest,
         IdentityDecisionAuthorityContext* decision_authority) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     ordinal = 0;
     local_minute.reset();
     found = false;
@@ -596,15 +604,18 @@ bool RuntimeStateStore::lookup_identity(const DomainEvent& event, std::uint64_t&
     return true;
 }
 bool RuntimeStateStore::contains_identity(const EventKey& key, bool& found) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     found=false; if(!healthy()) return false;
     std::uint64_t ordinal=0;std::uint32_t offset=0;
     return find_identity_index(key.str(),ordinal,offset,found);
 }
 bool RuntimeStateStore::confirm_event_publication(std::uint64_t boundary) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || boundary<committed_highwater_ || boundary>count_)return fault();
     committed_highwater_=boundary;return true;
 }
 bool RuntimeStateStore::verify_event_identity(const DomainEvent& event, std::uint64_t ordinal) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || ordinal==0 || ordinal>count_)return false;
     std::uint32_t offset=0;std::uint64_t indexed_ordinal=0;bool found=false;
     if(!find_identity_index(event.key.str(),indexed_ordinal,offset,found))return false;
@@ -623,6 +634,7 @@ bool RuntimeStateStore::plan_identity_compaction(
         IdentityCompactionClassifier classify,
         IdentityCompactionRetainedVisitor visit_retained,
         void* context, IdentityCompactionPlan& plan) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     plan = {};
     if (!healthy() || classify == nullptr || visit_retained == nullptr) return false;
     bool head_found = false, log_found = false;
@@ -743,6 +755,7 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         IdentityCompactionAuthorityValidator authority_current,
         void* authority_context, std::uint32_t safety_reserve_bytes,
         IdentityCompactionPlan& result) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     result={};
 #if defined(ESP_PLATFORM) && (!defined(CONFIG_GS_IDENTITY_COMPACTION_ENABLED) || \
                               !CONFIG_GS_IDENTITY_COMPACTION_ENABLED)
@@ -871,6 +884,7 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
 bool RuntimeStateStore::compaction_authority_matches(std::uint64_t replay_epoch,
         std::uint64_t replay_generation, std::uint8_t replay_bank,
         const security::Key32& replay_digest) const {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!compacted_)return true;
     if(replay_epoch==0 || replay_epoch!=replay_epoch_ || replay_generation<replay_generation_)
         return false;

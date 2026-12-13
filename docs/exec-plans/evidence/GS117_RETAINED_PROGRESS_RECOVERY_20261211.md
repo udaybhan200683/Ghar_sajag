@@ -978,3 +978,32 @@ operation. A correction must coordinate identity lookup with durable
 publication and preserve exact-key ownership and commit ordering without
 holding a lock across HTTPS or reusing the registry lock. This path has no
 concurrent reproduction or target crash attribution yet.
+
+### Identity-store concurrency validation completed
+
+CloudSync enrollment evidence lookup and owner-side index growth or
+compaction now serialize in RuntimeStateStore. The recursive lock covers
+checkpoint and index access, including compaction's nested recovery calls.
+It is released before HTTPS. The behavioral regression verifies the original
+EventKey, enrollment slot, generation and digest through index growth and
+compaction. It also verifies that lookup waits during the cutover. The lock
+does not cover separate HubRuntime or outbox state.
+
+The existing normal and ASan/UBSan checkpoint suites both passed, including
+the new concurrent case. The normal log completed at 04:40:11 UTC, before the
+shared executable was replaced at 04:42:44 UTC. The subsequent sanitizer
+log shows linking with both sanitizers and successful execution, and the
+final executable links libasan and libubsan. The Makefile now supports
+distinct output binaries and a focused invocation for future runs.
+
+The canonical S3 Engineering build and partition contract passed. The new
+candidate is 2,322,176 bytes. Its SHA-256 is
+`015784782041cb7bd5c4e9778dd98a034574a4ef303e34ca541998aba6a7d92f`.
+The ELF SHA-256 is
+`d639412568869e866a7e121224707fb6b5c84d0024f0a5d16d528bb5bb2b1717`.
+Both are in Engineering build `20261213T042429Z-94579-mh8IrX/build`.
+The two-second panic delay, four-task UART dump and disabled C++ exceptions
+remain configured. Preserve `ae86d127` as the prior qualified candidate.
+The new image is ready for guarded deployment after authorized recovery
+startup verification. OTA1 sequence 54 remains the last verified selection.
+Physical crash attribution, retained-event recovery and TC-001 remain open.

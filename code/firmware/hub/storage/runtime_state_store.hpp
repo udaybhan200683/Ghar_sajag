@@ -2,6 +2,7 @@
 #include "firmware/common/security/commissioning_crypto.hpp"
 #include "gs/domain.hpp"
 #include <array>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -148,11 +149,26 @@ public:
                                       const security::Key32& replay_digest) const;
     // Called only after the event outbox's authenticated publication succeeds.
     bool confirm_event_publication(std::uint64_t boundary);
-    bool healthy() const { return ready_ && !faulted_; }
-    std::size_t identities() const { return identity_index_size_; }
-    bool has_prepared_identity() const { return healthy() && count_>committed_highwater_; }
-    std::uint32_t identity_bytes() const { return bytes_; }
-    std::size_t checkpoint_bytes() const { return checkpoint_bytes_; }
+    bool healthy() const {
+        const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return ready_ && !faulted_;
+    }
+    std::size_t identities() const {
+        const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return identity_index_size_;
+    }
+    bool has_prepared_identity() const {
+        const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return healthy() && count_>committed_highwater_;
+    }
+    std::uint32_t identity_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return bytes_;
+    }
+    std::size_t checkpoint_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return checkpoint_bytes_;
+    }
 private:
     struct IdentityIndexEntry;
     bool seal(std::uint8_t type, std::uint64_t ordinal, const security::Bytes&, security::Bytes&);
@@ -172,6 +188,9 @@ private:
                              std::uint32_t& offset, bool& found);
     void clear_identity_index();
     bool fault() { faulted_ = true; return false; }
+    // Compaction calls planning and recovery while publishing a new generation.
+    // Serialize all store operations, including the CloudSync identity lookup.
+    mutable std::recursive_mutex state_mutex_;
     RuntimeStateFiles& files_;
     security::CommissioningCrypto& crypto_;
     security::Key32 key_{};

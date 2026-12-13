@@ -5,8 +5,11 @@
 #include "firmware/hub/runtime/hub_checkpoint_codec.hpp"
 #include "firmware/hub/cloud_sync/cloud_sync.hpp"
 #include "storage/runtime_state_store.hpp"
+#include <atomic>
+#include <chrono>
 #include <fcntl.h>
 #include <filesystem>
+#include <future>
 #include <memory>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1276,6 +1279,91 @@ void identity_generation_compaction_test() {
               << " host_file_bytes_recovered=" << (used_before-used_after) << '\n';
 }
 
+void concurrent_identity_publication_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    StateFiles files;
+    RuntimeStateStore state(files, crypto, storage_key());
+    IdentityOwnerEvidence owner;
+    owner.enrollment_slot = 2;
+    owner.enrollment_generation = 9;
+    owner.binding_digest[0] = 0x73;
+    require(state.recover(0) && state.prepare_identity(event(1), 1, {}, &owner) &&
+            state.confirm_event_publication(1), "concurrency seed");
+    const auto lookup = [&] {
+        std::uint64_t ordinal = 0;
+        std::optional<std::uint16_t> minute;
+        bool found = false, matches = false;
+        IdentityOwnerEvidence actual;
+        return state.lookup_identity(event(1), ordinal, minute, found, matches, &actual) &&
+            found && matches && ordinal == 1 && actual.binding_digest == owner.binding_digest &&
+            actual.enrollment_slot == 2 && actual.enrollment_generation == 9;
+    };
+    std::atomic<bool> writing{true};
+    std::promise<void> first_lookup;
+    auto first_lookup_done = first_lookup.get_future();
+    auto reader = std::async(std::launch::async, [&] {
+        const bool seeded = lookup();
+        first_lookup.set_value();
+        if (!seeded) return false;
+        do {
+            if (!lookup()) return false;
+        } while (writing.load());
+        return true;
+    });
+    first_lookup_done.wait();
+    bool appended = true;
+    for (std::uint64_t ordinal = 2; ordinal <= 80 && appended; ++ordinal)
+        appended = state.prepare_identity(event(ordinal), ordinal, {}, &owner) &&
+            state.confirm_event_publication(ordinal);
+    writing = false;
+    require(reader.get() && appended, "identity lookup during index growth");
+    require(state.save_checkpoint(Bytes{1}, 80), "compaction checkpoint");
+
+    struct Pause {
+        std::promise<void> entered;
+        std::shared_future<void> resume;
+        bool paused{false};
+    };
+    std::promise<void> resume;
+    Pause pause{{}, resume.get_future().share()};
+    auto entered = pause.entered.get_future();
+    const auto classify = [](void* opaque, const IdentityCompactionRecord& row) {
+        auto& pause = *static_cast<Pause*>(opaque);
+        if (!pause.paused) {
+            pause.paused = true;
+            pause.entered.set_value();
+            pause.resume.wait();
+        }
+        return row.original_ordinal == 1 ? IdentityCompactionDisposition::Retain :
+            IdentityCompactionDisposition::Fenced;
+    };
+    gs::security::Key32 fence{}; fence[0] = 1;
+    auto compaction = std::async(std::launch::async, [&] {
+        IdentityCompactionPlan plan;
+        return state.compact_identity(classify, &pause, Bytes{'R','F',1}, 7, 4, 0,
+            fence, [](void*) { return true; }, nullptr, 4096, plan) &&
+            plan.retained_records == 1 && plan.fenced_records == 79;
+    });
+    const bool entered_compaction = entered.wait_for(std::chrono::seconds(5)) ==
+        std::future_status::ready;
+    std::promise<void> look_started;
+    auto started = look_started.get_future();
+    auto during_cutover = std::async(std::launch::async, [&] {
+        look_started.set_value();
+        return lookup();
+    });
+    started.wait();
+    const bool serialized = during_cutover.wait_for(std::chrono::milliseconds(50)) ==
+        std::future_status::timeout;
+    resume.set_value();
+    const bool compacted = compaction.get();
+    const bool reader_valid = during_cutover.get();
+    require(entered_compaction && serialized && compacted && reader_valid,
+            "identity lookup must wait for complete compaction publication");
+    std::cout << "PASS: concurrent identity growth and generation cutover\n";
+}
+
 void cloudsync_generation_provenance_test() {
     using namespace gs::hub;
     using namespace gs::hub::storage;
@@ -2514,6 +2602,10 @@ int main(int argc, char** argv) {
             return 0;
         }
 #ifndef GS148_OLD_READER
+        if (argc == 2 && std::string(argv[1]) == "--identity-concurrency") {
+            concurrent_identity_publication_test();
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--cloud-worker") {
             cloudsync_worker_authority_test();
             return 0;
@@ -2536,6 +2628,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         identity_compaction_planning_test();
         identity_generation_compaction_test();
         cloudsync_generation_provenance_test();
+        concurrent_identity_publication_test();
 #ifndef GS148_OLD_READER
         cloudsync_worker_authority_test();
 #endif
