@@ -12,6 +12,14 @@ resolution changes. Continue independent product work while waiting.
 
 ## Engineering development autonomy
 
+Automate supported routine engineering work end to end. Collect and interpret
+artifact hashes, updater receipts, runtime captures, test results and remote
+Git state directly through maintained tools. Bind evidence to the exact
+artifact and operation, and distinguish planned, attempted, failed and
+verified outcomes. Ask the owner only for decisions, physical actions or
+authorization that the reviewed workflow requires the owner to perform.
+Automated verification does not supply mandatory human authorization.
+
 Use reviewed, revocable standing authorization wherever it covers a routine
 Engineering operation. Source and Git history review, firmware development
 and builds, host and component tests, integration and regression tests,

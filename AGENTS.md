@@ -42,6 +42,12 @@ For additional governing requirements, follow:
 
 ### Implementation continuity — critical
 
+**Automate routine engineering execution and verification.** Retrieve and
+interpret machine-verifiable evidence directly, including artifact identities,
+updater receipts, test results and remote HEAD. Use maintained tools and valid
+standing authority. Escalate only required owner decisions, physical actions
+or authorization. Keep independently required authorization and safety checks.
+
 **An incomplete implementation, missing integration, failing test or ordinary software defect is engineering work to perform, not automatically a reason to stop.**
 
 When encountering such a problem:

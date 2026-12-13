@@ -2106,3 +2106,27 @@ Next: authorized operator runs the existing guarded OTA1 selector and OTA0
 update, then performs one S3 restart with the bounded reconnect observer
 listening. Capture the rejection line and counters before changing recovery.
 Latency work remains paused.
+
+### 2026-12-13 — Automated deployment and exact outbox rejection
+
+The maintained updater ran under standing Engineering admission. Guarded
+session 5620009e51ed4c2d026668f23cce1ca4 verified candidate 2720d815 in
+OTA0 at sequence 67 with protected regions unchanged. Its matching ELF
+is 66872b0d. No separate operator restart was needed for startup capture.
+OBSERVE-20261213T174946-af0c7b5c captured the outbox rejection at line 1277
+of the candidate source (2853494). After authenticating the completion
+record and resolving its exact event body, recovery found the same entry
+already marked completed. An earlier published completion or a lifecycle
+snapshot could have set the flag. The marker does not distinguish them.
+Published event ordinal, checkpoint boundary and index count were 523;
+retired and body boundary were zero. The completion_published field is
+the member value before replay finishes, not the decoded completion head.
+C3 reported 22 retained. Admission remains closed.
+
+Next reproduce the two completion-overlap cases in isolated maintained
+fixtures and determine which persisted transition can produce the field
+state. Maintain the integrity rejection until the overlap can be proven
+legitimate. No queue clearing, flash erase outside the application update,
+performance change or fresh stimulus was performed. The incremental
+completion, mixed replay and crash recovery host suite passed before
+deployment; it did not reproduce this field rejection.
