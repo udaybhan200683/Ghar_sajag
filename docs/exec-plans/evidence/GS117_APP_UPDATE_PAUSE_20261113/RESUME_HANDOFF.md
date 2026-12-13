@@ -1883,3 +1883,54 @@ evidence. Confirm the caregiver Home is open and visible before collecting
 the remaining paired automatic-presentation baseline. Preserve the working
 OTA0 image and ELF. Full timing statistics, exceptional-condition
 characterization and final performance acceptance remain unverified.
+
+### 2026-12-13 — Independent latency decomposition
+
+Paired observation `OBSERVE-20261213T104344-29d70710` captured authenticated
+rejoin and retained delivery. The preceding standalone attempt
+`TC001-USB-ONE-EVENT-20261213T104212Z-54d3559e` stopped at the existing
+four-retained-event guard before stimulus. Its 32.107 s readiness critical
+path was dominated by the Windows ingress audit (32.100 s), before C3
+creation. This interval is relevant to a Portal button stopwatch only.
+
+S3 monotonic measurements during this exceptional recovery window:
+
+| EventKey | Admission start to ACK submission | ACK log to inferred HTTPS start | HTTPS to complete response | Worker pass |
+|---|---:|---:|---:|---:|
+| 704/24 | 11.070 s | unavailable | unavailable | unavailable |
+| 704/36 | 0.660 s | about 0.405 s | 2.805 s | 3.687 s |
+| 704/37 | 0.970 s | about 2.521 s | 3.039 s | 3.784 s |
+
+The ingress records contain consecutive COMMITTED responses for 704/36
+and 704/37 in the same order, and the Hub logged two single-submission
+passes with HTTP 201. HTTPS starts are inferred by subtracting each
+request duration from its Hub completion log. The 704/37 wait overlapped
+the prior HTTPS request and its worker completion; account for overlap
+before summing budgets. 704/24 had committed previously and took the
+duplicate/recovery path in this observation. Its delay is localized to
+the S3 admission call. Existing traces cannot isolate lock wait,
+identity verification, journal lookup or checkpoint work inside that call.
+No new S3 panic was captured. C3 event creation and S3 durable publication
+lack a common timestamp for these keys.
+
+Eight read-only measurements of already committed EventKeys on the
+existing TEST_ONLY backend returned one PostgreSQL row and one caregiver
+overview match each. The timed read helper used the normal authenticated
+session and exact Home binding. It measured local SQL round trips of
+5–12 ms, connection setup of 43–157 ms, HTTPS caregiver overview calls
+of 312–803 ms and whole helper invocations of 783–3332 ms. The helper
+performs fresh login (328–2159 ms) and logout (77–230 ms) per invocation.
+This overhead is distinct from the installed APK's foreground refresh.
+These probes do not measure event transaction commit or first visibility.
+The backend's whole-second receipt is assigned before the durable
+transaction completes and cannot establish that transaction's duration.
+
+The largest confirmed product-side interval in this capture is the
+11.070 s S3 admission of the old retried key. The next diagnostic should
+distinguish identity lookup, journal containment and checkpoint work if
+that interval recurs. For normal connected samples, measure the same
+boundaries before changing storage or retry policy. A shortened Android
+poll interval is unsupported by this evidence. No code or firmware tuning
+was applied before the required paired baseline. The existing seven
+standalone stage reports remain the qualified partial baseline, with APK
+timing and the 30-event acceptance campaign open.
