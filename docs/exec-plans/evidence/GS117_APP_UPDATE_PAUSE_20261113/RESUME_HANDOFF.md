@@ -2052,3 +2052,17 @@ the qualified diagnostic project's target configuration. This compilation
 does not qualify a flashable image. Use a canonical Engineering build and
 capture from the start of boot through the reviewed operator workflow.
 Resolve the first failing startup operation before repeating latency tests.
+
+The canonical Engineering build and partition checks passed. Build
+`20261213T141302Z-183327-Mo9Szy/build`: app 2,323,552 bytes,
+SHA-256 `ed36730962de1785c1505701174ac1950310e214015ad29aa8100ec650da4ea8`;
+ELF SHA-256 `294f468de212bb323aba710dfa57bd5546df1d525ab16d8a3ed5b4234a6edfc0`.
+Checkpoint/replay/exact-identity/crash-boundary host suite passed.
+Guarded session `3d70865e0f3f9fd16f589ba5dfd6bf2c` installed the image
+at OTA0 sequence 63 with matching readback and unchanged protected regions.
+Immediate observation `OBSERVE-20261213T145914-2135370e` received zero
+S3 bytes and reported eight retained C3 events. It yielded no new boot
+markers. Next, coordinate a single operator-initiated S3 restart while an
+existing bounded Engineering observer is already listening on COM10. Leave
+C3 in place. Capture the first boot/recovery failure before another flash
+or tuning change. Latency baseline and acceptance remain open.
