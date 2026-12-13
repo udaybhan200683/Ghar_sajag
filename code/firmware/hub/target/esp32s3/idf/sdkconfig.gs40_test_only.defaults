@@ -7,6 +7,12 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED=y
 # Reuse the GS-68 RSA validation stack budget. The product's 3584-byte default
 # is insufficient for the TEST_ONLY RSA-3072 private-key proof during bootstrap.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# Runtime checkpoint crypto holds several large std::vector buffers at once.
+# Prefer PSRAM for large ordinary allocations and reserve internal RAM for
+# capability-constrained consumers such as DMA buffers and task stacks.
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
 # Give the native USB console time to transmit the panic backtrace before reboot.
 CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=2
 # Capture bounded crash context on the Engineering console without a flash partition.

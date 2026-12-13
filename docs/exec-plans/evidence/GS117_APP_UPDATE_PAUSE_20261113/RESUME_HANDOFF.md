@@ -1775,3 +1775,31 @@ with the absolute qualified application path and SHA-256
 `015784782041cb7bd5c4e9778dd98a034574a4ef303e34ca541998aba6a7d92f`.
 Verify readback and protected regions, then authenticate startup and collect
 paired runtime evidence. Retained-event retirement and TC-001 remain open.
+
+### 2026-12-13 — OTA0 deployment and checkpoint allocation abort
+
+Guarded update `4e5de1d0af3d036d8a47ca2f09fb69e3` installed
+`015784782041cb7bd5c4e9778dd98a034574a4ef303e34ca541998aba6a7d92f`
+in OTA0 at sequence 55. Readback matched and the updater verified all protected
+regions unchanged, including OTA1 recovery. The bootstrap launcher saw the
+matching OTA0 ELF prefix but no challenge. Subsequent registered observation
+confirmed owner/radio startup, one enrolled node and signed desired-config
+HTTP 200 on the existing ingress. Signed builds can restore authenticated
+startup state without emitting a fresh challenge.
+
+In `OBSERVE-20261213T091535-d4d13336`, S3 authenticated Hello and Final for
+C3 session 708, submitted RejoinAck, and aborted in the ensuing authorization.
+The matching ELF resolves the abort to vector allocation in
+`PsaCommissioningCrypto::open_aes256_gcm`, called while reading the previous
+checkpoint from `save_checkpoint`. The old Engineering profile kept normal
+malloc allocations internal despite available PSRAM. C3 reported 28 retained
+and no durable ACK in that sample.
+
+The Engineering profile now prefers external RAM above 16 KiB and reserves
+32 KiB for internal-only allocations. The change leaves Release defaults,
+checkpoint authentication and persistence behavior unchanged. Target and
+partition validation passed. Replacement Engineering build
+`20261213T091807Z-123707-EvIq2g` produced a 2,322,592-byte application SHA-256
+`1204161cee6ec15f9bc41aa3e9ee5e9292c0cfb46dde157a67b5904846bf7d22`
+and ELF SHA-256
+`9f99483319c5cd84e258fba9542a696bf2426524f53809e83be5088b85f55995`.
