@@ -1705,8 +1705,19 @@ class Controller:
         return target
 
     def observe_once(self, *, approval_path: Path | None = None,
-                     evidence_path: Path | None = None) -> dict:
+                     evidence_path: Path | None = None, standing=False) -> dict:
         """One bounded read-only status query under an explicit reset-risk receipt."""
+        if standing:
+            if approval_path is not None:
+                raise ValueError("TC001_OBSERVATION_SCOPE_CONFLICT")
+            import gs117_hil_authorization as auth
+            with auth.engineering_functional_session("observe") as (policy, run):
+                report = self._observe_once(None, evidence_path, policy["identity"])
+                run["functional_outcome"] = report["overall"]
+                return report
+        return self._observe_once(approval_path, evidence_path, None)
+
+    def _observe_once(self, approval_path, evidence_path, standing_identity):
         if not self.lock.acquire(blocking=False):
             raise ValueError("TC001_OPERATION_ALREADY_RUNNING")
         try:
@@ -1722,7 +1733,8 @@ class Controller:
                            "c3_get_state": "NOT_RUN", "s3_fixture_status": "NOT_RUN",
                            "cloudsync": "NOT_VERIFIED"},
             }
-            approval = read_only_observe_approval(approval_path)
+            approval = (read_only_observe_approval(approval_path) if standing_identity is None
+                        else {**standing_identity, "approval_ref": "GS-D034:standing-registered-observation"})
             report["approval_ref"] = approval["approval_ref"]
             s3_only = approval["approval_ref"] in S3_PASSIVE_OBSERVATION_REFS
             visible = powershell("List")
@@ -1746,16 +1758,20 @@ class Controller:
                                         "serial_number": board["serial_number"]}
                                  for name, board in boards.items()}
 
-            consumed = approval_path.with_name(
-                approval_path.stem + ".consumed." +
-                datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + approval_path.suffix)
-            os.rename(approval_path, consumed)
-            os.chmod(consumed, 0o600)
-            report["approval_consumed_at"] = utc()
-            report["approval_receipt_consumed"] = True
+            report["approval_receipt_consumed"] = False
+            if standing_identity is None:
+                consumed = approval_path.with_name(
+                    approval_path.stem + ".consumed." +
+                    datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + approval_path.suffix)
+                os.rename(approval_path, consumed)
+                os.chmod(consumed, 0o600)
+                report["approval_consumed_at"] = utc()
+                report["approval_receipt_consumed"] = True
 
             try:
-                if approval["approval_ref"] in (POST_UPDATE_RETAINED_OBSERVATION_REF,
+                if standing_identity is not None or approval["approval_ref"] in (
+                                                CONSOLIDATED_SCOPE_APPROVAL_REF,
+                                                POST_UPDATE_RETAINED_OBSERVATION_REF,
                                                 PAIRED_DIAGNOSTIC_OBSERVATION_REF,
                                                 PAIRED_REJOIN_OBSERVATION_REF,
                                                 PAIRED_159_2_OBSERVATION_REF,
@@ -3085,9 +3101,9 @@ if __name__ == "__main__":
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             print(json.dumps({"overall": "BLOCKED", "reason": str(error)}))
             raise SystemExit(2)
-    if sys.argv[1:] == ["--observe-once"]:
+    if sys.argv[1:] in (["--observe-once"], ["--observe-engineering"]):
         try:
-            observation = CONTROLLER.observe_once()
+            observation = CONTROLLER.observe_once(standing=sys.argv[1] == "--observe-engineering")
             print(json.dumps(observation, sort_keys=True))
             raise SystemExit(0 if observation["overall"] == "PASS" else 2)
         except (ValueError, OSError, subprocess.SubprocessError) as error:

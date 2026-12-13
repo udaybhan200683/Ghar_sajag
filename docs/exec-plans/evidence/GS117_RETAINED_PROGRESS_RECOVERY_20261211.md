@@ -1007,3 +1007,20 @@ remain configured. Preserve `ae86d127` as the prior qualified candidate.
 The new image is ready for guarded deployment after authorized recovery
 startup verification. OTA1 sequence 54 remains the last verified selection.
 Physical crash attribution, retained-event recovery and TC-001 remain open.
+
+### Standing registered Engineering observation
+
+The owner authorized routine registered Engineering serial observation without
+a one-use receipt. `--observe-engineering` uses the existing Engineering
+admission, exclusive locks and audit. Exact device identity, a 60-second
+capture, capability gating and read-only observation remain enforced. The
+historical receipt path remains available and #12287 now selects 60 seconds.
+Twelve focused host tests passed.
+
+Live run `OBSERVE-20261213T084815-3dd76743` reached both registered devices.
+C3 GET_STATE passed but showed security phase 1 and motion admission closed.
+S3 logged authenticated configuration timeout, rebooted into OTA1 at
+offset 0x420000 and again waited for configuration. No S3 status command
+was sent without a capability banner. Recovery runtime readiness is
+unverified. The next step is reviewed authenticated S3 bootstrap. The new
+S3 candidate remains undeployed.

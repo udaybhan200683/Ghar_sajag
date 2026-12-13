@@ -4305,11 +4305,34 @@ class TC001Test(unittest.TestCase):
         self._assert_paired_approval_is_one_use_and_60_seconds(
             tc.PAIRED_DIAGNOSTIC_OBSERVATION_REF)
 
-    @unittest.expectedFailure
     def test_consolidated_approval_is_one_use_and_60_seconds(self):
-        # Remove expectedFailure alongside the reviewed controller correction.
         self._assert_paired_approval_is_one_use_and_60_seconds(
             tc.CONSOLIDATED_SCOPE_APPROVAL_REF)
+
+    def test_standing_observation_uses_registered_pair_without_receipt(self):
+        from contextlib import contextmanager
+        import gs117_hil_authorization as auth
+
+        @contextmanager
+        def session(operation):
+            self.assertEqual(operation, "observe")
+            yield {"identity": auth.IDENTITY}, {}
+
+        visible = [{**auth.IDENTITY[role], "usb_hwid":
+                    "USB VID:PID=303A:1001 SER=" + auth.IDENTITY[role]["serial_number"]}
+                   for role in ("c3", "s3")]
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(auth, "engineering_functional_session", session), \
+                patch.object(tc, "read_only_observe_approval") as receipt, \
+                patch.object(tc, "powershell", side_effect=[visible, {}]) as hardware:
+            report = tc.Controller().observe_once(
+                standing=True, evidence_path=Path(directory) / "report.json")
+        receipt.assert_not_called()
+        action, config = hardware.call_args.args
+        self.assertEqual(action, "Observe")
+        self.assertEqual(config["observation_seconds"], 60)
+        self.assertFalse(report["approval_receipt_consumed"])
+        self.assertEqual(report["motion_injection"], "NOT_AUTHORIZED")
 
     def _assert_paired_approval_is_one_use_and_60_seconds(self, approval_ref):
         with tempfile.TemporaryDirectory() as directory:

@@ -2804,7 +2804,7 @@ def verify_engineering_bootstrap_review(sha, operation="s3_runtime_bootstrap"):
 def engineering_functional_session(procedure, *, bootstrap_review=None):
     """One routine real-board input with existing global locks and audit."""
     if procedure not in ('motion_event_once','s3_runtime_bootstrap','s3_runtime_bootstrap_reboot_11983',
-                         'application_flash'):
+                         'application_flash', 'observe'):
         raise ValueError('engineering_functional_operation_not_allowed')
     if procedure in ('s3_runtime_bootstrap','s3_runtime_bootstrap_reboot_11983'):
         verify_engineering_bootstrap_review(bootstrap_review,procedure)
