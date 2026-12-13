@@ -66,3 +66,13 @@ This is technical evidence. The owner explicitly preserved the formal
 protected review and authorization gates. The current receipt validator
 still reports `one_use_read_only_observation_approval_missing_or_consumed`.
 No approved C3 signer reference was found in the checked local configuration.
+
+### Optional Windows serial hardening deferred
+
+Windows-wide denial of direct COM4/COM10 access is an optional backlog item
+outside GS-117 acceptance. Revisit it if a verified threat or requirement
+warrants platform enforcement and the owner approves the scope. The existing
+reviewed tool-level checks remain mandatory. The immediate observer review
+covers owner-authenticated receipt issuance for the registered pair and the
+60-second #12287 correction. Persistent observation and reviewed readback
+remain separate implementation work.

@@ -10,6 +10,14 @@ Our immediate development priority is completing **TC-001: physical end-to-end e
 
 Prioritize working product use cases and functional validation over infrastructure expansion, enterprise-scale frameworks, repetitive readiness audits or documentation-only progress.
 
+Use the minimum engineering complexity needed to deliver and verify the active
+product requirement. Keep routine Engineering work on the existing reviewed
+standing authorization paths. Before adding a security control, identify the
+verified requirement or threat, its scope, and the applicable review and
+approval. Record nonessential infrastructure improvements in the backlog.
+Recheck an established blocker when new evidence or an available resolution
+could change it, and continue independent product work in the meantime.
+
 Implement commercially appropriate solutions that are reliable, maintainable, extensible and usable.
 
 The system is intended for continuous 24/7 elder monitoring while powered. Ordinary configuration expiry, network interruptions or session renewal must not repeatedly interrupt legitimate monitoring or CloudSync operation.

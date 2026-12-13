@@ -1,5 +1,15 @@
 # Engineering principles
 
+## Functional delivery and support tooling
+
+Prioritize working product behavior and acceptance evidence. Reuse the
+smallest maintained tooling and reviewed standing authorization that meet
+the task's needs. Tie any additional security control to a verified
+requirement or threat and obtain the applicable review and approval before
+making it a gate. Put optional infrastructure hardening in the backlog.
+Resume established blocker investigations when the evidence or available
+resolution changes. Continue independent product work while waiting.
+
 ## Engineering development autonomy
 
 Use reviewed, revocable standing authorization wherever it covers a routine
