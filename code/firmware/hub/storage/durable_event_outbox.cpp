@@ -9,6 +9,9 @@
 
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#include "esp_log.h"
+#endif
 #endif
 
 namespace gs::hub::storage {
@@ -841,6 +844,22 @@ OutboxRecovery DurableEventOutbox::fail(OutboxRecovery result) {
 
 OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_initial,
         void* initial_context) {
+    const auto integrity_failure = [this](unsigned source_line) {
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        // The matching source/artifact maps the line to the exact rejected condition.
+        ESP_LOGE("gs_outbox", "GS117_DEV_OUTBOX_REJECT line=%u published=%llu retired=%llu "
+                 "body_boundary=%llu checkpoint_boundary=%llu indexed=%u completion_published=%llu",
+                 source_line, static_cast<unsigned long long>(published_ordinal_),
+                 static_cast<unsigned long long>(retired_through_),
+                 static_cast<unsigned long long>(body_boundary_),
+                 static_cast<unsigned long long>(lifecycle_checkpoint_boundary_),
+                 static_cast<unsigned>(index_size_),
+                 static_cast<unsigned long long>(published_completion_ordinal_));
+#else
+        (void)source_line;
+#endif
+        return fail(OutboxRecovery::IntegrityFailure);
+    };
     if (compacting_) return OutboxRecovery::StorageFailure;
     body_manifest_ = false;
     body_bank_ = 0;
@@ -901,7 +920,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     std::uint8_t publication_digest[32]{};
     if (publication_found && !decode_publication(publication, publication_ordinal,
                                                   publication_digest))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
 
     security::Bytes lifecycle_root;
     bool lifecycle_found = false;
@@ -912,7 +931,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             lifecycle_report_generation_, lifecycle_report_digest_,
             lifecycle_publication_ordinal_, lifecycle_publication_digest_,
             lifecycle_reset_pending_))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     if (retired_through_ > publication_ordinal ||
         (lifecycle_found && ((replay_fence_epoch_ == 0 && lifecycle_publication_ordinal_ !=
              ((body_manifest_ || !completion_snapshot_.empty()) ? completion_snapshot_boundary_ : retired_through_)) ||
@@ -921,7 +940,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
           !crypto_.constant_time_equal(lifecycle_publication_digest_, publication_digest,
                                        sizeof(publication_digest))))) ||
         (!lifecycle_found && retired_through_ != 0))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     published_ordinal_ = publication_ordinal;
     if (lifecycle_reset_pending_ && !complete_pending_reclaim())
         return fail(OutboxRecovery::StorageFailure);
@@ -935,10 +954,10 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         if (!storage_.segment_size(physical_segment(segment), exists, bytes))
             return fail(OutboxRecovery::StorageFailure);
         if (body_manifest_ && bytes < body_sizes_[segment])
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         if (!exists) { gap = true; continue; }
         if (gap || bytes > limits_.segment_bytes)
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         last_existing = segment;
         physical_file_bytes += bytes;
     }
@@ -976,18 +995,18 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                 prefix[4] != kFormatVersion || prefix[5] != kEventRecord ||
                 prefix[6] != 0 || prefix[7] != 0 ||
                 get_u64(prefix.data() + 8) == 0)
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             const auto record_ordinal = get_u64(prefix.data() + 8);
             const bool in_manifest = body_manifest_ && offset < body_sizes_[segment];
             if (in_manifest) {
                 if (record_ordinal < expected_ordinal || record_ordinal > body_boundary_)
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
                 expected_ordinal = record_ordinal;
             } else {
                 if (body_manifest_ && expected_ordinal <= body_boundary_)
                     expected_ordinal = body_boundary_ + 1;
                 if (record_ordinal != expected_ordinal)
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
             }
             const auto plain_bytes = get_u32(prefix.data() + 16);
             const std::uint64_t frame_size_wide =
@@ -996,10 +1015,10 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                     static_cast<std::uint32_t>(limits_.maximum_key_bytes) +
                     limits_.maximum_payload_bytes + 2U ||
                 frame_size_wide > limits_.segment_bytes)
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             const auto frame_size = static_cast<std::uint32_t>(frame_size_wide);
             if (in_manifest && frame_size > body_sizes_[segment] - offset)
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             if (frame_size > remaining) {
                 torn_tail = true;
                 last_segment_torn_tail = segment_i == last_existing;
@@ -1012,17 +1031,17 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             std::uint8_t frame_digest[32]{};
             if (!decode_record(physical_segment(segment), offset, frame_size, expected_ordinal,
                                &entry, key, payload, frame_digest))
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             if (!body_manifest_ && !completion_snapshot_.empty() && expected_ordinal == completion_snapshot_boundary_) {
                 if (!crypto_.constant_time_equal(frame_digest, lifecycle_publication_digest_, 32))
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
                 snapshot_anchor_seen = true;
             }
             if (in_manifest) {
                 security::Bytes frame(frame_size);
                 if (!storage_.read(physical_segment(segment), offset, frame.data(), frame.size(), actual) ||
                     actual != frame.size() || !fold_body_binding(recovered_body_binding, segment, offset, frame))
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
                 ++recovered_body_records;
             }
             const auto snapshot_position = recovered_snapshot_records;
@@ -1035,7 +1054,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                 : snapshot_completed(expected_ordinal);
             if (completed_bit) {
                 if (!fold_snapshot_binding(recovered_snapshot_binding, expected_ordinal, key, payload))
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
                 entry.completed = true;
                 entry.snapshot_completed = true;
                 ++completed_count_;
@@ -1045,7 +1064,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                                                   sizeof(frame_digest))) {
                     crypto_.secure_zero(frame_digest, sizeof(frame_digest));
                     crypto_.secure_zero(payload.data(), payload.size());
-                    return fail(OutboxRecovery::IntegrityFailure);
+                    return integrity_failure(__LINE__);
                 }
                 publication_record_seen = true;
             }
@@ -1058,7 +1077,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                 compare_digest(entry_at(identity_at).identity_digest,
                                entry.identity_digest) == 0) {
                 crypto_.secure_zero(payload.data(), payload.size());
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             }
             if (!insert_index(entry)) {
                 crypto_.secure_zero(payload.data(), payload.size());
@@ -1073,7 +1092,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (body_manifest_) {
         if (recovered_body_records != body_records_ || recovered_body_binding != body_binding_ ||
             recovered_snapshot_records != snapshot_records_)
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         expected_ordinal = std::max(expected_ordinal, body_boundary_ + 1);
     }
     next_ordinal_ = expected_ordinal;
@@ -1086,16 +1105,16 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             retired_through_!=0 || lifecycle_checkpoint_boundary_!=0 || body_manifest_ ||
             !completion_snapshot_.empty() || body_boundary_!=0 || index_size_!=1 ||
             (lifecycle_found && replay_fence_epoch_==0)))
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
     } else if (publication_ordinal > complete_records ||
                (publication_ordinal > std::max(retired_through_, body_boundary_) && !publication_record_seen) ||
                complete_records - publication_ordinal > 1) {
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     }
     if (lifecycle_found && publication_ordinal == retired_through_ &&
         !crypto_.constant_time_equal(lifecycle_publication_digest_, publication_digest,
                                      sizeof(publication_digest)))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     // Quarantined prefixes before that record still belong to its expected
     // ordinal. They carry no authority and remain charged to capacity. An
     // additional transaction tail after it is rejected, including at genesis.
@@ -1104,7 +1123,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     // finish publication; never expose it to replay or ACK it as committed.
     if (complete_records > publication_ordinal && torn_tail &&
         last_torn_ordinal > complete_records)
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     published_ordinal_ = publication_found ? publication_ordinal : 0;
     has_records_ = published_ordinal_ > retired_through_;
     if (last_existing < 0) {
@@ -1136,7 +1155,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
 
     if (!snapshot_anchor_seen || (!completion_snapshot_.empty() &&
         recovered_snapshot_binding != completion_snapshot_binding_))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     if (completion_reset_pending_ && !complete_pending_completion_reclaim())
         return fail(OutboxRecovery::StorageFailure);
 
@@ -1145,7 +1164,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (!storage_.completion_size(completion_exists, completion_file_bytes))
         return fail(OutboxRecovery::StorageFailure);
     if (!completion_exists && completion_file_bytes != 0)
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     if (completion_file_bytes > limits_.filesystem_workspace_bytes)
         return fail(OutboxRecovery::UnsupportedConfiguration);
     completion_bytes_ = completion_file_bytes;
@@ -1156,14 +1175,14 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         return fail(OutboxRecovery::StorageFailure);
     if (!publication_found && complete_records==1) {
         if (completion_file_bytes!=0 || completion_publication_found)
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         // No hidden compaction generation may be erased or adopted while
         // proving a native first transaction. Inspect before ordinary cleanup.
         for (std::uint16_t n=0;n<limits_.segment_count;++n) {
             bool exists=false; std::uint32_t size=0;
             if (!storage_.segment_size(static_cast<std::uint16_t>(limits_.segment_count+n),exists,size))
                 return fail(OutboxRecovery::StorageFailure);
-            if (size!=0) return fail(OutboxRecovery::IntegrityFailure);
+            if (size!=0) return integrity_failure(__LINE__);
         }
         const auto& entry=entry_at(0);
         std::string key; security::Bytes payload;
@@ -1175,17 +1194,17 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         }
         if (!decode_record(entry.segment,entry.offset,entry.frame_bytes,1,nullptr,key,payload) ||
             !validate_initial(initial_context,1,key,payload,replay_fence_epoch_,witness))
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         crypto_.secure_zero(payload.data(),payload.size());
     }
     if (!completion_snapshot_.empty() && !completion_publication_found)
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     std::uint64_t completion_publication_ordinal = 0;
     std::uint8_t completion_publication_digest[32]{};
     if (completion_publication_found && !decode_completion_publication(
             completion_publication, completion_publication_ordinal,
             completion_publication_digest))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     std::uint32_t completion_offset = 0;
     std::uint32_t published_completion_bytes = 0;
     std::uint64_t complete_completion_records = 0;
@@ -1201,7 +1220,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         if (std::memcmp(prefix.data(), kCompletionMagic, 4) != 0 ||
             prefix[4] != kFormatVersion || prefix[5] != 1 || prefix[6] != 0 ||
             prefix[7] != 0 || get_u64(prefix.data() + 8) != complete_completion_records + 1)
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         const auto plain_bytes = get_u32(prefix.data() + 16);
         const std::uint64_t frame_size_wide = plain_bytes + kFrameOverheadBytes;
         if (plain_bytes < 11 || plain_bytes > limits_.maximum_key_bytes + 10U ||
@@ -1215,19 +1234,19 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         std::uint8_t frame_digest[32]{};
         if (!decode_completion(completion_offset, frame_size,
                 complete_completion_records + 1, event_ordinal, event_key, frame_digest))
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         std::uint8_t identity_digest[32]{};
         if (event_ordinal > published_ordinal_ ||
             !digest_identity(event_key, identity_digest)) {
             crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         }
         const auto identity_at = find_index(identity_digest);
         if (identity_at >= index_size_ || compare_digest(
                 entry_at(identity_at).identity_digest, identity_digest) != 0) {
             crypto_.secure_zero(identity_digest, sizeof(identity_digest));
             crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         }
         crypto_.secure_zero(identity_digest, sizeof(identity_digest));
         auto& event_entry = entry_at(identity_at);
@@ -1239,7 +1258,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             stored_key != event_key) {
             crypto_.secure_zero(event_payload.data(), event_payload.size());
             crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         }
         crypto_.secure_zero(event_payload.data(), event_payload.size());
         const auto completion_record_ordinal = complete_completion_records + 1;
@@ -1248,14 +1267,14 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             if (!crypto_.constant_time_equal(frame_digest,
                     completion_publication_digest, sizeof(frame_digest))) {
                 crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             }
             completion_publication_record_seen = true;
         }
         if (completion_record_ordinal <= completion_publication_ordinal) {
             if (event_entry.completed) {
                 crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-                return fail(OutboxRecovery::IntegrityFailure);
+                return integrity_failure(__LINE__);
             }
             event_entry.completed = true;
             ++completed_count_;
@@ -1269,7 +1288,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                         staged_completion_digest_);
         } else {
             crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-            return fail(OutboxRecovery::IntegrityFailure);
+            return integrity_failure(__LINE__);
         }
         crypto_.secure_zero(frame_digest, sizeof(frame_digest));
         ++complete_completion_records;
@@ -1280,7 +1299,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
          (completion_publication_ordinal > complete_completion_records ||
           (completion_publication_ordinal != 0 && !completion_publication_record_seen) ||
           complete_completion_records - completion_publication_ordinal > 1)))
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     if (completion_torn_tail) {
         // Drop only unpublished tail bytes. The authenticated completion head
         // continues to cover every accepted backend receipt.
@@ -1299,7 +1318,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (staged_completion_event_ordinal_ != 0)
         next_completion_ordinal_ = published_completion_ordinal_ + 1;
     else if (complete_completion_records != published_completion_ordinal_)
-        return fail(OutboxRecovery::IntegrityFailure);
+        return integrity_failure(__LINE__);
     (void)physical_file_bytes;  // Kept separate from logical budget for future health reporting.
     std::uint64_t cleanup_total = 0, cleanup_used = 0;
     if ((body_manifest_ || storage_.filesystem_usage(cleanup_total, cleanup_used)) &&
