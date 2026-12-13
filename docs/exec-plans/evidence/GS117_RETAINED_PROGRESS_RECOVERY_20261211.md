@@ -940,3 +940,15 @@ The storage correctness suite completed under ASan, UBSan and leak detection.
 The source guard failed on the baseline and passed with the lock. These checks
 do not exercise concurrent ESP32 scheduling or establish the field crash cause.
 No hardware deployment or observation was performed.
+
+### Recovery selector for the registry race fix
+
+The owner-approved COM10 selector-only session
+`180de7a52dc6ad321ae090475c1d399c` selected OTA1 at sequence 54.
+Recovery readback matched SHA-256
+`487804f6ab8c79d05f9cf8cfe5d9be615b5d80a1a48c3e76ee0d687bcbbd10c6`.
+The updater verified protected regions unchanged and reported registered USB
+re-enumeration. Recovery application readiness still needs runtime evidence.
+The observer receipt is missing or consumed. The `ae86d127` candidate has not
+been written. Continue with authorized startup observation, then the guarded
+OTA0 update once recovery readiness is verified.
