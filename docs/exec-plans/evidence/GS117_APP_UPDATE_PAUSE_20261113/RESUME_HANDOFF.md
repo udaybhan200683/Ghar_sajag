@@ -2084,3 +2084,25 @@ Next isolate the failing invariant using approved readback and offline
 replay where available, or a focused Engineering recovery rejection marker.
 Keep admission closed pending a verified non-destructive correction.
 Latency diagnostics and acceptance remain pending runtime restoration.
+
+### 2026-12-13 — Outbox marker build correction
+
+Guarded write b281b318d8ab68c7c27781b84eb7ce95 verified 7374cb86 in OTA0
+sequence 65 with protected regions unchanged. Capture 466576f1 reproduced
+IntegrityFailure after 23.490 seconds from recovery entry. The linked ELF
+lacked the new marker because the Engineering flag reached main but not
+s3_storage. The component now receives the existing profile flag. An
+incremental Engineering target build passed and the linked ELF contains
+GS117_DEV_OUTBOX_REJECT. The original sequence-65 app and ELF were preserved.
+
+The marker-enabled candidate is build-only in
+20261213T153822Z-202508-z1OWsI/build. App SHA-256
+2720d81568f31f08a762aae3f0fb21b772dfd733ee14e361ed3a31ccd7dbced0;
+ELF SHA-256
+66872b0d031e9e160c3f517a837ad7f3b3c5ec6305ba682ea89fa74bf25b06b6.
+Checkpoint/replay/exact-identity/crash-boundary host suite passed for the
+marker source. No synthetic reproduction of the field condition yet.
+Next: authorized operator runs the existing guarded OTA1 selector and OTA0
+update, then performs one S3 restart with the bounded reconnect observer
+listening. Capture the rejection line and counters before changing recovery.
+Latency work remains paused.

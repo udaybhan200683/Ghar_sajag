@@ -15,3 +15,6 @@ idf_component_register(
 )
 
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE
+    GS40_TEST_ONLY_CLOUDSYNC_BUILD=$<BOOL:${GS40_TEST_ONLY_CLOUDSYNC}>
+)
