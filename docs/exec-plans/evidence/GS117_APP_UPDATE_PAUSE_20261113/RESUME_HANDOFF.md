@@ -1750,3 +1750,28 @@ the paired trace for the earliest missing or failed handshake boundary, then
 follow original EventKeys through durable ACK and persistent retirement.
 Keep GS-117 In Progress. The permanent requirements and source coverage
 assessment are in [GS-117 evidence](../GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md).
+
+### 2026-12-13 — OTA1 authenticated startup verified
+
+The bounded GS-D034 bootstrap session `043e08418ad632c136339ad5f2f4483f`
+used v34 and source-review receipt
+`c835aa3d646c0280a9a2ccae04f51532df751f2270a3e1a81737851ccca5ce7c`.
+Its private child result confirms OTA1 offset `0x420000`, firmware
+`8acab96-dirty`, successful configuration TLS validation, fixture readiness
+and authenticated Hub owner startup with one enrolled node. The preceding
+passive timeout occurred without a configuration envelope. This operation
+performed no flash or intentional reset. C3 was outside the bootstrap capture.
+
+The recovery application reached the backend, but its legacy authority refresh
+returned HTTP 403 while ingress was configured for signed requests.
+Publication remained fenced. The qualified replacement is built with
+`GS117_SIGNED_REQUESTS=ON`. Keep the existing ingress mode for that candidate
+and verify its signed traffic after installation. The 403 is separate from
+the unanswered question of C3 wireless recovery.
+
+The qualified application and ELF fingerprints were verified on disk.
+Next, the authorized operator runs `gs117_tc001_console.py --s3-app-update`
+with the absolute qualified application path and SHA-256
+`015784782041cb7bd5c4e9778dd98a034574a4ef303e34ca541998aba6a7d92f`.
+Verify readback and protected regions, then authenticate startup and collect
+paired runtime evidence. Retained-event retirement and TC-001 remain open.
