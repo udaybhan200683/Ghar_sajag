@@ -2030,3 +2030,25 @@ first. Then verify actual firmware identity, authenticated startup and ingress.
 If the previous image hits the same admission guard, preserve state and
 isolate recover_native_outbox versus journal attachment before any further
 deployment. No queue clearing or bypass. GS-117 remains In Progress.
+
+### 2026-12-13 — Rollback readback verified, runtime still unavailable
+
+Guarded rollback `78bbb118fbbee341159fdb6ac39b536a` restored
+`1204161cee6ec15f9bc41aa3e9ee5e9292c0cfb46dde157a67b5904846bf7d22`
+to OTA0, selector sequence 61. Readback matched and protected regions
+were verified unchanged. `OBSERVE-20261213T140852-98ea04f8` reached the
+registered boards but received zero S3 bytes and reported six retained C3
+events, security phase 1 and motion admission closed. The one bounded
+no-reset bootstrap `dcd1e481d5da53845e372893bfb7b618` received no challenge
+or boot metadata. No new ingress result was recorded after the rollback.
+Runtime recovery and recurrence of the diagnostic image's guard failure
+remain unverified. No stimulus was sent.
+
+The previous error grouped native outbox recovery and journal attachment.
+The new source distinguishes those branches and adds Engineering-only boot
+markers for the initial checkpoint, outbox recovery result and second
+checkpoint read. The two affected S3 translation units compiled against
+the qualified diagnostic project's target configuration. This compilation
+does not qualify a flashable image. Use a canonical Engineering build and
+capture from the start of boot through the reviewed operator workflow.
+Resolve the first failing startup operation before repeating latency tests.

@@ -685,11 +685,23 @@ bool HubRuntime::checkpoint_state() {
 
 bool HubRuntime::recover_native_outbox(storage::DurableEventOutbox& outbox,
         InitialEnrollmentResolver resolve, void* owner_context) {
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    const auto recovery_start_us = esp_timer_get_time();
+    const auto trace_recovery = [recovery_start_us](const char* stage, unsigned result) {
+        ESP_LOGI("gs_hub_runtime", "GS117_DEV_NATIVE_RECOVERY stage=%s result=%u elapsed_us=%lld",
+                 stage, result, static_cast<long long>(esp_timer_get_time() - recovery_start_us));
+    };
+#endif
     if (!runtime_state_ || !durability_owner_ || !resolve || journal_replayed_ ||
         state_applied_ || ingest_.size()!=0 ||
         durability_owner_->state()!=durable::DurabilityOwnerState::Ready) return false;
     security::Bytes initial_checkpoint; std::uint64_t initial_boundary=0; bool initial_found=false;
-    if (!runtime_state_->load_checkpoint(initial_checkpoint,initial_boundary,initial_found) ||
+    const bool initial_loaded = runtime_state_->load_checkpoint(
+        initial_checkpoint, initial_boundary, initial_found);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    trace_recovery("checkpoint_before_outbox", initial_loaded ? (initial_found ? 2U : 1U) : 0U);
+#endif
+    if (!initial_loaded ||
         (!initial_found && !outbox.initial_storage_empty())) return false;
     struct Context {
         HubRuntime& runtime; storage::DurableEventOutbox& outbox;
@@ -731,10 +743,17 @@ bool HubRuntime::recover_native_outbox(storage::DurableEventOutbox& outbox,
         }
     };
     const auto recovery=outbox.recover(Proof::candidate,&context);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    trace_recovery("outbox_recover", static_cast<unsigned>(recovery));
+#endif
     if ((recovery!=storage::OutboxRecovery::Ready && recovery!=storage::OutboxRecovery::Empty) ||
         !outbox.healthy()) return false;
     security::Bytes checkpoint; std::uint64_t boundary=0; bool found=false;
-    if (!runtime_state_->load_checkpoint(checkpoint,boundary,found)) return false;
+    const bool checkpoint_loaded = runtime_state_->load_checkpoint(checkpoint,boundary,found);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    trace_recovery("checkpoint_after_outbox", checkpoint_loaded);
+#endif
+    if (!checkpoint_loaded) return false;
     if (!found) {
         if (!outbox.initial_inventory_empty()) return false;
         const auto empty=[](void* opaque) {

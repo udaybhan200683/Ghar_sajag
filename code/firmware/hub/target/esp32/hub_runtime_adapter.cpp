@@ -1384,9 +1384,13 @@ void secure_owner_task(void*) {
         owner.binding_digest=binding.digest;
         return true;
     };
-    if (!runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,&security_link) ||
-        !runtime.journal().attach_backend(event_backend)) {
+    if (!runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,&security_link)) {
         ESP_LOGE(kTag, "S3 authenticated native event recovery failed; admission closed");
+        vTaskDelete(nullptr);
+        return;
+    }
+    if (!runtime.journal().attach_backend(event_backend)) {
+        ESP_LOGE(kTag, "S3 recovered native journal attachment failed; admission closed");
         vTaskDelete(nullptr);
         return;
     }
