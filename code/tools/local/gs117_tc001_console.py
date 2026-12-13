@@ -1779,7 +1779,7 @@ class Controller:
                     boards["observation_seconds"] = 60
                 if approval["approval_ref"] in (PRIVATE_DUMP_OBSERVATION_REF, TRACE_OBSERVATION_REF, REACHABILITY_OBSERVATION_REF, "owner-chat-approval-2026-12-11-gs117-hub-rejoin-correlation"):
                     boards.update(observation_seconds=60, c3_status_interval_seconds=15)
-                if approval["approval_ref"] == PRIVATE_DUMP_OBSERVATION_REF:
+                if standing_identity is not None or approval["approval_ref"] == PRIVATE_DUMP_OBSERVATION_REF:
                     capture_root = Path.home() / ".local/state/ghar-sajag/gs117-tc001/private-captures"
                     capture_root.mkdir(mode=0o700, exist_ok=True)
                     info = capture_root.lstat()
@@ -1790,10 +1790,10 @@ class Controller:
                     capture_dir.mkdir(mode=0o700)
                     manifest = capture_dir / "firmware.json"
                     manifest.write_text(json.dumps({
-                        "application_sha256": "a9c5698a121258e1cb6b572a84c7854cbeddce485ccedfd2e30942a0b0d2eae9",
-                        "elf_sha256": "007022c8637710e0bd136e94488e4acbc9bf90b7772a126b67689074f65018d6",
-                        "selector_sequence": 49,
-                        "association": "deployment_receipt",
+                        "application_sha256": None if standing_identity is not None else "a9c5698a121258e1cb6b572a84c7854cbeddce485ccedfd2e30942a0b0d2eae9",
+                        "elf_sha256": None if standing_identity is not None else "007022c8637710e0bd136e94488e4acbc9bf90b7772a126b67689074f65018d6",
+                        "selector_sequence": None if standing_identity is not None else 49,
+                        "association": "unverified" if standing_identity is not None else "deployment_receipt",
                         "s3": boards["s3"],
                     }))
                     manifest.chmod(0o600)
