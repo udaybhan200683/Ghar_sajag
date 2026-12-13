@@ -1983,3 +1983,50 @@ A subsequent standalone attempt stopped before injection on the existing
 environment readiness guard. An earlier probe recorded missing Windows
 8445 ingress; the guarded controller later recorded a successful Start,
 so the earlier route failure alone does not explain the later rejection.
+
+### 2026-12-13 — Diagnostic deployment, host benchmark and pause
+
+Context preflight passed. Verified diagnostic app SHA-256 `9837c232…` and
+ELF `7c4ce6b9…`. Guarded update `2c2c6bc5ae65407beafaf900d40c02fc`
+selected OTA0 at sequence 59 with matching readback and unchanged protected
+regions. Observation `OBSERVE-20261213T115136-375fab08` captured
+`S3 authenticated native event recovery failed; admission closed` before
+the owner could process admissions. C3 reported one retained event.
+Bounded no-reset bootstrap `105fe4d2bf2a809d58cdf8ed5dddf312` saw no
+challenge. The failure is at the combined native outbox recovery/backend
+attachment guard. The failing subcheck and whether it also affects the
+previous image are unverified. No live GS117_DEV_ADMISSION timing resulted.
+
+The isolated host comparison reused the existing MemorySegments fixture,
+production outbox backend and OpenSSL crypto. Each full scan decoded N
+bodies and performed 2N segment reads regardless of match position.
+The existing indexed containment primitive needed one read on a hit and
+zero on a miss. Its hit check decrypts and verifies the exact body but
+currently discards its payload. These are host measurements of the
+existing APIs, not a benchmark of a new retrieval implementation.
+
+| Bodies | Scan duration (µs), beginning/middle/end/miss range | Indexed hit (µs) |
+|---:|---:|---:|
+| 1 | 43–78 | 48–65 |
+| 10 | 537–585 | 61–67 |
+| 100 | 5283–15812 | 60–69 |
+| 500 | 69142–91336 | 54–65 |
+| 1000 | 145858–160578 | 58–63 |
+
+Benchmark source and raw output are in `/tmp/gs117-outbox-bench.cpp` and
+`/tmp/gs117-outbox-bench.log`. Reclaimed and corrupt cases and sanitizer
+runs were not executed in this pass. No product code tuning, cloud work,
+or additional build was performed. GS-179/GS-177 cloud deployment remains
+deferred. Ten paired baseline events and 30-event performance acceptance
+remain open. Android presentation requires the registered unlocked handset
+with authorized USB debugging and refreshed installed-app identity evidence.
+
+At the immediate pause request, rollback selection `02dce8f834a4d97eadcffbe606296096`
+had completed at OTA1 sequence 60. The already-started guarded OTA0 rollback
+to working image `1204161c…` was still in flight in command session 66820
+(functions wait cell 767). Do not start another hardware command or interrupt
+the writer. Collect its terminal result from `/tmp/gs117-diag-rollback-write.log`
+first. Then verify actual firmware identity, authenticated startup and ingress.
+If the previous image hits the same admission guard, preserve state and
+isolate recover_native_outbox versus journal attachment before any further
+deployment. No queue clearing or bypass. GS-117 remains In Progress.

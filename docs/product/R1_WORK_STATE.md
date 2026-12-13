@@ -14299,3 +14299,13 @@ bootstrap HIL policy does not gate that observer. S3 sequence 53 readback
 stands and its runtime is unverified. The C3 signer remains unavailable.
 The diagnostic source assessment and next paired capture are recorded in
 [GS-117 evidence](../exec-plans/evidence/GS117_S3_STATUS_BOOTSTRAP_GUARD_20261212.md).
+
+### GS-117 — 2026-12-13 diagnostic pause
+
+Diagnostic OTA0 sequence 59 passed readback but live startup closed admission
+at native event recovery. Host testing showed the existing full scan scales
+with retained bodies, while indexed containment verified a hit with one read.
+No optimization was applied. At pause OTA1 sequence 60 was verified and the
+guarded rollback to the working OTA0 image was already running. Collect its
+terminal result before another hardware operation. See the existing GS-117
+resume handoff for run identifiers, benchmark and exact recovery steps.
