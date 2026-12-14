@@ -2657,7 +2657,10 @@ void completion_serializes_event_insertion_test() {
     resume_completion.set_value();
     require(completion.get() && writer.get(), "both outbox writers finish");
     flash.after_completion_publication = {};
+    const auto bytes_before_retry = outbox.completion_bytes();
     require(outbox.mark_backend_completed(completed_key), "retry exact completion");
+    require(outbox.completion_bytes() == bytes_before_retry,
+            "retry after a competing insertion does not append a second receipt");
     DurableEventOutbox reopened(flash, crypto, key);
     require(reopened.recover() == OutboxRecovery::Ready &&
             reopened.record_count() == 2 && reopened.backend_completed_count() == 1,
@@ -2666,6 +2669,12 @@ void completion_serializes_event_insertion_test() {
     require(reopened.backend_completed(completed_key, existing_completed) && existing_completed &&
             reopened.backend_completed(event(incoming).key.str(), incoming_completed) && !incoming_completed,
             "only the original event is completed after reopening");
+    const auto receipt_bytes = reopened.completion_bytes();
+    const auto receipt_nonces = flash.all_completion_nonces.size();
+    require(reopened.mark_backend_completed(completed_key) &&
+            reopened.completion_bytes() == receipt_bytes &&
+            flash.all_completion_nonces.size() == receipt_nonces,
+            "repeating completion after reboot does not append a receipt");
     require(owner_waited, "event insertion waits for exact completion to finish");
     std::cout << "PASS: event insertion cannot shift the completion writer's index entry\n";
 }

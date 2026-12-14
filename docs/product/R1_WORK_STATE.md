@@ -14413,3 +14413,24 @@ is still unknown. Admission remains closed. C3 reported session 761,
 OTA1, retained=0 and runtime_live=0. Earlier backlog retirement and
 exactly-once delivery are unverified. No motion stimulus or recovery
 change. Keep GS-117 In Progress and latency tuning paused.
+
+### GS-117 — Completion publication race reproduced on host
+
+The existing insertion fixture was linked with the exact outbox translation
+unit from b3753da's parent. After durable receipt publication, inserting
+a lower-sorted identity moved the event entry before completion updated
+its RAM flag. Retrying the same exact completion appended a second receipt.
+The historical run failed the no-extra-receipt assertion. An earlier run
+without that assertion reached reopening and failed its recovery check.
+The existing b3753da mutex already serializes both operations. The strengthened
+fixture checks receipt byte count on retry and checks bytes and nonce count
+after reopening. Current normal and ASan/UBSan focused runs passed. Existing
+malformed-state rejection and interrupted-persistence evidence is retained.
+
+This reproduces a producer consistent with the field marker, but cannot
+attribute that device's receipt history to the exact interleaving. No new
+firmware source change, target build or device operation. S3 admission
+remains closed at the last observation; backlog retirement is unverified.
+Next define and validate an evidence-preserving recovery procedure in
+isolated fixtures against the storage contract before proposing device
+changes. Functional recovery remains first, latency paused.
