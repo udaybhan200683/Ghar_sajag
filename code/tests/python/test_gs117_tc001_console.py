@@ -4102,6 +4102,37 @@ class TC001Test(unittest.TestCase):
                      "node_enrollment_generation": 1})
         self.assertEqual(report["stages"]["caregiver_api"]["status"], "FAIL")
 
+    def test_maintenance_worker_reuses_reviewed_tools_and_excludes_other_work(self):
+        controller = tc.Controller()
+        image = "/build/gs_r1_s3_hub.bin"
+        digest = "a" * 64
+        request = {"operation": "application_update", "image": image, "sha256": digest}
+        with patch.object(tc.threading, "Thread") as worker, patch.object(
+            tc, "s3_application_update_once", return_value={
+                "status": "WRITTEN_READBACK_VERIFIED_SELECTED", "session_id": "receipt",
+            }
+        ) as update, patch.object(controller, "observe_once", side_effect=ValueError(
+            "fixture denied"
+        )) as observe:
+            for unavailable in ({"operation": "clean_install"}, {"operation": "recommissioning"},
+                                {**request, "image": "/build/bootloader.bin"}):
+                with self.assertRaises(ValueError):
+                    controller.start_maintenance(unavailable)
+            controller.lock.acquire()
+            self.assertIsNone(controller.start_maintenance(request))
+            controller.lock.release()
+            self.assertEqual(controller.start_maintenance(request)["status"], "RUNNING")
+            self.assertIsNone(controller.start_maintenance({"operation": "observe"}))
+            worker.call_args.kwargs["target"]()
+            update.assert_called_once_with(Path(image), digest)
+            self.assertEqual(controller.maintenance_current["reference"], "receipt")
+            self.assertFalse(controller.lock.locked())
+            controller.start_maintenance({"operation": "observe"})
+            worker.call_args.kwargs["target"]()
+            observe.assert_called_once_with(standing=True)
+            self.assertEqual(controller.maintenance_current["reason"], "fixture denied")
+            self.assertFalse(controller.maintenance_lock.locked())
+
     def test_maintenance_is_read_only_and_reports_saved_com10_evidence(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -4134,12 +4165,12 @@ class TC001Test(unittest.TestCase):
                     self.assertEqual(report["serial_diagnostics"]["s3_bytes_captured"], 5808)
                     self.assertNotIn("private", json.dumps(report))
                     for operation in ("clean_install", "recommissioning", "application_update"):
-                        request = urllib.request.Request(url, data=json.dumps({"operation": operation}).encode(),
+                        request = urllib.request.Request(url + "/run", data=json.dumps({"operation": operation}).encode(),
                             headers={**headers, "Origin": tc.ORIGIN, "X-CSRF-Token": tc.CONTROLLER.csrf,
                                      "Content-Type": "application/json"})
                         with self.assertRaises(urllib.error.HTTPError) as rejected:
                             urllib.request.urlopen(request, timeout=3)
-                        self.assertEqual(rejected.exception.code, 404)
+                        self.assertEqual(rejected.exception.code, 400)
                         rejected.exception.close()
                     for operation in ("clean_install", "recommissioning"):
                         self.assertEqual(report[operation]["status"], "UNAVAILABLE")

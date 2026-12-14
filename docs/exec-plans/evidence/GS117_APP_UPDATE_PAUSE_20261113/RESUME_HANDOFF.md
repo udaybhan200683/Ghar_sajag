@@ -2523,3 +2523,22 @@ The controller and test files are reviewed inputs to some protected workflows.
 Refresh any affected source-review evidence through the maintained process
 before live use. No authorization records were changed. Functional acceptance
 remains pending and latency tuning paused.
+
+### GS-117 — Portal application-only maintenance controls
+
+Maintenance accepts a local verified S3 application image path and expected
+SHA-256, then dispatches to the maintained application updater. It also
+dispatches bounded serial observation through the existing standing path.
+The page reports active operation and terminal result, receipt references
+and saved diagnostic summaries. It requires local origin and CSRF, and
+retains the updater's device checks, official tools, live authorization
+and protected-region controls. If OTA0 is active, the existing reviewed
+local OTA1 selector remains the prerequisite; no selector route was added.
+Raw transcripts remain in existing local evidence. Clean install, factory
+reset and recommissioning remain unavailable pending #12366.
+
+246 Portal tests, Python compilation and JavaScript syntax checks passed.
+No firmware build or physical run. Before live use, refresh affected source
+review evidence by the established process. Next obtain the reviewed S3
+initializer, then verify clean boot, COM4 rejoin and TC-001 under exact scope.
+GS-117 In Progress; latency paused.

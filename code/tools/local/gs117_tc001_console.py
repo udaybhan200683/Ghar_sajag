@@ -986,11 +986,63 @@ class Controller:
         self.lock = threading.Lock()
         self.current: dict | None = None
         self.morning_current: dict | None = None
+        self.maintenance_current: dict | None = None
+        self.maintenance_lock = threading.Lock()
         self._morning_active_report: dict | None = None
         self._readiness_at = 0.0
         self._readiness_observed_at: str | None = None
         self._readiness: dict = {}
         self._readiness_probes = threading.Lock()
+
+    def start_maintenance(self, request):
+        operation = request.get("operation")
+        if operation == "application_update" and set(request) == {"operation", "image", "sha256"}:
+            image = request["image"]
+            digest = request["sha256"]
+            if (not isinstance(image, str) or not Path(image).is_absolute() or
+                    Path(image).name != "gs_r1_s3_hub.bin" or not isinstance(digest, str) or
+                    not re.fullmatch(r"[0-9a-f]{64}", digest)):
+                raise ValueError("Select an absolute S3 app image path and verified SHA-256.")
+        elif operation != "observe" or set(request) != {"operation"}:
+            raise ValueError("Maintenance operation unavailable.")
+        if not self.maintenance_lock.acquire(blocking=False):
+            return None
+        update = operation == "application_update"
+        if (update and not self.lock.acquire(blocking=False)) or (not update and self.lock.locked()):
+            self.maintenance_lock.release()
+            return None
+        report = {"operation": operation, "status": "RUNNING", "started_at": utc()}
+        self.maintenance_current = report
+
+        def run():
+            try:
+                result = (s3_application_update_once(Path(image), digest) if update
+                          else self.observe_once(standing=True))
+                self.maintenance_current = {
+                    **report, "status": result.get("status" if update else "overall", "NOT_VERIFIED"),
+                    "reference": result.get("session_id" if update else "run_id"),
+                    "reason": result.get("failure"), "completed_at": utc(),
+                }
+            except Exception as error:
+                self.maintenance_current = {
+                    **report, "status": "BLOCKED" if isinstance(error, ValueError) else "FAIL",
+                    "reason": str(error) if isinstance(error, ValueError) else type(error).__name__,
+                    "completed_at": utc(),
+                }
+            finally:
+                if update:
+                    self.lock.release()
+                self.maintenance_lock.release()
+
+        try:
+            threading.Thread(target=run).start()
+        except Exception:
+            self.maintenance_current = {**report, "status": "FAIL", "reason": "Worker failed to start."}
+            if update:
+                self.lock.release()
+            self.maintenance_lock.release()
+            raise
+        return report
 
     def motion_readiness(self) -> dict:
         """Fresh read-only prerequisites. Authority and USB are checked at injection."""
@@ -2740,7 +2792,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
         elif self.path == "/api/maintenance":
-            self.reply(200, maintenance_status(STATE))
+            self.reply(200, {**maintenance_status(STATE), "current": CONTROLLER.maintenance_current,
+                             "busy": CONTROLLER.maintenance_lock.locked() or CONTROLLER.lock.locked()})
         elif self.path == "/api/progress":
             self.reply(200, {"current": CONTROLLER.current, "running": CONTROLLER.lock.locked()})
         elif self.path == "/api/status":
@@ -2790,6 +2843,14 @@ class Handler(BaseHTTPRequestHandler):
                                                     "clock_source": "browser_wall_clock"}}
             except ValueError:
                 pass
+        if self.path == "/api/maintenance/run" and isinstance(request, dict):
+            try:
+                report = CONTROLLER.start_maintenance(request)
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+                return
+            self.reply(202 if report else 409, report or {"error": "another_operation_is_running"})
+            return
         if self.path == "/api/run" and request == {}:
             report = CONTROLLER.start(**interaction)
             self.reply(202 if report else 409, report or {"error": "test_already_running"})
@@ -2838,7 +2899,13 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <dt>Serial diagnostics</dt><dd id="maintenance-serial"></dd>
 <dt>Clean installation</dt><dd id="maintenance-clean"></dd>
 <dt>Recommissioning</dt><dd id="maintenance-rejoin"></dd></dl>
-<button id="maintenance-refresh">Refresh saved reports</button></section>
+<p>Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
+<p><label for="maintenance-image">Local S3 application image path</label><br><input id="maintenance-image" type="text" size="54"></p>
+<p><label for="maintenance-sha">Verified application SHA-256</label><br><input id="maintenance-sha" type="text" size="54" maxlength="64"></p>
+<div class="actions"><button id="maintenance-upgrade" disabled>Upgrade application only</button>
+<button id="maintenance-observe" disabled>Run serial diagnostics</button>
+<button id="maintenance-refresh">Refresh saved reports</button></div>
+<p id="maintenance-operation" role="status"></p></section>
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
 const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
@@ -2928,6 +2995,7 @@ byId('backlog-event').onclick=()=>post('/api/run',{operation:'motion_event_backl
 byId('run').onclick=()=>post('/api/run',{});
 byId('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});
 byId('history-filter').oninput=renderHistory;
+let maintenancePoll;
 async function refreshMaintenance(){
  const note=byId('maintenance-note');
  try{
@@ -2935,6 +3003,12 @@ async function refreshMaintenance(){
   if(!response.ok)throw new Error('Maintenance reports unavailable');
   const data=await response.json(), update=data.application_update, serial=data.serial_diagnostics;
   note.textContent=data.evidence;
+  byId('maintenance-upgrade').disabled=data.busy||!csrf;
+  byId('maintenance-observe').disabled=data.busy||!csrf;
+  const op=data.current;
+  byId('maintenance-operation').textContent=op?[op.operation,op.status,op.reference,op.reason].filter(Boolean).join(' · '):'';
+  clearTimeout(maintenancePoll);
+  if(data.busy&&!byId('maintenance').hidden)maintenancePoll=setTimeout(refreshMaintenance,1500);
   byId('maintenance-update').textContent=[update.interface,update.last_result,update.session_id,
     update.sequence==null?null:'OTA'+update.slot+' · sequence '+update.sequence,
     update.readback_sha256,update.protected_regions_unchanged===true?'Protected regions verified unchanged':null].filter(Boolean).join(' · ');
@@ -2946,6 +3020,22 @@ async function refreshMaintenance(){
  }catch(error){note.textContent=error.message;}
 }
 byId('maintenance-refresh').onclick=refreshMaintenance;
+async function runMaintenance(request){
+ const buttons=[byId('maintenance-upgrade'),byId('maintenance-observe')];
+ buttons.forEach(button=>button.disabled=true);
+ try{
+  const response=await fetch('/api/maintenance/run',{method:'POST',headers:{
+   'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Maintenance request failed');
+  await refreshMaintenance();
+ }catch(error){byId('maintenance-operation').textContent=error.message;buttons.forEach(button=>button.disabled=!csrf);}
+}
+byId('maintenance-upgrade').onclick=()=>runMaintenance({operation:'application_update',
+ image:byId('maintenance-image').value.trim(),sha256:byId('maintenance-sha').value.trim()});
+byId('maintenance-observe').onclick=()=>{
+ if(confirm('Serial observation can reset a connected board. Continue?'))runMaintenance({operation:'observe'});
+};
 document.addEventListener('click',event=>{
  const button=event.target.closest('button');
  if(!button)return;
