@@ -2942,40 +2942,56 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 :root{font:15px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(1.35rem,4vw,2rem);margin:.3rem 0 1rem}h2{font-size:1.15rem;margin-top:0}nav,.actions,.metrics{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #cbd5e1;background:white;color:#1e293b;padding:.65rem .85rem;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}button.primary,nav button[aria-pressed=true]{background:#2563eb;color:white;border-color:#2563eb}button:not(:disabled):hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.card,section{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:14px}.grid>section{min-width:0}.badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#e2e8f0;font-size:.82rem;font-weight:700}.pass{color:#166534;background:#dcfce7}.fail{color:#991b1b;background:#fee2e2}.pending{color:#92400e;background:#fef3c7}.readiness-row,.pipeline summary{display:flex;justify-content:space-between;gap:8px;align-items:center}.readiness-row,.pipeline details{padding:6px 0;border-bottom:1px solid #e2e8f0}details{margin:.5rem 0}summary{cursor:pointer}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:.8rem}small,.muted{color:#475569}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8f0}.scroll{overflow:auto}img{max-width:100%}[hidden]{display:none!important}@media(max-width:700px){body{padding:12px}.grid{grid-template-columns:1fr}}
 </style>
 <header><h1>Ghar Sajag — Engineering Validation Portal</h1><span class="badge pending">TEST_ONLY</span></header>
-<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="maintenance" aria-pressed="false">Maintenance</button></nav>
+<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="maintenance" aria-pressed="false">Flash</button></nav>
 <div class="grid" id="motion">
 <section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><div class="actions"><button id="single-event" class="primary" disabled>Run Bedroom Motion Test</button><button id="backlog-event" disabled>Run motion with backlog</button><button id="run" disabled>Run five-event campaign</button></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests.</p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details></section>
 <section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section></div>
 <section id="morning-routine" hidden><h2>Morning Routine</h2><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
 <section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
-<section id="maintenance" hidden><h2>Device maintenance</h2>
-<p><label for="maintenance-device">Device</label> <select id="maintenance-device">
-<option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node</option></select>
-<label for="maintenance-port">Port</label> <select id="maintenance-port"></select>
-<button id="maintenance-scan">Scan ports</button></p>
-<p id="maintenance-device-info"></p>
-<p id="maintenance-note" role="status"></p>
+<style>
+/* Flash workspace: presentation only; existing controller and operation checks are unchanged. */
+.flash-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}.flash-heading h2{margin:0 0 4px}.flash-heading p{margin:0}.flash-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.flash-panel{border:1px solid #dbe3ee;border-radius:12px;padding:16px;min-width:0}.flash-panel h3{font-size:1rem;margin:0 0 14px}.flash-field{display:flex;flex-direction:column;gap:5px;margin:0 0 12px;min-width:0}.flash-field label{font-weight:650;font-size:.88rem}.flash-field input,.flash-field select,.flash-toolbar input[type=search],.flash-toolbar select{box-sizing:border-box;width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:9px 10px;background:#fff;color:inherit;font:inherit}.flash-field output,.flash-device-info,.flash-evidence dd{overflow-wrap:anywhere}.flash-device-info{font-size:.84rem;color:#475569;margin:12px 0 0}.flash-evidence{border:1px solid #dbe3ee;border-radius:10px;padding:12px;margin:14px 0}.flash-evidence dt{font-weight:650;margin-top:10px}.flash-evidence dd{margin:4px 0 10px;color:#475569;font-size:.86rem}.flash-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}.flash-toolbar select,.flash-toolbar input[type=search]{width:auto;max-width:100%}.flash-log{background:#111827;color:#dbeafe;border-radius:10px;padding:14px;min-height:90px;max-height:320px;overflow:auto}.flash-notice{background:#f8fafc;border-left:3px solid #94a3b8;padding:10px 12px;font-size:.9rem;color:#475569}.flash-operation{overflow-wrap:anywhere;min-height:1.4em}.flash-log-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.flash-log-header h3{margin:0}@media(max-width:700px){.flash-grid{grid-template-columns:1fr}.flash-toolbar input[type=search]{width:100%}}
+</style>
+<section id="build" hidden>
+<div class="flash-heading"><div><h2>Build firmware</h2><p class="muted">Compile a selected Git revision using ESP-IDF.</p></div><span class="badge pending">Planned · GS-180</span></div>
+<p class="flash-notice">Build execution is not implemented in this Portal version. Continue using the existing canonical build workflow. No build or checkout is started from this tab.</p>
+</section>
+<section id="maintenance" hidden>
+<div class="flash-heading"><div><h2>Flash firmware</h2><p class="muted">Engineering application updates and device diagnostics.</p></div><button id="maintenance-refresh">Refresh saved reports</button></div>
+<div class="flash-grid">
+<div class="flash-panel"><h3>1. Target device</h3>
+<div class="flash-field"><label for="maintenance-device">Device type</label><select id="maintenance-device">
+<option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node</option></select></div>
+<div class="flash-field"><label for="maintenance-port">Serial port</label><select id="maintenance-port"></select></div>
+<button id="maintenance-scan">Scan ports</button>
+<p id="maintenance-device-info" class="flash-device-info"></p>
+<p id="maintenance-note" role="status" class="flash-notice"></p>
+</div>
+<div class="flash-panel"><h3>2. Firmware package</h3>
+<div class="flash-field"><label for="maintenance-image">Local S3 application image path</label><input id="maintenance-image" type="text" placeholder="Absolute path to verified S3 image"></div>
+<div class="flash-field"><label for="maintenance-file">Calculate SHA-256 from a local file</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
+<div class="flash-field"><label for="maintenance-sha">Verified application SHA-256</label><input id="maintenance-sha" type="text" maxlength="64" spellcheck="false"></div>
+<p class="muted">The browser-calculated hash and independently verified expected hash remain separate.</p>
+</div></div>
+<div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
+<p class="flash-notice">Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
+<div class="actions"><button id="maintenance-upgrade" class="primary" disabled>Upgrade application only</button></div>
+<p id="maintenance-operation" role="status" class="flash-operation"></p>
+</div>
+<details class="flash-evidence"><summary><strong>Saved firmware evidence and lifecycle availability</strong></summary>
 <dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
 <dt>Serial diagnostics</dt><dd id="maintenance-serial"></dd>
 <dt>Clean installation</dt><dd id="maintenance-clean"></dd>
-<dt>Recommissioning</dt><dd id="maintenance-rejoin"></dd></dl>
-<p>Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
-<p><label for="maintenance-image">Local S3 application image path</label><br><input id="maintenance-image" type="text" size="54"></p>
-<p><label for="maintenance-file">Calculate SHA-256 from a local file</label> <input id="maintenance-file" type="file" accept=".bin"><br><output id="maintenance-file-hash" for="maintenance-file"></output></p>
-<p><label for="maintenance-sha">Verified application SHA-256</label><br><input id="maintenance-sha" type="text" size="54" maxlength="64"></p>
-<div class="actions"><button id="maintenance-upgrade" disabled>Upgrade application only</button>
-<button id="maintenance-observe" disabled>Run bounded paired diagnostics</button>
-<button id="maintenance-refresh">Refresh saved reports</button></div>
-<p id="maintenance-operation" role="status"></p>
-<h3>Saved serial diagnostics</h3>
-<p id="maintenance-log-time"></p>
-<label for="maintenance-log-role">Show</label> <select id="maintenance-log-role">
+<dt>Recommissioning</dt><dd id="maintenance-rejoin"></dd></dl></details>
+<div class="flash-panel"><div class="flash-log-header"><h3>Serial diagnostics</h3><button id="maintenance-observe" disabled>Run bounded paired diagnostics</button></div>
+<p id="maintenance-log-time" class="muted"></p>
+<div class="flash-toolbar"><label for="maintenance-log-role">Show</label><select id="maintenance-log-role">
 <option value="both">Both devices</option><option value="s3">S3</option><option value="c3">C3</option></select>
-<label for="maintenance-log-filter">Filter</label> <input id="maintenance-log-filter" type="search">
-<label><input id="maintenance-autoscroll" type="checkbox" checked> Auto-scroll</label>
+<label for="maintenance-log-filter">Filter</label><input id="maintenance-log-filter" type="search" placeholder="Search saved logs">
+<label><input id="maintenance-autoscroll" type="checkbox" checked> Auto-scroll</label></div>
 <div class="actions"><button id="maintenance-log-pause">Pause display</button>
 <button id="maintenance-log-clear">Clear display</button><button id="maintenance-log-save">Save diagnostics</button></div>
-<pre id="maintenance-log" style="max-height:260px;overflow:auto"></pre></section>
+<pre id="maintenance-log" class="flash-log"></pre></div></section>
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
 const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
