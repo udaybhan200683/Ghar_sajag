@@ -14619,3 +14619,16 @@ effects and interruption handling for independent storage/runtime and
 device/security review. Physical work also requires active scoped authority.
 No firmware or physical operation occurred. GS-117 remains In Progress,
 functional acceptance unverified and latency paused.
+
+### GS-117 — COM10 initializer maintainer request
+
+Jira #12366 requests owner designation of an authorized S3 firmware/storage
+maintainer and delivery of the exact initialization interface and state
+transition against S3_CLEAN_INSTALL_QUALIFICATION.md. GS-117 is unassigned
+and no repository CODEOWNERS entry names a maintainer. No qualifying
+maintained implementation was located. Independent storage/runtime and
+device/security dispositions are pending. Existing operation-specific
+erase and reprovisioning denial remains binding. Prior component PASS
+evidence carries forward. Integrated fixture validation is blocked until
+the procedure is supplied. No new build or physical operation. GS-117
+remains In Progress, and latency tuning stays paused.
