@@ -16,8 +16,14 @@ fi
 if ! "$GS179" proxy-audit; then
     printf 'TC001_WINDOWS_PROXY_AUDIT=FAIL; Windows state could not be read by the current user.\n' >&2
 fi
-if curl --fail --silent --show-error --connect-timeout 1 --max-time 2 \
-        -o /dev/null http://127.0.0.1:18791/; then
+if headers=$(curl --fail --silent --show-error --connect-timeout 1 --max-time 2 \
+        -D - -o /dev/null http://127.0.0.1:18791/); then
+    expected=$(sha256sum code/tools/local/gs117_tc001_console.py)
+    running=$(awk 'tolower($1) == "x-gs117-portal-source:" {gsub(/\r/, "", $2); print $2}' <<< "$headers")
+    if [[ "$running" != "${expected%% *}" ]]; then
+        printf 'GS117_WEB_UTILITY_STALE: Wait for active work to finish, then restart gs117-engineering.service before using Maintenance.\n' >&2
+        exit 2
+    fi
     printf 'GS117_WEB_UTILITY_READY=ALREADY_RUNNING url=http://127.0.0.1:18791/\n'
     exit 0
 fi

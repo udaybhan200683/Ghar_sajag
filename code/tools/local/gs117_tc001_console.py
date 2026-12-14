@@ -33,6 +33,7 @@ from ghar_sajag.identity_namespaces import (
 )
 from gs179_verified_endpoint import verify_caregiver_origin_alias, wsl_ipv4, engineering_functional_admission
 
+PORTAL_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 STATE = Path.home() / ".local/state/ghar-sajag/gs117-tc001"
 FIXTURE = Path.home() / ".config/ghar-sajag/gs117-tc001/fixture.json"
 OBSERVE_APPROVAL = Path.home() / ".config/ghar-sajag/gs117-tc001/read-only-observe-approval.json"
@@ -2770,6 +2771,7 @@ class Handler(BaseHTTPRequestHandler):
             body = HTML.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("X-GS117-Portal-Source", PORTAL_SOURCE_SHA256)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'")
             self.send_header("Content-Length", str(len(body)))
@@ -2901,6 +2903,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <dt>Recommissioning</dt><dd id="maintenance-rejoin"></dd></dl>
 <p>Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
 <p><label for="maintenance-image">Local S3 application image path</label><br><input id="maintenance-image" type="text" size="54"></p>
+<p><label for="maintenance-file">Calculate SHA-256 from a local file</label> <input id="maintenance-file" type="file" accept=".bin"><br><output id="maintenance-file-hash" for="maintenance-file"></output></p>
 <p><label for="maintenance-sha">Verified application SHA-256</label><br><input id="maintenance-sha" type="text" size="54" maxlength="64"></p>
 <div class="actions"><button id="maintenance-upgrade" disabled>Upgrade application only</button>
 <button id="maintenance-observe" disabled>Run serial diagnostics</button>
@@ -3031,6 +3034,16 @@ async function runMaintenance(request){
   await refreshMaintenance();
  }catch(error){byId('maintenance-operation').textContent=error.message;buttons.forEach(button=>button.disabled=!csrf);}
 }
+byId('maintenance-file').onchange=async event=>{
+ const input=event.currentTarget, file=input.files[0], output=byId('maintenance-file-hash');
+ output.textContent='';
+ if(!file)return;
+ if(file.size>4194304){output.textContent='File exceeds the 4 MiB application slot.';return;}
+ try{
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()));
+  if(input.files[0]===file)output.textContent=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+ }catch{if(input.files[0]===file)output.textContent='Could not calculate the local file hash.';}
+};
 byId('maintenance-upgrade').onclick=()=>runMaintenance({operation:'application_update',
  image:byId('maintenance-image').value.trim(),sha256:byId('maintenance-sha').value.trim()});
 byId('maintenance-observe').onclick=()=>{
