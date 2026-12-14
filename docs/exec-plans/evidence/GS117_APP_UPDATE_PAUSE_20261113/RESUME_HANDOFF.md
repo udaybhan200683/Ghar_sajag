@@ -2265,3 +2265,22 @@ not measured. Identity compaction remains disabled for this target. Enabling
 it requires a separate review of callback lock ordering because compaction
 can call journal lookup under the identity-store lock, and reclamation can
 consult identity evidence under the outbox lock.
+
+### 2026-12-14 — Physical completion-overlap origin (Jira #12354)
+
+Guarded recovery selection verified OTA1 sequence 68 (session
+0bbaf22eef74265224796da421ace95a). Guarded app update
+cebc0b4bf928dea21da86c248a5dbf89 verified diagnostic 9159e5c7 by readback
+and selected OTA0 sequence 69. Both receipts attest unchanged protected
+regions during their respective operations.
+
+OBSERVE-20261214T050946-0df0f16e captured successful checkpoint load and
+native outbox IntegrityFailure after 23.282477 s. The overlap marker
+reported earlier_receipt, lifecycle generation 965, receipt position 446
+and decoded head 524. Published event ordinal, checkpoint boundary and
+index count were 523. The replay had already marked the event complete
+from an earlier receipt. The origin is established; the duplicate producer
+is still unknown. Admission remains closed. C3 reported session 761,
+OTA1, retained=0 and runtime_live=0. Earlier backlog retirement and
+exactly-once delivery are unverified. No motion stimulus or recovery
+change. Keep GS-117 In Progress and latency tuning paused.
