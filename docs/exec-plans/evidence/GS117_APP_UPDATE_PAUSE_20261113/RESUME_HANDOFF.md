@@ -2440,3 +2440,41 @@ after setting the required IDF_PATH. The initial invocation without IDF_PATH
 had four setup errors. No firmware build, device operation, or TC-001 ran.
 Clean start cannot prove prior backlog delivery or non-destructive recovery.
 GS-117 remains In Progress; latency remains paused.
+
+### GS-117 — S3 clean-start procedure qualification boundary
+
+No maintained end-to-end S3 reset procedure was identified. The S3 runtime
+mounts gs_outbox without formatting and closes admission on mount failure.
+Its durability owner uses gs_state and derives freshness from the Home
+binding and wrapping-key creation together. An empty or unformatted event
+partition under the existing installation therefore does not establish a
+fresh installation. The latest qualified app-only image (9159e5c7, ELF
+ffc9c081) was rehashed and is already the last verified OTA0 sequence 69.
+
+Scope options: test-data reset would retain the current installation and
+needs a supported coherent storage transition. Factory reset starts a new
+installation and requires explicit disposition of installation binding and
+keys. Reprovisioning restores an authorized Engineering configuration;
+recommissioning establishes or verifies authenticated Node association.
+Commercial non-destructive recovery is a separate obligation. Select an
+S3-specific clean-install procedure for independent review, with authority
+for its exact effects. Jira #12361 covers test-event disposal only. Existing
+app-only update and passive observation can be reused within their scope,
+as can commissioning readiness and rejoin checks after S3 integration.
+
+Qualification gap: specify a coherent mountable LittleFS, matching gs_state
+and installation state, and an authenticated C3 binding transition without
+C3 data disposal. Independently review storage/identity boundaries and
+operator authorization, including preservation of factory identity, OTA1
+and unrelated state. Then qualify interruption after each persistent
+transition, fail-closed mixed state, verified startup/readiness, wrong
+target rejection and rejoin on isolated fixtures before operation-specific
+authorization and physical execution. Existing erase/reprovision denial
+remains binding per #12362.
+
+Four selected updater integration cases passed offline: verified OTA1
+selection without app writes, inactive-slot interruption, selector
+recovery under live authority, and invalid parent-session denial. Initial
+test selection used the wrong class name and was corrected. Prior 19
+factory tests were not rerun. No firmware change, build or physical test.
+GS-117 remains In Progress; latency tuning stays paused.
