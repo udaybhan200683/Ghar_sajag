@@ -2367,3 +2367,15 @@ implemented or qualified; the host checks cover existing rejection behavior.
 No firmware build or physical operation. S3 admission and backlog recovery
 remain unverified beyond the existing closed-admission evidence. GS-117
 remains In Progress, and latency tuning stays paused.
+
+### GS-117 — Independent GS-D029 review package
+
+The independent review package is at
+`docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/RECOVERY_INDEPENDENT_REVIEW.md`.
+It separates the locked contract from proposed reconciliation and publication,
+identifies open proof, access, authority, crash-safety and resource decisions,
+and defines fixture qualification after review. No independent approval is
+recorded. No implementation, tests, build or hardware action was performed.
+Next obtain independent storage/runtime and security dispositions and the
+applicable owner decision before implementation. GS-117 remains In Progress;
+functional recovery is unverified and latency tuning remains paused.
