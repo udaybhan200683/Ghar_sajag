@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -190,8 +191,10 @@ public:
         }
         completion_publication_ = marker;
         completion_publication_found_ = true;
+        if (after_completion_publication) after_completion_publication();
         return true;
     }
+    std::function<void()> after_completion_publication;
     void forget_lifecycle_root() { lifecycle_root_.clear(); lifecycle_root_found_ = false; }
     void forget_publication() { publication_.clear(); publication_found_ = false; }
     void set_publication(const Bytes& marker) { publication_ = marker; publication_found_ = true; }

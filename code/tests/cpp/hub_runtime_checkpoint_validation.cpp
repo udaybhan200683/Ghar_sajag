@@ -2577,6 +2577,72 @@ void completion_reclamation_serializes_cloud_writer_test() {
     std::cout << "PASS: concurrent completion waits for snapshot replacement and replays exactly once\n";
 }
 
+void completion_serializes_event_insertion_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    const std::string domain = "GharSajag/HubOutbox/EventIdentity/v1";
+    const Bytes context(domain.begin(), domain.end());
+    Key32 identity_key{};
+    require(crypto.hkdf_sha256(key, Bytes{'G', 'S', 'O', 'X', 1}, context, identity_key),
+            "derive fixture index key");
+    const auto digest_for = [&](std::uint64_t sequence) {
+        const auto identity = event(sequence).key.str();
+        Bytes input = context;
+        input.insert(input.end(), identity.begin(), identity.end());
+        Key32 digest{};
+        require(crypto.hmac_sha256(identity_key, input, digest), "compute fixture index order");
+        return digest;
+    };
+    const bool first_sorts_before_second = digest_for(1) < digest_for(2);
+    const auto existing = first_sorts_before_second ? 2U : 1U;
+    const auto incoming = first_sorts_before_second ? 1U : 2U;
+
+    MemorySegments flash(4U * 1024U * 1024U);
+    DurableEventOutbox outbox(flash, crypto, key);
+    require(outbox.recover() == OutboxRecovery::Empty, "index insertion fixture empty");
+    OutboxJournalBackend backend(outbox);
+    const auto append = [&](std::uint64_t sequence) {
+        return backend.commit(event(sequence)) == gs::hub::CommitResult::Stored;
+    };
+    require(append(existing), "publish event before competing index insertion");
+
+    std::promise<void> receipt_published, resume_completion, owner_entered;
+    auto resume = resume_completion.get_future();
+    flash.after_completion_publication = [&] {
+        receipt_published.set_value();
+        resume.wait();
+    };
+    const auto completed_key = event(existing).key.str();
+    auto completion = std::async(std::launch::async, [&] {
+        return outbox.mark_backend_completed(completed_key);
+    });
+    if (receipt_published.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+        resume_completion.set_value();
+        require(false, "reach durable receipt publication");
+    }
+    auto writer = std::async(std::launch::async, [&] {
+        owner_entered.set_value();
+        return append(incoming);
+    });
+    owner_entered.get_future().wait();
+    const bool owner_waited = writer.wait_for(std::chrono::milliseconds(100)) == std::future_status::timeout;
+    resume_completion.set_value();
+    require(completion.get() && writer.get(), "both outbox writers finish");
+    flash.after_completion_publication = {};
+    require(outbox.mark_backend_completed(completed_key), "retry exact completion");
+    DurableEventOutbox reopened(flash, crypto, key);
+    require(reopened.recover() == OutboxRecovery::Ready &&
+            reopened.record_count() == 2 && reopened.backend_completed_count() == 1,
+            "event insertion and receipt retry preserve one exact completion after reboot");
+    bool existing_completed = false, incoming_completed = true;
+    require(reopened.backend_completed(completed_key, existing_completed) && existing_completed &&
+            reopened.backend_completed(event(incoming).key.str(), incoming_completed) && !incoming_completed,
+            "only the original event is completed after reopening");
+    require(owner_waited, "event insertion waits for exact completion to finish");
+    std::cout << "PASS: event insertion cannot shift the completion writer's index entry\n";
+}
+
 void incremental_completion_cut_tests() {
     using namespace gs::hub::storage;
     for (unsigned cut = 0; cut < 6; ++cut) {
@@ -2729,9 +2795,14 @@ int main(int argc, char** argv) {
             completion_reclamation_serializes_cloud_writer_test();
             return 0;
         }
+        if (argc == 2 && std::string(argv[1]) == "--completion-index-insertion") {
+            completion_serializes_event_insertion_test();
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--incremental-completion") {
             completion_overlap_recovery_test();
             completion_reclamation_serializes_cloud_writer_test();
+            completion_serializes_event_insertion_test();
             backend_completion_lifecycle_tests();
             incremental_completion_reuse_test(); incremental_completion_cut_tests();
             std::cout << "PASS: incremental completion reclamation, mixed replay and crash recovery\n";

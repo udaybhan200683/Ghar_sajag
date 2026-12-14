@@ -1275,6 +1275,14 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         }
         if (completion_record_ordinal <= completion_publication_ordinal) {
             if (event_entry.completed) {
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+                ESP_LOGE("gs_outbox", "GS117_DEV_OUTBOX_OVERLAP origin=%s generation=%llu "
+                         "receipt_position=%llu decoded_head=%llu",
+                         event_entry.snapshot_completed ? "lifecycle_snapshot" : "earlier_receipt",
+                         static_cast<unsigned long long>(lifecycle_generation_),
+                         static_cast<unsigned long long>(completion_record_ordinal),
+                         static_cast<unsigned long long>(completion_publication_ordinal));
+#endif
                 crypto_.secure_zero(frame_digest, sizeof(frame_digest));
                 return integrity_failure(__LINE__);
             }
