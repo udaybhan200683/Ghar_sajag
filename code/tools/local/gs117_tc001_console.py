@@ -2824,6 +2824,8 @@ from gs180_firmware_build import BuildManager
 
 BUILD_MANAGER = BuildManager(ROOT, STATE / "firmware-builds",
                              Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build")
+# Serialize Portal operation admission; the independent unit owns build lifetime.
+BUILD_REQUEST_LOCK = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2885,12 +2887,26 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {"error": "Canonical Git revision inventory unavailable"})
         elif self.path == "/api/build/status":
             self.reply(200, BUILD_MANAGER.status())
+        elif self.path == "/api/build/history":
+            self.reply(200, {"jobs": BUILD_MANAGER.history()})
+        elif self.path.startswith("/api/build/artifact/"):
+            try:
+                body = BUILD_MANAGER.artifact_bytes(self.path.rsplit("/", 1)[-1])
+            except (OSError, ValueError):
+                self.reply(404, {"error": "verified_artifact_unavailable"}); return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="gs_r1_s3_hub.bin"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
         elif self.path == "/api/maintenance/s3-images":
-            # Inventory only; an entry does not attest build provenance or deployment eligibility.
+            # Verified build receipts and explicitly unverified historical CLI files.
             build_root = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
-            self.reply(200, {"images": maintenance_s3_images(build_root)})
+            self.reply(200, {"images": BUILD_MANAGER.artifacts(maintenance_s3_images(build_root))})
         elif self.path == "/api/maintenance/ports":
-            if CONTROLLER.lock.locked() or CONTROLLER.maintenance_lock.locked():
+            if CONTROLLER.lock.locked() or CONTROLLER.maintenance_lock.locked() or BUILD_MANAGER.busy():
                 self.reply(409, {"error": "another_operation_is_running"})
                 return
             try:
@@ -2899,7 +2915,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(503, {"error": type(error).__name__})
         elif self.path == "/api/maintenance":
             self.reply(200, {**maintenance_status(STATE), "current": CONTROLLER.maintenance_current,
-                             "busy": CONTROLLER.maintenance_lock.locked() or CONTROLLER.lock.locked()})
+                             "busy": CONTROLLER.maintenance_lock.locked() or CONTROLLER.lock.locked()
+                             or BUILD_MANAGER.busy()})
         elif self.path == "/api/progress":
             self.reply(200, {"current": CONTROLLER.current, "running": CONTROLLER.lock.locked()})
         elif self.path == "/api/status":
@@ -2907,9 +2924,10 @@ class Handler(BaseHTTPRequestHandler):
             # Readiness is revalidated by the worker. A display poll during
             # execution must not launch another Windows audit or backend probe.
             running = CONTROLLER.lock.locked()
-            if running:
+            build_busy = BUILD_MANAGER.busy()
+            if running or build_busy:
                 self.reply(200, {"csrf": CONTROLLER.csrf, "current": CONTROLLER.current,
-                                 "running": True, "readiness_pending": True})
+                                 "running": running, "build_busy": build_busy, "readiness_pending": True})
                 return
             readiness = CONTROLLER.readiness()
             self.reply(200, {"csrf": CONTROLLER.csrf, "current": CONTROLLER.current,
@@ -2938,6 +2956,10 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
         except (ValueError, TypeError):
             self.reply(400, {"error": "invalid_json"}); return
+        with BUILD_REQUEST_LOCK:
+            self.dispatch_post(request, received_at)
+
+    def dispatch_post(self, request, received_at):
         interaction = {}
         raw_click = self.headers.get("X-GS117-Button-Pressed", "")
         if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", raw_click):
@@ -2949,6 +2971,16 @@ class Handler(BaseHTTPRequestHandler):
                                                     "clock_source": "browser_wall_clock"}}
             except ValueError:
                 pass
+        if self.path == "/api/build/cancel":
+            try:
+                report = BUILD_MANAGER.cancel(request)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                self.reply(409, {"error": str(error) if isinstance(error, ValueError) else type(error).__name__})
+                return
+            self.reply(200, report)
+            return
+        if self.path != "/api/build/start" and BUILD_MANAGER.busy():
+            self.reply(409, {"error": "firmware_build_is_running_or_unverified"}); return
         if self.path == "/api/build/start":
             try:
                 report = BUILD_MANAGER.start(request, CONTROLLER.lock, CONTROLLER.maintenance_lock)
@@ -3001,11 +3033,18 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 :root{font:15px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(1.35rem,4vw,2rem);margin:.3rem 0 1rem}h2{font-size:1.15rem;margin-top:0}nav,.actions,.metrics{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #cbd5e1;background:white;color:#1e293b;padding:.65rem .85rem;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}button.primary,nav button[aria-pressed=true]{background:#2563eb;color:white;border-color:#2563eb}button:not(:disabled):hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.card,section{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:14px}.grid>section{min-width:0}.badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#e2e8f0;font-size:.82rem;font-weight:700}.pass{color:#166534;background:#dcfce7}.fail{color:#991b1b;background:#fee2e2}.pending{color:#92400e;background:#fef3c7}.readiness-row,.pipeline summary{display:flex;justify-content:space-between;gap:8px;align-items:center}.readiness-row,.pipeline details{padding:6px 0;border-bottom:1px solid #e2e8f0}details{margin:.5rem 0}summary{cursor:pointer}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:.8rem}small,.muted{color:#475569}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8f0}.scroll{overflow:auto}img{max-width:100%}[hidden]{display:none!important}@media(max-width:700px){body{padding:12px}.grid{grid-template-columns:1fr}}
 </style>
 <header><h1>Ghar Sajag — Engineering Validation Portal</h1><span class="badge pending">TEST_ONLY</span></header>
-<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="maintenance" aria-pressed="false">Flash</button></nav>
+<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Tests</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="maintenance" aria-pressed="false">Flash</button></nav>
 <div class="grid" id="motion">
-<section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><div class="actions"><button id="single-event" class="primary" disabled>Run Bedroom Motion Test</button><button id="backlog-event" disabled>Run motion with backlog</button><button id="run" disabled>Run five-event campaign</button></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests.</p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details></section>
-<section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section></div>
-<section id="morning-routine" hidden><h2>Morning Routine</h2><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
+<section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><p id="test-build-busy" class="muted" role="status"></p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details>
+<h2>Test cases</h2><div class="scroll"><table class="test-cases"><thead><tr><th>Scenario</th><th>Action</th></tr></thead><tbody>
+<tr><td>Motion · single event</td><td><button id="single-event" class="primary" disabled>Run Bedroom Motion Test</button></td></tr>
+<tr><td>Motion · retained backlog</td><td><button id="backlog-event" disabled>Run motion with backlog</button></td></tr>
+<tr><td>Motion · five-event campaign</td><td><button id="run" disabled>Run five-event campaign</button></td></tr>
+<tr><td>Morning Routine<br><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"></td><td><button id="morning-run" disabled>Run Morning Routine</button><button id="morning-details" type="button">Details</button></td></tr>
+</tbody></table></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests. Each scenario retains its own readiness and authorization.</p></section>
+<section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div>
+<details id="morning-routine"><summary><b>Morning Routine — policy and results</b></summary><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><details><summary>Previous attempts</summary><div id="morning-history"></div></details></details></section></div>
+<style>.test-cases button{margin:2px 0;font-size:.82rem}.test-cases input{width:70px;max-width:100%;font:inherit}.test-cases td{vertical-align:middle}#morning-routine{max-height:40vh;overflow:auto}#build-progress{width:100%;height:12px}#build-job-history{max-height:24vh;overflow:auto}@media(min-width:701px){#motion>section{max-height:calc(100vh - 115px);overflow:auto}#motion{grid-template-columns:minmax(320px,1fr) minmax(0,1.35fr)}}</style>
 <section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
 <style>
 /* Flash workspace: presentation only; existing controller and operation checks are unchanged. */
@@ -3025,18 +3064,18 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <div class="flash-panel"><h3>1. Build target</h3>
 <div class="flash-field"><label for="build-device">Device type</label><select id="build-device"><option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node (pending)</option></select></div>
 <div class="flash-field"><label>Profile</label><span class="muted">Engineering / TEST_ONLY</span></div>
-<div class="flash-field"><label for="build-revision">Git commit (full SHA)</label><input id="build-revision" list="build-revisions" maxlength="40" spellcheck="false" placeholder="Select recent commit or paste full SHA"><datalist id="build-revisions"></datalist></div>
+<div class="flash-field"><label for="build-revision">Git commit / local branch / tag</label><input id="build-revision" list="build-revisions" maxlength="255" spellcheck="false" placeholder="Full SHA or refs/heads/… or refs/tags/…"><datalist id="build-revisions"></datalist></div>
 <p id="build-revision-status" class="muted" role="status"></p>
 <p class="flash-notice" id="build-target-note">S3 build only. Uses an isolated committed source export, not dirty local source. Historical revisions must use the current canonical builder. No automatic flash.</p>
-<div class="actions"><button type="button" id="build-start" class="primary" disabled>Start Build</button><button type="button" id="build-revisions-refresh">Refresh commits</button></div>
+<div class="actions"><button type="button" id="build-start" class="primary" disabled>Start Build</button><button type="button" id="build-revisions-refresh">Refresh revisions</button><button type="button" id="build-cancel" disabled>Cancel Build</button><button type="button" id="build-retry" disabled>Retry same revision</button></div>
 </div>
 <div class="flash-panel"><h3>2. Existing artifacts</h3>
 <div class="flash-field"><label for="build-image-list">Application binaries</label><select id="build-image-list" size="6" aria-describedby="build-inventory-status"></select></div>
 <p id="build-inventory-status" role="status" class="muted"></p>
 <output id="build-image-path" class="muted"></output>
-<div class="actions"><button type="button" id="build-refresh">Refresh artifacts</button><button type="button" id="build-use" disabled>Use in Flash tab</button></div>
+<div class="actions"><button type="button" id="build-refresh">Refresh artifacts</button><button type="button" id="build-use" disabled>Use in Flash tab</button><button type="button" id="build-download" disabled>Download verified binary</button></div>
 </div></div>
-<div class="flash-panel" style="margin-top:14px"><h3>3. Build output</h3><p id="build-job-status" role="status" class="muted">No build requested.</p><pre id="build-job-evidence"></pre><pre id="build-job-log" class="flash-log"></pre></div>
+<div class="flash-panel" style="margin-top:14px"><h3>3. Build output</h3><p id="build-job-status" role="status" class="muted">No build requested.</p><progress id="build-progress" max="100" hidden></progress><p id="build-activity" class="muted"></p><pre id="build-job-evidence"></pre><pre id="build-job-log" class="flash-log"></pre><details id="build-history-panel"><summary>Build history</summary><div id="build-job-history">No history loaded.</div></details></div>
 <p class="muted">Inventory is not a build receipt, compatibility check or authorization. Selecting an artifact never initiates an update.</p>
 </section>
 <section id="maintenance" hidden>
@@ -3051,7 +3090,8 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <p id="maintenance-note" role="status" class="flash-notice"></p>
 </div>
 <div class="flash-panel"><h3>2. Firmware package</h3>
-<div class="flash-field"><label id="maintenance-image-label" for="maintenance-image">Local S3 application image path</label><input id="maintenance-image" type="text" placeholder="Absolute path to verified S3 image"><button type="button" id="maintenance-browse" aria-expanded="false" aria-controls="maintenance-image-picker">Choose built binary…</button></div>
+<div class="flash-field"><button type="button" id="maintenance-browse" aria-expanded="false" aria-controls="maintenance-image-picker">Choose built binary…</button><output id="maintenance-selection" class="muted" role="status">No binary selected.</output></div>
+<details id="maintenance-external-image"><summary class="muted">Other verified binary (advanced)</summary><div class="flash-field"><label id="maintenance-image-label" for="maintenance-image">External WSL-readable application path</label><input id="maintenance-image" type="text" placeholder="Absolute path to verified S3 image"></div></details>
 <div id="maintenance-image-picker" class="flash-field" hidden>
 <label for="maintenance-image-list">Existing S3 Engineering builds</label><select id="maintenance-image-list" size="5" aria-describedby="maintenance-image-status"></select>
 <div class="actions"><button type="button" id="maintenance-image-use" disabled>Use selected binary</button><button type="button" id="maintenance-image-close">Cancel</button></div>
@@ -3059,7 +3099,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <div class="flash-field"><label for="maintenance-file">Choose a local file to calculate SHA-256</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
 <div class="flash-field"><label for="maintenance-sha">Verified application SHA-256</label><input id="maintenance-sha" type="text" maxlength="64" spellcheck="false"></div>
 <p id="maintenance-target-note" role="status" class="flash-notice" hidden>C3 firmware updates are not integrated into this Portal. Saved C3 diagnostics remain available.</p>
-<p class="muted">The build picker fills the WSL path for an existing artifact. Other files still require a WSL-readable path. Inventory is not a compatibility or authorization check. The browser-calculated hash and independently verified expected hash remain separate.</p>
+<p class="muted">Choose a built binary, then provide the independently verified expected SHA-256. Older binaries may have unknown commit provenance. Inventory is not a compatibility or authorization check.</p>
 </div></div>
 <div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
 <p class="flash-notice">Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
@@ -3128,7 +3168,7 @@ function renderHistory(){
 function morningStages(x){if(!x)return 'No Morning Routine attempt yet.';const nodeStages=x.node_event_stages||{};return '<p><b>Test button pressed:</b> '+esc(clickLabel(x))+'</p><p><b>'+esc(x.run_id)+'</b> — '+esc(x.overall)+'; acceptance '+esc(x.acceptance)+'</p><p>First blocked stage: <code>'+esc(x.first_failing_stage)+'</code></p><ol>'+Object.entries(x.stages||{}).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><h4>Physical Node event path</h4><ol>'+Object.entries(nodeStages).map(([k,v])=>'<li>'+esc(k)+': <b>'+esc(v.status)+'</b> — '+esc(v.reason)+'</li>').join('')+'</ol><p>Physical operations: '+esc(JSON.stringify(x.physical_operations||[]))+'; EventKeys: '+esc(JSON.stringify(x.event_keys||[]))+'</p>'}
 function roomNames(steps,filter){if(!Array.isArray(steps))return 'Unavailable';return steps.filter(s=>s&&s.enabled===true&&(filter==='all'||s.required===(filter==='required'))).map(s=>s.location).join(', ')||'None'}
 let refreshing=false;
-async function refresh(){if(refreshing)return;refreshing=true;try{let r=await fetch('/api/status',{cache:'no-store'}),d=await r.json();csrf=d.csrf;current=d.current;if(d.readiness_pending){renderProgress(d);return;}const readiness={backend:d.backend,caregiver_home:d.caregiver_home,physical_boards:d.physical_boards,fixture:d.fixture,campaign_approval:d.campaign_approval,motion_event_once_authorization:d.motion_event_once_authorization,hub_ingress:d.hub_ingress,android_apk:d.android_apk};byId('readiness').textContent=JSON.stringify(readiness,null,2);
+async function refresh(){if(refreshing)return;refreshing=true;try{let r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(45000)});if(!r.ok)throw new Error('Portal status unavailable');let d=await r.json();csrf=d.csrf;current=d.current;byId('test-build-busy').textContent=d.build_busy?'Firmware build active or unverified; test operations are blocked.':'';if(d.readiness_pending){for(const id of ['single-event','backlog-event','run','morning-run'])byId(id).disabled=true;renderProgress(d);return;}const readiness={backend:d.backend,caregiver_home:d.caregiver_home,physical_boards:d.physical_boards,fixture:d.fixture,campaign_approval:d.campaign_approval,motion_event_once_authorization:d.motion_event_once_authorization,hub_ingress:d.hub_ingress,android_apk:d.android_apk};byId('readiness').textContent=JSON.stringify(readiness,null,2);
 update('readiness-summary',Object.entries({'Backend':d.backend?.LOCAL_BACKEND_READY,'Caregiver Home':d.caregiver_home?.caregiver_home_ready?'PASS':'BLOCKED','C3 USB identity':d.physical_boards?.c3,'S3 USB identity':d.physical_boards?.s3,'Ingress listener':d.hub_ingress?.status,'Motion authorization':d.motion_event_once_authorization?.status,'Android APK':d.android_apk?.status}).map(([label,value])=>'<div class="readiness-row">'+label+badge(value)+'</div>').join(''));document.getElementById('power-mode').textContent='C3 power/HIL mode: '+(current&&current.active_run&&current.active_run.c3_power_mode||'HIL_AWAKE_TEST_ONLY profile receipt only; runtime checked before injection');const baseReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.physical_boards&&d.physical_boards.c3==='PASS'&&d.fixture&&d.fixture.status==='PASS'&&d.physical_enrollment&&d.physical_enrollment.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS';const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS';const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'&&d.physical_boards.s3==='PASS'&&d.campaign_approval&&d.campaign_approval.status==='PASS';document.getElementById('single-event').disabled=submitting||!!d.running||!singleReady;document.getElementById('backlog-event').disabled=submitting||!!d.running||!singleReady;document.getElementById('run').disabled=submitting||!!d.running||!campaignReady;document.getElementById('blocked').textContent=singleReady?(d.android_apk&&d.android_apk.status==='PASS'?'One authorized USB event is ready; actual C3/S3/backend and Android evidence must pass.':'Physical/backend event execution is ready; Android is a separate exact-EventKey verification stage and will not block this run.'):(d.motion_event_once_authorization&&d.motion_event_once_authorization.reason)||(d.campaign_approval&&d.campaign_approval.reason)||'Physical/backend readiness gates are not all PASS.';renderProgress(d);history=d.previous||[];renderHistory();const mr=d.morning_readiness||{},policy=mr.applied_policy||{},display=policy.display_config||policy.applied_config||policy.desired_config||{},steps=display.activity_rules&&display.activity_rules.morning_steps;document.getElementById('morning-version').textContent=String(policy.desired_version??'Unavailable')+' / '+String(policy.applied_version??'Unavailable');document.getElementById('morning-included').textContent=roomNames(steps,'all');document.getElementById('morning-required').textContent=roomNames(steps,'required');document.getElementById('morning-optional').textContent=roomNames(steps,'optional');document.getElementById('morning-policy').textContent='Desired / applied household configuration: '+(policy.status||'BLOCKED')+' — '+(policy.reason||'unavailable');document.getElementById('morning-blocked').textContent='Caregiver LAN HTTPS: '+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY)||'NOT_VERIFIED')+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON)?' ('+d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON+')':'')+'; '+(mr.room_fixtures&&mr.room_fixtures.reason||'Room fixture status unavailable')+'; '+(mr.hardware_authorization&&mr.hardware_authorization.reason||'hardware authorization unavailable')+'; '+(mr.physical_ingress&&mr.physical_ingress.reason||'physical ingress unavailable');const morningReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.android_apk&&d.android_apk.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS'&&mr.applied_policy&&mr.applied_policy.status==='PASS'&&mr.room_fixtures&&mr.room_fixtures.status==='PASS'&&mr.hardware_authorization&&mr.hardware_authorization.status==='PASS'&&mr.physical_ingress&&mr.physical_ingress.status==='PASS';document.getElementById('morning-run').disabled=submitting||!!d.running||!morningReady;update('morning-current',morningStages(d.morning_routine));document.getElementById('morning-history').innerHTML=(d.morning_history||[]).map(x=>'<details><summary>'+esc(x.run_id)+' — '+esc(x.overall)+'</summary>'+morningStages(x)+'</details>').join('')||'No saved attempts.';}finally{refreshing=false;}}
 let submitting=false, polling=false;
 function renderProgress(data){
@@ -3167,7 +3207,8 @@ async function post(path,payload){
 byId('single-event').onclick=()=>post('/api/run',{operation:'motion_event_once'});
 byId('backlog-event').onclick=()=>post('/api/run',{operation:'motion_event_backlog'});
 byId('run').onclick=()=>post('/api/run',{});
-byId('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});
+byId('morning-details').onclick=()=>{byId('morning-routine').open=true;};
+byId('morning-run').onclick=()=>{byId('morning-routine').open=true;post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});};
 byId('history-filter').oninput=renderHistory;
 let maintenancePoll, maintenanceReport, savedPorts=[], pausedLogs=false, clearedRun=null;
 const deviceSelect=byId('maintenance-device'), portSelect=byId('maintenance-port');
@@ -3278,45 +3319,54 @@ function closeImagePicker(focus=true){
 function clearFirmwareSelection(){
  byId('maintenance-image').value='';byId('maintenance-sha').value='';
  byId('maintenance-file').value='';byId('maintenance-file-hash').textContent='';
+ byId('maintenance-selection').textContent='No binary selected.';
+ byId('maintenance-selection').removeAttribute('title');
+ byId('maintenance-external-image').open=false;
 }
 function syncFirmwareTarget(){
  const isS3=deviceSelect.value==='s3';
  byId('maintenance-target-note').hidden=isS3;
- byId('maintenance-image-label').textContent=isS3?'Local S3 application image path':'Local C3 application image path (unavailable)';
+ byId('maintenance-external-image').hidden=!isS3;
  for(const id of ['maintenance-image','maintenance-file','maintenance-sha','maintenance-browse'])byId(id).disabled=!isS3;
  closeImagePicker(false);clearFirmwareSelection();
 }
 deviceSelect.addEventListener('change',syncFirmwareTarget);
 syncFirmwareTarget();
 async function listS3Artifacts(){
- const response=await fetch('/api/maintenance/s3-images',{cache:'no-store'});
+ const response=await fetch('/api/maintenance/s3-images',{cache:'no-store',signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw new Error('Build inventory unavailable');
  const data=await response.json();
  if(!Array.isArray(data.images))throw new Error('Invalid build inventory');
  return data.images;
 }
 const artifactDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'});
+function artifactRevision(item){
+ return item.verification==='VERIFIED_BUILD'&&typeof item.revision==='string'&&/^[0-9a-f]{40}$/.test(item.revision)?item.revision:'';
+}
 function artifactLabel(item){
- const modified=new Date(item.modified_at||'');
+ const modified=new Date(item.completed_at||item.modified_at||'');
  const date=Number.isNaN(modified.getTime())?'Time unavailable':artifactDate.format(modified);
- return date+' · '+Math.ceil(item.bytes/1024)+' KiB · gs_r1_s3_hub.bin';
+ const revision=artifactRevision(item);
+ return (revision?revision.slice(0,8):'Unknown commit')+' · '+date+' · '+Math.ceil(item.bytes/1024)+' KiB · '+(item.verification==='VERIFIED_BUILD'?'Verified build':'Legacy / unverified')+' · gs_r1_s3_hub.bin';
 }
 function fillArtifactList(list,images){
  const previous=list.value;
  list.replaceChildren();
- for(const item of images){const option=new Option(artifactLabel(item),item.path);option.title=item.run+' · '+item.path;list.add(option);}
+ for(const item of images){const option=new Option(artifactLabel(item),item.path);option.title=[artifactRevision(item)||'Unknown commit',item.run,item.path].join(' · ');option.dataset.jobId=item.job_id||'';option.dataset.verification=item.verification||'UNVERIFIED_LEGACY';list.add(option);}
  list.selectedIndex=-1;
  if(previous&&[...list.options].some(option=>option.value===previous))list.value=previous;
 }
-function selectS3Artifact(path){
+function selectS3Artifact(path,option){
  clearFirmwareSelection();byId('maintenance-image').value=path;
+ byId('maintenance-selection').textContent=option?.textContent||'Selected S3 application binary.';
+ byId('maintenance-selection').title=option?.title||'';
 }
 const buildDevice=byId('build-device'),buildList=byId('build-image-list');
 const buildUse=byId('build-use'),buildStatus=byId('build-inventory-status');
 const buildPath=byId('build-image-path');let buildRequest=0;
 async function refreshBuildArtifacts(){
  const request=++buildRequest;
- buildList.replaceChildren();buildUse.disabled=true;buildPath.textContent='';
+ buildList.replaceChildren();buildUse.disabled=true;byId('build-download').disabled=true;buildPath.textContent='';
  const s3=buildDevice.value==='s3';
  byId('build-target-note').textContent=s3?'S3 builds use an isolated committed source export and the current canonical builder. No automatic flash.':'C3 build execution and artifact inventory are not integrated yet.';
  buildList.disabled=!s3;
@@ -3331,49 +3381,72 @@ async function refreshBuildArtifacts(){
 }
 buildDevice.onchange=refreshBuildArtifacts;
 byId('build-refresh').onclick=refreshBuildArtifacts;
-buildList.onchange=()=>{buildUse.disabled=buildDevice.value!=='s3'||!buildList.value;buildPath.textContent=buildList.value;};
+buildList.onchange=()=>{buildUse.disabled=buildDevice.value!=='s3'||!buildList.value;buildPath.textContent=buildList.value;byId('build-download').disabled=!buildList.selectedOptions[0]?.dataset.jobId;};
+byId('build-download').onclick=()=>{const job=buildList.selectedOptions[0]?.dataset.jobId;if(job)window.location.href='/api/build/artifact/'+encodeURIComponent(job);};
 buildUse.onclick=()=>{
  if(buildDevice.value!=='s3'||!buildList.value)return;
  const path=buildList.value;
  deviceSelect.value='s3';deviceSelect.dispatchEvent(new Event('change'));
- selectS3Artifact(path);document.querySelector('[data-tab="maintenance"]').click();
+ selectS3Artifact(path,buildList.selectedOptions[0]);document.querySelector('[data-tab="maintenance"]').click();
 };
 document.querySelector('[data-tab="build"]').addEventListener('click',refreshBuildArtifacts);
 
-const buildRevision=byId('build-revision'), buildStart=byId('build-start');
-let buildRunning=false, buildInventoryReady=false, buildStatusTimer, buildLastCompleted=null, buildSubmitting=false;
+const buildRevision=byId('build-revision'), buildStart=byId('build-start'), buildCancel=byId('build-cancel');
+let buildRunning=false, buildInventoryReady=false, buildStatusKnown=false, buildPolling=false, buildStatusTimer, buildLastCompleted=null, buildSubmitting=false, buildCurrent=null;
 function renderBuildControls(){
- buildStart.disabled=buildDevice.value!=='s3'||buildRunning||buildSubmitting||!buildInventoryReady||!/^[a-f0-9]{40}$/.test(buildRevision.value.trim());
+ const rev=buildRevision.value.trim(), valid=/^[a-f0-9]{40}$/.test(rev)||rev.startsWith('refs/heads/')||rev.startsWith('refs/tags/');
+ buildStart.disabled=buildDevice.value!=='s3'||buildRunning||buildSubmitting||!buildInventoryReady||!buildStatusKnown||!valid;
  buildRevision.disabled=buildRunning||buildSubmitting||buildDevice.value!=='s3';
+ byId('build-retry').disabled=buildSubmitting||!buildStatusKnown||buildRunning||!buildInventoryReady||buildDevice.value!=='s3'||!['INTERRUPTED','FAIL','CANCELLED'].includes(buildCurrent?.status)||!(/^[a-f0-9]{40}$/.test(buildCurrent?.revision||''));
+ buildCancel.disabled=buildSubmitting||!buildStatusKnown||!buildRunning||buildCurrent?.status!=='RUNNING'||!buildCurrent?.job_id||!csrf;
 }
 async function loadBuildRevisions(){
  const status=byId('build-revision-status');buildInventoryReady=false;renderBuildControls();
  try{
-  const response=await fetch('/api/build/revisions',{cache:'no-store'}), data=await response.json();
+  const response=await fetch('/api/build/revisions',{cache:'no-store',signal:AbortSignal.timeout(15000)}), data=await response.json();
   if(!response.ok)throw new Error(data.error||'Git revision inventory unavailable');
   const choices=byId('build-revisions');choices.replaceChildren();
+  for(const ref of data.refs||[]){const option=document.createElement('option');option.value=ref;option.label='Local ref';choices.append(option);}
   for(const item of data.revisions){const option=document.createElement('option');option.value=item.sha;option.label=item.subject;choices.append(option);}
   if(!buildRevision.value)buildRevision.value=data.head;
   buildInventoryReady=true;status.textContent='Current HEAD: '+data.head;
  }catch(error){status.textContent=error.message;}
  renderBuildControls();
 }
+function secondsLabel(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+'m '+s%60+'s';}
+function renderBuildActivity(data){
+ const p=byId('build-progress'), progress=data.progress, started=Date.parse(data.started_at), completed=Date.parse(data.completed_at), last=Date.parse(data.last_output_at);
+ p.hidden=!progress&&data.status!=='PASS';p.value=data.status==='PASS'?100:progress?.percent||0;
+ const labels=[];
+ if(data.status==='PASS')labels.push('Verified complete');else if(progress)labels.push('Latest compiler counter: '+progress.done+'/'+progress.total+' ('+progress.percent+'%)');
+ if(Number.isFinite(started)){if(Number.isFinite(completed))labels.push('Elapsed '+secondsLabel(completed-started));else if(data.busy)labels.push('Elapsed '+secondsLabel(Date.now()-started));else if(Number.isFinite(last))labels.push('Last recorded activity after '+secondsLabel(last-started));}
+ if(Number.isFinite(last)){labels.push('Last output '+formatTime(data.last_output_at,true));if(data.busy&&Date.now()-last>90000)labels.push('No recent output — not necessarily stalled');}
+ byId('build-activity').textContent=labels.join(' · ');
+}
+async function refreshBuildHistory(){
+ try{const response=await fetch('/api/build/history',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('Build history unavailable');const data=await response.json();
+ byId('build-job-history').innerHTML='<table><thead><tr><th>Started</th><th>Revision</th><th>Result</th></tr></thead><tbody>'+(data.jobs||[]).map(job=>'<tr title="'+esc(job.reason||job.job_id)+'"><td>'+esc(formatTime(job.started_at,true))+'</td><td>'+esc((job.revision||'').slice(0,12))+'</td><td>'+badge(job.status)+'</td></tr>').join('')+'</tbody></table>';
+ }catch(error){byId('build-job-history').textContent=error.message;}
+}
+byId('build-history-panel').addEventListener('toggle',()=>{if(byId('build-history-panel').open)refreshBuildHistory();});
 async function pollBuildJob(){
- clearTimeout(buildStatusTimer);
+ if(buildPolling)return;
+ clearTimeout(buildStatusTimer);buildPolling=true;
  try{
-  const response=await fetch('/api/build/status',{cache:'no-store'}), data=await response.json();
+  const response=await fetch('/api/build/status',{cache:'no-store',signal:AbortSignal.timeout(10000)}), data=await response.json();
   if(!response.ok)throw new Error('Build status unavailable');
-  buildRunning=data.status==='RUNNING';
+  buildStatusKnown=true;buildRunning=!!data.busy;buildCurrent=data;
   byId('build-job-status').textContent=[data.status,data.reason,data.job_id].filter(Boolean).join(' · ');
   byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Commit: '+data.revision:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
+  renderBuildActivity(data);
   const log=byId('build-job-log');log.textContent=data.log||'';log.scrollTop=log.scrollHeight;
-  if(data.status==='PASS'&&data.job_id!==buildLastCompleted){
-   buildLastCompleted=data.job_id;await refreshBuildArtifacts();
-   if(!imagePicker.hidden&&deviceSelect.value==='s3')await refreshFlashArtifacts(false);
+  if(!buildRunning&&data.job_id!==buildLastCompleted){
+   buildLastCompleted=data.job_id;
+   if(data.status==='PASS'){await refreshBuildArtifacts();if(!imagePicker.hidden&&deviceSelect.value==='s3')await refreshFlashArtifacts(false);}
+   if(byId('build-history-panel').open)refreshBuildHistory();
   }
- }catch(error){byId('build-job-status').textContent=error.message;buildRunning=true;}
- renderBuildControls();
- if(buildRunning)buildStatusTimer=setTimeout(pollBuildJob,2000);
+ }catch(error){buildStatusKnown=false;buildRunning=true;byId('build-job-status').textContent='Reconnecting to build status… '+error.message;}
+ finally{buildPolling=false;renderBuildControls();if(buildRunning||!byId('build').hidden)buildStatusTimer=setTimeout(pollBuildJob,2000);}
 }
 buildRevision.oninput=renderBuildControls;
 buildDevice.addEventListener('change',renderBuildControls);
@@ -3383,11 +3456,19 @@ buildStart.onclick=async()=>{
  if(!csrf){byId('build-job-status').textContent='Portal session initializing. Retry after readiness loads.';return;}
  buildSubmitting=true;renderBuildControls();
  try{
-  const response=await fetch('/api/build/start',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({target:'s3',revision:buildRevision.value.trim()})});
+  const response=await fetch('/api/build/start',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({target:'s3',revision:buildRevision.value.trim()}),signal:AbortSignal.timeout(45000)});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Build request rejected');
   buildRunning=true;await pollBuildJob();
- }catch(error){byId('build-job-status').textContent=error.message;}
- finally{buildSubmitting=false;renderBuildControls();}
+ }catch(error){byId('build-job-status').textContent=error.message;buildStatusKnown=false;buildRunning=true;}
+ finally{buildSubmitting=false;renderBuildControls();pollBuildJob();}
+};
+byId('build-retry').onclick=()=>{if(byId('build-retry').disabled)return;buildRevision.value=buildCurrent.revision;renderBuildControls();if(!buildStart.disabled)buildStart.click();};
+buildCancel.onclick=async()=>{
+ if(buildCancel.disabled||!confirm('Cancel this firmware build? Existing build evidence will be preserved.'))return;
+ const job_id=buildCurrent.job_id;buildSubmitting=true;renderBuildControls();
+ try{const response=await fetch('/api/build/cancel',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({job_id}),signal:AbortSignal.timeout(45000)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Cancel not verified');}
+ catch(error){byId('build-job-status').textContent=error.message;buildStatusKnown=false;}
+ finally{buildSubmitting=false;renderBuildControls();pollBuildJob();}
 };
 document.querySelector('[data-tab="build"]').addEventListener('click',()=>{loadBuildRevisions();pollBuildJob();});
 async function refreshFlashArtifacts(focus=true){
@@ -3402,7 +3483,7 @@ async function refreshFlashArtifacts(focus=true){
   fillArtifactList(imageList,images);
   if(previous&&[...imageList.options].some(option=>option.value===previous))imageList.value=previous;
   imageUse.disabled=!imageList.value;
-  imageStatus.textContent=images.length?'Newest binary update first (local time). Select a binary.':'No binaries in the canonical S3 Engineering build directory. Enter a verified WSL path manually.';
+  imageStatus.textContent=images.length?'Newest binary first (local time). Commit IDs are shown when verified.':'No binaries in the canonical S3 Engineering build directory. Use the advanced option for other verified binaries.';
   if(focus&&!imagePicker.hidden)imageList.focus();
  }catch(error){if(request===imageInventoryRequest){imageList.replaceChildren();imageUse.disabled=true;imageStatus.textContent=error.message;}}
 }
@@ -3410,12 +3491,14 @@ imageBrowse.onclick=()=>refreshFlashArtifacts();
 imageList.onchange=()=>{imageUse.disabled=deviceSelect.value!=='s3'||!imageList.value;};
 imageUse.onclick=()=>{
  if(deviceSelect.value!=='s3'||!imageList.value)return;
- selectS3Artifact(imageList.value);
+ selectS3Artifact(imageList.value,imageList.selectedOptions[0]);
  closeImagePicker();
 };
 byId('maintenance-image-close').onclick=()=>closeImagePicker();
 byId('maintenance-image').addEventListener('input',()=>{
  byId('maintenance-sha').value='';
+ byId('maintenance-selection').textContent=byId('maintenance-image').value.trim()?'External binary selected · independent verification required.':'No binary selected.';
+ byId('maintenance-selection').removeAttribute('title');
 });
 byId('maintenance-file').onchange=async event=>{
  const input=event.currentTarget, file=input.files[0], output=byId('maintenance-file-hash');
@@ -3441,7 +3524,7 @@ document.addEventListener('click',event=>{
  }else if(button.dataset.history){selectedHistory=selectedHistory===button.dataset.history?null:button.dataset.history;renderHistory();}
  else if(button.dataset.verifyRun)post('/api/verify-android',{operation:'verify_android_event',run_id:button.dataset.verifyRun});
 });
-refresh().catch(()=>{});setInterval(()=>refresh().catch(()=>{}),2000);setInterval(()=>pollProgress().catch(()=>{}),1000);
+refresh().catch(()=>{});pollBuildJob();setInterval(()=>refresh().catch(()=>{}),2000);setInterval(()=>pollProgress().catch(()=>{}),1000);
 </script></html>"""
 
 

@@ -10,6 +10,7 @@ import re
 import secrets
 import signal
 import subprocess
+import sys
 import tarfile
 import threading
 
@@ -18,6 +19,12 @@ SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
                 "code/backend/ghar_sajag")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+UNIT = "gs180-firmware-build.service"
+JOB = re.compile(r"job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z")
+ACTIVE = {"active", "activating", "deactivating", "reloading"}
+ENV_KEYS = {"HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
+            "XDG_CONFIG_HOME", "XDG_STATE_HOME", "IDF_PATH", "IDF_TOOLS_PATH",
+            "IDF_PYTHON_ENV_PATH", "GS117_SIGNED_REQUESTS"}
 RUN = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]+\Z")
 
 
@@ -38,7 +45,6 @@ class BuildManager:
         self.root = Path(root)
         self.state = Path(state)
         self.build_root = Path(build_root)
-        self.active = None
         self.guard = threading.Lock()
 
     def git(self, *args):
@@ -49,21 +55,30 @@ class BuildManager:
         head = self.git("rev-parse", "HEAD")
         if self.git("symbolic-ref", "HEAD") != BRANCH:
             raise ValueError("Open the canonical R1 branch before building.")
-        # Only the existing canonical branch history is offered; no fetch or checkout.
+        # No fetch or checkout. Local branches/tags are resolved to commits;
+        # start() independently revalidates ancestry and canonical builder.
         rows = self.git("log", "-n", "30", "--format=%H%x09%s", BRANCH).splitlines()
-        return {"head": head, "revisions": [{"sha": row.split("\t", 1)[0],
+        refs = self.git("for-each-ref", "--count=100", "--format=%(refname)",
+                        "refs/heads", "refs/tags").splitlines()
+        return {"head": head, "refs": refs, "revisions": [{"sha": row.split("\t", 1)[0],
                  "subject": row.split("\t", 1)[-1]} for row in rows]}
 
     def validate(self, request):
         if (not isinstance(request, dict) or set(request) != {"target", "revision"} or
                 request.get("target") != "s3" or not isinstance(request.get("revision"), str) or
-                not COMMIT.fullmatch(request["revision"])):
-            raise ValueError("Select an exact S3 Engineering commit from the canonical branch.")
+                len(request["revision"]) > 255):
+            raise ValueError("Select an S3 Engineering commit or full local branch/tag ref.")
         revision = request["revision"]
         if self.git("symbolic-ref", "HEAD") != BRANCH:
             raise ValueError("Open the canonical R1 branch before building.")
         try:
-            if self.git("rev-parse", "--verify", revision + "^{commit}") != revision:
+            if not COMMIT.fullmatch(revision):
+                if not revision.startswith(("refs/heads/", "refs/tags/")):
+                    raise ValueError("Use a full commit SHA or full local branch/tag ref.")
+                self.git("check-ref-format", revision)
+                self.git("show-ref", "--verify", revision)
+                revision = self.git("rev-parse", "--verify", revision + "^{commit}")
+            if not COMMIT.fullmatch(revision) or self.git("rev-parse", "--verify", revision + "^{commit}") != revision:
                 raise ValueError("Revision is not an exact commit.")
             self.git("merge-base", "--is-ancestor", revision, BRANCH)
             # Do not execute a different historical builder via the Portal.
@@ -76,31 +91,186 @@ class BuildManager:
     def _save(self, directory, report):
         path = directory / "report.json"
         temp = directory / "report.tmp"
-        temp.write_text(json.dumps(report, indent=2) + "\n")
-        temp.chmod(0o600)
+        with temp.open("w") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(json.dumps(report, indent=2) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
         temp.replace(path)
+
+    def _latest(self):
+        return next(iter(self._jobs()), None)
+
+    def _jobs(self):
+        # Legacy IDs have second precision. New jobs include microseconds.
+        # Sort both using a normalized timestamp, rather than random suffix.
+        def order(path):
+            stamp = path.name.split("-")[1].removesuffix("Z")
+            return (stamp.ljust(21, "0"), path.name)
+        return sorted((p for p in self.state.glob("job-*") if p.is_dir() and not p.is_symlink()),
+                      key=order, reverse=True)
+
+    def _report(self, directory):
+        return json.loads((directory / "report.json").read_text())
+
+    def unit_state(self):
+        """Query the independent build-only service, not the Portal process."""
+        result = subprocess.run(["systemctl", "--user", "show", UNIT,
+                                 "--property=LoadState", "--property=ActiveState"],
+                                capture_output=True, text=True, timeout=10)
+        fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+        state = fields.get("ActiveState")
+        if fields.get("LoadState") == "not-found" and state == "inactive":
+            return "inactive"
+        if result.returncode or state not in ACTIVE | {"inactive", "failed"}:
+            raise ValueError("Build service state unavailable.")
+        return state
+
+    def _launch(self, directory):
+        # A fixed unit and executable: no browser-provided command, service name,
+        # environment value or path is executed. No hardware operations in worker.
+        command = ["systemd-run", "--user", "--unit=" + UNIT, "--collect",
+                   "--property=Type=exec", "--property=KillMode=control-group",
+                   "--property=TimeoutStopSec=15s", "--property=RuntimeMaxSec=3900s"]
+        command.extend("--setenv=" + key + "=" + value for key, value in os.environ.items()
+                       if key in ENV_KEYS)
+        command.extend(["--", sys.executable, "-I", str(Path(__file__).resolve()), "--worker",
+                        str(self.root), str(self.state), str(self.build_root), directory.name])
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        if result.returncode:
+            raise ValueError("Independent build service launch failed.")
+
+    def _stop(self):
+        subprocess.run(["systemctl", "--user", "stop", UNIT], check=True,
+                       capture_output=True, timeout=30)
+
+    def _status(self, include_log=True):
+        directory = self._latest()
+        if directory is None:
+            return {"status": "NOT_STARTED", "log": "", "busy": False}
+        try:
+            report = self._report(directory)
+        except (OSError, ValueError):
+            return {"status": "NOT_VERIFIED", "log": "", "busy": True,
+                    "reason": "Build receipt unavailable."}
+        report["busy"] = False
+        if report.get("status") == "RUNNING":
+            try:
+                state = self.unit_state()
+            except (OSError, ValueError, subprocess.SubprocessError):
+                report.update(status="NOT_VERIFIED", busy=True,
+                              reason="Cannot verify independent build service state.")
+            else:
+                report["busy"] = state in ACTIVE
+                if not report["busy"]:
+                    # Re-read terminal receipt after observing service exit.
+                    latest = self._report(directory)
+                    if latest.get("status") != "RUNNING":
+                        report = {**latest, "busy": False}
+                    else:
+                        report.update(status="INTERRUPTED", interrupted_observed_at=now(),
+                                      reason="Build service ended without a terminal receipt.")
+                        self._save(directory, {k:v for k,v in report.items() if k != "busy"})
+        if not include_log:
+            return report
+        report["log"] = ""
+        try:
+            with (directory / "build.log").open("rb") as source:
+                info = os.fstat(source.fileno())
+                source.seek(max(0, info.st_size - 16000))
+                report["log"] = source.read(16000).decode(errors="replace")
+                report["last_output_at"] = datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat()
+        except OSError:
+            pass
+        # Ninja also reports sub-build steps, so this is the latest observed
+        # counter, not a guaranteed total build-completion percentage.
+        matches = re.findall(r"\[(\d+)/(\d+)\]", report["log"])
+        if matches:
+            done, total = map(int, matches[-1])
+            if 0 <= done <= total and total:
+                report["progress"] = {"done": done, "total": total, "percent": round(done * 100 / total, 1)}
+        return report
 
     def status(self):
         with self.guard:
-            directory = self.active
-            running = directory is not None
-            if not running:
-                directory = next(iter(sorted(self.state.glob("job-*"), reverse=True)), None)
-            if directory is None:
-                return {"status": "NOT_STARTED", "log": ""}
+            return self._status()
+
+    def busy(self):
+        with self.guard:
+            return self._status(include_log=False).get("busy", True)
+
+    def history(self):
+        with self.guard:
+            self._status(include_log=False)
+            rows = []
+            for directory in self._jobs()[:30]:
+                try:
+                    report = self._report(directory)
+                except (OSError, ValueError):
+                    continue
+                rows.append({key: report[key] for key in ("job_id", "status", "revision", "started_at",
+                                                           "completed_at", "image", "sha256", "reason")
+                             if key in report})
+            return rows
+
+    def artifacts(self, legacy):
+        """Publish verified completed jobs; label unrelated historical CLI files.
+
+        New jobs use an isolated output tree, so an interrupted run cannot
+        appear in the legacy picker. Old Portal jobs are recognized from their
+        canonical build-root marker (written before compilation).
+        """
+        known, verified = set(), []
+        for directory in self._jobs():
             try:
-                report = json.loads((directory / "report.json").read_text())
+                report = self._report(directory)
+                with (directory / "build.log").open(errors="replace") as log:
+                    prefix = log.read(65536)
+                marker = re.search(r"^S3_BUILD_ROOT=(.+)$", prefix, re.M)
+                if marker:
+                    run = Path(marker.group(1).strip())
+                    if run.parent == self.build_root / "engineering" and RUN.fullmatch(run.name):
+                        known.add(str(run / "build/gs_r1_s3_hub.bin"))
             except (OSError, ValueError):
-                return {"status": "NOT_VERIFIED", "log": "", "reason": "Build receipt unavailable."}
-            if not running and report.get("status") == "RUNNING":
-                report.update(status="INTERRUPTED", reason="Previous Portal session ended during build.")
+                continue
+            if report.get("status") != "PASS":
+                continue
+            image = Path(report.get("image", ""))
+            run = image.parent.parent
+            if (run.parent not in (self.build_root / "engineering",
+                                   self.build_root / "portal-jobs" / directory.name / "engineering") or
+                    not RUN.fullmatch(run.name) or image.name != "gs_r1_s3_hub.bin" or
+                    image.parent.name != "build"):
+                continue
+            known.add(str(image))
             try:
-                with (directory / "build.log").open("rb") as source:
-                    source.seek(max(0, os.fstat(source.fileno()).st_size - 16000))
-                    report["log"] = source.read(16000).decode(errors="replace")
+                if (image.resolve() != image or not image.is_file() or
+                        not 0 < image.stat().st_size <= 4194304 or
+                        digest(image) != report.get("sha256")):
+                    continue
+                info = image.stat()
             except OSError:
-                report["log"] = ""
-            return report
+                continue
+            verified.append({"path": str(image), "run": run.name, "bytes": info.st_size,
+                             "modified_at": datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat(),
+                             "verification": "VERIFIED_BUILD", "sha256": report["sha256"],
+                             "job_id": directory.name, "revision": report.get("revision"),
+                             "completed_at": report.get("completed_at")})
+        rows = verified + [{**item, "verification": "UNVERIFIED_LEGACY"} for item in legacy
+                           if item.get("path") not in known]
+        return sorted(rows, key=lambda row: (row.get("modified_at", ""), row.get("run", "")), reverse=True)[:100]
+
+    def artifact_bytes(self, job_id):
+        if not JOB.fullmatch(job_id):
+            raise ValueError("Invalid build job identifier.")
+        row = next((item for item in self.artifacts([]) if item.get("job_id") == job_id), None)
+        if row is None:
+            raise ValueError("Verified build artifact unavailable.")
+        with Path(row["path"]).open("rb") as source:
+            body = source.read(4194305)
+        if not 0 < len(body) <= 4194304 or hashlib.sha256(body).hexdigest() != row["sha256"]:
+            raise ValueError("Build artifact changed.")
+        return body
 
     def start(self, request, main_lock, maintenance_lock):
         revision = self.validate(request)
@@ -111,37 +281,69 @@ class BuildManager:
             return None
         try:
             with self.guard:
-                if self.active is not None:
-                    raise ValueError("A build is already running.")
+                if self._status(include_log=False).get("busy") or self.unit_state() in ACTIVE:
+                    return None
                 self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
-                directory = self.state / ("job-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                directory = self.state / ("job-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
                                           + "-" + secrets.token_hex(6))
                 directory.mkdir(mode=0o700)
                 report = {"status": "RUNNING", "target": "s3", "profile": "engineering",
                           "revision": revision, "started_at": now(), "job_id": directory.name}
                 self._save(directory, report)
-                self.active = directory
-            def work():
                 try:
-                    result = self.build(directory, revision)
-                    self._save(directory, {**report, **result, "status": "PASS", "completed_at": now()})
-                except Exception as error:
-                    reason = str(error) if isinstance(error, ValueError) else type(error).__name__
-                    self._save(directory, {**report, "status": "FAIL", "reason": reason,
-                                           "completed_at": now()})
-                finally:
-                    with self.guard:
-                        self.active = None
-                    main_lock.release()
-                    maintenance_lock.release()
-            threading.Thread(target=work, name="gs180-build").start()
-            return report
-        except Exception:
-            with self.guard:
-                self.active = None
+                    self._launch(directory)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    # An uncertain launch may have reached systemd. Do not write
+                    # a terminal receipt over a possibly running worker.
+                    try:
+                        inactive = self.unit_state() not in ACTIVE
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        inactive = False
+                    if inactive and self._report(directory).get("status") == "RUNNING":
+                        self._save(directory, {**report, "status": "FAIL", "completed_at": now(),
+                                               "reason": "Independent build service launch failed."})
+                    raise ValueError("Build launch not acknowledged; check build status before retrying.") from None
+                return report
+        finally:
             main_lock.release()
             maintenance_lock.release()
-            raise
+
+    def cancel(self, request):
+        if (not isinstance(request, dict) or set(request) != {"job_id"} or
+                not isinstance(request["job_id"], str) or not JOB.fullmatch(request["job_id"])):
+            raise ValueError("Select the active build job.")
+        with self.guard:
+            directory = self._latest()
+            if directory is None or directory.name != request["job_id"]:
+                raise ValueError("Build job no longer active.")
+            current = self._status(include_log=False)
+            if current.get("status") != "RUNNING" or not current.get("busy"):
+                raise ValueError("Build is not running.")
+            self._stop()
+            if self.unit_state() in ACTIVE:
+                raise ValueError("Build service stop not verified.")
+            report = self._report(directory)
+            # Preserve a completion receipt if the build finished during stop.
+            if report.get("status") == "RUNNING":
+                report.update(status="CANCELLED", completed_at=now(), reason="Owner cancelled build.")
+                self._save(directory, report)
+            return report
+
+    def run_job(self, job_id):
+        """Entry point executed only by the independent build-only worker."""
+        if not JOB.fullmatch(job_id):
+            raise ValueError("Invalid build job identifier.")
+        directory = self.state / job_id
+        report = self._report(directory)
+        if report.get("status") != "RUNNING" or report.get("job_id") != job_id:
+            raise ValueError("Build job is not pending.")
+        try:
+            revision = self.validate({"target": report["target"], "revision": report["revision"]})
+            result = self.build(directory, revision)
+            self._save(directory, {**report, **result, "status": "PASS", "completed_at": now()})
+        except Exception as error:
+            reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+            self._save(directory, {**report, "status": "FAIL", "reason": reason, "completed_at": now()})
 
     def build(self, directory, revision):
         # A source-only export is not a second Git worktree. Never touch dirty files.
@@ -163,13 +365,14 @@ class BuildManager:
         if not script.is_file():
             raise ValueError("Canonical S3 build script missing in selected source.")
         self.build_root.mkdir(parents=True, exist_ok=True)
-        if self.build_root.is_symlink() or (self.build_root / "engineering").is_symlink():
+        # Keep in-progress outputs outside the legacy Engineering inventory.
+        # A verified PASS receipt is the only publication path for new jobs.
+        job_root = self.build_root / "portal-jobs" / directory.name
+        if any(path.is_symlink() for path in (self.build_root, job_root.parent, job_root)):
             raise ValueError("Canonical build directory must not be a symlink.")
-        env = {key: value for key, value in os.environ.items() if key in {
-            "HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
-            "XDG_CONFIG_HOME", "XDG_STATE_HOME", "IDF_PATH", "IDF_TOOLS_PATH",
-            "IDF_PYTHON_ENV_PATH", "GS117_SIGNED_REQUESTS"}}
-        env.update(GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root),
+        job_root.mkdir(parents=True, exist_ok=False)
+        env = {key: value for key, value in os.environ.items() if key in ENV_KEYS}
+        env.update(GS_S3_OUTBOX_BUILD_ROOT=str(job_root),
                    GS_S3_OUTBOX_PROJECT_VER="gs180-" + revision[:12] + "-engineering")
         log_path = directory / "build.log"
         with log_path.open("wb") as log:
@@ -194,10 +397,12 @@ class BuildManager:
             for line in log:
                 key, sep, value = line.strip().partition("=")
                 if sep and key in {"S3_BUILD_ROOT", "S3_IMAGE_SHA256", "S3_IMAGE_TARGET",
-                                   "DEPLOYMENT_STATUS", "BUILD_PROFILE", "S3_PROJECT_VERSION"}:
+                                   "DEPLOYMENT_STATUS", "BUILD_PROFILE", "S3_PROJECT_VERSION",
+                                   "S3_PAIRED_C3_SHA256", "S3_CONTROL_TRANSPORT", "S3_PARTITION_PROFILE",
+                                   "PARTITION_TABLE"}:
                     markers[key] = value
         run = Path(markers.get("S3_BUILD_ROOT", ""))
-        parent = self.build_root / "engineering"
+        parent = job_root / "engineering"
         if (not run.is_absolute() or run.parent != parent or not RUN.fullmatch(run.name) or
                 run.is_symlink() or (run / "build").is_symlink() or
                 markers.get("S3_IMAGE_TARGET") != "ESP32-S3" or
@@ -209,6 +414,26 @@ class BuildManager:
         if (image.is_symlink() or not image.is_file() or not 0 < image.stat().st_size <= 4194304 or
                 digest(image) != markers.get("S3_IMAGE_SHA256")):
             raise ValueError("Build image or SHA-256 could not be verified.")
+        provenance = {"builder_git_blob": self.git("rev-parse", revision + ":" + SCRIPT),
+                      "paired_c3_sha256": markers.get("S3_PAIRED_C3_SHA256"),
+                      "control_transport": markers.get("S3_CONTROL_TRANSPORT"),
+                      "partition_profile": markers.get("S3_PARTITION_PROFILE"),
+                      "partition_verification": markers.get("PARTITION_TABLE")}
+        for name, path in (("sdkconfig_sha256", run / "sdkconfig"),
+                           ("partition_table_sha256", run / "build/partition_table/partition-table.bin")):
+            provenance[name] = digest(path) if path.is_file() else None
+        try:
+            description = json.loads((run / "build/project_description.json").read_text())
+            provenance["idf_version"] = description.get("idf_ver")
+        except (OSError, ValueError, AttributeError):
+            provenance["idf_version"] = None
         return {"image": str(image), "sha256": markers["S3_IMAGE_SHA256"],
                 "bytes": image.stat().st_size, "build_root": str(run),
-                "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE"}
+                "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE",
+                "provenance": provenance}
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 6 or sys.argv[1] != "--worker":
+        raise SystemExit("Expected an internally launched build worker job.")
+    BuildManager(*sys.argv[2:5]).run_job(sys.argv[5])

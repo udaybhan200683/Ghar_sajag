@@ -1343,6 +1343,61 @@ class TC001Test(unittest.TestCase):
         self.addCleanup(self.dev_temp.cleanup)
         guard = patch.object(hil_auth, 'DEV_POLICY', Path(self.dev_temp.name) / 'absent.json')
         guard.start(); self.addCleanup(guard.stop)
+        # Offline HTTP tests must not query the live independent build unit or
+        # persisted job receipts. Explicit busy-state tests override this mock.
+        build_guard = patch.object(tc.BUILD_MANAGER, "busy", return_value=False)
+        self.build_busy = build_guard.start()
+        self.addCleanup(build_guard.stop)
+
+    def test_loopback_active_build_blocks_conflicting_operations(self):
+        self.build_busy.return_value = True
+        server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        headers = {"Host": "127.0.0.1:18791", "Origin": tc.ORIGIN,
+                   "X-CSRF-Token": tc.CONTROLLER.csrf, "Content-Type": "application/json"}
+        requests = (
+            ("/api/run", {}),
+            ("/api/run", {"operation": "motion_event_once"}),
+            ("/api/run", {"operation": "motion_event_backlog"}),
+            ("/api/verify-android", {"operation": "verify_android_event",
+                                    "run_id": "TC001-USB-ONE-EVENT-20261113T120000Z-a1b2c3d4"}),
+            ("/api/scenarios/morning-routine/run", {"interval_seconds": 15}),
+            ("/api/maintenance/run", {"operation": "observe"}),
+            ("/api/maintenance/run", {"operation": "application_update",
+                                      "image": "/build/gs_r1_s3_hub.bin", "sha256": "a" * 64}),
+        )
+        try:
+            with (patch.object(tc.CONTROLLER, "start") as campaign,
+                  patch.object(tc.CONTROLLER, "start_motion_event_once") as motion,
+                  patch.object(tc.CONTROLLER, "start_android_verification") as android,
+                  patch.object(tc.CONTROLLER, "start_morning_routine") as morning,
+                  patch.object(tc.CONTROLLER, "start_maintenance") as maintenance,
+                  patch.object(tc, "maintenance_ports") as ports):
+                for route, payload in requests:
+                    with self.subTest(route=route, payload=payload):
+                        request = urllib.request.Request(base + route,
+                            data=json.dumps(payload).encode(), method="POST", headers=headers)
+                        with self.assertRaises(urllib.error.HTTPError) as rejected:
+                            urllib.request.urlopen(request, timeout=3)
+                        with rejected.exception as response:
+                            self.assertEqual(response.code, 409)
+                            self.assertEqual(json.load(response)["error"],
+                                             "firmware_build_is_running_or_unverified")
+                request = urllib.request.Request(base + "/api/maintenance/ports",
+                                                 headers={"Host": "127.0.0.1:18791"})
+                with self.assertRaises(urllib.error.HTTPError) as rejected:
+                    urllib.request.urlopen(request, timeout=3)
+                with rejected.exception as response:
+                    self.assertEqual(response.code, 409)
+                    self.assertEqual(json.load(response)["error"], "another_operation_is_running")
+                for operation in (campaign, motion, android, morning, maintenance, ports):
+                    operation.assert_not_called()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
 
     def test_dev_input_trial_is_explicit_consented_and_exact_identity_only(self):
         fixture = {'qualification_profile':'GS117_DEV_TEST_ONLY', 'home_id':hil_auth.IDENTITY['home_id'],

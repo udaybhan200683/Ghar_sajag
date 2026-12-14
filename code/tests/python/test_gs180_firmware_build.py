@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/local"))
-from gs180_firmware_build import BuildManager, SCRIPT, SOURCE_PATHS
+from gs180_firmware_build import BuildManager, SCRIPT, SOURCE_PATHS, UNIT
 
 FAKE_BUILD = '''#!/bin/bash
 set -eu
@@ -20,6 +20,7 @@ run="$GS_S3_OUTBOX_BUILD_ROOT/engineering/20261214T120000Z-1234-AbCdEf"
 mkdir -p "$run/build"
 printf synthetic > "$run/build/gs_r1_s3_hub.bin"
 echo "S3_BUILD_ROOT=$run"
+echo "[4/10] fake compiler step"
 echo "S3_IMAGE_SHA256=$(sha256sum "$run/build/gs_r1_s3_hub.bin" | cut -d ' ' -f 1)"
 echo 'S3_IMAGE_TARGET=ESP32-S3'
 echo 'BUILD_PROFILE=engineering'
@@ -52,6 +53,38 @@ class BuildManagerTests(unittest.TestCase):
         self.sha = self.git("rev-parse", "HEAD")
         self.manager = BuildManager(self.root, self.base / "state", self.base / "output")
         self.main, self.maintenance = threading.Lock(), threading.Lock()
+        # Test the persistent receipt and worker protocol with an independent
+        # fake supervisor. This container has no systemd user bus.
+        self.unit = "inactive"
+        self.worker = None
+        self.manager.unit_state = lambda: self.unit
+        self.manager._launch = self.launch_fake
+        self.manager._stop = self.stop_fake
+        self.addCleanup(self.join_worker)
+
+    def launch_fake(self, directory):
+        self.unit = "active"
+        def work():
+            try:
+                # Fresh manager, just as the systemd worker uses a new process.
+                BuildManager(self.root, self.manager.state, self.manager.build_root).run_job(directory.name)
+            finally:
+                self.unit = "inactive"
+        self.worker = threading.Thread(target=work)
+        self.worker.start()
+
+    def join_worker(self):
+        if self.worker:
+            self.worker.join(10)
+            self.assertFalse(self.worker.is_alive())
+
+    def stop_fake(self):
+        self.unit = "inactive"
+
+    def fresh_manager(self):
+        manager = BuildManager(self.root, self.manager.state, self.manager.build_root)
+        manager.unit_state = lambda: self.unit
+        return manager
 
     def git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.root), *args], text=True,
@@ -59,8 +92,10 @@ class BuildManagerTests(unittest.TestCase):
 
     def wait_done(self):
         end = time.monotonic() + 10
-        while self.main.locked() and time.monotonic() < end:
+        while self.unit in {"active", "activating"} and time.monotonic() < end:
             time.sleep(.01)
+        self.join_worker()
+        self.assertEqual(self.unit, "inactive")
         self.assertFalse(self.main.locked())
         self.assertFalse(self.maintenance.locked())
         return self.manager.status()
@@ -80,7 +115,19 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.sha)
         self.assertEqual(self.git("status", "--porcelain"), before)
         self.assertEqual(script.read_text(), "dirty local edit -- do not execute")
-        self.assertEqual(BuildManager(self.root, self.manager.state, self.manager.build_root).status()["status"], "PASS")
+        self.assertEqual(self.fresh_manager().status()["status"], "PASS")
+        self.assertEqual(done["progress"], {"done": 4, "total": 10, "percent": 40.0})
+        self.assertTrue(done["last_output_at"])
+        self.assertEqual(self.manager.artifacts([])[0]["verification"], "VERIFIED_BUILD")
+        self.assertIn("portal-jobs", done["image"])
+        self.assertEqual(self.manager.artifact_bytes(done["job_id"]), b"synthetic")
+        self.assertEqual(done["provenance"]["builder_git_blob"], self.git("rev-parse", self.sha + ":" + SCRIPT))
+        Path(done["image"]).write_bytes(b"changed")
+        self.assertEqual(self.manager.artifacts([]), [])
+        with self.assertRaises(ValueError):
+            self.manager.artifact_bytes(done["job_id"])
+        with self.assertRaises(ValueError):
+            self.manager.artifact_bytes("../unrelated")
 
     def test_busy_and_invalid_requests(self):
         for request in ({"target": "c3", "revision": self.sha}, {"target": "s3", "revision": "HEAD"},
@@ -109,6 +156,75 @@ class BuildManagerTests(unittest.TestCase):
         directory.mkdir(parents=True)
         (directory / "report.json").write_text(json.dumps({"status": "RUNNING"}))
         self.assertEqual(self.manager.status()["status"], "INTERRUPTED")
+        self.assertEqual(json.loads((directory / "report.json").read_text())["status"], "INTERRUPTED")
+
+    def test_reconnect_and_duplicate_start(self):
+        # Model an already active independent unit without creating another worker.
+        self.manager._launch = lambda directory: setattr(self, "unit", "active")
+        job = self.manager.start({"target": "s3", "revision": self.sha}, self.main, self.maintenance)
+        self.assertFalse(self.main.locked())
+        fresh = self.fresh_manager()
+        self.assertTrue(fresh.busy())
+        self.assertEqual(fresh.status()["job_id"], job["job_id"])
+        self.assertIsNone(fresh.start({"target": "s3", "revision": self.sha}, self.main, self.maintenance))
+        self.assertEqual(fresh.history()[0]["status"], "RUNNING")
+        self.unit = "inactive"
+        self.assertEqual(fresh.status()["status"], "INTERRUPTED")
+        self.assertFalse(fresh.busy())
+
+    def test_cancel_is_exact_job_and_preserves_evidence(self):
+        self.manager._launch = lambda directory: setattr(self, "unit", "active")
+        job = self.manager.start({"target": "s3", "revision": self.sha}, self.main, self.maintenance)
+        with self.assertRaises(ValueError):
+            self.manager.cancel({"job_id": "job-20261214T120000Z-000000000000"})
+        self.assertTrue(self.manager.busy())
+        self.assertEqual(self.manager.cancel({"job_id": job["job_id"]})["status"], "CANCELLED")
+        self.assertEqual(self.fresh_manager().status()["status"], "CANCELLED")
+        self.assertFalse(self.manager.busy())
+
+    def test_unavailable_supervisor_fails_closed_for_pending_job(self):
+        self.manager._launch = lambda directory: setattr(self, "unit", "active")
+        self.manager.start({"target": "s3", "revision": self.sha}, self.main, self.maintenance)
+        fresh = self.fresh_manager()
+        with patch.object(fresh, "unit_state", side_effect=ValueError("unavailable")):
+            self.assertTrue(fresh.busy())
+            self.assertEqual(fresh.status()["status"], "NOT_VERIFIED")
+        self.assertEqual(fresh.status()["status"], "RUNNING")
+
+    def test_branch_and_tag_resolve_to_immutable_commit(self):
+        self.git("tag", "stable-test", self.sha)
+        for ref in ("refs/heads/feature/r1-commercial-baseline", "refs/tags/stable-test"):
+            self.assertIn(ref, self.manager.revisions()["refs"])
+            self.assertEqual(self.manager.validate({"target": "s3", "revision": ref}), self.sha)
+        with self.assertRaises(ValueError):
+            self.manager.validate({"target": "s3", "revision": "refs/tags/stable-test^{commit}"})
+
+    def test_legacy_interrupted_artifact_is_not_published(self):
+        directory = self.manager.state / "job-20261214T120000Z-000000000000"
+        directory.mkdir(parents=True)
+        run = self.manager.build_root / "engineering/20261214T120000Z-1234-AbCdEf"
+        image = run / "build/gs_r1_s3_hub.bin"
+        image.parent.mkdir(parents=True)
+        image.write_bytes(b"partial")
+        (directory / "report.json").write_text(json.dumps({"status": "INTERRUPTED"}))
+        (directory / "build.log").write_text(f"S3_BUILD_ROOT={run}\n[4/10] partial\n")
+        unrelated = {"path": "/other/gs_r1_s3_hub.bin", "modified_at": "2026-12-13"}
+        self.assertEqual(self.manager.artifacts([{"path": str(image)}, unrelated]),
+                         [{**unrelated, "verification": "UNVERIFIED_LEGACY"}])
+
+    def test_launch_and_cancel_use_fixed_user_service(self):
+        manager = self.fresh_manager()
+        directory = manager.state / "job-20261214T120000Z-000000000000"
+        with patch("gs180_firmware_build.subprocess.run") as run:
+            run.return_value.returncode = 0
+            manager._launch(directory)
+            command = run.call_args.args[0]
+            self.assertEqual(command[:3], ["systemd-run", "--user", "--unit=" + UNIT])
+            self.assertIn("--property=KillMode=control-group", command)
+            self.assertIn("--worker", command)
+            manager._stop()
+            self.assertEqual(run.call_args.args[0], ["systemctl", "--user", "stop", UNIT])
+
 
 
 if __name__ == "__main__":
