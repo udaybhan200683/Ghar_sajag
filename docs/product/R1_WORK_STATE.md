@@ -14607,3 +14607,15 @@ recovery under live authority, and invalid parent-session denial. Initial
 test selection used the wrong class name and was corrected. Prior 19
 factory tests were not rerun. No firmware change, build or physical test.
 GS-117 remains In Progress; latency tuning stays paused.
+
+### GS-117 — COM10 clean-install qualification package
+
+See `docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/S3_CLEAN_INSTALL_QUALIFICATION.md`
+for the operation alternatives, exact evidence gates and maintainer review
+checklist. Durable provider and authenticated rejoin host suites passed.
+Earlier factory and updater evidence was reused. Integrated S3 reset remains
+unqualified. Next the maintainer supplies the exact S3 transition, state
+effects and interruption handling for independent storage/runtime and
+device/security review. Physical work also requires active scoped authority.
+No firmware or physical operation occurred. GS-117 remains In Progress,
+functional acceptance unverified and latency paused.
