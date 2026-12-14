@@ -2166,3 +2166,26 @@ prove that either can be produced through legitimate ordered writes.
 Identify the field overlap origin or prove the failing interleaving
 before changing recovery. Retain the rejection, all durable records
 and prior latency evidence. GS-117 remains In Progress.
+
+### 2026-12-14 — Outbox writer synchronization
+
+CloudSync receipt publication and owner-task reclamation shared the same
+outbox without synchronization. Reclamation runs recover(), which clears
+and rebuilds the index, then publishes and replaces completion metadata.
+The outbox now serializes public access with a recursive mutex to support
+same-task callbacks. HTTPS remains outside the lock. The host regression
+pauses snapshot generation during retirement proof, verifies the competing
+receipt writer waits, then verifies both exact completions after reopening.
+Existing overlap rejection remains intact. This prevents concurrent mutation
+but does not establish the producer of the persisted field overlap or repair it.
+
+Checkpoint, incremental completion, exact identity concurrency and focused
+ASan/UBSan passed. Canonical S3 Engineering build and partition checks passed.
+Build 20261214T030652Z-3339-ph6H4I/build, app SHA-256
+8841f21e42828f22a3f859c9a4dc014a609cbc52ecb9a8671af2e53c9340ddc5,
+ELF SHA-256 f8dd6d7fe11983da3737fac632058824e2c342b2343a662e5c045ccad1110534.
+Build-only. OTA0 sequence 67 remains the last verified installation.
+Next isolate whether the rejected exact entry was snapshot-completed or
+completed by a preceding log record. Validate the corresponding producer
+transition before changing recovery or deploying. Runtime, retained-event
+and latency acceptance remain open.
