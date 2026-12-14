@@ -2523,6 +2523,60 @@ void completion_overlap_recovery_test() {
     std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
 }
 
+void completion_reclamation_serializes_cloud_writer_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    MemorySegments flash(4U * 1024U * 1024U);
+    DurableEventOutbox outbox(flash, crypto, key);
+    require(outbox.recover() == OutboxRecovery::Empty, "concurrent completion fixture empty");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32, backend);
+    runtime.authorize_node("room1", 42, true);
+    admit(runtime, 1);
+    admit(runtime, 2);
+    require(outbox.mark_backend_completed(event(1).key.str()), "publish first completion");
+
+    std::promise<void> snapshot_entered, resume_snapshot, writer_entered;
+    auto resume = resume_snapshot.get_future();
+    struct Gate {
+        std::promise<void>& entered;
+        std::future<void>& resume;
+    } gate{snapshot_entered, resume};
+    RetirementAuthorization authority;
+    authority.checkpoint_boundary = 2;
+    authority.authenticated_report_generation = 1;
+    authority.authenticated_report_digest.fill(0x61);
+    authority.context = &gate;
+    authority.node_retired = [](void* opaque, std::uint64_t, const std::string&, const Bytes&) {
+        auto& gate = *static_cast<Gate*>(opaque);
+        gate.entered.set_value();
+        gate.resume.wait();
+        return true;
+    };
+    auto reclaim = std::async(std::launch::async, [&] {
+        return outbox.reclaim_completion_metadata(authority);
+    });
+    if (snapshot_entered.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+        resume_snapshot.set_value();
+        require(false, "snapshot reaches retirement proof");
+    }
+    auto writer = std::async(std::launch::async, [&] {
+        writer_entered.set_value();
+        return outbox.mark_backend_completed(event(2).key.str());
+    });
+    writer_entered.get_future().wait();
+    const bool writer_waited = writer.wait_for(std::chrono::milliseconds(100)) == std::future_status::timeout;
+    resume_snapshot.set_value();
+    require(reclaim.get() == ReclaimResult::Reclaimed && writer.get() && writer_waited,
+            "CloudSync publication waits until the owner finishes snapshot replacement");
+    DurableEventOutbox reopened(flash, crypto, key);
+    require(reopened.recover() == OutboxRecovery::Ready &&
+            reopened.record_count() == 2 && reopened.backend_completed_count() == 2,
+            "reboot preserves snapshot completion and the later receipt exactly once");
+    std::cout << "PASS: concurrent completion waits for snapshot replacement and replays exactly once\n";
+}
+
 void incremental_completion_cut_tests() {
     using namespace gs::hub::storage;
     for (unsigned cut = 0; cut < 6; ++cut) {
@@ -2672,10 +2726,12 @@ int main(int argc, char** argv) {
 #endif
         if (argc == 2 && std::string(argv[1]) == "--completion-overlap") {
             completion_overlap_recovery_test();
+            completion_reclamation_serializes_cloud_writer_test();
             return 0;
         }
         if (argc == 2 && std::string(argv[1]) == "--incremental-completion") {
             completion_overlap_recovery_test();
+            completion_reclamation_serializes_cloud_writer_test();
             backend_completion_lifecycle_tests();
             incremental_completion_reuse_test(); incremental_completion_cut_tests();
             std::cout << "PASS: incremental completion reclamation, mixed replay and crash recovery\n";

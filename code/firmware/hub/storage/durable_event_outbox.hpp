@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <string>
 
 namespace gs::hub::storage {
@@ -236,29 +237,58 @@ public:
                                       BodyCompactionStats& stats,
                                       std::uint32_t safety_reserve_bytes = 64U * 1024U);
     std::uint64_t body_retirement_boundary() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return std::max(retired_through_, body_boundary_);
     }
     ReclaimResult reclaim_completed_history(const RetirementAuthorization& authorization);
-    std::uint64_t retired_through() const { return retired_through_; }
-    std::size_t backend_completed_count() const { return completed_count_; }
+    std::uint64_t retired_through() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return retired_through_;
+    }
+    std::size_t backend_completed_count() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return completed_count_;
+    }
     bool for_each(RecordVisitor visitor, void* context);
     bool for_each_pending(RecordVisitor visitor, void* context);
 
-    std::uint64_t record_count() const { return published_ordinal_; }
-    std::uint64_t committed_frame_bytes() const { return committed_frame_bytes_; }
-    std::uint64_t capacity_budget_used_bytes() const { return capacity_budget_used_bytes_; }
-    std::uint64_t completion_bytes() const { return completion_bytes_; }
+    std::uint64_t record_count() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return published_ordinal_;
+    }
+    std::uint64_t committed_frame_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return committed_frame_bytes_;
+    }
+    std::uint64_t capacity_budget_used_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return capacity_budget_used_bytes_;
+    }
+    std::uint64_t completion_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return completion_bytes_;
+    }
     bool completion_reclamation_needed() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
         const auto maximum_receipt = static_cast<std::uint32_t>(limits_.maximum_key_bytes) + 62U;
         return completion_bytes_ != 0 && (maximum_receipt > limits_.filesystem_workspace_bytes ||
             completion_bytes_ > limits_.filesystem_workspace_bytes - maximum_receipt);
     }
-    std::uint64_t log_capacity_bytes() const { return log_capacity_bytes_; }
+    std::uint64_t log_capacity_bytes() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return log_capacity_bytes_;
+    }
     // Allocated reconstructible index bytes (PSRAM on ESP32-S3; host heap in tests).
     std::size_t index_memory_bytes() const;
-    bool healthy() const { return initialized_ && !faulted_; }
+    bool healthy() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return initialized_ && !faulted_;
+    }
 
 private:
+    // Serialize index and durable publication across the owner and CloudSync.
+    // Visitors and recovery may reenter this instance on the same task.
+    mutable std::recursive_mutex mutex_;
     struct IndexEntry;
     static constexpr std::size_t kMaximumBodySegments = 32;
     std::uint16_t physical_segment(std::uint16_t logical) const {

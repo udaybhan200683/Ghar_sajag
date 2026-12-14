@@ -243,6 +243,7 @@ bool DurableEventOutbox::reserve_index(std::size_t required) {
 }
 
 std::size_t DurableEventOutbox::index_memory_bytes() const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     return index_block_count_ * kIndexBlockEntries * sizeof(IndexEntry) +
            index_table_capacity_ * sizeof(IndexEntry*);
 }
@@ -844,6 +845,7 @@ OutboxRecovery DurableEventOutbox::fail(OutboxRecovery result) {
 
 OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_initial,
         void* initial_context) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     const auto integrity_failure = [this](unsigned source_line) {
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
         // The matching source/artifact maps the line to the exact rejected condition.
@@ -1328,6 +1330,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
 }
 
 bool DurableEventOutbox::initial_storage_empty() const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!key_valid_ || limits_.segment_count==0 || limits_.segment_bytes==0 ||
         limits_.segment_count>std::numeric_limits<std::uint16_t>::max()/2U) return false;
     for (std::uint16_t n=0;n<2U*limits_.segment_count;++n) {
@@ -1342,6 +1345,7 @@ bool DurableEventOutbox::initial_storage_empty() const {
 }
 
 bool DurableEventOutbox::initial_inventory_empty() const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!(healthy() && index_size_==0 && next_ordinal_==1 && published_ordinal_==0 &&
         capacity_budget_used_bytes_==0 && completion_bytes_==0 && published_completion_ordinal_==0 &&
         lifecycle_generation_==0 && !body_manifest_ && retired_through_==0)) return false;
@@ -1374,6 +1378,7 @@ OutboxAdmission DurableEventOutbox::admission_position(std::size_t frame_bytes,
 bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         const security::Bytes& payload, AdmissionClass admission_class,
         std::uint64_t workspace) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!healthy() || compacting_ || canonical_key.empty() ||
         canonical_key.size() > limits_.maximum_key_bytes ||
         payload.size() > limits_.maximum_payload_bytes) return false;
@@ -1419,6 +1424,7 @@ bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
 OutboxAdmission DurableEventOutbox::append(
     const std::string& canonical_event_key, const security::Bytes& versioned_payload,
     AdmissionClass admission_class) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_) return OutboxAdmission::RestartRequired;
     if (canonical_event_key.empty() || canonical_event_key.size() > limits_.maximum_key_bytes ||
         versioned_payload.size() > limits_.maximum_payload_bytes)
@@ -1540,6 +1546,7 @@ OutboxAdmission DurableEventOutbox::append(
 
 IdentityLookup DurableEventOutbox::contains(const std::string& canonical_event_key,
                                              bool& found, const security::Bytes* expected_payload) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     found = false;
     if (!initialized_ || faulted_ || canonical_event_key.empty() ||
         canonical_event_key.size() > limits_.maximum_key_bytes)
@@ -1571,6 +1578,7 @@ IdentityLookup DurableEventOutbox::contains(const std::string& canonical_event_k
 
 bool DurableEventOutbox::backend_completed(const std::string& canonical_event_key,
                                             bool& completed) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     completed = false;
     if (!initialized_ || faulted_ || canonical_event_key.empty() ||
         canonical_event_key.size() > limits_.maximum_key_bytes) return false;
@@ -1597,6 +1605,7 @@ bool DurableEventOutbox::backend_completed(const std::string& canonical_event_ke
 
 bool DurableEventOutbox::recovery_replay_fence(std::uint32_t& epoch,
         durable::ReportSnapshotReference& reference) const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     epoch = 0; reference = {};
     if (!healthy()) return false;
     if (replay_fence_epoch_ != 0) {
@@ -1610,6 +1619,7 @@ bool DurableEventOutbox::recovery_replay_fence(std::uint32_t& epoch,
 
 bool DurableEventOutbox::retirement_report_bank_mask(const durable::RecoveryState& state,
         std::uint8_t& mask) const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     mask = state.recovery_report_bank_mask;
     std::uint32_t epoch = 0; durable::ReportSnapshotReference witness;
     if (!recovery_replay_fence(epoch, witness) || (mask & ~std::uint8_t{7}) != 0)
@@ -1626,6 +1636,7 @@ bool DurableEventOutbox::retirement_report_bank_mask(const durable::RecoveryStat
 
 bool DurableEventOutbox::replay_fence_matches(std::uint32_t storage_epoch,
         const durable::ReportSnapshotReference& reference) const {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     return initialized_ && !faulted_ && valid_report_reference(reference) && storage_epoch != 0 &&
         replay_fence_epoch_ == storage_epoch && replay_fence_bank_ == reference.bank &&
         lifecycle_report_generation_ == reference.generation &&
@@ -1645,6 +1656,7 @@ ReplayFencePublishResult DurableEventOutbox::publish_replay_fence_diagnostic(
         std::uint32_t storage_epoch,
         const durable::ReportSnapshotReference& reference,
         std::uint64_t reducer_checkpoint_boundary) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_) return ReplayFencePublishResult::NotInitialized;
     if (faulted_) return ReplayFencePublishResult::OutboxFaulted;
     if (compacting_) return ReplayFencePublishResult::MutationInProgress;
@@ -1748,6 +1760,7 @@ const char* replay_fence_publish_result_name(ReplayFencePublishResult result) {
 }
 
 bool DurableEventOutbox::mark_backend_completed(const std::string& canonical_event_key) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_ || canonical_event_key.empty() ||
         canonical_event_key.size() > limits_.maximum_key_bytes) return false;
     std::uint8_t digest[32]{};
@@ -1889,6 +1902,7 @@ bool DurableEventOutbox::complete_pending_completion_reclaim() {
 
 ReclaimResult DurableEventOutbox::reclaim_completion_metadata(
         const RetirementAuthorization& authorization) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_) return ReclaimResult::RestartRequired;
     if (completion_bytes_ == 0) return ReclaimResult::NoRecords;
     if (staged_completion_event_ordinal_ != 0) return ReclaimResult::RestartRequired;
@@ -2017,6 +2031,7 @@ bool DurableEventOutbox::cleanup_inactive_body_bank() {
 ReclaimResult DurableEventOutbox::compact_event_bodies(
         const RetirementAuthorization& authorization, BodyCompactionStats& stats,
         std::uint32_t safety_reserve_bytes) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     stats = {};
     if (!initialized_ || faulted_ || compacting_) return ReclaimResult::RestartRequired;
     if (!limits_.body_retirement_enabled || !authorization.post_sync_retention_satisfied)
@@ -2246,6 +2261,7 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
 
 ReclaimResult DurableEventOutbox::reclaim_completed_history(
         const RetirementAuthorization& authorization) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_) return ReclaimResult::RestartRequired;
     if (body_manifest_) {
         BodyCompactionStats stats;
@@ -2385,6 +2401,7 @@ ReclaimResult DurableEventOutbox::reclaim_completed_history(
 }
 
 bool DurableEventOutbox::for_each_pending(RecordVisitor visitor, void* context) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!healthy() || visitor == nullptr) return false;
     std::vector<IndexEntry> pending;
     for (std::size_t i = 0; i < index_size_; ++i) {
@@ -2408,6 +2425,7 @@ bool DurableEventOutbox::for_each_pending(RecordVisitor visitor, void* context) 
 }
 
 bool DurableEventOutbox::for_each(RecordVisitor visitor, void* context) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || visitor == nullptr) return false;
     std::uint64_t ordinal = retired_through_ + 1U;
     for (std::uint16_t segment = 0; segment < limits_.segment_count; ++segment) {
