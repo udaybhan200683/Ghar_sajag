@@ -14671,3 +14671,19 @@ No firmware build or physical run. Before live use, refresh affected source
 review evidence by the established process. Next obtain the reviewed S3
 initializer, then verify clean boot, COM4 rejoin and TC-001 under exact scope.
 GS-117 In Progress; latency paused.
+
+### GS-117 — Live Maintenance verification
+
+The Portal listener predated the Maintenance commits and served old in-memory
+HTML. Restarted the maintained Engineering service while the Portal was idle.
+Its replacement listener at http://127.0.0.1:18791/ served the current source
+digest. The launcher now flags a stale listener. Local file hashing leaves
+the independently verified expected SHA-256 field untouched.
+
+Playwright verified the live Maintenance and Motion Test navigation,
+sequence 69 evidence, maintenance controls, unavailable status and local
+hash calculation. No page or console errors. Screenshot: maintenance-live.png.
+246 Portal tests and launcher syntax passed. No firmware build or device
+operation. Source-review refresh is outstanding where applicable. Clean
+installation remains gated by the maintainer deliverable in #12366 and
+operation-specific authority. GS-117 In Progress, latency paused.
