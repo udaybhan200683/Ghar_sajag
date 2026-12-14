@@ -2330,3 +2330,40 @@ to authorize design and fixture qualification of a record-preserving
 recovery mechanism consistent with GS-D029. No firmware source change,
 target build, or physical operation. GS-117 remains In Progress and
 latency tuning stays paused.
+
+### GS-117 — GS-D029 record-preserving recovery design review
+
+Approved recovery remains limited to supported selected histories, including
+interrupted snapshot replacement and unpublished torn tails. Firmware rollback
+does not replace the selected durable history. An older receipt backup or
+truncated prefix cannot prove omitted published completions. A synthetic
+fixture retained the latest authenticated head beside older receipt bytes:
+recovery rejected the pair. The genuine older history retained its own exact
+completed and pending obligations. Focused host and ASan/UBSan checks passed.
+
+Proposed for independent review: establish a read-only reconciliation proof
+over the selected generation, original published head, complete receipt
+stream, event bodies and index, reducer checkpoint and ownership/retirement
+evidence. Verify each receipt and its exact event binding through the selected
+head, including the suffix after the first duplicate. Bind the proof to the
+whole authenticated inventory and its current device and storage epoch. Only
+consider redundant receipts for the same exact event after ruling out missing,
+conflicting or uncertain obligations. Where applicable, require original
+authenticated backend commit evidence for the exact identity and payload.
+Backend observations alone cannot replace the local event/retirement proof.
+
+A separately reviewed design could select a verified derived completion view
+while retaining the source receipts, head and bodies. Preserve exact pending
+and completed sets, require independent authorization bound to the device and
+input evidence, and require atomic publication. Before publication or after an
+unprovable interruption, leave admission closed. An older supported reader
+must either recover verified compatible state or fail closed. Qualify
+insufficient space, stale authorization, missing suffix, wrong owner/epoch,
+conflicting payload, and each publication cut in isolated fixtures before any
+proposal for physical execution. Existing access scope provides no approved
+outbox snapshot or repair operation. The design has not been approved,
+implemented or qualified; the host checks cover existing rejection behavior.
+
+No firmware build or physical operation. S3 admission and backlog recovery
+remain unverified beyond the existing closed-admission evidence. GS-117
+remains In Progress, and latency tuning stays paused.

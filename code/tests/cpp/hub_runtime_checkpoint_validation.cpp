@@ -2544,6 +2544,19 @@ void completion_overlap_recovery_test() {
     require(duplicate_reopened.recover() == OutboxRecovery::IntegrityFailure,
             "reopening cannot turn invalid published history into pending events");
 
+    // A valid older backup cannot substitute for the selected publication.
+    // Use a copy of the prefix while keeping the authenticated latest head.
+    auto missing_published_suffix = left;
+    require(missing_published_suffix.publish_completion_publication(head),
+            "fixture binds older receipt bytes to the latest published head");
+    DurableEventOutbox incomplete_reader(missing_published_suffix, crypto, key);
+    require(incomplete_reader.recover() == OutboxRecovery::IntegrityFailure,
+            "older receipt prefix cannot satisfy the selected completion head");
+    bool first_completed = false, second_completed = true;
+    require(left_writer.backend_completed(first, first_completed) && first_completed &&
+            left_writer.backend_completed(second, second_completed) && !second_completed,
+            "older valid history has its own exact completed and pending obligations");
+
     auto snapshot_stream = flash;
     DurableEventOutbox snapshot_writer(snapshot_stream, crypto, key);
     require(snapshot_writer.recover() == OutboxRecovery::Ready &&
