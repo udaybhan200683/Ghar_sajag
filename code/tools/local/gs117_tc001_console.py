@@ -2686,6 +2686,41 @@ def latest_maintenance_record(paths):
         return {}
 
 
+MAINTENANCE_DEVICES = {
+    "s3": {"port": "COM10", "device_id": "hub-e072a1d38d34"},
+    "c3": {"port": "COM4", "device_id": "c3-146393c5d158"},
+}
+
+
+def maintenance_ports():
+    from gs117_hil_authorization import IDENTITY
+
+    ports = powershell("List")
+    if isinstance(ports, dict):
+        ports = [ports]
+    return [
+        {"port": row["port"], "registered_device": next(
+            (role for role in MAINTENANCE_DEVICES
+             if row.get("serial_number") and
+             row["serial_number"] == IDENTITY[role]["serial_number"]), None)}
+        for row in ports or [] if re.fullmatch(r"COM[0-9]+", row.get("port", ""))
+    ]
+
+
+def maintenance_logs(observation):
+    evidence = observation.get("serial_evidence", {})
+    if not isinstance(evidence, dict):
+        return {}
+    # Expose bounded diagnostic summaries, not arbitrary serial transcripts.
+    patterns = {
+        "s3": r"(?:I|E|W) \(\d+\) (?:gs_outbox: GS117_DEV_OUTBOX_(?:OVERLAP|REJECT)|gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY)(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
+        "c3": r"I \(\d+\) gs_node_runtime: HIL_STATE role=c3(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
+    }
+    return {role: [line for line in evidence.get(role, [])[:80]
+                   if isinstance(line, str) and len(line) <= 1024 and re.fullmatch(pattern, line)]
+            for role, pattern in patterns.items() if isinstance(evidence.get(role), list)}
+
+
 def maintenance_status(state: Path):
     updates = state / "development-authorization/s3-app-updates"
     # Session directory names are random. Order receipts by recorded file time.
@@ -2695,13 +2730,18 @@ def maintenance_status(state: Path):
             receipts.append((path.lstat().st_mtime_ns, path))
         except OSError:
             continue
-    update = {}
+    device_updates = {}
     for _, path in sorted(receipts, reverse=True):
         candidate = latest_maintenance_record([path])
         target = candidate.get("target")
-        if isinstance(target, dict) and target.get("port") == "COM10" and target.get("device_id") == "hub-e072a1d38d34":
-            update = candidate
+        for role, identity in MAINTENANCE_DEVICES.items():
+            if role not in device_updates and isinstance(target, dict) and all(
+                target.get(key) == value for key, value in identity.items()
+            ):
+                device_updates[role] = candidate
+        if len(device_updates) == len(MAINTENANCE_DEVICES):
             break
+    update = device_updates.get("s3", {})
     observation = latest_maintenance_record(state.glob("OBSERVE-*.json"))
     captures = observation.get("serial_capture")
     s3 = captures.get("s3") if isinstance(captures, dict) else None
@@ -2709,6 +2749,11 @@ def maintenance_status(state: Path):
     selector = update.get("selector_after")
     return {
         "target": "COM10",
+        "devices": MAINTENANCE_DEVICES,
+        "firmware": {role: {key: receipt.get(key) for key in
+                     ("status", "application_readback_sha256", "session_id")}
+                     for role, receipt in device_updates.items()},
+        "logs": maintenance_logs(observation),
         "evidence": "Saved reports only. Verify live readiness through the reviewed procedure.",
         "application_update": {
             "interface": "Reviewed local application-only updater",
@@ -2793,6 +2838,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
+        elif self.path == "/api/maintenance/ports":
+            if CONTROLLER.lock.locked() or CONTROLLER.maintenance_lock.locked():
+                self.reply(409, {"error": "another_operation_is_running"})
+                return
+            try:
+                self.reply(200, {"ports": maintenance_ports()})
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                self.reply(503, {"error": type(error).__name__})
         elif self.path == "/api/maintenance":
             self.reply(200, {**maintenance_status(STATE), "current": CONTROLLER.maintenance_current,
                              "busy": CONTROLLER.maintenance_lock.locked() or CONTROLLER.lock.locked()})
@@ -2895,7 +2948,12 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section></div>
 <section id="morning-routine" hidden><h2>Morning Routine</h2><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
 <section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
-<section id="maintenance" hidden><h2>COM10 Hub maintenance</h2>
+<section id="maintenance" hidden><h2>Device maintenance</h2>
+<p><label for="maintenance-device">Device</label> <select id="maintenance-device">
+<option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node</option></select>
+<label for="maintenance-port">Port</label> <select id="maintenance-port"></select>
+<button id="maintenance-scan">Scan ports</button></p>
+<p id="maintenance-device-info"></p>
 <p id="maintenance-note" role="status"></p>
 <dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
 <dt>Serial diagnostics</dt><dd id="maintenance-serial"></dd>
@@ -2906,9 +2964,18 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <p><label for="maintenance-file">Calculate SHA-256 from a local file</label> <input id="maintenance-file" type="file" accept=".bin"><br><output id="maintenance-file-hash" for="maintenance-file"></output></p>
 <p><label for="maintenance-sha">Verified application SHA-256</label><br><input id="maintenance-sha" type="text" size="54" maxlength="64"></p>
 <div class="actions"><button id="maintenance-upgrade" disabled>Upgrade application only</button>
-<button id="maintenance-observe" disabled>Run serial diagnostics</button>
+<button id="maintenance-observe" disabled>Run bounded paired diagnostics</button>
 <button id="maintenance-refresh">Refresh saved reports</button></div>
-<p id="maintenance-operation" role="status"></p></section>
+<p id="maintenance-operation" role="status"></p>
+<h3>Saved serial diagnostics</h3>
+<p id="maintenance-log-time"></p>
+<label for="maintenance-log-role">Show</label> <select id="maintenance-log-role">
+<option value="both">Both devices</option><option value="s3">S3</option><option value="c3">C3</option></select>
+<label for="maintenance-log-filter">Filter</label> <input id="maintenance-log-filter" type="search">
+<label><input id="maintenance-autoscroll" type="checkbox" checked> Auto-scroll</label>
+<div class="actions"><button id="maintenance-log-pause">Pause display</button>
+<button id="maintenance-log-clear">Clear display</button><button id="maintenance-log-save">Save diagnostics</button></div>
+<pre id="maintenance-log" style="max-height:260px;overflow:auto"></pre></section>
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
 const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
@@ -2998,7 +3065,66 @@ byId('backlog-event').onclick=()=>post('/api/run',{operation:'motion_event_backl
 byId('run').onclick=()=>post('/api/run',{});
 byId('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});
 byId('history-filter').oninput=renderHistory;
-let maintenancePoll;
+let maintenancePoll, maintenanceReport, savedPorts=[], pausedLogs=false, clearedRun=null;
+const deviceSelect=byId('maintenance-device'), portSelect=byId('maintenance-port');
+try{if(localStorage.getItem('gs117-device')==='c3')deviceSelect.value='c3';}catch{}
+function renderDevice(){
+ if(!maintenanceReport)return;
+ const role=deviceSelect.value, device=maintenanceReport.devices[role], firmware=maintenanceReport.firmware[role];
+ const old=portSelect.value;
+ portSelect.replaceChildren(new Option(device.port+' (registered)',device.port));
+ for(const row of savedPorts)if(row.port!==device.port)
+  portSelect.add(new Option(row.port+(row.registered_device===role?' (matching USB identity)':' (unverified for selection)'),row.port));
+ if([...portSelect.options].some(option=>option.value===old))portSelect.value=old;
+ const eligible=portSelect.value===device.port;
+ byId('maintenance-device-info').textContent=[device.device_id,firmware?.application_readback_sha256,
+   eligible?'Guarded tools verify live identity at operation time.':'Port reassignment requires an updated reviewed fixture registration.',
+   role==='c3'?'C3 upgrade remains in the reviewed local updater.':null].filter(Boolean).join(' · ');
+ byId('maintenance-upgrade').disabled=role!=='s3'||!eligible||maintenanceReport.busy||!csrf;
+ byId('maintenance-observe').disabled=!eligible||maintenanceReport.busy||!csrf;
+}
+deviceSelect.onchange=()=>{portSelect.value='';renderDevice();};
+portSelect.onchange=renderDevice;
+byId('maintenance-scan').onclick=async()=>{
+ try{
+  const response=await fetch('/api/maintenance/ports',{cache:'no-store'}), data=await response.json();
+  if(!response.ok)throw Error(data.error);
+  savedPorts=data.ports;
+  renderDevice();
+ }catch(e){byId('maintenance-note').textContent='Port scan: '+e.message;}
+};
+function diagnosticText(filtered){
+ const data=maintenanceReport, role=byId('maintenance-log-role').value;
+ if(!data)return '';
+ const filter=byId('maintenance-log-filter').value.toLowerCase();
+ const lines=Object.entries(data.logs).filter(([name])=>role==='both'||name===role)
+  .flatMap(([name, rows])=>rows.map(line=>name.toUpperCase()+' '+line));
+ return (filtered?lines.filter(line=>line.toLowerCase().includes(filter)):lines).join('\\n');
+}
+function renderLogs(){
+ if(pausedLogs||!maintenanceReport)return;
+ const serial=maintenanceReport.serial_diagnostics, panel=byId('maintenance-log');
+ byId('maintenance-log-time').textContent=(formatTime(serial.completed_at,true)||'No saved capture')+
+  ' · host report completion time. Line timestamps are device uptime.';
+ panel.textContent=clearedRun===serial.run_id?'':diagnosticText(true);
+ if(byId('maintenance-autoscroll').checked)panel.scrollTop=panel.scrollHeight;
+}
+byId('maintenance-log-role').onchange=renderLogs;
+byId('maintenance-log-filter').oninput=renderLogs;
+byId('maintenance-log-pause').onclick=event=>{
+ pausedLogs=!pausedLogs;
+ event.currentTarget.textContent=pausedLogs?'Resume display':'Pause display';
+ renderLogs();
+};
+byId('maintenance-log-clear').onclick=()=>{
+ clearedRun=maintenanceReport?.serial_diagnostics.run_id;
+ byId('maintenance-log').textContent='';
+};
+byId('maintenance-log-save').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([byId('maintenance-log-time').textContent+'\\n'+diagnosticText(false)],{type:'text/plain'}));
+ const link=document.createElement('a');
+ link.href=url;link.download='gs117-serial-diagnostics.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 async function refreshMaintenance(){
  const note=byId('maintenance-note');
  try{
@@ -3006,8 +3132,9 @@ async function refreshMaintenance(){
   if(!response.ok)throw new Error('Maintenance reports unavailable');
   const data=await response.json(), update=data.application_update, serial=data.serial_diagnostics;
   note.textContent=data.evidence;
-  byId('maintenance-upgrade').disabled=data.busy||!csrf;
-  byId('maintenance-observe').disabled=data.busy||!csrf;
+  maintenanceReport=data;
+  renderDevice();
+  renderLogs();
   const op=data.current;
   byId('maintenance-operation').textContent=op?[op.operation,op.status,op.reference,op.reason].filter(Boolean).join(' · '):'';
   clearTimeout(maintenancePoll);
@@ -3031,8 +3158,9 @@ async function runMaintenance(request){
    'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Maintenance request failed');
+  try{localStorage.setItem('gs117-device',deviceSelect.value);}catch{}
   await refreshMaintenance();
- }catch(error){byId('maintenance-operation').textContent=error.message;buttons.forEach(button=>button.disabled=!csrf);}
+ }catch(error){byId('maintenance-operation').textContent=error.message;renderDevice();}
 }
 byId('maintenance-file').onchange=async event=>{
  const input=event.currentTarget, file=input.files[0], output=byId('maintenance-file-hash');

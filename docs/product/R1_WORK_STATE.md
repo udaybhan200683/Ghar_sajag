@@ -14687,3 +14687,23 @@ hash calculation. No page or console errors. Screenshot: maintenance-live.png.
 operation. Source-review refresh is outstanding where applicable. Clean
 installation remains gated by the maintainer deliverable in #12366 and
 operation-specific authority. GS-117 In Progress, latency paused.
+
+### GS-117 — Multi-device maintenance evidence
+
+Portal adds registered S3/C3 selection, historical per-device update
+identity, read-only Windows USB inventory and filtered/exportable saved
+diagnostic summaries. The live scan identified COM10 S3 and COM4 C3.
+Alternate ports are displayed for troubleshooting and remain unavailable
+for operations pending reviewed registration. The paired observer retains
+its existing bounds; display filters, pause, clear and export do not modify
+evidence. Single-device or streaming capture and stop are not supported by
+this integration. The existing C3 updater remains CLI-only and bound to its
+reviewed image and installed baseline. S3 app-only update remains guarded.
+
+248 Portal tests and JS syntax passed after correcting JS newline escaping.
+Live Playwright verified current fingerprint, device selection, saved log
+filter/export and Motion Test navigation without console errors. Screenshot
+maintenance-multi-live.png. No flash, capture, reset, firmware build or TC-001.
+Next obtain independently reviewed initializer and scoped authority per #12366,
+then validate clean startup and physical delivery. Refresh applicable source
+reviews before live device operations. GS-117 In Progress; latency paused.

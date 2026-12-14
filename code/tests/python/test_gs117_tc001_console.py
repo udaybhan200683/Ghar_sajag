@@ -4133,6 +4133,24 @@ class TC001Test(unittest.TestCase):
             self.assertEqual(controller.maintenance_current["reason"], "fixture denied")
             self.assertFalse(controller.maintenance_lock.locked())
 
+    def test_maintenance_port_scan_is_inventory_only(self):
+        from gs117_hil_authorization import IDENTITY
+        with patch.object(tc, "powershell", return_value=[
+            {"port": "COM12", "serial_number": IDENTITY["s3"]["serial_number"]},
+            {"port": "COM10", "serial_number": "wrong device"},
+        ]) as inventory:
+            self.assertEqual(tc.maintenance_ports(), [
+                {"port": "COM12", "registered_device": "s3"},
+                {"port": "COM10", "registered_device": None},
+            ])
+            inventory.assert_called_once_with("List")
+
+    def test_maintenance_log_projection_rejects_unstructured_text(self):
+        approved = "E (50) gs_outbox: GS117_DEV_OUTBOX_OVERLAP origin=earlier_receipt"
+        self.assertEqual(tc.maintenance_logs({"serial_evidence": {"s3": [
+            approved, approved + " private transcript", "random output",
+        ]}}), {"s3": [approved]})
+
     def test_maintenance_is_read_only_and_reports_saved_com10_evidence(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
