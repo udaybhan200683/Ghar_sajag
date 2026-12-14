@@ -2614,6 +2614,80 @@ class Controller:
 CONTROLLER = Controller()
 
 
+def latest_maintenance_record(paths):
+    """Read the newest saved report only, without opening a device."""
+    path = max(paths, default=None)
+    if path is None:
+        return {}
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                return {}
+            payload = source.read(1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            return {}
+        record = json.loads(payload)
+        return record if isinstance(record, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def maintenance_status(state: Path):
+    updates = state / "development-authorization/s3-app-updates"
+    # Session directory names are random. Order receipts by recorded file time.
+    receipts = []
+    for path in updates.glob("s3-app-update-*/update-result.json"):
+        try:
+            receipts.append((path.lstat().st_mtime_ns, path))
+        except OSError:
+            continue
+    update = {}
+    for _, path in sorted(receipts, reverse=True):
+        candidate = latest_maintenance_record([path])
+        target = candidate.get("target")
+        if isinstance(target, dict) and target.get("port") == "COM10" and target.get("device_id") == "hub-e072a1d38d34":
+            update = candidate
+            break
+    observation = latest_maintenance_record(state.glob("OBSERVE-*.json"))
+    captures = observation.get("serial_capture")
+    s3 = captures.get("s3") if isinstance(captures, dict) else None
+    byte_count = s3.get("bytes_read") if isinstance(s3, dict) else None
+    selector = update.get("selector_after")
+    return {
+        "target": "COM10",
+        "evidence": "Saved reports only. Verify live readiness through the reviewed procedure.",
+        "application_update": {
+            "interface": "Reviewed local application-only updater",
+            "last_result": update.get("status", "NOT_RECORDED"),
+            "session_id": update.get("session_id"),
+            "readback_sha256": update.get("application_readback_sha256"),
+            "protected_regions_unchanged": update.get("protected_regions_unchanged"),
+            "slot": selector.get("slot") if isinstance(selector, dict) else None,
+            "sequence": selector.get("seq") if isinstance(selector, dict) else None,
+        },
+        "serial_diagnostics": {
+            "interface": "Reviewed local Engineering observer",
+            "last_result": observation.get("overall", "NOT_RECORDED"),
+            "run_id": observation.get("run_id"),
+            "completed_at": observation.get("completed_at"),
+            "s3_bytes_captured": byte_count,
+            "identity": observation.get("stages", {}).get("identity")
+                if isinstance(observation.get("stages"), dict) else None,
+            "s3_fixture_status": observation.get("stages", {}).get("s3_fixture_status")
+                if isinstance(observation.get("stages"), dict) else None,
+        },
+        "clean_install": {
+            "status": "UNAVAILABLE",
+            "reason": "Requires an independently reviewed S3 initialization procedure and operation-specific authorization.",
+        },
+        "recommissioning": {
+            "status": "UNAVAILABLE",
+            "reason": "Requires a qualified S3 commissioning procedure that preserves existing COM4 data and binding obligations.",
+        },
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         return  # no request bodies, credentials or query strings in logs
@@ -2665,6 +2739,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
+        elif self.path == "/api/maintenance":
+            self.reply(200, maintenance_status(STATE))
         elif self.path == "/api/progress":
             self.reply(200, {"current": CONTROLLER.current, "running": CONTROLLER.lock.locked()})
         elif self.path == "/api/status":
@@ -2750,12 +2826,19 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 :root{font:15px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(1.35rem,4vw,2rem);margin:.3rem 0 1rem}h2{font-size:1.15rem;margin-top:0}nav,.actions,.metrics{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #cbd5e1;background:white;color:#1e293b;padding:.65rem .85rem;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}button.primary,nav button[aria-pressed=true]{background:#2563eb;color:white;border-color:#2563eb}button:not(:disabled):hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.card,section{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:14px}.grid>section{min-width:0}.badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#e2e8f0;font-size:.82rem;font-weight:700}.pass{color:#166534;background:#dcfce7}.fail{color:#991b1b;background:#fee2e2}.pending{color:#92400e;background:#fef3c7}.readiness-row,.pipeline summary{display:flex;justify-content:space-between;gap:8px;align-items:center}.readiness-row,.pipeline details{padding:6px 0;border-bottom:1px solid #e2e8f0}details{margin:.5rem 0}summary{cursor:pointer}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:.8rem}small,.muted{color:#475569}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8f0}.scroll{overflow:auto}img{max-width:100%}[hidden]{display:none!important}@media(max-width:700px){body{padding:12px}.grid{grid-template-columns:1fr}}
 </style>
 <header><h1>Ghar Sajag — Engineering Validation Portal</h1><span class="badge pending">TEST_ONLY</span></header>
-<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button></nav>
+<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Motion Test</button><button data-tab="morning-routine" aria-pressed="false">Morning Routine</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="maintenance" aria-pressed="false">Maintenance</button></nav>
 <div class="grid" id="motion">
 <section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><div class="actions"><button id="single-event" class="primary" disabled>Run Bedroom Motion Test</button><button id="backlog-event" disabled>Run motion with backlog</button><button id="run" disabled>Run five-event campaign</button></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests.</p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details></section>
 <section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div></section></div>
 <section id="morning-routine" hidden><h2>Morning Routine</h2><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><button id="morning-run">Run Morning Routine</button><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><h3>Previous attempts</h3><div id="morning-history"></div></section>
 <section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
+<section id="maintenance" hidden><h2>COM10 Hub maintenance</h2>
+<p id="maintenance-note" role="status"></p>
+<dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
+<dt>Serial diagnostics</dt><dd id="maintenance-serial"></dd>
+<dt>Clean installation</dt><dd id="maintenance-clean"></dd>
+<dt>Recommissioning</dt><dd id="maintenance-rejoin"></dd></dl>
+<button id="maintenance-refresh">Refresh saved reports</button></section>
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
 const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
@@ -2845,11 +2928,30 @@ byId('backlog-event').onclick=()=>post('/api/run',{operation:'motion_event_backl
 byId('run').onclick=()=>post('/api/run',{});
 byId('morning-run').onclick=()=>post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});
 byId('history-filter').oninput=renderHistory;
+async function refreshMaintenance(){
+ const note=byId('maintenance-note');
+ try{
+  const response=await fetch('/api/maintenance',{cache:'no-store'});
+  if(!response.ok)throw new Error('Maintenance reports unavailable');
+  const data=await response.json(), update=data.application_update, serial=data.serial_diagnostics;
+  note.textContent=data.evidence;
+  byId('maintenance-update').textContent=[update.interface,update.last_result,update.session_id,
+    update.sequence==null?null:'OTA'+update.slot+' · sequence '+update.sequence,
+    update.readback_sha256,update.protected_regions_unchanged===true?'Protected regions verified unchanged':null].filter(Boolean).join(' · ');
+  byId('maintenance-serial').textContent=[serial.interface,serial.last_result,serial.run_id,
+    formatTime(serial.completed_at,true),serial.s3_bytes_captured==null?null:serial.s3_bytes_captured+' S3 bytes',
+    serial.identity?'Identity '+serial.identity:null,serial.s3_fixture_status?'Fixture '+serial.s3_fixture_status:null].filter(Boolean).join(' · ');
+  byId('maintenance-clean').textContent=data.clean_install.status+' · '+data.clean_install.reason;
+  byId('maintenance-rejoin').textContent=data.recommissioning.status+' · '+data.recommissioning.reason;
+ }catch(error){note.textContent=error.message;}
+}
+byId('maintenance-refresh').onclick=refreshMaintenance;
 document.addEventListener('click',event=>{
  const button=event.target.closest('button');
  if(!button)return;
  if(button.dataset.tab){
   document.querySelectorAll('[data-tab]').forEach(tab=>{const active=tab===button;tab.setAttribute('aria-pressed',String(active));byId(tab.dataset.tab).hidden=!active;});
+  if(button.dataset.tab==='maintenance')refreshMaintenance();
  }else if(button.dataset.history){selectedHistory=selectedHistory===button.dataset.history?null:button.dataset.history;renderHistory();}
  else if(button.dataset.verifyRun)post('/api/verify-android',{operation:'verify_android_event',run_id:button.dataset.verifyRun});
 });

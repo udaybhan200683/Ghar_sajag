@@ -2503,3 +2503,23 @@ erase and reprovisioning denial remains binding. Prior component PASS
 evidence carries forward. Integrated fixture validation is blocked until
 the procedure is supplied. No new build or physical operation. GS-117
 remains In Progress, and latency tuning stays paused.
+
+### GS-117 — Engineering Portal maintenance
+
+The local Portal Maintenance tab and GET /api/maintenance show saved COM10
+application-update receipts and bounded serial observation summaries. Evidence
+is historical and does not imply live readiness. The page refreshes reports
+without opening serial ports or invoking the updater. Operators continue to
+use the reviewed local Espressif updater and observer for actual operations.
+No extra GUI, AI runtime, or maintenance write endpoint is required.
+Clean installation and recommissioning remain unavailable pending the
+maintainer deliverable in #12366 and independent review and scoped authority.
+
+245 Portal tests passed, including loopback authorization and read-only
+maintenance reporting. Python compilation and embedded JavaScript syntax
+checks passed. Local saved evidence showed sequence 69 and observation
+OBSERVE-20261214T050946-0df0f16e. No firmware build or hardware operation.
+The controller and test files are reviewed inputs to some protected workflows.
+Refresh any affected source-review evidence through the maintained process
+before live use. No authorization records were changed. Functional acceptance
+remains pending and latency tuning paused.

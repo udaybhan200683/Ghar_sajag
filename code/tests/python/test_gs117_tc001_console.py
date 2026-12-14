@@ -4102,6 +4102,54 @@ class TC001Test(unittest.TestCase):
                      "node_enrollment_generation": 1})
         self.assertEqual(report["stages"]["caregiver_api"]["status"], "FAIL")
 
+    def test_maintenance_is_read_only_and_reports_saved_com10_evidence(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_address[1]}/api/maintenance"
+        headers = {"Host": "127.0.0.1:18791"}
+        try:
+            with tempfile.TemporaryDirectory() as directory, patch.object(
+                tc.CONTROLLER, "observe_once"
+            ) as observe, patch.object(tc, "s3_application_update_once") as update:
+                state = Path(directory)
+                results = state / "development-authorization/s3-app-updates"
+                for session, port in (("a", "COM10"), ("z", "COM4")):
+                    receipt = results / f"s3-app-update-{session}" / "update-result.json"
+                    receipt.parent.mkdir(parents=True)
+                    receipt.write_text(json.dumps({
+                        "target": {"port": port, "device_id": "hub-e072a1d38d34"},
+                        "session_id": session, "selector_after": {"slot": 0, "seq": 69},
+                        "protected_region_sha256": {"nvs": "private"},
+                    }))
+                (state / "OBSERVE-20261214T050946-0df0f16e.json").write_text(json.dumps({
+                    "overall": "BLOCKED", "serial_capture": {"s3": {"bytes_read": 5808}},
+                    "serial_evidence": {"s3": ["private transcript"]},
+                }))
+                with patch.object(tc, "STATE", state):
+                    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=3) as response:
+                        report = json.load(response)
+                    self.assertEqual(report["application_update"]["session_id"], "a")
+                    self.assertEqual(report["application_update"]["sequence"], 69)
+                    self.assertEqual(report["serial_diagnostics"]["s3_bytes_captured"], 5808)
+                    self.assertNotIn("private", json.dumps(report))
+                    for operation in ("clean_install", "recommissioning", "application_update"):
+                        request = urllib.request.Request(url, data=json.dumps({"operation": operation}).encode(),
+                            headers={**headers, "Origin": tc.ORIGIN, "X-CSRF-Token": tc.CONTROLLER.csrf,
+                                     "Content-Type": "application/json"})
+                        with self.assertRaises(urllib.error.HTTPError) as rejected:
+                            urllib.request.urlopen(request, timeout=3)
+                        self.assertEqual(rejected.exception.code, 404)
+                        rejected.exception.close()
+                    for operation in ("clean_install", "recommissioning"):
+                        self.assertEqual(report[operation]["status"], "UNAVAILABLE")
+                observe.assert_not_called()
+                update.assert_not_called()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_loopback_console_rejects_cross_origin_and_missing_csrf(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
