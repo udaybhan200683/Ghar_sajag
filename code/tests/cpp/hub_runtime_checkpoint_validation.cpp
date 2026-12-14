@@ -2526,6 +2526,23 @@ void completion_overlap_recovery_test() {
     DurableEventOutbox duplicate_reader(duplicate, crypto, key);
     require(duplicate_reader.recover() == OutboxRecovery::IntegrityFailure,
             "two published receipts for one event fail closed");
+    RetirementAuthorization blocked_authority;
+    require(duplicate_reader.reclaim_completion_metadata(blocked_authority) ==
+                ReclaimResult::RestartRequired &&
+            !duplicate_reader.mark_backend_completed(second),
+            "a faulted receipt stream cannot be reclaimed or advanced");
+    Bytes observed_head, observed_suffix(suffix.size());
+    std::uint32_t duplicate_bytes = 0;
+    require(duplicate.completion_size(found, duplicate_bytes) && found &&
+            duplicate_bytes == offset + suffix.size() &&
+            duplicate.read_completion(offset, observed_suffix.data(), observed_suffix.size(), actual) &&
+            actual == suffix.size() && observed_suffix == suffix &&
+            duplicate.read_completion_publication(observed_head, found) && found &&
+            observed_head == head,
+            "rejected history retains its receipt tail and authenticated head");
+    DurableEventOutbox duplicate_reopened(duplicate, crypto, key);
+    require(duplicate_reopened.recover() == OutboxRecovery::IntegrityFailure,
+            "reopening cannot turn invalid published history into pending events");
 
     auto snapshot_stream = flash;
     DurableEventOutbox snapshot_writer(snapshot_stream, crypto, key);

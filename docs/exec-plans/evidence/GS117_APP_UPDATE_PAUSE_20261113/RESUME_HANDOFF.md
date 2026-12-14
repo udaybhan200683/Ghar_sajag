@@ -2305,3 +2305,28 @@ remains closed at the last observation; backlog retirement is unverified.
 Next define and validate an evidence-preserving recovery procedure in
 isolated fixtures against the storage contract before proposing device
 changes. Functional recovery remains first, latency paused.
+
+### GS-117 — Non-destructive recovery assessment
+
+GS-D029 permits crash-consistent recovery of the selected durable state
+and requires failing closed when trustworthy recovery is unavailable.
+The existing path can validate and resume an interrupted completion-log
+replacement backed by an authenticated lifecycle snapshot. It can also
+recover an unpublished torn tail after validating the published head.
+Neither path covers the field duplicate at receipt 446 inside the
+published range through 524. Metadata reclamation first requires valid
+recovery, and application rollback supplies no prior valid data state.
+
+Extended the isolated overlap fixture to verify that failed recovery
+blocks completion publication and reclamation, preserves the receipt
+tail and authenticated head byte-for-byte, and rejects again after
+reopening. The incremental completion suite passed in normal and
+ASan/UBSan builds, including six valid crash cuts preserving exact
+completed and pending event obligations and idempotent retry.
+
+No supported in-place recovery for the field history was established.
+Preserve the existing storage and receipts. The next decision is whether
+to authorize design and fixture qualification of a record-preserving
+recovery mechanism consistent with GS-D029. No firmware source change,
+target build, or physical operation. GS-117 remains In Progress and
+latency tuning stays paused.
