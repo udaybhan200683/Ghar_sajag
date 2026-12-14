@@ -14508,3 +14508,28 @@ recorded. No implementation, tests, build or hardware action was performed.
 Next obtain independent storage/runtime and security dispositions and the
 applicable owner decision before implementation. GS-117 remains In Progress;
 functional recovery is unverified and latency tuning remains paused.
+
+### GS-117 — COM10 clean Engineering setup decision
+
+Jira #12361 authorizes discarding this Hub's test-event data and supersedes
+recovery of that dataset as the active task. Historical evidence and
+GS-D029 commercial recovery requirements remain applicable.
+
+The maintained operation status reports NOT_AUTHORIZED with
+procedure_not_in_recorded_scope for both test_data_erase and
+development_reprovision. The recorded scope includes protected_gs40_bootstrap.
+The maintained session requires verified recovery artifacts and pre-erase
+evidence for test-data erase. No reviewed runnable COM10 reset executor was
+identified. App-only updates preserve the failing storage, and an isolated
+storage erase against the existing identity is not a supported fresh
+installation. A full reset also affects Home binding, keys and enrollment,
+so its exact scope and recommissioning plan require review.
+
+Verified existing image 9159e5c7 and matching ELF ffc9c081 locally. Last
+verified installation remains OTA0 sequence 69, with admission closed.
+No hardware operation, erase, build or fresh event test was performed.
+Next obtain the reviewed COM10 procedure and active operation-specific
+scope for the exact reset and recommissioning steps, then run startup and
+TC-001 through automatic Android presentation. A clean start cannot verify
+prior backlog delivery or commercial non-destructive recovery.
+GS-117 remains In Progress. Latency work stays paused.
