@@ -23,8 +23,10 @@
 #include "cloud_sync/cloud_sync.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -285,7 +287,8 @@ private:
                                const std::string& source_event_key,
                                const CloudAuthorityBinding* authority);
     storage::RuntimeStateStore* runtime_state_{nullptr};
-    bool checkpoint_fault_{false};
+    std::atomic<bool> checkpoint_fault_{false};
+    mutable std::mutex replay_gate_mutex_;
     bool replay_fence_ready_{false};
     durable::RetirementSnapshot replay_snapshot_{};
     durable::RetirementSnapshotReference replay_reference_{};
@@ -311,7 +314,7 @@ private:
     std::vector<HubRuleDecisionIntent> pending_rule_decisions_;
     bool state_applied_{false};
     bool journal_replayed_{false};
-    bool replay_fence_fault_{false};
+    std::atomic<bool> replay_fence_fault_{false};
     durable::HubDurabilityOwner* durability_owner_{nullptr};
 };
 

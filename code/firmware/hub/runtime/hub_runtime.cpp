@@ -275,23 +275,26 @@ void HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
 }
 
 bool HubRuntime::durable_admission_open() const {
-    if (checkpoint_fault_ || replay_fence_fault_ ||
-        (runtime_state_ && !runtime_state_->healthy())) return false;
-    if (durability_owner_ == nullptr) return true;
-    const auto* recovered = durability_owner_->recovery_state();
-    if (recovered != nullptr && recovered->checkpoint.report_snapshot &&
-        !replay_fence_ready_) return false;
-    if (replay_fence_ready_ && (recovered == nullptr ||
-        !recovered->checkpoint.report_snapshot ||
-        recovered->checkpoint.report_snapshot->bank != replay_reference_.bank ||
-        recovered->checkpoint.report_snapshot->generation != replay_reference_.generation ||
-        recovered->checkpoint.report_snapshot->digest != replay_reference_.digest)) return false;
-    const auto epoch = durability_owner_->epoch();
-    return durability_owner_->state() == durable::DurabilityOwnerState::Ready &&
-           epoch.has_value() && *epoch != 0 &&
-           durability_owner_->durable_store() != nullptr &&
-           durability_owner_->retirement_repository() != nullptr &&
-           journal_.persistent();
+    if (runtime_state_ && !runtime_state_->healthy()) return false;
+    {
+        const std::lock_guard<std::mutex> lock(replay_gate_mutex_);
+        if (checkpoint_fault_ || replay_fence_fault_) return false;
+        if (durability_owner_ == nullptr) return true;
+        const auto* recovered = durability_owner_->recovery_state();
+        if (recovered != nullptr && recovered->checkpoint.report_snapshot &&
+            !replay_fence_ready_) return false;
+        if (replay_fence_ready_ && (recovered == nullptr ||
+            !recovered->checkpoint.report_snapshot ||
+            recovered->checkpoint.report_snapshot->bank != replay_reference_.bank ||
+            recovered->checkpoint.report_snapshot->generation != replay_reference_.generation ||
+            recovered->checkpoint.report_snapshot->digest != replay_reference_.digest)) return false;
+        const auto epoch = durability_owner_->epoch();
+        if (durability_owner_->state() != durable::DurabilityOwnerState::Ready ||
+            !epoch.has_value() || *epoch == 0 ||
+            durability_owner_->durable_store() == nullptr ||
+            durability_owner_->retirement_repository() == nullptr) return false;
+    }
+    return journal_.persistent();
 }
 
 bool HubRuntime::bind_replay_fence(const durable::RetirementSnapshot& snapshot,
@@ -307,8 +310,8 @@ ReplayFenceBindResult HubRuntime::bind_replay_fence_diagnostic(
         std::uint32_t storage_epoch,
         const durable::RetirementSnapshotReference& reference,
         storage::DurableEventOutbox& outbox) {
-    const auto* recovered = durability_owner_ ? durability_owner_->recovery_state() : nullptr;
     const auto fail = [this](ReplayFenceBindResult result) {
+        const std::lock_guard<std::mutex> lock(replay_gate_mutex_);
         replay_fence_fault_ = true;
         replay_fence_ready_ = false;
         return result;
@@ -323,13 +326,22 @@ ReplayFenceBindResult HubRuntime::bind_replay_fence_diagnostic(
         return fail(ReplayFenceBindResult::SnapshotGenerationMismatch);
     if (!outbox.replay_fence_matches(storage_epoch, reference))
         return fail(ReplayFenceBindResult::OutboxFenceMismatch);
+
+    // Reclamation callbacks may hold the outbox lock. Do not acquire it from
+    // inside the replay gate.
+    std::unique_lock<std::mutex> lock(replay_gate_mutex_);
+    const auto* recovered = durability_owner_ ? durability_owner_->recovery_state() : nullptr;
     if (durability_owner_ != nullptr) {
-        if (recovered == nullptr || !recovered->checkpoint.report_snapshot)
+        if (recovered == nullptr || !recovered->checkpoint.report_snapshot) {
+            lock.unlock();
             return fail(ReplayFenceBindResult::SelectedCheckpointMissing);
+        }
         if (recovered->checkpoint.report_snapshot->bank != reference.bank ||
             recovered->checkpoint.report_snapshot->generation != reference.generation ||
-            recovered->checkpoint.report_snapshot->digest != reference.digest)
+            recovered->checkpoint.report_snapshot->digest != reference.digest) {
+            lock.unlock();
             return fail(ReplayFenceBindResult::SelectedCheckpointMismatch);
+        }
     }
     replay_snapshot_ = snapshot;
     replay_reference_ = reference;
@@ -394,6 +406,7 @@ ReplayFenceReconcileResult HubRuntime::reconcile_replay_fence(
         storage::DurableEventOutbox& outbox) {
     durable::RecoveryState selected_state;
     if (durability_owner_) {
+        const std::lock_guard<std::mutex> lock(replay_gate_mutex_);
         if (durability_owner_->durable_store() != &durable_store ||
             durability_owner_->epoch() != storage_epoch) {
             replay_fence_fault_ = true;

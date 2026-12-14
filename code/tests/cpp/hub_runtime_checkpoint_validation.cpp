@@ -175,6 +175,7 @@ using gs::hub::storage::RuntimeStateStore;
 class FaultableBlobStore final : public gs::hub::durable::BlobStore {
 public:
     bool read(const std::string& key, Bytes& value, bool& found) override {
+        if (before_read) before_read();
         if (fail_all_reads || (fail_retirement_reads && key.rfind("ret", 0) == 0))
             return false;
         return backing.read(key, value, found);
@@ -189,6 +190,7 @@ public:
         return backing.erase_if_equals(key, value);
     }
     gs::hub::durable::MemoryBlobStore backing;
+    std::function<void()> before_read;
     bool fail_all_reads{false};
     bool fail_retirement_reads{false};
 };
@@ -316,10 +318,35 @@ void fresh_owner_report_reconcile_test() {
             runtime.durable_admission_open(),
             "first in-boot report refreshes selected owner before fence binding");
     blobs.fail_all_reads = true;
-    const auto failed = runtime.reconcile_replay_fence(
-        *durable_store, *repository, state, 1, outbox);
+    std::promise<void> refresh_started, resume_refresh, reader_started;
+    auto started = refresh_started.get_future();
+    auto resume = resume_refresh.get_future();
+    std::once_flag pause_first_read;
+    blobs.before_read = [&] {
+        std::call_once(pause_first_read, [&] {
+            refresh_started.set_value();
+            resume.wait();
+        });
+    };
+    auto reconciliation = std::async(std::launch::async, [&] {
+        return runtime.reconcile_replay_fence(*durable_store, *repository, state, 1, outbox);
+    });
+    if (started.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+        resume_refresh.set_value();
+        require(false, "owner reaches selected checkpoint refresh");
+    }
+    auto reader = std::async(std::launch::async, [&] {
+        reader_started.set_value();
+        return runtime.durable_admission_open();
+    });
+    reader_started.get_future().wait();
+    const bool reader_waited = reader.wait_for(std::chrono::milliseconds(100)) ==
+        std::future_status::timeout;
+    resume_refresh.set_value();
+    const auto failed = reconciliation.get();
+    blobs.before_read = {};
     require(failed.stage == gs::hub::ReplayFenceReconcileStage::SelectedStateReload &&
-            !runtime.durable_admission_open(),
+            !reader.get() && reader_waited && !runtime.durable_admission_open(),
             "failed selected checkpoint refresh closes admission");
 }
 

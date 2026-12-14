@@ -14356,3 +14356,41 @@ Retain existing security requirements, historical evidence and
 unrelated working-tree modifications. GS-117 remains In Progress.
 Functional recovery remains the immediate priority. Latency tuning
 and under-10-second acceptance remain pending.
+
+### 2026-12-14 — Cross-store runtime ownership review
+
+Reconciled Jira #12352 and verified the canonical worktree and remote at
+`0b8ab9b838e6fb711dbed8153975eb9c60c9e191` before edits. The S3 worker's
+durable event request reads HubRuntime admission while the owner refreshes
+HubDurabilityOwner's cached selected checkpoint and binds the replay fence.
+Store-local mutexes do not protect that shared state. NodeHealth and rule
+decisions on the scheduled worker use snapshots prepared by the owner.
+
+The admission reader, selected checkpoint refresh and fence binding now
+share a mutex. Runtime fault flags are atomic. Runtime store health is checked
+before acquiring that mutex and journal/outbox health after releasing it.
+Fence binding checks the outbox before taking the admission mutex. HTTPS
+remains outside storage locks. A host fixture pauses checkpoint refresh on a
+storage read, then verifies the concurrent admission reader waits and sees
+the failed refresh leave admission closed.
+
+This source defect does not establish the producer of the existing persisted
+completion overlap. Outbox recovery integrity rules remain in force. No
+device work, persistent-state operations or motion stimulus were performed.
+Next, in a separate authorized hardware milestone, capture the existing
+completion-origin marker and distinguish snapshot overlap from an earlier
+receipt. Continue runtime recovery before retained-event and latency
+acceptance. GS-117 remains In Progress.
+
+Validation: full host checkpoint/replay/exact-identity/crash-boundary suite
+passed in the normal and ASan/UBSan builds. Canonical ESP32-S3 Engineering
+build and partition check passed. Build `20261214T044949Z-25594-YxPYvQ/build`,
+app 2,324,624 bytes, SHA-256
+`9159e5c72c2506a533119c9efc32fb5af6be53f8254ea6cb4fd15805839bd021`.
+ELF SHA-256
+`ffc9c08100a7a8e506e757b10ca44cefdeb688aa517b4d6f23249c282dead55f`.
+Build only. Target scheduling, contention and functional acceptance were
+not measured. Identity compaction remains disabled for this target. Enabling
+it requires a separate review of callback lock ordering because compaction
+can call journal lookup under the identity-store lock, and reclamation can
+consult identity evidence under the outbox lock.
