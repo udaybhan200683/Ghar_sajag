@@ -2189,3 +2189,41 @@ Next isolate whether the rejected exact entry was snapshot-completed or
 completed by a preceding log record. Validate the corresponding producer
 transition before changing recovery or deploying. Runtime, retained-event
 and latency acceptance remain open.
+
+
+### 2026-12-14 — Interrupted-session validation checkpoint
+
+Source commit: 63af5ec310773ce70a40fd373416bd0b45470ff6.
+Branch: feature/r1-commercial-baseline.
+Local and actual remote HEAD matched after successful push.
+Jira: GS-117 comment 12351.
+
+The interrupted Codex session's three source changes were reviewed,
+validated using existing logs, selectively committed and pushed.
+
+Validation evidence:
+- Initial host compilation: FAIL, subsequently corrected.
+- Resumed incremental completion suite: PASS.
+- Completion versus reclamation regression: PASS.
+- Completion versus event insertion regression: PASS.
+- Focused ASan/UBSan insertion regression: PASS.
+- S3 Engineering build and partition checks: PASS.
+- Git diff whitespace checks: PASS.
+
+Build: 20261214T032312Z-11686-nKTZWH/build.
+Application SHA-256:
+d7825d85ae9f638ede03c26570bc4325613c79aa7e5145041aa6e41b9957e77d
+Application size: 2324496 bytes.
+Deployment status: BUILD_ONLY.
+
+Source timestamps support artifact provenance but do not conclusively
+establish it. Existing integrity rejection remains unchanged.
+Physical runtime recovery and field root cause remain unverified.
+
+The recurring Codex safety-check interruptions have been reported
+through in-product feedback, GitHub and OpenAI Support.
+
+Retain existing security requirements, historical evidence and
+unrelated working-tree modifications. GS-117 remains In Progress.
+Functional recovery remains the immediate priority. Latency tuning
+and under-10-second acceptance remain pending.
