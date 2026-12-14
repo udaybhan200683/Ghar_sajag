@@ -4133,6 +4133,42 @@ class TC001Test(unittest.TestCase):
             self.assertEqual(controller.maintenance_current["reason"], "fixture denied")
             self.assertFalse(controller.maintenance_lock.locked())
 
+    def test_maintenance_s3_image_inventory_is_read_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "build-root"
+            self.assertEqual(tc.maintenance_s3_images(root), [])
+            run = root / "engineering/20261214T120000Z-1234-AbCdEf/build"
+            run.mkdir(parents=True)
+            image = run / "gs_r1_s3_hub.bin"
+            image.write_bytes(b"sample image")
+            (run / "bootloader.bin").write_bytes(b"not an app")
+            release = root / "release/20261214T120000Z-1234-AbCdEf/build"
+            release.mkdir(parents=True)
+            (release / image.name).write_bytes(b"release")
+            linked = root / "engineering/20261214T130000Z-1234-GhIjKl"
+            linked.symlink_to(run.parent, target_is_directory=True)
+            invalid = root / "engineering/20261214T140000Z-1234-MnOpQr/build"
+            invalid.mkdir(parents=True)
+            (invalid / image.name).symlink_to(image)
+            oversized = root / "engineering/20261214T150000Z-1234-StUvWx/build"
+            oversized.mkdir(parents=True)
+            with (oversized / image.name).open("wb") as stream:
+                stream.truncate(4 * 1024 * 1024 + 1)
+            older_named_run = root / "engineering/20261213T110000Z-1234-XyZaBc/build"
+            older_named_run.mkdir(parents=True)
+            newer_image = older_named_run / image.name
+            newer_image.write_bytes(b"new image")
+            os.utime(image, (1797240000, 1797240000))
+            os.utime(newer_image, (1797243600, 1797243600))
+            inventory = tc.maintenance_s3_images(root)
+            self.assertEqual(inventory, [
+                {"path": str(newer_image), "run": older_named_run.parent.name, "bytes": 9,
+                 "modified_at": datetime.fromtimestamp(1797243600, timezone.utc).isoformat()},
+                {"path": str(image), "run": run.parent.name, "bytes": 12,
+                 "modified_at": datetime.fromtimestamp(1797240000, timezone.utc).isoformat()},
+            ])
+            self.assertEqual(image.read_bytes(), b"sample image")
+
     def test_maintenance_port_scan_is_inventory_only(self):
         from gs117_hil_authorization import IDENTITY
         with patch.object(tc, "powershell", return_value=[

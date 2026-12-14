@@ -2692,6 +2692,40 @@ MAINTENANCE_DEVICES = {
 }
 
 
+def maintenance_s3_images(build_root: Path):
+    """List existing canonical Engineering application artifacts; never open a device."""
+    engineering = build_root / "engineering"
+    try:
+        if build_root.is_symlink() or engineering.is_symlink():
+            return []
+        if not stat.S_ISDIR(engineering.lstat().st_mode):
+            return []
+        runs = list(engineering.iterdir())
+    except OSError:
+        return []
+    images = []
+    for run in runs:
+        if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]+", run.name):
+            continue
+        build = run / "build"
+        image = build / "gs_r1_s3_hub.bin"
+        try:
+            if not stat.S_ISDIR(run.lstat().st_mode) or not stat.S_ISDIR(build.lstat().st_mode):
+                continue
+            info = image.lstat()
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 4 * 1024 * 1024:
+                continue
+        except OSError:
+            continue
+        images.append((info.st_mtime_ns, run.name, {
+            "path": str(image.absolute()), "run": run.name, "bytes": info.st_size,
+            "modified_at": datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat(),
+        }))
+    # Sort actual artifact timestamps before applying the inventory cap.
+    images.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    return [row[2] for row in images[:100]]
+
+
 def maintenance_ports():
     from gs117_hil_authorization import IDENTITY
 
@@ -2786,6 +2820,12 @@ def maintenance_status(state: Path):
     }
 
 
+from gs180_firmware_build import BuildManager
+
+BUILD_MANAGER = BuildManager(ROOT, STATE / "firmware-builds",
+                             Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         return  # no request bodies, credentials or query strings in logs
@@ -2838,6 +2878,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
+        elif self.path == "/api/build/revisions":
+            try:
+                self.reply(200, BUILD_MANAGER.revisions())
+            except (OSError, ValueError, subprocess.SubprocessError):
+                self.reply(503, {"error": "Canonical Git revision inventory unavailable"})
+        elif self.path == "/api/build/status":
+            self.reply(200, BUILD_MANAGER.status())
+        elif self.path == "/api/maintenance/s3-images":
+            # Inventory only; an entry does not attest build provenance or deployment eligibility.
+            build_root = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
+            self.reply(200, {"images": maintenance_s3_images(build_root)})
         elif self.path == "/api/maintenance/ports":
             if CONTROLLER.lock.locked() or CONTROLLER.maintenance_lock.locked():
                 self.reply(409, {"error": "another_operation_is_running"})
@@ -2898,6 +2949,14 @@ class Handler(BaseHTTPRequestHandler):
                                                     "clock_source": "browser_wall_clock"}}
             except ValueError:
                 pass
+        if self.path == "/api/build/start":
+            try:
+                report = BUILD_MANAGER.start(request, CONTROLLER.lock, CONTROLLER.maintenance_lock)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                self.reply(400, {"error": str(error) if isinstance(error, ValueError) else type(error).__name__})
+                return
+            self.reply(202 if report else 409, report or {"error": "another_operation_is_running"})
+            return
         if self.path == "/api/maintenance/run" and isinstance(request, dict):
             try:
                 report = CONTROLLER.start_maintenance(request)
@@ -2953,8 +3012,32 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 .flash-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}.flash-heading h2{margin:0 0 4px}.flash-heading p{margin:0}.flash-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.flash-panel{border:1px solid #dbe3ee;border-radius:12px;padding:16px;min-width:0}.flash-panel h3{font-size:1rem;margin:0 0 14px}.flash-field{display:flex;flex-direction:column;gap:5px;margin:0 0 12px;min-width:0}.flash-field label{font-weight:650;font-size:.88rem}.flash-field input,.flash-field select,.flash-toolbar input[type=search],.flash-toolbar select{box-sizing:border-box;width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:9px 10px;background:#fff;color:inherit;font:inherit}.flash-field output,.flash-device-info,.flash-evidence dd{overflow-wrap:anywhere}.flash-device-info{font-size:.84rem;color:#475569;margin:12px 0 0}.flash-evidence{border:1px solid #dbe3ee;border-radius:10px;padding:12px;margin:14px 0}.flash-evidence dt{font-weight:650;margin-top:10px}.flash-evidence dd{margin:4px 0 10px;color:#475569;font-size:.86rem}.flash-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}.flash-toolbar select,.flash-toolbar input[type=search]{width:auto;max-width:100%}.flash-log{background:#111827;color:#dbeafe;border-radius:10px;padding:14px;min-height:90px;max-height:320px;overflow:auto}.flash-notice{background:#f8fafc;border-left:3px solid #94a3b8;padding:10px 12px;font-size:.9rem;color:#475569}.flash-operation{overflow-wrap:anywhere;min-height:1.4em}.flash-log-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.flash-log-header h3{margin:0}@media(max-width:700px){.flash-grid{grid-template-columns:1fr}.flash-toolbar input[type=search]{width:100%}}
 </style>
 <section id="build" hidden>
-<div class="flash-heading"><div><h2>Build firmware</h2><p class="muted">Compile a selected Git revision using ESP-IDF.</p></div><span class="badge pending">Planned · GS-180</span></div>
-<p class="flash-notice">Build execution is not implemented in this Portal version. Continue using the existing canonical build workflow. No build or checkout is started from this tab.</p>
+<style>
+#maintenance-browse{background:#e5e7eb;border-color:#cbd5e1;color:#334155}#maintenance-browse:disabled{opacity:.55}#build-image-list{min-height:145px}#build-image-path{overflow-wrap:anywhere;white-space:pre-wrap}#build-target-note{margin:0 0 12px}
+/* Compact workspace: primary controls stay visible; long evidence scrolls within panels. */
+:root{font-size:14px}body{box-sizing:border-box;max-width:1600px;padding:12px 18px}header{gap:10px}h1{font-size:clamp(1.2rem,2vw,1.65rem);margin:0 0 8px}h2{margin:0 0 8px}nav,.actions,.metrics{gap:6px}button{padding:.42rem .64rem;border-radius:7px}section,.card{padding:10px;margin:8px 0;border-radius:10px}p{margin:6px 0}details{margin:5px 0}td,th{padding:5px 7px}.grid{gap:8px}.readiness-row,.pipeline details{padding:4px 0}.flash-heading{gap:8px;margin-bottom:8px}.flash-heading h2{margin:0 0 2px}.flash-panel{padding:10px;border-radius:9px}.flash-panel h3{margin:0 0 8px}.flash-grid{gap:8px}.flash-field{gap:3px;margin:0 0 7px}.flash-field input,.flash-field select,.flash-toolbar input[type=search],.flash-toolbar select{padding:6px 8px;border-radius:6px}.flash-notice{padding:6px 8px;font-size:.84rem}.flash-device-info{margin:6px 0 0}.flash-toolbar{gap:6px;margin:7px 0}.flash-toolbar input[type=search]{min-width:0;flex:1}.flash-log{padding:8px;min-height:75px;max-height:clamp(110px,26vh,250px);margin:6px 0}.flash-evidence{padding:8px;margin:0}.flash-evidence dl{max-height:30vh;overflow:auto}.flash-evidence dd{margin:3px 0 6px}#build-image-list{min-height:0;height:clamp(100px,19vh,170px)}#maintenance-image-list{height:clamp(75px,12vh,105px)}#maintenance-image-picker p{font-size:.8rem;margin:3px 0}#maintenance .flash-grid>.flash-panel:nth-child(2)>p.muted:last-child{font-size:.82rem;line-height:1.3}#build-image-path,#build-job-evidence{display:block;overflow-wrap:anywhere;max-height:85px;overflow:auto;margin:5px 0}#build-target-note{margin:0 0 7px}#build-revision-status,#build-job-status,#maintenance-operation{overflow-wrap:anywhere}#current,#readiness-summary,#previous,#morning-current,#morning-history{max-height:clamp(160px,56vh,650px);overflow:auto}#morning-history{max-height:30vh}#history-filter{max-width:100%}
+/* Wide screens put the operational panels next to each other instead of stacking. */
+@media(min-width:1150px){#build,#maintenance{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.15fr);gap:8px;align-items:start}#build>.flash-grid,#maintenance>.flash-grid{display:contents}#build>.flash-heading,#maintenance>.flash-heading{grid-column:1/-1;grid-row:1;margin:0}#build>.flash-grid>.flash-panel:first-child{grid-column:1;grid-row:2}#build>.flash-grid>.flash-panel:nth-child(2){grid-column:2;grid-row:2}#build>.flash-panel{grid-column:3;grid-row:2;margin:0!important}#build>p.muted{grid-column:1/-1;grid-row:3}#maintenance>.flash-grid>.flash-panel:first-child{grid-column:1;grid-row:2}#maintenance>.flash-grid>.flash-panel:nth-child(2){grid-column:2;grid-row:2/4}#maintenance>.flash-panel:has(#maintenance-upgrade){grid-column:1;grid-row:3;margin:0!important}#maintenance>.flash-panel:has(#maintenance-log){grid-column:3;grid-row:2/4}#maintenance>.flash-evidence{grid-column:1/-1;grid-row:4}#maintenance>.flash-panel:has(#maintenance-log) .flash-log{max-height:clamp(140px,38vh,320px)}}
+@media(max-width:700px){body{padding:8px}#current,#readiness-summary,#previous,#morning-current,#morning-history{max-height:none}#build-image-list{height:125px}.flash-grid{grid-template-columns:1fr}}
+</style>
+<div class="flash-heading"><div><h2>Build firmware</h2><p class="muted">Compile committed Engineering source with the canonical ESP-IDF builder.</p></div><span class="badge pending">TEST_ONLY · GS-180</span></div>
+<div class="flash-grid">
+<div class="flash-panel"><h3>1. Build target</h3>
+<div class="flash-field"><label for="build-device">Device type</label><select id="build-device"><option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node (pending)</option></select></div>
+<div class="flash-field"><label>Profile</label><span class="muted">Engineering / TEST_ONLY</span></div>
+<div class="flash-field"><label for="build-revision">Git commit (full SHA)</label><input id="build-revision" list="build-revisions" maxlength="40" spellcheck="false" placeholder="Select recent commit or paste full SHA"><datalist id="build-revisions"></datalist></div>
+<p id="build-revision-status" class="muted" role="status"></p>
+<p class="flash-notice" id="build-target-note">S3 build only. Uses an isolated committed source export, not dirty local source. Historical revisions must use the current canonical builder. No automatic flash.</p>
+<div class="actions"><button type="button" id="build-start" class="primary" disabled>Start Build</button><button type="button" id="build-revisions-refresh">Refresh commits</button></div>
+</div>
+<div class="flash-panel"><h3>2. Existing artifacts</h3>
+<div class="flash-field"><label for="build-image-list">Application binaries</label><select id="build-image-list" size="6" aria-describedby="build-inventory-status"></select></div>
+<p id="build-inventory-status" role="status" class="muted"></p>
+<output id="build-image-path" class="muted"></output>
+<div class="actions"><button type="button" id="build-refresh">Refresh artifacts</button><button type="button" id="build-use" disabled>Use in Flash tab</button></div>
+</div></div>
+<div class="flash-panel" style="margin-top:14px"><h3>3. Build output</h3><p id="build-job-status" role="status" class="muted">No build requested.</p><pre id="build-job-evidence"></pre><pre id="build-job-log" class="flash-log"></pre></div>
+<p class="muted">Inventory is not a build receipt, compatibility check or authorization. Selecting an artifact never initiates an update.</p>
 </section>
 <section id="maintenance" hidden>
 <div class="flash-heading"><div><h2>Flash firmware</h2><p class="muted">Engineering application updates and device diagnostics.</p></div><button id="maintenance-refresh">Refresh saved reports</button></div>
@@ -2968,10 +3051,15 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <p id="maintenance-note" role="status" class="flash-notice"></p>
 </div>
 <div class="flash-panel"><h3>2. Firmware package</h3>
-<div class="flash-field"><label for="maintenance-image">Local S3 application image path</label><input id="maintenance-image" type="text" placeholder="Absolute path to verified S3 image"></div>
-<div class="flash-field"><label for="maintenance-file">Calculate SHA-256 from a local file</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
+<div class="flash-field"><label id="maintenance-image-label" for="maintenance-image">Local S3 application image path</label><input id="maintenance-image" type="text" placeholder="Absolute path to verified S3 image"><button type="button" id="maintenance-browse" aria-expanded="false" aria-controls="maintenance-image-picker">Choose built binary…</button></div>
+<div id="maintenance-image-picker" class="flash-field" hidden>
+<label for="maintenance-image-list">Existing S3 Engineering builds</label><select id="maintenance-image-list" size="5" aria-describedby="maintenance-image-status"></select>
+<div class="actions"><button type="button" id="maintenance-image-use" disabled>Use selected binary</button><button type="button" id="maintenance-image-close">Cancel</button></div>
+<p id="maintenance-image-status" role="status" class="muted"></p></div>
+<div class="flash-field"><label for="maintenance-file">Choose a local file to calculate SHA-256</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
 <div class="flash-field"><label for="maintenance-sha">Verified application SHA-256</label><input id="maintenance-sha" type="text" maxlength="64" spellcheck="false"></div>
-<p class="muted">The browser-calculated hash and independently verified expected hash remain separate.</p>
+<p id="maintenance-target-note" role="status" class="flash-notice" hidden>C3 firmware updates are not integrated into this Portal. Saved C3 diagnostics remain available.</p>
+<p class="muted">The build picker fills the WSL path for an existing artifact. Other files still require a WSL-readable path. Inventory is not a compatibility or authorization check. The browser-calculated hash and independently verified expected hash remain separate.</p>
 </div></div>
 <div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
 <p class="flash-notice">Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
@@ -3178,6 +3266,157 @@ async function runMaintenance(request){
   await refreshMaintenance();
  }catch(error){byId('maintenance-operation').textContent=error.message;renderDevice();}
 }
+const imagePicker=byId('maintenance-image-picker'), imageList=byId('maintenance-image-list');
+const imageBrowse=byId('maintenance-browse'), imageUse=byId('maintenance-image-use');
+const imageStatus=byId('maintenance-image-status');
+let imageInventoryRequest=0;
+function closeImagePicker(focus=true){
+ imageInventoryRequest++;imagePicker.hidden=true;imageBrowse.setAttribute('aria-expanded','false');
+ imageList.replaceChildren();imageUse.disabled=true;
+ if(focus&&!imageBrowse.disabled)imageBrowse.focus();
+}
+function clearFirmwareSelection(){
+ byId('maintenance-image').value='';byId('maintenance-sha').value='';
+ byId('maintenance-file').value='';byId('maintenance-file-hash').textContent='';
+}
+function syncFirmwareTarget(){
+ const isS3=deviceSelect.value==='s3';
+ byId('maintenance-target-note').hidden=isS3;
+ byId('maintenance-image-label').textContent=isS3?'Local S3 application image path':'Local C3 application image path (unavailable)';
+ for(const id of ['maintenance-image','maintenance-file','maintenance-sha','maintenance-browse'])byId(id).disabled=!isS3;
+ closeImagePicker(false);clearFirmwareSelection();
+}
+deviceSelect.addEventListener('change',syncFirmwareTarget);
+syncFirmwareTarget();
+async function listS3Artifacts(){
+ const response=await fetch('/api/maintenance/s3-images',{cache:'no-store'});
+ if(!response.ok)throw new Error('Build inventory unavailable');
+ const data=await response.json();
+ if(!Array.isArray(data.images))throw new Error('Invalid build inventory');
+ return data.images;
+}
+const artifactDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'});
+function artifactLabel(item){
+ const modified=new Date(item.modified_at||'');
+ const date=Number.isNaN(modified.getTime())?'Time unavailable':artifactDate.format(modified);
+ return date+' · '+Math.ceil(item.bytes/1024)+' KiB · gs_r1_s3_hub.bin';
+}
+function fillArtifactList(list,images){
+ const previous=list.value;
+ list.replaceChildren();
+ for(const item of images){const option=new Option(artifactLabel(item),item.path);option.title=item.run+' · '+item.path;list.add(option);}
+ list.selectedIndex=-1;
+ if(previous&&[...list.options].some(option=>option.value===previous))list.value=previous;
+}
+function selectS3Artifact(path){
+ clearFirmwareSelection();byId('maintenance-image').value=path;
+}
+const buildDevice=byId('build-device'),buildList=byId('build-image-list');
+const buildUse=byId('build-use'),buildStatus=byId('build-inventory-status');
+const buildPath=byId('build-image-path');let buildRequest=0;
+async function refreshBuildArtifacts(){
+ const request=++buildRequest;
+ buildList.replaceChildren();buildUse.disabled=true;buildPath.textContent='';
+ const s3=buildDevice.value==='s3';
+ byId('build-target-note').textContent=s3?'S3 builds use an isolated committed source export and the current canonical builder. No automatic flash.':'C3 build execution and artifact inventory are not integrated yet.';
+ buildList.disabled=!s3;
+ if(!s3){buildStatus.textContent='No C3 artifact inventory available.';return;}
+ buildStatus.textContent='Loading existing S3 Engineering artifacts…';
+ try{
+  const images=await listS3Artifacts();
+  if(request!==buildRequest||buildDevice.value!=='s3')return;
+  fillArtifactList(buildList,images);
+  buildStatus.textContent=images.length?images.length+' binaries · newest binary update first · local time. Select to view path.':'No binaries in the canonical S3 Engineering build directory.';
+ }catch(error){if(request===buildRequest)buildStatus.textContent=error.message;}
+}
+buildDevice.onchange=refreshBuildArtifacts;
+byId('build-refresh').onclick=refreshBuildArtifacts;
+buildList.onchange=()=>{buildUse.disabled=buildDevice.value!=='s3'||!buildList.value;buildPath.textContent=buildList.value;};
+buildUse.onclick=()=>{
+ if(buildDevice.value!=='s3'||!buildList.value)return;
+ const path=buildList.value;
+ deviceSelect.value='s3';deviceSelect.dispatchEvent(new Event('change'));
+ selectS3Artifact(path);document.querySelector('[data-tab="maintenance"]').click();
+};
+document.querySelector('[data-tab="build"]').addEventListener('click',refreshBuildArtifacts);
+
+const buildRevision=byId('build-revision'), buildStart=byId('build-start');
+let buildRunning=false, buildInventoryReady=false, buildStatusTimer, buildLastCompleted=null, buildSubmitting=false;
+function renderBuildControls(){
+ buildStart.disabled=buildDevice.value!=='s3'||buildRunning||buildSubmitting||!buildInventoryReady||!/^[a-f0-9]{40}$/.test(buildRevision.value.trim());
+ buildRevision.disabled=buildRunning||buildSubmitting||buildDevice.value!=='s3';
+}
+async function loadBuildRevisions(){
+ const status=byId('build-revision-status');buildInventoryReady=false;renderBuildControls();
+ try{
+  const response=await fetch('/api/build/revisions',{cache:'no-store'}), data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Git revision inventory unavailable');
+  const choices=byId('build-revisions');choices.replaceChildren();
+  for(const item of data.revisions){const option=document.createElement('option');option.value=item.sha;option.label=item.subject;choices.append(option);}
+  if(!buildRevision.value)buildRevision.value=data.head;
+  buildInventoryReady=true;status.textContent='Current HEAD: '+data.head;
+ }catch(error){status.textContent=error.message;}
+ renderBuildControls();
+}
+async function pollBuildJob(){
+ clearTimeout(buildStatusTimer);
+ try{
+  const response=await fetch('/api/build/status',{cache:'no-store'}), data=await response.json();
+  if(!response.ok)throw new Error('Build status unavailable');
+  buildRunning=data.status==='RUNNING';
+  byId('build-job-status').textContent=[data.status,data.reason,data.job_id].filter(Boolean).join(' · ');
+  byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Commit: '+data.revision:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
+  const log=byId('build-job-log');log.textContent=data.log||'';log.scrollTop=log.scrollHeight;
+  if(data.status==='PASS'&&data.job_id!==buildLastCompleted){
+   buildLastCompleted=data.job_id;await refreshBuildArtifacts();
+   if(!imagePicker.hidden&&deviceSelect.value==='s3')await refreshFlashArtifacts(false);
+  }
+ }catch(error){byId('build-job-status').textContent=error.message;buildRunning=true;}
+ renderBuildControls();
+ if(buildRunning)buildStatusTimer=setTimeout(pollBuildJob,2000);
+}
+buildRevision.oninput=renderBuildControls;
+buildDevice.addEventListener('change',renderBuildControls);
+byId('build-revisions-refresh').onclick=loadBuildRevisions;
+buildStart.onclick=async()=>{
+ if(buildStart.disabled)return;
+ if(!csrf){byId('build-job-status').textContent='Portal session initializing. Retry after readiness loads.';return;}
+ buildSubmitting=true;renderBuildControls();
+ try{
+  const response=await fetch('/api/build/start',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({target:'s3',revision:buildRevision.value.trim()})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Build request rejected');
+  buildRunning=true;await pollBuildJob();
+ }catch(error){byId('build-job-status').textContent=error.message;}
+ finally{buildSubmitting=false;renderBuildControls();}
+};
+document.querySelector('[data-tab="build"]').addEventListener('click',()=>{loadBuildRevisions();pollBuildJob();});
+async function refreshFlashArtifacts(focus=true){
+ if(deviceSelect.value!=='s3')return;
+ const request=++imageInventoryRequest;
+ imagePicker.hidden=false;imageBrowse.setAttribute('aria-expanded','true');
+ const previous=imageList.value;
+ imageUse.disabled=true;imageStatus.textContent='Loading existing builds…';
+ try{
+  const images=await listS3Artifacts();
+  if(request!==imageInventoryRequest||deviceSelect.value!=='s3'||imagePicker.hidden)return;
+  fillArtifactList(imageList,images);
+  if(previous&&[...imageList.options].some(option=>option.value===previous))imageList.value=previous;
+  imageUse.disabled=!imageList.value;
+  imageStatus.textContent=images.length?'Newest binary update first (local time). Select a binary.':'No binaries in the canonical S3 Engineering build directory. Enter a verified WSL path manually.';
+  if(focus&&!imagePicker.hidden)imageList.focus();
+ }catch(error){if(request===imageInventoryRequest){imageList.replaceChildren();imageUse.disabled=true;imageStatus.textContent=error.message;}}
+}
+imageBrowse.onclick=()=>refreshFlashArtifacts();
+imageList.onchange=()=>{imageUse.disabled=deviceSelect.value!=='s3'||!imageList.value;};
+imageUse.onclick=()=>{
+ if(deviceSelect.value!=='s3'||!imageList.value)return;
+ selectS3Artifact(imageList.value);
+ closeImagePicker();
+};
+byId('maintenance-image-close').onclick=()=>closeImagePicker();
+byId('maintenance-image').addEventListener('input',()=>{
+ byId('maintenance-sha').value='';
+});
 byId('maintenance-file').onchange=async event=>{
  const input=event.currentTarget, file=input.files[0], output=byId('maintenance-file-hash');
  output.textContent='';
