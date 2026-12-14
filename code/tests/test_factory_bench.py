@@ -16,11 +16,15 @@ spec=importlib.util.spec_from_file_location('bench',root/'tools/factory/bench.py
 bench=importlib.util.module_from_spec(spec);spec.loader.exec_module(bench)
 
 class Safety(unittest.TestCase):
-    def table(self):
+    def table(self, path='firmware/hub/target/esp32/idf/partitions.csv'):
         import sys
         sys.path.insert(0,str(Path(os.environ['IDF_PATH'])/'components/partition_table'))
         import gen_esp32part
-        return gen_esp32part.PartitionTable.from_csv((root/'firmware/hub/target/esp32/idf/partitions.csv').read_text()).to_binary()
+        return gen_esp32part.PartitionTable.from_csv((root/path).read_text()).to_binary()
+    def test_legacy_hub_initializer_rejects_s3_outbox_layout(self):
+        table = self.table('firmware/hub/target/esp32s3/idf/partitions.s3-outbox-candidate.csv')
+        with self.assertRaisesRegex(ValueError, 'outside initializer allowlist'):
+            bench.active_app_offset(table, self.ota(69), 'hub')
     def ota(self,seq,state=2):
         data=bytearray(b'\xff'*0x2000)
         struct.pack_into('<I',data,0,seq);struct.pack_into('<I',data,24,state)

@@ -2404,3 +2404,39 @@ scope for the exact reset and recommissioning steps, then run startup and
 TC-001 through automatic Android presentation. A clean start cannot verify
 prior backlog delivery or commercial non-destructive recovery.
 GS-117 remains In Progress. Latency work stays paused.
+
+### GS-117 — COM10 factory workflow compatibility
+
+The maintained factory bench targets the legacy ESP32 Hub. Its initializer
+expects gs_journal and 0x1e0000-byte OTA slots, and temporarily replaces the
+active app. COM10 is ESP32-S3 with gs_outbox, gs_state and two 4 MiB OTA slots.
+An offline regression verified the legacy partition guard rejects the S3
+layout at selector sequence 69. Do not invoke the reset command to test this
+guard: the legacy controller reads raw NVS and journal ranges before the
+partition check. The supported app-only updater remains suitable for normal
+firmware installation and preserves OTA1, but supplies no reset operation.
+
+The maintained commissioning controller offers reusable bounded readiness,
+redaction, one-shot command and authenticated rejoin checks. Its legacy
+fresh/unpaired Node and HIL readiness assumptions have not been qualified
+against the current COM10 Engineering runtime and existing C3 association.
+Keep C3 unchanged unless a separately authorized commissioning transition
+is needed. Establish how the retained C3 binding and original EventKeys
+remain valid before any new Home or enrollment transition.
+
+Next executable engineering step: independently review an S3-specific
+operator procedure against the existing storage genesis and commissioning
+contracts, then qualify it offline before any physical admission. Require
+verified target identity and partition profile before sensitive reads or
+writes, exact state and identity disposition, preserved OTA1 and factory
+trust, interruption tests at every reset/rebinding boundary, authenticated
+configuration and C3 rejoin evidence. Existing erase/reprovision scope
+rejection remains binding. Only activate exact operation-specific authority
+after the procedure and required recovery artifacts are reviewed. No
+protected authorization changes are proposed.
+
+19 offline factory bench/commissioning tests passed with ESP-IDF 6.0.3
+after setting the required IDF_PATH. The initial invocation without IDF_PATH
+had four setup errors. No firmware build, device operation, or TC-001 ran.
+Clean start cannot prove prior backlog delivery or non-destructive recovery.
+GS-117 remains In Progress; latency remains paused.
