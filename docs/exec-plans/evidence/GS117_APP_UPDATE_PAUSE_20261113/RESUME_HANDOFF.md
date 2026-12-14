@@ -2578,3 +2578,16 @@ maintenance-multi-live.png. No flash, capture, reset, firmware build or TC-001.
 Next obtain independently reviewed initializer and scoped authority per #12366,
 then validate clean startup and physical delivery. Refresh applicable source
 reviews before live device operations. GS-117 In Progress; latency paused.
+
+### GS-117 — Functional recovery resume
+
+GS-180 is deferred in R1 work-state per Jira #12371. The maintained automated
+S3 runtime bootstrap source review passed for source checkpoint fed5657,
+receipt 8fd9f24ab3232d481a37dbf1bc2219a270c0e3c0376d841340dd7c180e275fdc.
+This source-bound review covers bootstrap only. Independent initializer review
+and scope remain separate. Read-only checks still deny test_data_erase and
+development_reprovision with procedure_not_in_recorded_scope. No initializer
+handoff was found in current Jira evidence. Next execute isolated integration
+and interruption tests when the authorized maintainer supplies the procedure
+requested in #12366. No hardware operation, firmware build, or Portal changes.
+Functional acceptance remains unverified and latency tuning paused.

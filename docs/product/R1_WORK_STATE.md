@@ -14707,3 +14707,23 @@ maintenance-multi-live.png. No flash, capture, reset, firmware build or TC-001.
 Next obtain independently reviewed initializer and scoped authority per #12366,
 then validate clean startup and physical delivery. Refresh applicable source
 reviews before live device operations. GS-117 In Progress; latency paused.
+
+### GS-180 — Git-based Engineering Firmware Build Manager (deferred)
+
+[Jira GS-180](https://udaybhan200683.atlassian.net/browse/GS-180) is To Do,
+with Medium priority proposed. Start only after GS-117 functional recovery
+and approved priority review. The existing local Portal will select a Git
+commit, branch or tag resolved to an immutable SHA, browse recent commits,
+and build S3 or C3 Engineering firmware with the selected revision's canonical
+ESP-IDF scripts. Use an approved isolated snapshot without changing the
+active branch, HEAD or dirty files. Additional worktrees or clones require
+explicit approval. Review build-script, toolchain and workspace compatibility.
+No arbitrary commands or automatic flashing. Keep Release builds on their
+existing approved path.
+
+Acceptance requires live browser builds for both supported targets, progress,
+logs and truthful failures, local download or Maintenance selection, SHA-256
+and a manifest with revision, target, profile, toolchain, configuration and
+partition compatibility. Verify workspace preservation and Portal regression.
+Build history, cancellation and cache/cleanup controls are follow-ups. Preserve
+stable tagged artifacts and evidence. No GS-180 implementation started.
