@@ -1,0 +1,15 @@
+# GS-180 — Build restart reliability and consolidated Tests workspace
+
+Date: 2026-12-15. Base: `3194f5267d4caf92b75204ee8787beb8e36e11ec`, branch `feature/r1-commercial-baseline`.
+
+## Verified failure and change
+
+S3 job `job-20261214T180816Z-c97967b30e17` at revision `8dcd43bc9b41524dee41b808a378435cdaf2aa99` stopped at observed compiler counter 876/1140 after the Engineering executor returned an empty response. systemd terminated the Engineering service cgroup, including Ninja, at 18:17:34 UTC. Browser remained at 538/1140; recovered API reported INTERRUPTED. GS-117 ingress root cause remains open. Preserve the failed run evidence.
+
+The Portal now requests a fixed-name, transient systemd **user** build-only service `gs180-firmware-build.service`. It does not use the guarded Engineering service cgroup. Existing canonical S3 builder and source pin remain; no arbitrary command, new branch/worktree, automatic flash or hardware authorization modification. New jobs use an isolated `portal-jobs/<job-id>/engineering` output tree. Atomic job receipts, bounded log tail, service state, cancellation, explicit retry of the same immutable revision, and history are recoverable after Portal restart. The Portal serializes mutating requests, and refuses tests/maintenance while a build is active or its state is unverified. Existing operation-specific authorization checks remain mandatory. The job service stops when the WSL user manager shuts down; no claim of resuming a killed build. Cancellation preserves output/logs and does not affect devices.
+
+Local branch/tag references resolve once to an immutable commit; ancestry and same canonical builder restrictions remain. A successful Portal receipt and current artifact SHA-256 are required for verified artifact publication/download. Known interrupted legacy Portal outputs are excluded. Other historical command-line artifacts remain explicitly unverified with existing independent expected-hash/flash checks. Configuration, partition and toolchain metadata are recorded when available; missing metadata is not represented as verified. Test cases for single motion, retained backlog, five-event campaign and Morning Routine now share one Tests tab and scenario table. Existing test IDs, endpoints and distinct readiness/authorization policies are retained. No new routine is simulated or falsely implemented.
+
+## Validation and pending acceptance
+
+Offline: 10 Build Manager tests using synthetic Git repository, fake compiler and simulated independent supervisor; syntax and excerpt patch application checks. No systemd user bus in validation container. Full Portal regression, browser integration, real ESP-IDF build, restart-survival and cancellation in WSL remain mandatory before commit. C3 build and updater UI, full provenance qualification and cleanup/retention remain open; no destructive cleanup. GS-117 remains highest priority, GS-180 In Progress; no claim of physical TC-001 or release acceptance. Review current canonical docs and local work state, then update after actual validation. Do not restart while an old-style build or physical operation is active when installing this patch.
