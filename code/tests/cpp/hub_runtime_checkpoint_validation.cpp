@@ -884,10 +884,38 @@ void backend_completion_lifecycle_tests() {
     require(outbox.backend_completed(committed.key.str(),completed)&&completed,
             "exact authenticated completion published");
     const auto completion_count=outbox.backend_completed_count();
-    require(cloud.handle_backend_reply(committed.key,transport.reply,6002)==
-                gs::hub::BackendReceiptResult::Completed &&
-            outbox.backend_completed_count()==completion_count,
-            "duplicate receipt is idempotent");
+    require(completion_count == 1, "exactly one original completion");
+    const auto receipt_bytes = outbox.completion_bytes();
+    const auto nonce_count = segments.all_completion_nonces.size();
+    Bytes original_head;
+    bool found = false;
+    std::size_t actual = 0;
+    Bytes original_receipts(static_cast<std::size_t>(receipt_bytes));
+    require(segments.read_completion_publication(original_head, found) && found &&
+            segments.read_completion(0, original_receipts.data(), original_receipts.size(), actual) &&
+            actual == original_receipts.size(), "capture original completion evidence");
+    std::size_t extra_publications = 0;
+    segments.after_completion_publication = [&]() { ++extra_publications; };
+    const auto verify_repeated_acks = [&](gs::hub::CloudSync& sync, DurableEventOutbox& store,
+                                          gs::hub::HubJournal& current_journal) {
+        for (unsigned retry = 0; retry < 100; ++retry) {
+            require(sync.handle_backend_reply(committed.key, transport.reply, 6002 + retry)==
+                        gs::hub::BackendReceiptResult::Completed &&
+                    store.healthy() && !current_journal.storage_fault() &&
+                    store.backend_completed_count() == completion_count &&
+                    store.completion_bytes() == receipt_bytes,
+                    "repeated valid ACK remains an idempotent completion");
+        }
+        Bytes observed_head, observed_receipts(original_receipts.size());
+        require(segments.read_completion_publication(observed_head, found) && found &&
+                observed_head == original_head &&
+                segments.read_completion(0, observed_receipts.data(), observed_receipts.size(), actual) &&
+                actual == observed_receipts.size() && observed_receipts == original_receipts &&
+                segments.all_completion_nonces.size() == nonce_count && extra_publications == 0 &&
+                current_journal.matches_event(committed),
+                "duplicate ACKs preserve completion evidence and original event content");
+    };
+    verify_repeated_acks(cloud, outbox, journal);
     require(cloud.next_batch(6002,4).empty(),"completed body omitted from pending sync");
 
     DurableEventOutbox rebooted(segments,crypto,key);
@@ -900,6 +928,22 @@ void backend_completion_lifecycle_tests() {
     require(reboot_cloud.next_batch(6000,4).empty() &&
             reboot_journal.cloud_completed(committed.key),
             "reboot preserves completion and suppresses replay");
+    verify_repeated_acks(reboot_cloud, rebooted, reboot_journal);
+    segments.after_completion_publication = {};
+
+    const auto next = event(9002);
+    require(reboot_journal.commit(next) == gs::hub::CommitResult::Stored,
+            "new event admitted after repeated ACKs and restart");
+    const auto batch = reboot_cloud.next_batch(7000, 4);
+    require(batch.size() == 1 && batch.front().key.str() == next.key.str() &&
+            reboot_journal.matches_event(batch.front()),
+            "new event remains eligible for delivery with original content");
+    transport.reply = {gs::hub::BackendReplyStatus::Committed, next.key, true, false};
+    require(reboot_cloud.drive_batch(transport, "home", 7000, 4) == 1 &&
+            rebooted.healthy() && rebooted.backend_completed_count() == 2 &&
+            reboot_cloud.next_batch(7001, 4).empty(),
+            "unrelated event completes normally after duplicate ACKs");
+    std::cout << "PASS: 100 repeated valid ACKs before and after restart, unchanged receipts, later event delivered\n";
 }
 
 void sparse_checkpoint_replay_tests() {
