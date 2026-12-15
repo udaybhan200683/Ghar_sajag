@@ -2674,9 +2674,20 @@ void completion_overlap_recovery_test() {
             require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
                     image.read_completion(0, before.data(), before.size(), read) && read == before.size(),
                     "capture complete synthetic receipt bytes before recovery");
+            // Measure only the actual recovery reader, not the fixture's
+            // before/after byte captures. A complete suffix must be inspected.
+            std::size_t recovery_read_end = 0;
+            image.on_completion_read = [&](std::uint32_t at, std::size_t count) {
+                recovery_read_end = std::max(recovery_read_end,
+                    static_cast<std::size_t>(at) + count);
+            };
             DurableEventOutbox reader(image, crypto, key);
-            require(reader.recover() == OutboxRecovery::IntegrityFailure && !reader.healthy(),
+            const auto result = reader.recover();
+            image.on_completion_read = {};
+            require(result == OutboxRecovery::IntegrityFailure && !reader.healthy(),
                     "ambiguous published history must remain closed under current policy");
+            require(recovery_read_end == expected_size,
+                    "diagnostic recovery inspects available published suffix");
             require(!reader.mark_backend_completed(four), "no completion mutation after rejection");
             require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
                     image.read_completion(0, after.data(), after.size(), read) && read == after.size() &&

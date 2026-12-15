@@ -149,8 +149,10 @@ public:
         if (offset > completion_.size()) { actual = 0; return true; }
         actual = std::min(requested, completion_.size() - offset);
         std::copy_n(completion_.data() + offset, actual, output);
+        if (on_completion_read) on_completion_read(offset, actual);
         return true;
     }
+    std::function<void(std::uint32_t, std::size_t)> on_completion_read;
     bool append_completion(const std::uint8_t* data, std::size_t length) override {
         if (length >= 32) {
             std::array<std::uint8_t, 12> nonce{};

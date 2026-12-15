@@ -1212,6 +1212,8 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     std::uint64_t complete_completion_records = 0;
     bool completion_publication_record_seen = false;
     bool completion_torn_tail = false;
+    // Diagnostic scan only: an overlap never becomes authoritative recovery.
+    bool completion_overlap_seen = false;
     while (completion_offset < completion_file_bytes) {
         const auto remaining = completion_file_bytes - completion_offset;
         if (remaining < kPrefixBytes) { completion_torn_tail = true; break; }
@@ -1283,11 +1285,23 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                          static_cast<unsigned long long>(completion_record_ordinal),
                          static_cast<unsigned long long>(completion_publication_ordinal));
 #endif
+                // Release readers retain their existing immediate rejection.
+                // Host and existing Engineering diagnostic builds may inspect
+                // the remaining frames, but cannot select this history.
+#if defined(ESP_PLATFORM) && !(defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
                 crypto_.secure_zero(frame_digest, sizeof(frame_digest));
                 return integrity_failure(__LINE__);
+#else
+                if (event_entry.snapshot_completed) {
+                    crypto_.secure_zero(frame_digest, sizeof(frame_digest));
+                    return integrity_failure(__LINE__);
+                }
+                completion_overlap_seen = true;
+#endif
+            } else {
+                event_entry.completed = true;
+                ++completed_count_;
             }
-            event_entry.completed = true;
-            ++completed_count_;
             published_completion_bytes = completion_offset + frame_size;
         } else if (completion_record_ordinal == completion_publication_ordinal + 1 &&
                    staged_completion_event_ordinal_ == 0) {
@@ -1310,6 +1324,19 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
           (completion_publication_ordinal != 0 && !completion_publication_record_seen) ||
           complete_completion_records - completion_publication_ordinal > 1)))
         return integrity_failure(__LINE__);
+    if (completion_overlap_seen) {
+        // No tail truncation, cleanup, publication, or admission after an
+        // overlap. Frame/head validation is not proof of the obligations.
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        ESP_LOGE("gs_outbox", "GS117_DEV_OUTBOX_OVERLAP_SCAN selected_head=%llu "
+                 "frames_scanned=%llu head_seen=%u torn_tail=%u recovery=REJECTED",
+                 static_cast<unsigned long long>(completion_publication_ordinal),
+                 static_cast<unsigned long long>(complete_completion_records),
+                 static_cast<unsigned>(completion_publication_record_seen),
+                 static_cast<unsigned>(completion_torn_tail));
+#endif
+        return integrity_failure(__LINE__);
+    }
     if (completion_torn_tail) {
         // Drop only unpublished tail bytes. The authenticated completion head
         // continues to cover every accepted backend receipt.
