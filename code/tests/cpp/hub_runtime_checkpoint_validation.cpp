@@ -2577,6 +2577,81 @@ void completion_overlap_recovery_test() {
     DurableEventOutbox snapshot_reader(snapshot_stream, crypto, key);
     require(snapshot_reader.recover() == OutboxRecovery::IntegrityFailure,
             "overlapping authenticated snapshot and published receipt fail closed");
+    // Exercise the field-shaped case: an overlap before the selected head,
+    // with a further committed receipt and a separate pending obligation.
+    // This is a host-only qualification fixture, not a recovery implementation.
+    {
+        MemorySegments seed(4U * 1024U * 1024U);
+        DurableEventOutbox seed_writer(seed, crypto, key);
+        require(seed_writer.recover() == OutboxRecovery::Empty, "suffix fixture empty");
+        OutboxJournalBackend seed_backend(seed_writer);
+        gs::hub::HubRuntime seed_runtime(32, seed_backend);
+        seed_runtime.authorize_node("room1", 42, true);
+        for (std::uint64_t seq = 1; seq <= 4; ++seq) admit(seed_runtime, seq);
+
+        auto prefix = seed;
+        auto reference = seed;
+        DurableEventOutbox prefix_writer(prefix, crypto, key);
+        DurableEventOutbox reference_writer(reference, crypto, key);
+        const auto one = event(1).key.str(), two = event(2).key.str();
+        const auto three = event(3).key.str(), four = event(4).key.str();
+        require(prefix_writer.recover() == OutboxRecovery::Ready &&
+                reference_writer.recover() == OutboxRecovery::Ready &&
+                prefix_writer.mark_backend_completed(one) &&
+                reference_writer.mark_backend_completed(two), "suffix fixture prefixes");
+        const auto prefix_bytes = static_cast<std::uint32_t>(reference_writer.completion_bytes());
+        require(prefix_writer.completion_bytes() == prefix_bytes &&
+                reference_writer.mark_backend_completed(one), "suffix fixture overlap receipt");
+        const auto overlap_end = static_cast<std::uint32_t>(reference_writer.completion_bytes());
+        require(reference_writer.mark_backend_completed(three), "suffix fixture later receipt");
+        const auto full_bytes = static_cast<std::uint32_t>(reference_writer.completion_bytes());
+        require(full_bytes > overlap_end && overlap_end > prefix_bytes,
+                "fixture includes a published suffix beyond the duplicate");
+        Bytes tail(full_bytes - prefix_bytes), selected_head;
+        std::size_t read = 0;
+        bool present = false;
+        require(reference.read_completion(prefix_bytes, tail.data(), tail.size(), read) &&
+                read == tail.size() && reference.read_completion_publication(selected_head, present) &&
+                present, "suffix fixture selected receipt history");
+
+        // The independently valid reference has three completed identities and
+        // one pending identity. It is a control, not a substitute for the bad history.
+        DurableEventOutbox reference_reader(reference, crypto, key);
+        require(reference_reader.recover() == OutboxRecovery::Ready &&
+                reference_reader.record_count() == 4 && reference_reader.backend_completed_count() == 3,
+                "valid reference preserves exact obligations");
+        bool pending_completed = true;
+        require(reference_reader.backend_completed(four, pending_completed) && !pending_completed,
+                "valid reference retains the fourth event pending");
+
+        auto verify_rejection = [&](MemorySegments& image, std::size_t expected_size) {
+            Bytes before(expected_size), after(expected_size), observed_head;
+            std::uint32_t stored_size = 0;
+            require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
+                    image.read_completion(0, before.data(), before.size(), read) && read == before.size(),
+                    "capture complete synthetic receipt bytes before recovery");
+            DurableEventOutbox reader(image, crypto, key);
+            require(reader.recover() == OutboxRecovery::IntegrityFailure && !reader.healthy(),
+                    "ambiguous published history must remain closed under current policy");
+            require(!reader.mark_backend_completed(four), "no completion mutation after rejection");
+            require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
+                    image.read_completion(0, after.data(), after.size(), read) && read == after.size() &&
+                    after == before && image.read_completion_publication(observed_head, present) &&
+                    present && observed_head == selected_head,
+                    "rejected history preserves every supplied receipt and selected head");
+        };
+        auto full = prefix;
+        require(full.append_completion(tail.data(), tail.size()) &&
+                full.publish_completion_publication(selected_head), "complete overlap with suffix");
+        verify_rejection(full, full_bytes);
+
+        auto missing_suffix = prefix;
+        const auto partial_size = overlap_end - prefix_bytes;
+        require(missing_suffix.append_completion(tail.data(), partial_size) &&
+                missing_suffix.publish_completion_publication(selected_head), "missing committed suffix fixture");
+        verify_rejection(missing_suffix, overlap_end);
+        std::cout << "PASS: published overlap with later receipt and missing suffix remain preserved\n";
+    }
     std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
 }
 
