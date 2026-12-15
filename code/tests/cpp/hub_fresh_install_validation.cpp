@@ -143,15 +143,48 @@ private:
     Bytes publication, root, completion, completion_head;
 };
 
-void gate(std::uint64_t origin = 7) {
+void gate(std::uint64_t origin = 7, bool interrupted_genesis = false) {
     const bool reported = origin >= 1502;
     const std::uint64_t transport_session = reported ? 1503 : 7;
     host::security::OpenSslCommissioningCrypto crypto;
     Key32 key{}; key.fill(9);
     Fixture storage;
     check(storage.values.empty(), "genuinely empty storage");
-    HubDurabilityOwner owner(storage, storage, crypto, key, InstallationFreshness::FreshInstallation);
+    if (interrupted_genesis) {
+        // Reuse the provider suite's recoverable partial-second-checkpoint cut.
+        // This fixture is RAM-only: no device partition or enrollment is erased.
+        storage.fail_at = 3;
+        storage.fault = FaultMode::PartialWrite;
+        {
+            HubDurabilityOwner interrupted(storage, storage, crypto, key,
+                                           InstallationFreshness::FreshInstallation);
+            check(interrupted.recover() == DurabilityOwnerState::FailedClosed,
+                  "partial genesis must fail closed before rejoin");
+            HubRuntime closed(4, 128);
+            closed.bind_durability_owner(interrupted);
+            check(!closed.durable_admission_open() && !closed.authoritative_storage_epoch(),
+                  "interrupted genesis exposes no admission authority");
+        }
+        storage.fail_at = 0;
+        storage.fault = FaultMode::None;
+        const auto preserved = storage.values;
+        auto wrong_key = key; wrong_key[0] ^= 1;
+        {
+            HubDurabilityOwner wrong(storage, storage, crypto, wrong_key,
+                                     InstallationFreshness::ExistingInstallation);
+            check(wrong.recover() == DurabilityOwnerState::FailedClosed && !wrong.epoch(),
+                  "wrong installation key cannot recover interrupted genesis");
+        }
+        check(storage.values == preserved, "wrong-key attempt leaves fixture unchanged");
+    }
+    HubDurabilityOwner owner(storage, storage, crypto, key, interrupted_genesis
+                             ? InstallationFreshness::ExistingInstallation
+                             : InstallationFreshness::FreshInstallation);
     check(owner.recover() == DurabilityOwnerState::Ready, "fresh genesis Ready");
+    check(owner.recovery_state() && owner.epoch() == 1 &&
+          owner.recovery_state()->checkpoint_generation == 2 &&
+          owner.recovery_state()->last_ordinal == 0,
+          "complete authenticated empty genesis before commissioning");
     check(owner.recovery_state()->checkpoint.fresh_registry_domain &&
           owner.recovery_state()->checkpoint.registry_owner_domain, "native registry ownership genesis");
     check(!storage.values.count("mig0") && !storage.values.count("mig1"), "no fabricated migration");
@@ -546,6 +579,8 @@ void recovery_scheduling_gate() {
 }
 int main() {
     try { gate(); gate(1502); gate(1503);
+        gate(7, true); gate(1502, true); gate(1503, true);
+        std::cout << "R1-FRESH-INSTALL interrupted genesis integration PASS\n";
 #ifdef GS_RECOVERY_SCHEDULING_TEST
         recovery_scheduling_gate();
 #endif
