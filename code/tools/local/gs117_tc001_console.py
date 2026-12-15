@@ -3106,7 +3106,9 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <div class="flash-panel"><h3>1. Build target</h3>
 <div class="flash-field"><label for="build-device">Device type</label><select id="build-device"><option value="s3">ESP32-S3 Hub</option><option value="c3">ESP32-C3 Node (pending)</option></select></div>
 <div class="flash-field"><label>Profile</label><span class="muted">Engineering / TEST_ONLY</span></div>
-<div class="flash-field"><label for="build-revision">Git commit / local branch / tag</label><input id="build-revision" list="build-revisions" maxlength="255" spellcheck="false" placeholder="Full SHA or refs/heads/… or refs/tags/…"><datalist id="build-revisions"></datalist></div>
+<div class="flash-field"><label for="build-source-branch">Canonical build branch (local)</label><input id="build-source-branch" readonly aria-describedby="build-revision-status"></div>
+<label><input type="checkbox" id="build-latest" checked> Use latest commit on branch</label>
+<div class="flash-field"><label for="build-revision">Git commit / local branch / tag</label><input id="build-revision" list="build-revisions" maxlength="255" spellcheck="false" placeholder="Full SHA or refs/heads/… or refs/tags/…" aria-describedby="build-revision-status" readonly><datalist id="build-revisions"></datalist></div>
 <p id="build-revision-status" class="muted" role="status"></p>
 <p class="flash-notice" id="build-target-note">S3 build only. Uses an isolated committed source export, not dirty local source. Historical revisions must use the current canonical builder. No automatic flash.</p>
 <div class="actions"><button type="button" id="build-start" class="primary" disabled>Start Build</button><button type="button" id="build-revisions-refresh">Refresh revisions</button><button type="button" id="build-cancel" disabled>Cancel Build</button><button type="button" id="build-retry" disabled>Retry same revision</button></div>
@@ -3482,26 +3484,40 @@ buildUse.onclick=()=>{
 document.querySelector('[data-tab="build"]').addEventListener('click',refreshBuildArtifacts);
 
 const buildRevision=byId('build-revision'), buildStart=byId('build-start'), buildCancel=byId('build-cancel');
-let buildRunning=false, buildInventoryReady=false, buildStatusKnown=false, buildPolling=false, buildStatusTimer, buildLastCompleted=null, buildSubmitting=false, buildCurrent=null;
+const buildLatest=byId('build-latest'), buildBranch=byId('build-source-branch');
+let buildRunning=false, buildInventoryReady=false, buildStatusKnown=false, buildPolling=false, buildStatusTimer, buildLastCompleted=null, buildSubmitting=false, buildCurrent=null, buildInventoryLoading=false, buildLatestHead='';
+function renderBuildSelectionHint(){
+ if(!buildInventoryReady)return;
+ byId('build-revision-status').textContent=buildLatest.checked
+  ?'Latest local commit on '+buildBranch.value+' (automatically populated; refreshed at Start Build).'
+  :'Manual selection. Latest local commit: '+buildLatestHead;
+}
 function renderBuildControls(){
- const rev=buildRevision.value.trim(), valid=/^[a-f0-9]{40}$/.test(rev)||rev.startsWith('refs/heads/')||rev.startsWith('refs/tags/');
+ const rev=buildRevision.value.trim(), valid=/^[a-f0-9]{40}$/.test(rev)||(!buildLatest.checked&&(rev.startsWith('refs/heads/')||rev.startsWith('refs/tags/')));
  buildStart.disabled=buildDevice.value!=='s3'||buildRunning||buildSubmitting||!buildInventoryReady||!buildStatusKnown||!valid;
- buildRevision.disabled=buildRunning||buildSubmitting||buildDevice.value!=='s3';
+ buildLatest.disabled=buildRunning||buildSubmitting||buildInventoryLoading||buildDevice.value!=='s3';
+ buildRevision.readOnly=buildLatest.checked;
+ buildRevision.disabled=buildRunning||buildSubmitting||buildInventoryLoading||buildDevice.value!=='s3';
+ byId('build-revisions-refresh').disabled=buildInventoryLoading||buildSubmitting;
  byId('build-retry').disabled=buildSubmitting||!buildStatusKnown||buildRunning||!buildInventoryReady||buildDevice.value!=='s3'||!['INTERRUPTED','FAIL','CANCELLED'].includes(buildCurrent?.status)||!(/^[a-f0-9]{40}$/.test(buildCurrent?.revision||''));
  buildCancel.disabled=buildSubmitting||!buildStatusKnown||!buildRunning||buildCurrent?.status!=='RUNNING'||!buildCurrent?.job_id||!csrf;
 }
 async function loadBuildRevisions(){
- const status=byId('build-revision-status');buildInventoryReady=false;renderBuildControls();
+ if(buildInventoryLoading)return false;
+ const status=byId('build-revision-status');buildInventoryReady=false;buildInventoryLoading=true;status.textContent='Reading local Git branch…';renderBuildControls();
  try{
   const response=await fetch('/api/build/revisions',{cache:'no-store',signal:AbortSignal.timeout(15000)}), data=await response.json();
   if(!response.ok)throw new Error(data.error||'Git revision inventory unavailable');
+  if(!/^[a-f0-9]{40}$/.test(data.head||'')||typeof data.branch!=='string'||!data.branch)throw new Error('Local branch or HEAD not verified');
   const choices=byId('build-revisions');choices.replaceChildren();
   for(const ref of data.refs||[]){const option=document.createElement('option');option.value=ref;option.label='Local ref';choices.append(option);}
   for(const item of data.revisions){const option=document.createElement('option');option.value=item.sha;option.label=item.subject;choices.append(option);}
-  if(!buildRevision.value)buildRevision.value=data.head;
-  buildInventoryReady=true;status.textContent='Current HEAD: '+data.head;
- }catch(error){status.textContent=error.message;}
- renderBuildControls();
+  buildBranch.value=data.branch;buildLatestHead=data.head;
+  if(buildLatest.checked||!buildRevision.value)buildRevision.value=data.head;
+  buildInventoryReady=true;renderBuildSelectionHint();
+ }catch(error){buildBranch.value='';buildLatestHead='';if(buildLatest.checked)buildRevision.value='';status.textContent=error.message;}
+ finally{buildInventoryLoading=false;renderBuildControls();}
+ return buildInventoryReady;
 }
 function secondsLabel(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+'m '+s%60+'s';}
 function renderBuildActivity(data){
@@ -3515,7 +3531,7 @@ function renderBuildActivity(data){
 }
 async function refreshBuildHistory(){
  try{const response=await fetch('/api/build/history',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('Build history unavailable');const data=await response.json();
- byId('build-job-history').innerHTML='<table><thead><tr><th>Started</th><th>Revision</th><th>Result</th></tr></thead><tbody>'+(data.jobs||[]).map(job=>'<tr title="'+esc(job.reason||job.job_id)+'"><td>'+esc(formatTime(job.started_at,true))+'</td><td>'+esc((job.revision||'').slice(0,12))+'</td><td>'+badge(job.status)+'</td></tr>').join('')+'</tbody></table>';
+ byId('build-job-history').innerHTML='<table><thead><tr><th>Started</th><th>Canonical branch</th><th>Revision</th><th>Result</th></tr></thead><tbody>'+(data.jobs||[]).map(job=>'<tr title="'+esc(job.reason||job.job_id)+'"><td>'+esc(formatTime(job.started_at,true))+'</td><td>'+esc(job.source_branch||'Not recorded')+'</td><td>'+esc((job.revision||'').slice(0,12))+'</td><td>'+badge(job.status)+'</td></tr>').join('')+'</tbody></table>';
  }catch(error){byId('build-job-history').textContent=error.message;}
 }
 byId('build-history-panel').addEventListener('toggle',()=>{if(byId('build-history-panel').open)refreshBuildHistory();});
@@ -3527,7 +3543,7 @@ async function pollBuildJob(){
   if(!response.ok)throw new Error('Build status unavailable');
   buildStatusKnown=true;buildRunning=!!data.busy;buildCurrent=data;
   byId('build-job-status').textContent=[data.status,data.reason,data.job_id].filter(Boolean).join(' · ');
-  byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Commit: '+data.revision:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
+  byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Canonical build branch: '+(data.source_branch||'Not recorded'):'',data.revision?'Commit: '+data.revision:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
   renderBuildActivity(data);
   const log=byId('build-job-log');log.textContent=data.log||'';log.scrollTop=log.scrollHeight;
   if(!buildRunning&&data.job_id!==buildLastCompleted){
@@ -3539,6 +3555,7 @@ async function pollBuildJob(){
  finally{buildPolling=false;renderBuildControls();if(buildRunning||!byId('build').hidden)buildStatusTimer=setTimeout(pollBuildJob,2000);}
 }
 buildRevision.oninput=renderBuildControls;
+buildLatest.onchange=()=>{renderBuildControls();if(buildLatest.checked)loadBuildRevisions();else renderBuildSelectionHint();};
 buildDevice.addEventListener('change',renderBuildControls);
 byId('build-revisions-refresh').onclick=loadBuildRevisions;
 buildStart.onclick=async()=>{
@@ -3546,13 +3563,14 @@ buildStart.onclick=async()=>{
  if(!csrf){byId('build-job-status').textContent='Portal session initializing. Retry after readiness loads.';return;}
  buildSubmitting=true;renderBuildControls();
  try{
+  if(buildLatest.checked&&!(await loadBuildRevisions()))return;
   const response=await fetch('/api/build/start',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({target:'s3',revision:buildRevision.value.trim()}),signal:AbortSignal.timeout(45000)});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Build request rejected');
   buildRunning=true;await pollBuildJob();
  }catch(error){byId('build-job-status').textContent=error.message;buildStatusKnown=false;buildRunning=true;}
  finally{buildSubmitting=false;renderBuildControls();pollBuildJob();}
 };
-byId('build-retry').onclick=()=>{if(byId('build-retry').disabled)return;buildRevision.value=buildCurrent.revision;renderBuildControls();if(!buildStart.disabled)buildStart.click();};
+byId('build-retry').onclick=()=>{if(byId('build-retry').disabled)return;buildLatest.checked=false;buildRevision.value=buildCurrent.revision;renderBuildSelectionHint();renderBuildControls();if(!buildStart.disabled)buildStart.click();};
 buildCancel.onclick=async()=>{
  if(buildCancel.disabled||!confirm('Cancel this firmware build? Existing build evidence will be preserved.'))return;
  const job_id=buildCurrent.job_id;buildSubmitting=true;renderBuildControls();

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/local"))
-from gs180_firmware_build import BuildManager, SCRIPT, SOURCE_PATHS, UNIT
+from gs180_firmware_build import BRANCH, BuildManager, SCRIPT, SOURCE_PATHS, UNIT
 
 FAKE_BUILD = '''#!/bin/bash
 set -eu
@@ -198,6 +198,26 @@ class BuildManagerTests(unittest.TestCase):
             self.assertEqual(self.manager.validate({"target": "s3", "revision": ref}), self.sha)
         with self.assertRaises(ValueError):
             self.manager.validate({"target": "s3", "revision": "refs/tags/stable-test^{commit}"})
+
+    def test_latest_local_head_and_pinned_build_branch(self):
+        first = self.manager.revisions()
+        self.assertEqual(first["branch"], BRANCH.removeprefix("refs/heads/"))
+        self.assertEqual(first["head"], self.sha)
+        self.git("commit", "--allow-empty", "-m", "new local HEAD")
+        latest = self.manager.revisions()
+        self.assertNotEqual(latest["head"], first["head"])
+        self.assertEqual(latest["head"], self.git("rev-parse", "HEAD"))
+        self.assertEqual(latest["branch"], first["branch"])
+        self.manager._launch = lambda directory: setattr(self, "unit", "active")
+        job = self.manager.start({"target": "s3", "revision": latest["head"]},
+                                 self.main, self.maintenance)
+        self.assertEqual(job["source_branch"], latest["branch"])
+        self.git("commit", "--allow-empty", "-m", "advance after start")
+        self.assertNotEqual(self.manager.revisions()["head"], job["revision"])
+        self.assertEqual(self.manager.status()["revision"], latest["head"])
+        self.assertEqual(self.manager.history()[0]["source_branch"], latest["branch"])
+        self.assertEqual(self.manager.history()[0]["revision"], latest["head"])
+        self.unit = "inactive"
 
     def test_legacy_interrupted_artifact_is_not_published(self):
         directory = self.manager.state / "job-20261214T120000Z-000000000000"

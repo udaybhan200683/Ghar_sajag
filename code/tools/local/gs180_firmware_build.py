@@ -60,7 +60,8 @@ class BuildManager:
         rows = self.git("log", "-n", "30", "--format=%H%x09%s", BRANCH).splitlines()
         refs = self.git("for-each-ref", "--count=100", "--format=%(refname)",
                         "refs/heads", "refs/tags").splitlines()
-        return {"head": head, "refs": refs, "revisions": [{"sha": row.split("\t", 1)[0],
+        return {"head": head, "branch": BRANCH.removeprefix("refs/heads/"),
+                "refs": refs, "revisions": [{"sha": row.split("\t", 1)[0],
                  "subject": row.split("\t", 1)[-1]} for row in rows]}
 
     def validate(self, request):
@@ -209,7 +210,7 @@ class BuildManager:
                 except (OSError, ValueError):
                     continue
                 rows.append({key: report[key] for key in ("job_id", "status", "revision", "started_at",
-                                                           "completed_at", "image", "sha256", "reason")
+                                                           "completed_at", "image", "sha256", "reason", "source_branch")
                              if key in report})
             return rows
 
@@ -288,7 +289,8 @@ class BuildManager:
                                           + "-" + secrets.token_hex(6))
                 directory.mkdir(mode=0o700)
                 report = {"status": "RUNNING", "target": "s3", "profile": "engineering",
-                          "revision": revision, "started_at": now(), "job_id": directory.name}
+                          "revision": revision, "source_branch": BRANCH.removeprefix("refs/heads/"),
+                          "started_at": now(), "job_id": directory.name}
                 self._save(directory, report)
                 try:
                     self._launch(directory)
