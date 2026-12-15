@@ -4157,6 +4157,49 @@ class TC001Test(unittest.TestCase):
                      "node_enrollment_generation": 1})
         self.assertEqual(report["stages"]["caregiver_api"]["status"], "FAIL")
 
+    def test_s3_update_receipt_summary_distinguishes_recovery_block_and_unknown(self):
+        receipt = {"session_id": "a" * 32, "status": "FAIL",
+                   "failure": "s3_update_retained_ota1_recovery_would_be_overwritten",
+                   "protected_regions_unchanged": False,
+                   "normal_boot_restoration": "USB_IDENTITY_REENUMERATED",
+                   "selector_recovery": "NOT_REQUIRED", "private": "not exported"}
+        summary = tc.s3_update_receipt_summary(receipt)
+        self.assertEqual(summary["application_write"], "NOT_STARTED")
+        self.assertEqual((summary["inspected_slot"], summary["proposed_slot"]), (0, 1))
+        self.assertFalse(summary["live_slot_verified"])
+        self.assertEqual(summary["protected_regions"], "NOT_VERIFIED")
+        self.assertNotIn("private", summary)
+        other = tc.s3_update_receipt_summary({**receipt, "failure": "private / arbitrary text"})
+        self.assertIsNone(other["failure"])
+        self.assertEqual(other["application_write"], "NOT_VERIFIED")
+        self.assertNotIn("inspected_slot", other)
+        self.assertEqual(tc.s3_update_receipt_summary({**receipt, "session_id": "bad"}), {})
+        success = tc.s3_update_receipt_summary({**receipt, "status": "WRITTEN_READBACK_VERIFIED_SELECTED",
+                     "failure": None, "protected_regions_unchanged": True, "selector_after": {"slot": 0}})
+        self.assertEqual(success["application_write"], "VERIFIED")
+        self.assertEqual(success["protected_regions"], "VERIFIED_UNCHANGED")
+        self.assertEqual(success["selected_slot_after"], 0)
+        self.assertFalse(success["live_slot_verified"])
+
+    def test_maintenance_worker_reports_bound_failure_without_replacing_guard(self):
+        controller = tc.Controller()
+        error = ValueError("s3_update_windows_writer_failed_exit_1")
+        error.update_receipt = tc.s3_update_receipt_summary({"session_id": "a" * 32, "status": "FAIL",
+                    "failure": "s3_update_retained_ota1_recovery_would_be_overwritten"})
+        with patch.object(tc.threading, "Thread") as worker, patch.object(
+                tc, "s3_application_update_once", side_effect=error) as update:
+            controller.start_maintenance({"operation": "application_update", "image": "/build/gs_r1_s3_hub.bin",
+                                          "sha256": "a" * 64})
+            worker.call_args.kwargs["target"]()
+            update.assert_called_once()
+        result = controller.maintenance_current
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["reason"], str(error))
+        self.assertEqual(result["reference"], "a" * 32)
+        self.assertEqual(result["update_receipt"]["application_write"], "NOT_STARTED")
+        self.assertFalse(controller.lock.locked())
+        self.assertFalse(controller.maintenance_lock.locked())
+
     def test_maintenance_worker_reuses_reviewed_tools_and_excludes_other_work(self):
         controller = tc.Controller()
         image = "/build/gs_r1_s3_hub.bin"

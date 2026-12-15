@@ -643,7 +643,15 @@ def _run_s3_update_windows(config: dict, authorize_request) -> dict:
                 continue
         return_code = process.wait(timeout=max(1, deadline - time.monotonic()))
         if return_code:
-            raise ValueError("s3_update_windows_writer_failed_exit_" + str(return_code))
+            error = ValueError("s3_update_windows_writer_failed_exit_" + str(return_code))
+            # Diagnostic evidence only; never treat a failure receipt as authorization.
+            report_path = Path(config["evidence_dir_wsl"]) / "update-result.json"
+            receipt = latest_maintenance_record([report_path])
+            if (receipt.get("session_id") == config["session_id"] and
+                    receipt.get("application_sha256") == config["expected_sha256"] and
+                    receipt.get("target") == config["target"] and receipt.get("status") == "FAIL"):
+                error.update_receipt = s3_update_receipt_summary(receipt)
+            raise error
         report_path = Path(config["evidence_dir_wsl"]) / "update-result.json"
         report = json.loads(report_path.read_text(encoding="utf-8"))
         if (report.get("session_id") != config["session_id"] or
@@ -1023,12 +1031,16 @@ class Controller:
                     **report, "status": result.get("status" if update else "overall", "NOT_VERIFIED"),
                     "reference": result.get("session_id" if update else "run_id"),
                     "reason": result.get("failure"), "completed_at": utc(),
+                    **({"update_receipt": s3_update_receipt_summary(result)} if update else {}),
                 }
             except Exception as error:
+                receipt = getattr(error, "update_receipt", None) if update else None
                 self.maintenance_current = {
                     **report, "status": "BLOCKED" if isinstance(error, ValueError) else "FAIL",
                     "reason": str(error) if isinstance(error, ValueError) else type(error).__name__,
                     "completed_at": utc(),
+                    **({"update_receipt": receipt, "reference": receipt.get("session_id")}
+                       if isinstance(receipt, dict) and receipt else {}),
                 }
             finally:
                 if update:
@@ -2692,6 +2704,35 @@ MAINTENANCE_DEVICES = {
 }
 
 
+def s3_update_receipt_summary(receipt):
+    """Bounded, read-only projection; saved evidence is not live device state."""
+    session = receipt.get("session_id")
+    if not isinstance(session, str) or not re.fullmatch(r"[0-9a-f]{32}", session):
+        return {}
+    status = receipt.get("status")
+    if status not in ("FAIL", "WRITTEN_READBACK_VERIFIED_SELECTED", "READ_ONLY_PREFLIGHT_COMPLETE"):
+        return {}
+    failure = receipt.get("failure")
+    # Never relay arbitrary exception text, paths, commands or transcripts.
+    failure = failure if isinstance(failure, str) and re.fullmatch(r"s3_update_[a-z0-9_]{1,160}", failure) else None
+    selector = receipt.get("selector_after")
+    selected = selector.get("slot") if isinstance(selector, dict) else None
+    summary = {
+        "session_id": session, "status": status, "failure": failure,
+        "source": "SAVED_UPDATE_RECEIPT", "live_slot_verified": False,
+        "application_write": "VERIFIED" if status == "WRITTEN_READBACK_VERIFIED_SELECTED" else "NOT_VERIFIED",
+        "protected_regions": "VERIFIED_UNCHANGED" if receipt.get("protected_regions_unchanged") is True else "NOT_VERIFIED",
+        "boot_restoration": "USB_IDENTITY_REENUMERATED" if receipt.get("normal_boot_restoration") == "USB_IDENTITY_REENUMERATED" else "NOT_VERIFIED",
+        "selector_recovery": receipt.get("selector_recovery") if receipt.get("selector_recovery") in
+            ("NOT_REQUIRED", "VERIFIED_ORIGINAL_RESTORED", "NOT_ATTEMPTED_PARENT_OWNERSHIP_LOST") else "NOT_VERIFIED",
+        "selected_slot_after": selected if type(selected) is int and selected in (0, 1) else None,
+    }
+    if status == "FAIL" and failure == "s3_update_retained_ota1_recovery_would_be_overwritten":
+        summary.update(application_write="NOT_STARTED", inspected_slot=0, proposed_slot=1,
+                       recovery_protection="ENFORCED")
+    return summary
+
+
 def maintenance_s3_images(build_root: Path):
     """List existing canonical Engineering application artifacts; never open a device."""
     engineering = build_root / "engineering"
@@ -2792,6 +2833,7 @@ def maintenance_status(state: Path):
         "application_update": {
             "interface": "Reviewed local application-only updater",
             "last_result": update.get("status", "NOT_RECORDED"),
+            "receipt": s3_update_receipt_summary(update),
             "session_id": update.get("session_id"),
             "readback_sha256": update.get("application_readback_sha256"),
             "protected_regions_unchanged": update.get("protected_regions_unchanged"),
@@ -3096,15 +3138,19 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <label for="maintenance-image-list">Existing S3 Engineering builds</label><select id="maintenance-image-list" size="5" aria-describedby="maintenance-image-status"></select>
 <div class="actions"><button type="button" id="maintenance-image-use" disabled>Use selected binary</button><button type="button" id="maintenance-image-close">Cancel</button></div>
 <p id="maintenance-image-status" role="status" class="muted"></p></div>
-<div class="flash-field"><label for="maintenance-file">Choose a local file to calculate SHA-256</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
-<div class="flash-field"><label for="maintenance-sha">Verified application SHA-256</label><input id="maintenance-sha" type="text" maxlength="64" spellcheck="false"></div>
+<div id="maintenance-manual-hash" class="flash-field"><label for="maintenance-file">Choose a local file to calculate SHA-256</label><input id="maintenance-file" type="file" accept=".bin"><output id="maintenance-file-hash" for="maintenance-file"></output></div>
+<div class="flash-field"><label for="maintenance-sha">Expected application SHA-256</label><input id="maintenance-sha" type="text" maxlength="64" spellcheck="false" aria-describedby="maintenance-hash-source"><small id="maintenance-hash-source" class="muted">For a verified build, the expected hash is filled automatically.</small></div>
 <p id="maintenance-target-note" role="status" class="flash-notice" hidden>C3 firmware updates are not integrated into this Portal. Saved C3 diagnostics remain available.</p>
-<p class="muted">Choose a built binary, then provide the independently verified expected SHA-256. Older binaries may have unknown commit provenance. Inventory is not a compatibility or authorization check.</p>
+<p class="muted">Verified Portal builds supply their recorded expected hash automatically. Legacy or external binaries require an independently verified expected hash. The guarded updater still checks the exact image, compatibility and authorization.</p>
 </div></div>
 <div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
-<p class="flash-notice">Use the verified Engineering app package. If the updater requires OTA1 to be selected first, use the reviewed local recovery selector.</p>
+<p class="flash-notice">Application-only update. Existing device identity, image compatibility and recovery protection are checked by the guarded updater.</p>
 <div class="actions"><button id="maintenance-upgrade" class="primary" disabled>Upgrade application only</button></div>
+<p id="maintenance-availability" role="status" class="muted">Loading operation status…</p>
 <p id="maintenance-operation" role="status" class="flash-operation"></p>
+<p id="maintenance-request-feedback" role="status" class="muted"></p>
+<p id="maintenance-receipt-summary" class="flash-notice" hidden></p>
+<details id="maintenance-receipt-details" hidden><summary>Update receipt details (saved evidence)</summary><pre id="maintenance-receipt-data"></pre></details>
 </div>
 <details class="flash-evidence"><summary><strong>Saved firmware evidence and lifecycle availability</strong></summary>
 <dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
@@ -3211,10 +3257,14 @@ byId('morning-details').onclick=()=>{byId('morning-routine').open=true;};
 byId('morning-run').onclick=()=>{byId('morning-routine').open=true;post('/api/scenarios/morning-routine/run',{interval_seconds:Number(byId('stimulus-interval').value)});};
 byId('history-filter').oninput=renderHistory;
 let maintenancePoll, maintenanceReport, savedPorts=[], pausedLogs=false, clearedRun=null;
+let maintenanceRefreshing=false, maintenanceSubmitting=false;
 const deviceSelect=byId('maintenance-device'), portSelect=byId('maintenance-port');
 try{if(localStorage.getItem('gs117-device')==='c3')deviceSelect.value='c3';}catch{}
 function renderDevice(){
- if(!maintenanceReport)return;
+ if(!maintenanceReport){
+  byId('maintenance-upgrade').disabled=true;byId('maintenance-observe').disabled=true;
+  byId('maintenance-availability').textContent='Operation status unavailable; waiting for refresh.';return;
+ }
  const role=deviceSelect.value, device=maintenanceReport.devices[role], firmware=maintenanceReport.firmware[role];
  const old=portSelect.value;
  portSelect.replaceChildren(new Option(device.port+' (registered)',device.port));
@@ -3225,8 +3275,11 @@ function renderDevice(){
  byId('maintenance-device-info').textContent=[device.device_id,firmware?.application_readback_sha256,
    eligible?'Guarded tools verify live identity at operation time.':'Port reassignment requires an updated reviewed fixture registration.',
    role==='c3'?'C3 upgrade remains in the reviewed local updater.':null].filter(Boolean).join(' · ');
- byId('maintenance-upgrade').disabled=role!=='s3'||!eligible||maintenanceReport.busy||!csrf;
- byId('maintenance-observe').disabled=!eligible||maintenanceReport.busy||!csrf;
+ const sharedReason=maintenanceSubmitting?'Operation request in progress.':maintenanceReport.busy?'Another operation is active or its state is not verified.':!csrf?'Portal session initializing.':!eligible?'Select the registered device port.':'';
+ const flashReason=sharedReason||(role!=='s3'?'C3 updates are not integrated.':!firmwarePackageReady()?'Select a binary with its verified expected SHA-256.':'');
+ byId('maintenance-upgrade').disabled=!!flashReason;
+ byId('maintenance-observe').disabled=!!sharedReason;
+ byId('maintenance-availability').textContent=flashReason||'Request available; live compatibility, recovery and authorization checks still apply.';
 }
 deviceSelect.onchange=()=>{portSelect.value='';renderDevice();};
 portSelect.onchange=renderDevice;
@@ -3270,10 +3323,24 @@ byId('maintenance-log-save').onclick=()=>{
  const link=document.createElement('a');
  link.href=url;link.download='gs117-serial-diagnostics.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+function renderUpdateReceipt(data){
+ const op=data.current, saved=data.application_update.receipt;
+ const current=op?.update_receipt;
+ const receipt=current?.session_id?current:saved;
+ const summary=byId('maintenance-receipt-summary'), details=byId('maintenance-receipt-details');
+ summary.hidden=details.hidden=!receipt?.session_id;
+ if(summary.hidden)return;
+ const label=current?.session_id?'Current attempt receipt':'Last saved S3 update receipt (may be older than current attempt)';
+ const recovery=receipt.failure==='s3_update_retained_ota1_recovery_would_be_overwritten';
+ summary.textContent=label+': '+(recovery?'Blocked before application write: OTA1 retained recovery would be overwritten. Authorized maintainer must verify the reviewed recovery prerequisites before a new update.':receipt.failure||receipt.status)+' · Protected regions: '+receipt.protected_regions+'. Not live slot verification.';
+ byId('maintenance-receipt-data').textContent=JSON.stringify(receipt,null,2);
+}
 async function refreshMaintenance(){
+ if(maintenanceRefreshing)return;
+ clearTimeout(maintenancePoll);maintenanceRefreshing=true;
  const note=byId('maintenance-note');
  try{
-  const response=await fetch('/api/maintenance',{cache:'no-store'});
+  const response=await fetch('/api/maintenance',{cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!response.ok)throw new Error('Maintenance reports unavailable');
   const data=await response.json(), update=data.application_update, serial=data.serial_diagnostics;
   note.textContent=data.evidence;
@@ -3281,31 +3348,36 @@ async function refreshMaintenance(){
   renderDevice();
   renderLogs();
   const op=data.current;
-  byId('maintenance-operation').textContent=op?[op.operation,op.status,op.reference,op.reason].filter(Boolean).join(' · '):'';
-  clearTimeout(maintenancePoll);
-  if(data.busy&&!byId('maintenance').hidden)maintenancePoll=setTimeout(refreshMaintenance,1500);
+  const start=Date.parse(op?.started_at||''), end=op?.completed_at?Date.parse(op.completed_at):Date.now();
+  const elapsed=Number.isFinite(start)&&Number.isFinite(end)?Math.max(0,Math.round((end-start)/1000))+' s':null;
+  byId('maintenance-operation').textContent=op?[op.operation,op.status,op.reference,op.update_receipt?.failure||op.reason,elapsed].filter(Boolean).join(' · '):'';
+  renderUpdateReceipt(data);
   byId('maintenance-update').textContent=[update.interface,update.last_result,update.session_id,
     update.sequence==null?null:'OTA'+update.slot+' · sequence '+update.sequence,
-    update.readback_sha256,update.protected_regions_unchanged===true?'Protected regions verified unchanged':null].filter(Boolean).join(' · ');
+    update.readback_sha256,update.protected_regions_unchanged===true?'Protected regions verified unchanged':'Protected-region verification not established'].filter(Boolean).join(' · ');
   byId('maintenance-serial').textContent=[serial.interface,serial.last_result,serial.run_id,
     formatTime(serial.completed_at,true),serial.s3_bytes_captured==null?null:serial.s3_bytes_captured+' S3 bytes',
     serial.identity?'Identity '+serial.identity:null,serial.s3_fixture_status?'Fixture '+serial.s3_fixture_status:null].filter(Boolean).join(' · ');
   byId('maintenance-clean').textContent=data.clean_install.status+' · '+data.clean_install.reason;
   byId('maintenance-rejoin').textContent=data.recommissioning.status+' · '+data.recommissioning.reason;
- }catch(error){note.textContent=error.message;}
+ }catch(error){note.textContent=error.message;maintenanceReport=null;renderDevice();}
+ finally{maintenanceRefreshing=false;if(!byId('maintenance').hidden)maintenancePoll=setTimeout(refreshMaintenance,2000);}
 }
 byId('maintenance-refresh').onclick=refreshMaintenance;
 async function runMaintenance(request){
- const buttons=[byId('maintenance-upgrade'),byId('maintenance-observe')];
- buttons.forEach(button=>button.disabled=true);
+ if(maintenanceSubmitting)return;
+ maintenanceSubmitting=true;renderDevice();
+ const feedback=byId('maintenance-request-feedback');feedback.textContent='Submitting request…';
  try{
   const response=await fetch('/api/maintenance/run',{method:'POST',headers:{
    'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(request)});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Maintenance request failed');
+  feedback.textContent='Request accepted; see execution status.';
   try{localStorage.setItem('gs117-device',deviceSelect.value);}catch{}
   await refreshMaintenance();
- }catch(error){byId('maintenance-operation').textContent=error.message;renderDevice();}
+ }catch(error){feedback.textContent=error.message;}
+ finally{maintenanceSubmitting=false;maintenanceReport=null;renderDevice();if(!maintenanceRefreshing)refreshMaintenance();}
 }
 const imagePicker=byId('maintenance-image-picker'), imageList=byId('maintenance-image-list');
 const imageBrowse=byId('maintenance-browse'), imageUse=byId('maintenance-image-use');
@@ -3316,9 +3388,18 @@ function closeImagePicker(focus=true){
  imageList.replaceChildren();imageUse.disabled=true;
  if(focus&&!imageBrowse.disabled)imageBrowse.focus();
 }
-function clearFirmwareSelection(){
- byId('maintenance-image').value='';byId('maintenance-sha').value='';
+function firmwarePackageReady(){
+ const path=byId('maintenance-image').value.trim(), hash=byId('maintenance-sha').value.trim();
+ return path.startsWith('/')&&path.endsWith('/gs_r1_s3_hub.bin')&&/^[0-9a-f]{64}$/.test(hash);
+}
+function resetExpectedHash(){
+ const hash=byId('maintenance-sha');hash.value='';hash.readOnly=false;
+ byId('maintenance-manual-hash').hidden=false;
+ byId('maintenance-hash-source').textContent='Legacy or external image: enter the independently verified expected SHA-256.';
  byId('maintenance-file').value='';byId('maintenance-file-hash').textContent='';
+}
+function clearFirmwareSelection(){
+ byId('maintenance-image').value='';resetExpectedHash();
  byId('maintenance-selection').textContent='No binary selected.';
  byId('maintenance-selection').removeAttribute('title');
  byId('maintenance-external-image').open=false;
@@ -3328,7 +3409,7 @@ function syncFirmwareTarget(){
  byId('maintenance-target-note').hidden=isS3;
  byId('maintenance-external-image').hidden=!isS3;
  for(const id of ['maintenance-image','maintenance-file','maintenance-sha','maintenance-browse'])byId(id).disabled=!isS3;
- closeImagePicker(false);clearFirmwareSelection();
+ closeImagePicker(false);clearFirmwareSelection();renderDevice();
 }
 deviceSelect.addEventListener('change',syncFirmwareTarget);
 syncFirmwareTarget();
@@ -3352,7 +3433,9 @@ function artifactLabel(item){
 function fillArtifactList(list,images){
  const previous=list.value;
  list.replaceChildren();
- for(const item of images){const option=new Option(artifactLabel(item),item.path);option.title=[artifactRevision(item)||'Unknown commit',item.run,item.path].join(' · ');option.dataset.jobId=item.job_id||'';option.dataset.verification=item.verification||'UNVERIFIED_LEGACY';list.add(option);}
+ for(const item of images){const option=new Option(artifactLabel(item),item.path);option.title=[artifactRevision(item)||'Unknown commit',item.run,item.path].join(' · ');option.dataset.jobId=item.job_id||'';option.dataset.verification=item.verification||'UNVERIFIED_LEGACY';
+  if(item.verification==='VERIFIED_BUILD'&&item.job_id&&typeof item.sha256==='string'&&/^[0-9a-f]{64}$/.test(item.sha256))option.dataset.expectedSha256=item.sha256;
+  list.add(option);}
  list.selectedIndex=-1;
  if(previous&&[...list.options].some(option=>option.value===previous))list.value=previous;
 }
@@ -3360,6 +3443,13 @@ function selectS3Artifact(path,option){
  clearFirmwareSelection();byId('maintenance-image').value=path;
  byId('maintenance-selection').textContent=option?.textContent||'Selected S3 application binary.';
  byId('maintenance-selection').title=option?.title||'';
+ const expected=option?.dataset.expectedSha256||'';
+ if(option?.value===path&&option.dataset.verification==='VERIFIED_BUILD'&&option.dataset.jobId&&/^[0-9a-f]{64}$/.test(expected)){
+  const hash=byId('maintenance-sha');hash.value=expected;hash.readOnly=true;
+  byId('maintenance-manual-hash').hidden=true;
+  byId('maintenance-hash-source').textContent='Automatically supplied from the verified build receipt. The updater rechecks the file.';
+ }
+ renderDevice();
 }
 const buildDevice=byId('build-device'),buildList=byId('build-image-list');
 const buildUse=byId('build-use'),buildStatus=byId('build-inventory-status');
@@ -3496,10 +3586,11 @@ imageUse.onclick=()=>{
 };
 byId('maintenance-image-close').onclick=()=>closeImagePicker();
 byId('maintenance-image').addEventListener('input',()=>{
- byId('maintenance-sha').value='';
+ resetExpectedHash();
  byId('maintenance-selection').textContent=byId('maintenance-image').value.trim()?'External binary selected · independent verification required.':'No binary selected.';
- byId('maintenance-selection').removeAttribute('title');
+ byId('maintenance-selection').removeAttribute('title');renderDevice();
 });
+byId('maintenance-sha').addEventListener('input',renderDevice);
 byId('maintenance-file').onchange=async event=>{
  const input=event.currentTarget, file=input.files[0], output=byId('maintenance-file-hash');
  output.textContent='';
