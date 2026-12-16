@@ -1012,11 +1012,21 @@ class Controller:
                     Path(image).name != "gs_r1_s3_hub.bin" or not isinstance(digest, str) or
                     not re.fullmatch(r"[0-9a-f]{64}", digest)):
                 raise ValueError("Select an absolute S3 app image path and verified SHA-256.")
+        elif operation == "recovery_selection" and set(request) == {"operation", "image"}:
+            # Only the existing pinned S3 recovery artifact is eligible. The
+            # browser cannot supply a different digest, target or write range.
+            import gs117_tc001_serial_windows as serial_helper
+            image = request["image"]
+            if (not isinstance(image, str) or not Path(image).is_absolute() or
+                    len(image) > 768 or "\x00" in image):
+                raise ValueError("Select an absolute verified recovery-image path.")
+            digest = serial_helper.S3_RECOVERY_SHA256
         elif operation != "observe" or set(request) != {"operation"}:
             raise ValueError("Maintenance operation unavailable.")
         if not self.maintenance_lock.acquire(blocking=False):
             return None
-        update = operation == "application_update"
+        selector = operation == "recovery_selection"
+        update = operation == "application_update" or selector
         if (update and not self.lock.acquire(blocking=False)) or (not update and self.lock.locked()):
             self.maintenance_lock.release()
             return None
@@ -1025,16 +1035,40 @@ class Controller:
 
         def run():
             try:
-                result = (s3_application_update_once(Path(image), digest) if update
-                          else self.observe_once(standing=True))
+                if selector:
+                    result = s3_application_update_once(Path(image), digest, selector_only=True)
+                else:
+                    result = (s3_application_update_once(Path(image), digest) if update
+                              else self.observe_once(standing=True))
+                status = result.get("status" if update else "overall", "NOT_VERIFIED")
+                receipt = s3_update_receipt_summary(result) if update else None
+                reason = result.get("failure")
+                if selector:
+                    # The underlying tool has a historical success label shared
+                    # with app writes; do not claim an application was written.
+                    verified = (status == "WRITTEN_READBACK_VERIFIED_SELECTED" and
+                                bool(receipt) and receipt.get("selected_slot_after") == 1 and
+                                result.get("application_readback_sha256") == digest and
+                                result.get("protected_regions_unchanged") is True and
+                                result.get("normal_boot_restoration") == "USB_IDENTITY_REENUMERATED")
+                    status = "RECOVERY_SELECTED_VERIFIED" if verified else "NOT_VERIFIED"
+                    if not verified and not reason:
+                        reason = "s3_update_recovery_selection_result_not_verified"
+                    if receipt:
+                        receipt = {**receipt, "operation": operation,
+                                   "application_write": "NOT_PERFORMED_SELECTOR_ONLY",
+                                   "status": status}
                 self.maintenance_current = {
-                    **report, "status": result.get("status" if update else "overall", "NOT_VERIFIED"),
+                    **report, "status": status,
                     "reference": result.get("session_id" if update else "run_id"),
-                    "reason": result.get("failure"), "completed_at": utc(),
-                    **({"update_receipt": s3_update_receipt_summary(result)} if update else {}),
+                    "reason": reason, "completed_at": utc(),
+                    **({"update_receipt": receipt} if update else {}),
                 }
             except Exception as error:
                 receipt = getattr(error, "update_receipt", None) if update else None
+                if selector and isinstance(receipt, dict) and receipt:
+                    receipt = {**receipt, "operation": operation,
+                               "application_write": "NOT_PERFORMED_SELECTOR_ONLY"}
                 self.maintenance_current = {
                     **report, "status": "BLOCKED" if isinstance(error, ValueError) else "FAIL",
                     "reason": str(error) if isinstance(error, ValueError) else type(error).__name__,
@@ -2729,7 +2763,9 @@ def s3_update_receipt_summary(receipt):
     }
     if status == "FAIL" and failure == "s3_update_retained_ota1_recovery_would_be_overwritten":
         summary.update(application_write="NOT_STARTED", inspected_slot=0, proposed_slot=1,
-                       recovery_protection="ENFORCED")
+                       recovery_protection="ENFORCED", requested_application_slot=0,
+                       ota0_update_readiness="REQUIRES_REVIEWED_RECOVERY_SELECTION",
+                       readiness_source="SAVED_BLOCKED_ATTEMPT")
     return summary
 
 
@@ -2788,7 +2824,7 @@ def maintenance_logs(observation):
         return {}
     # Expose bounded diagnostic summaries, not arbitrary serial transcripts.
     patterns = {
-        "s3": r"(?:I|E|W) \(\d+\) (?:gs_outbox: GS117_DEV_OUTBOX_(?:OVERLAP|REJECT)|gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY)(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
+        "s3": r"(?:I|E|W) \(\d+\) (?:gs_outbox: GS117_DEV_OUTBOX_(?:OVERLAP_SCAN|OVERLAP|REJECT)|gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY)(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
         "c3": r"I \(\d+\) gs_node_runtime: HIL_STATE role=c3(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
     }
     return {role: [line for line in evidence.get(role, [])[:80]
@@ -2943,6 +2979,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
+        elif self.path.startswith("/api/maintenance/factory-package/"):
+            from gs117_factory_package import factory_package_inventory
+            try:
+                result = factory_package_inventory(BUILD_MANAGER, self.path.removeprefix("/api/maintenance/factory-package/"))
+            except (OSError, ValueError, RuntimeError):
+                self.reply(404, {"error": "Verified factory component inventory unavailable."}); return
+            self.reply(200, result)
         elif self.path == "/api/maintenance/s3-images":
             # Verified build receipts and explicitly unverified historical CLI files.
             build_root = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
@@ -3146,13 +3189,26 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <p class="muted">Verified Portal builds supply their recorded expected hash automatically. Legacy or external binaries require an independently verified expected hash. The guarded updater still checks the exact image, compatibility and authorization.</p>
 </div></div>
 <div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
-<p class="flash-notice">Application-only update. Existing device identity, image compatibility and recovery protection are checked by the guarded updater.</p>
-<div class="actions"><button id="maintenance-upgrade" class="primary" disabled>Upgrade application only</button></div>
+<p class="flash-notice">Application-only update to OTA0 on the registered S3. OTA1 recovery remains protected. The existing guarded updater verifies the live device, image and destination; a saved receipt never proves current slot readiness.</p>
+<div class="actions"><button id="maintenance-upgrade" class="primary" disabled>Update OTA0 application</button></div>
+<details id="maintenance-recovery-panel"><summary>Prepare OTA0 update — select retained recovery</summary>
+<p class="muted">Use the independently verified retained OTA1 recovery image from the existing evidence. This is a separate guarded selector-only operation; it does not install an application or clear data.</p>
+<div class="flash-field"><label for="maintenance-recovery-image">Verified recovery image (absolute WSL path)</label><input id="maintenance-recovery-image" type="text" maxlength="768" placeholder="Absolute path to verified recovery artifact"></div>
+<div class="actions"><button id="maintenance-recovery-select" disabled>Select verified recovery</button></div>
+<p id="maintenance-recovery-availability" role="status" class="muted">Loading operation status…</p>
+</details>
 <p id="maintenance-availability" role="status" class="muted">Loading operation status…</p>
 <p id="maintenance-operation" role="status" class="flash-operation"></p>
 <p id="maintenance-request-feedback" role="status" class="muted"></p>
 <p id="maintenance-receipt-summary" class="flash-notice" hidden></p>
 <details id="maintenance-receipt-details" hidden><summary>Update receipt details (saved evidence)</summary><pre id="maintenance-receipt-data"></pre></details>
+</div>
+<div class="flash-panel" style="margin-top:14px"><h3>4. Factory Installation</h3>
+<p class="muted">Fresh installation requires qualified R1 storage initialization and authenticated commissioning. Inspect all four components of the selected verified S3 build without accessing a device.</p>
+<div class="actions"><button type="button" id="maintenance-factory-inspect" disabled>Inspect complete firmware</button><button type="button" id="maintenance-factory-install" disabled>Factory Installation (unavailable)</button></div>
+<p id="maintenance-factory-status" role="status" class="flash-notice">Select a verified S3 build to inspect its components.</p>
+<pre id="maintenance-factory-components" hidden></pre>
+<p id="maintenance-factory-gates" class="muted">Installation not qualified. No erase, flash or commissioning operation is exposed here.</p>
 </div>
 <details class="flash-evidence"><summary><strong>Saved firmware evidence and lifecycle availability</strong></summary>
 <dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
@@ -3265,6 +3321,8 @@ try{if(localStorage.getItem('gs117-device')==='c3')deviceSelect.value='c3';}catc
 function renderDevice(){
  if(!maintenanceReport){
   byId('maintenance-upgrade').disabled=true;byId('maintenance-observe').disabled=true;
+  byId('maintenance-recovery-select').disabled=true;
+  byId('maintenance-recovery-availability').textContent='Operation status unavailable; waiting for refresh.';
   byId('maintenance-availability').textContent='Operation status unavailable; waiting for refresh.';return;
  }
  const role=deviceSelect.value, device=maintenanceReport.devices[role], firmware=maintenanceReport.firmware[role];
@@ -3279,6 +3337,9 @@ function renderDevice(){
    role==='c3'?'C3 upgrade remains in the reviewed local updater.':null].filter(Boolean).join(' · ');
  const sharedReason=maintenanceSubmitting?'Operation request in progress.':maintenanceReport.busy?'Another operation is active or its state is not verified.':!csrf?'Portal session initializing.':!eligible?'Select the registered device port.':'';
  const flashReason=sharedReason||(role!=='s3'?'C3 updates are not integrated.':!firmwarePackageReady()?'Select a binary with its verified expected SHA-256.':'');
+ const recoveryReason=sharedReason||(role!=='s3'?'Recovery selection is S3-only.':!byId('maintenance-recovery-image').value.trim().startsWith('/')?'Supply the independently verified recovery image path.':'');
+ byId('maintenance-recovery-select').disabled=!!recoveryReason;
+ byId('maintenance-recovery-availability').textContent=recoveryReason||'Existing guarded recovery checks apply; selection alone is not an app update.';
  byId('maintenance-upgrade').disabled=!!flashReason;
  byId('maintenance-observe').disabled=!!sharedReason;
  byId('maintenance-availability').textContent=flashReason||'Request available; live compatibility, recovery and authorization checks still apply.';
@@ -3334,7 +3395,7 @@ function renderUpdateReceipt(data){
  if(summary.hidden)return;
  const label=current?.session_id?'Current attempt receipt':'Last saved S3 update receipt (may be older than current attempt)';
  const recovery=receipt.failure==='s3_update_retained_ota1_recovery_would_be_overwritten';
- summary.textContent=label+': '+(recovery?'Blocked before application write: OTA1 retained recovery would be overwritten. Authorized maintainer must verify the reviewed recovery prerequisites before a new update.':receipt.failure||receipt.status)+' · Protected regions: '+receipt.protected_regions+'. Not live slot verification.';
+ summary.textContent=label+': '+(recovery?'OTA0 update blocked before writing: the inactive slot was protected OTA1. Retain the selected application binary and existing outbox evidence. A reviewed recovery-selection operation must establish live OTA0 update readiness before retrying. No rebuild or factory reset is needed.':receipt.failure||receipt.status)+' · Protected regions: '+receipt.protected_regions+'. Not live slot verification.';
  byId('maintenance-receipt-data').textContent=JSON.stringify(receipt,null,2);
 }
 async function refreshMaintenance(){
@@ -3362,6 +3423,7 @@ async function refreshMaintenance(){
     serial.identity?'Identity '+serial.identity:null,serial.s3_fixture_status?'Fixture '+serial.s3_fixture_status:null].filter(Boolean).join(' · ');
   byId('maintenance-clean').textContent=data.clean_install.status+' · '+data.clean_install.reason;
   byId('maintenance-rejoin').textContent=data.recommissioning.status+' · '+data.recommissioning.reason;
+  byId('maintenance-factory-gates').textContent=data.clean_install.status+' · '+data.clean_install.reason+' '+data.recommissioning.reason;
  }catch(error){note.textContent=error.message;maintenanceReport=null;renderDevice();}
  finally{maintenanceRefreshing=false;if(!byId('maintenance').hidden)maintenancePoll=setTimeout(refreshMaintenance,2000);}
 }
@@ -3385,6 +3447,32 @@ const imagePicker=byId('maintenance-image-picker'), imageList=byId('maintenance-
 const imageBrowse=byId('maintenance-browse'), imageUse=byId('maintenance-image-use');
 const imageStatus=byId('maintenance-image-status');
 let imageInventoryRequest=0;
+let factoryJob='', factoryRequest=0;
+function clearFactoryInventory(){
+ factoryJob='';factoryRequest++;
+ byId('maintenance-factory-inspect').disabled=true;
+ byId('maintenance-factory-components').hidden=true;
+ byId('maintenance-factory-components').textContent='';
+ byId('maintenance-factory-status').textContent='Select a verified S3 build to inspect its components.';
+}
+byId('maintenance-factory-inspect').onclick=async()=>{
+ const job=factoryJob, request=++factoryRequest;
+ if(!job||deviceSelect.value!=='s3')return;
+ const status=byId('maintenance-factory-status'), components=byId('maintenance-factory-components');
+ components.hidden=true;components.textContent='';status.textContent='Inspecting build components…';
+ byId('maintenance-factory-inspect').disabled=true;
+ try{
+  const response=await fetch('/api/maintenance/factory-package/'+encodeURIComponent(job),{cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const data=await response.json();
+  if(request!==factoryRequest||job!==factoryJob||deviceSelect.value!=='s3')return;
+  if(!response.ok||data.job_id!==job||!Array.isArray(data.components))throw Error(data.error||'Invalid component inventory');
+  components.textContent=data.components.map(item=>[item.component,item.status,item.bytes==null?'':item.bytes+' bytes',item.sha256||''].filter(Boolean).join(' · ')).join(String.fromCharCode(10));
+  components.hidden=false;
+  status.textContent=data.inventory_status+' · '+data.reason;
+ }catch(error){if(request===factoryRequest)status.textContent=error.message;}
+ finally{if(request===factoryRequest&&job===factoryJob)byId('maintenance-factory-inspect').disabled=false;}
+};
+byId('maintenance-image').addEventListener('input',clearFactoryInventory);
 function closeImagePicker(focus=true){
  imageInventoryRequest++;imagePicker.hidden=true;imageBrowse.setAttribute('aria-expanded','false');
  imageList.replaceChildren();imageUse.disabled=true;
@@ -3401,6 +3489,7 @@ function resetExpectedHash(){
  byId('maintenance-file').value='';byId('maintenance-file-hash').textContent='';
 }
 function clearFirmwareSelection(){
+ clearFactoryInventory();
  byId('maintenance-image').value='';resetExpectedHash();
  byId('maintenance-selection').textContent='No binary selected.';
  byId('maintenance-selection').removeAttribute('title');
@@ -3449,6 +3538,9 @@ function selectS3Artifact(path,option){
  if(option?.value===path&&option.dataset.verification==='VERIFIED_BUILD'&&option.dataset.jobId&&/^[0-9a-f]{64}$/.test(expected)){
   const hash=byId('maintenance-sha');hash.value=expected;hash.readOnly=true;
   byId('maintenance-manual-hash').hidden=true;
+  factoryJob=option.dataset.jobId;
+  byId('maintenance-factory-inspect').disabled=false;
+  byId('maintenance-factory-status').textContent='Selected verified build. Inspect components before qualification.';
   byId('maintenance-hash-source').textContent='Automatically supplied from the verified build receipt. The updater rechecks the file.';
  }
  renderDevice();
@@ -3621,6 +3713,12 @@ byId('maintenance-file').onchange=async event=>{
 };
 byId('maintenance-upgrade').onclick=()=>runMaintenance({operation:'application_update',
  image:byId('maintenance-image').value.trim(),sha256:byId('maintenance-sha').value.trim()});
+byId('maintenance-recovery-image').addEventListener('input',renderDevice);
+byId('maintenance-recovery-select').onclick=()=>{
+ if(byId('maintenance-recovery-select').disabled||deviceSelect.value!=='s3')return;
+ if(confirm('Run the existing guarded selection of the verified retained recovery image? This is a separate operation and may reboot the registered Hub.'))
+  runMaintenance({operation:'recovery_selection',image:byId('maintenance-recovery-image').value.trim()});
+};
 byId('maintenance-observe').onclick=()=>{
  if(confirm('Serial observation can reset a connected board. Continue?'))runMaintenance({operation:'observe'});
 };
