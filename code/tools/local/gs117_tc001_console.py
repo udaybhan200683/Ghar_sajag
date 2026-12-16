@@ -3231,6 +3231,10 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 </details>
 <p id="maintenance-availability" role="status" class="muted">Loading operation status…</p>
 <p id="maintenance-operation" role="status" class="flash-operation"></p>
+<div id="maintenance-progress-panel" hidden>
+<progress id="maintenance-progress" max="100" aria-label="Flash operation progress" style="width:100%;height:12px" hidden></progress>
+<p id="maintenance-progress-detail" role="status" class="muted"></p>
+</div>
 <p id="maintenance-request-feedback" role="status" class="muted"></p>
 <p id="maintenance-receipt-summary" class="flash-notice" hidden></p>
 <details id="maintenance-receipt-details" hidden><summary>Update receipt details (saved evidence)</summary><pre id="maintenance-receipt-data"></pre></details>
@@ -3430,6 +3434,28 @@ function renderUpdateReceipt(data){
  summary.textContent=label+': '+(recovery?'OTA0 update blocked before writing: the inactive slot was protected OTA1. Retain the selected application binary and existing outbox evidence. A reviewed recovery-selection operation must establish live OTA0 update readiness before retrying. No rebuild or factory reset is needed.':receipt.failure||receipt.status)+' · Protected regions: '+receipt.protected_regions+'. Not live slot verification.';
  byId('maintenance-receipt-data').textContent=JSON.stringify(receipt,null,2);
 }
+function renderFlashProgress(data){
+ const panel=byId('maintenance-progress-panel'), bar=byId('maintenance-progress'), detail=byId('maintenance-progress-detail');
+ bar.hidden=true;bar.removeAttribute('value');
+ if(!data){panel.hidden=false;detail.textContent='Flash progress unavailable; operation state is not verified.';return;}
+ const op=data.current, isUpdate=op?.operation==='application_update', isRecovery=op?.operation==='recovery_selection';
+ panel.hidden=!isUpdate&&!isRecovery;
+ if(panel.hidden){detail.textContent='';return;}
+ const label=isRecovery?'Recovery selection':'Application update';
+ if(op.status==='RUNNING'&&!op.completed_at&&data.busy===true){
+  bar.hidden=false;detail.textContent=label+' in progress — exact percentage is unavailable.';return;
+ }
+ const receipt=op.update_receipt;
+ const verified=!!op.completed_at&&data.busy===false&&receipt?.session_id&&receipt.session_id===op.reference&&
+  receipt.operation===op.operation&&receipt.failure===null&&!op.reason&&
+  receipt.protected_regions==='VERIFIED_UNCHANGED'&&receipt.boot_restoration==='USB_IDENTITY_REENUMERATED'&&
+  (isRecovery?op.status==='RECOVERY_SELECTED_VERIFIED'&&receipt.status==='RECOVERY_SELECTED_VERIFIED'&&
+   receipt.application_write==='NOT_PERFORMED_SELECTOR_ONLY'&&receipt.selected_slot_after===1:
+   op.status==='WRITTEN_READBACK_VERIFIED_SELECTED'&&receipt.status===op.status&&
+   receipt.application_write==='VERIFIED'&&receipt.selected_slot_after===0);
+ if(verified){bar.hidden=false;bar.value=100;detail.textContent=label+' — 100% (verified operation receipt, not live boot verification).';return;}
+ detail.textContent=label+(op.completed_at?' ended without verified success.':' progress not verified.')+' See execution status.';
+}
 async function refreshMaintenance(){
  if(maintenanceRefreshing)return;
  clearTimeout(maintenancePoll);maintenanceRefreshing=true;
@@ -3446,6 +3472,7 @@ async function refreshMaintenance(){
   const start=Date.parse(op?.started_at||''), end=op?.completed_at?Date.parse(op.completed_at):Date.now();
   const elapsed=Number.isFinite(start)&&Number.isFinite(end)?Math.max(0,Math.round((end-start)/1000))+' s':null;
   byId('maintenance-operation').textContent=op?[op.operation,op.status,op.reference,op.update_receipt?.failure||op.reason,elapsed].filter(Boolean).join(' · '):'';
+  renderFlashProgress(data);
   renderUpdateReceipt(data);
   byId('maintenance-update').textContent=[update.interface,update.last_result,update.session_id,
     update.sequence==null?null:'OTA'+update.slot+' · sequence '+update.sequence,
@@ -3456,7 +3483,7 @@ async function refreshMaintenance(){
   byId('maintenance-clean').textContent=data.clean_install.status+' · '+data.clean_install.reason;
   byId('maintenance-rejoin').textContent=data.recommissioning.status+' · '+data.recommissioning.reason;
   byId('maintenance-factory-gates').textContent=data.clean_install.status+' · '+data.clean_install.reason+' '+data.recommissioning.reason;
- }catch(error){note.textContent=error.message;maintenanceReport=null;renderDevice();}
+ }catch(error){note.textContent=error.message;maintenanceReport=null;renderDevice();renderFlashProgress(null);}
  finally{maintenanceRefreshing=false;if(!byId('maintenance').hidden)maintenancePoll=setTimeout(refreshMaintenance,2000);}
 }
 byId('maintenance-refresh').onclick=refreshMaintenance;
