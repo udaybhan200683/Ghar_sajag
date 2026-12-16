@@ -2665,6 +2665,10 @@ def run_s3_application_update(config, authorize, driver=None):
     result = {"status": "STARTED", "session_id": session_id,
               "application_sha256": expected_sha256, "target": manifest["target"],
               "partition_contract": manifest["partition_contract"],
+              # Evidence only: record the actual configured writer operation.
+              "operation": ("read_only_preflight" if preflight else
+                            "recovery_selection" if config.get("selector_only", False) else
+                            "application_update"),
               "protected_regions_unchanged": False,
               "selector_recovery": "NOT_REQUIRED"}
     try:

@@ -4175,7 +4175,7 @@ class TC001Test(unittest.TestCase):
         self.assertNotIn("inspected_slot", other)
         self.assertEqual(tc.s3_update_receipt_summary({**receipt, "session_id": "bad"}), {})
         success = tc.s3_update_receipt_summary({**receipt, "status": "WRITTEN_READBACK_VERIFIED_SELECTED",
-                     "failure": None, "protected_regions_unchanged": True, "selector_after": {"slot": 0}})
+                     "operation": "application_update", "failure": None, "protected_regions_unchanged": True, "selector_after": {"slot": 0}})
         self.assertEqual(success["application_write"], "VERIFIED")
         self.assertEqual(success["protected_regions"], "VERIFIED_UNCHANGED")
         self.assertEqual(success["selected_slot_after"], 0)
@@ -5245,12 +5245,14 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
               patch.object(tc_serial, "S3_RECOVERY_SHA256", self.image_sha)):
             report, checks = self.invoke(selector_only=True)
         self.assertIsNotNone(report)
+        self.assertEqual(report["operation"], "recovery_selection")
         self.assertEqual(self.driver.writes, ["prepared_existing_image", "selector_update"])
         self.assertGreaterEqual(checks, 2)
 
     def test_parent_invokes_bound_writer_under_both_live_locks(self):
         report, lock_checks = self.invoke()
         self.assertEqual(report["status"], "WRITTEN_READBACK_VERIFIED_SELECTED")
+        self.assertEqual(report["operation"], "application_update")
         self.assertEqual(report["session_id"], self.session_id)
         self.assertEqual(self.driver.writes, [
             "application_erase", "application_write", "selector_update"])

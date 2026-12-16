@@ -2751,17 +2751,47 @@ def s3_update_receipt_summary(receipt):
     failure = failure if isinstance(failure, str) and re.fullmatch(r"s3_update_[a-z0-9_]{1,160}", failure) else None
     selector = receipt.get("selector_after")
     selected = selector.get("slot") if isinstance(selector, dict) else None
+    operation = receipt.get("operation")
+    if operation not in ("application_update", "recovery_selection", "read_only_preflight"):
+        operation = "UNKNOWN"
     summary = {
         "session_id": session, "status": status, "failure": failure,
+        "operation": operation, "writer_status": status,
         "source": "SAVED_UPDATE_RECEIPT", "live_slot_verified": False,
-        "application_write": "VERIFIED" if status == "WRITTEN_READBACK_VERIFIED_SELECTED" else "NOT_VERIFIED",
+        "application_write": "NOT_VERIFIED",
         "protected_regions": "VERIFIED_UNCHANGED" if receipt.get("protected_regions_unchanged") is True else "NOT_VERIFIED",
         "boot_restoration": "USB_IDENTITY_REENUMERATED" if receipt.get("normal_boot_restoration") == "USB_IDENTITY_REENUMERATED" else "NOT_VERIFIED",
         "selector_recovery": receipt.get("selector_recovery") if receipt.get("selector_recovery") in
             ("NOT_REQUIRED", "VERIFIED_ORIGINAL_RESTORED", "NOT_ATTEMPTED_PARENT_OWNERSHIP_LOST") else "NOT_VERIFIED",
         "selected_slot_after": selected if type(selected) is int and selected in (0, 1) else None,
     }
-    if status == "FAIL" and failure == "s3_update_retained_ota1_recovery_would_be_overwritten":
+    if operation == "recovery_selection":
+        # This is a receipt projection only; it never establishes live readiness.
+        from gs117_tc001_serial_windows import S3_RECOVERY_SHA256
+        summary["application_write"] = "NOT_PERFORMED_SELECTOR_ONLY"
+        if status != "FAIL":
+            verified = (status == "WRITTEN_READBACK_VERIFIED_SELECTED" and
+                        summary["selected_slot_after"] == 1 and
+                        receipt.get("application_readback_sha256") == S3_RECOVERY_SHA256 and
+                        receipt.get("protected_regions_unchanged") is True and
+                        receipt.get("normal_boot_restoration") == "USB_IDENTITY_REENUMERATED" and
+                        receipt.get("application_sha256") == S3_RECOVERY_SHA256 and
+                        receipt.get("failure") is None)
+            summary["status"] = "RECOVERY_SELECTED_VERIFIED" if verified else "NOT_VERIFIED"
+    elif operation == "read_only_preflight":
+        if status == "READ_ONLY_PREFLIGHT_COMPLETE":
+            summary["application_write"] = "NOT_PERFORMED_READ_ONLY"
+        elif status != "FAIL":
+            summary["status"] = "NOT_VERIFIED"
+    elif status == "WRITTEN_READBACK_VERIFIED_SELECTED":
+        if operation == "application_update" and receipt.get("failure") is None:
+            summary["application_write"] = "VERIFIED"
+        else:
+            # Older receipts used the same success label for two operations.
+            # Never infer an application write or rewrite historical evidence.
+            summary["status"] = "NOT_VERIFIED"
+    if (operation in ("application_update", "UNKNOWN") and status == "FAIL" and
+            failure == "s3_update_retained_ota1_recovery_would_be_overwritten"):
         summary.update(application_write="NOT_STARTED", inspected_slot=0, proposed_slot=1,
                        recovery_protection="ENFORCED", requested_application_slot=0,
                        ota0_update_readiness="REQUIRES_REVIEWED_RECOVERY_SELECTION",
@@ -2853,6 +2883,7 @@ def maintenance_status(state: Path):
         if len(device_updates) == len(MAINTENANCE_DEVICES):
             break
     update = device_updates.get("s3", {})
+    update_summary = s3_update_receipt_summary(update)
     observation = latest_maintenance_record(state.glob("OBSERVE-*.json"))
     captures = observation.get("serial_capture")
     s3 = captures.get("s3") if isinstance(captures, dict) else None
@@ -2861,15 +2892,16 @@ def maintenance_status(state: Path):
     return {
         "target": "COM10",
         "devices": MAINTENANCE_DEVICES,
-        "firmware": {role: {key: receipt.get(key) for key in
-                     ("status", "application_readback_sha256", "session_id")}
+        "firmware": {role: {**{key: receipt.get(key) for key in
+                     ("application_readback_sha256", "session_id")},
+                     "status": s3_update_receipt_summary(receipt).get("status", "NOT_VERIFIED")}
                      for role, receipt in device_updates.items()},
         "logs": maintenance_logs(observation),
         "evidence": "Saved reports only. Verify live readiness through the reviewed procedure.",
         "application_update": {
             "interface": "Reviewed local application-only updater",
-            "last_result": update.get("status", "NOT_RECORDED"),
-            "receipt": s3_update_receipt_summary(update),
+            "last_result": update_summary.get("status", "NOT_VERIFIED" if update else "NOT_RECORDED"),
+            "receipt": update_summary,
             "session_id": update.get("session_id"),
             "readback_sha256": update.get("application_readback_sha256"),
             "protected_regions_unchanged": update.get("protected_regions_unchanged"),
