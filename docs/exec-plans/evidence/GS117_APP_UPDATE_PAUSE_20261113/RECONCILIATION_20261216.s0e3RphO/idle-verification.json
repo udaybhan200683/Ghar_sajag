@@ -1,0 +1,32 @@
+{
+  "busy": false,
+  "current": {
+    "operation": "application_update",
+    "status": "BLOCKED",
+    "started_at": "2026-12-16T18:13:40.166174+00:00",
+    "reason": "s3_update_windows_writer_failed_exit_1",
+    "completed_at": "2026-12-16T18:15:19.889971+00:00",
+    "update_receipt": {
+      "session_id": "471170d5a2f1524a6632cbc3b5514742",
+      "status": "FAIL",
+      "failure": "s3_update_retained_ota1_recovery_would_be_overwritten",
+      "operation": "application_update",
+      "writer_status": "FAIL",
+      "source": "SAVED_UPDATE_RECEIPT",
+      "live_slot_verified": false,
+      "application_write": "NOT_STARTED",
+      "protected_regions": "NOT_VERIFIED",
+      "boot_restoration": "USB_IDENTITY_REENUMERATED",
+      "selector_recovery": "NOT_REQUIRED",
+      "selected_slot_after": null,
+      "inspected_slot": 0,
+      "proposed_slot": 1,
+      "recovery_protection": "ENFORCED",
+      "requested_application_slot": 0,
+      "ota0_update_readiness": "REQUIRES_REVIEWED_RECOVERY_SELECTION",
+      "readiness_source": "SAVED_BLOCKED_ATTEMPT"
+    },
+    "reference": "471170d5a2f1524a6632cbc3b5514742"
+  },
+  "idle_verification": "PASS"
+}

@@ -1,0 +1,11 @@
+test_app_update_and_read_only_preflight_remain_distinct (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_app_update_and_read_only_preflight_remain_distinct) ... ok
+test_incomplete_selector_evidence_is_not_success (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_incomplete_selector_evidence_is_not_success) ... ok
+test_legacy_or_unknown_mode_never_claims_app_write (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_legacy_or_unknown_mode_never_claims_app_write) ... ok
+test_restarted_projection_reads_saved_receipt_without_mutation (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_restarted_projection_reads_saved_receipt_without_mutation) ... ok
+test_saved_selector_never_claims_app_write (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_saved_selector_never_claims_app_write) ... ok
+test_selector_failure_stays_failed (test_gs117_saved_update_receipts.SavedUpdateReceiptTests.test_selector_failure_stays_failed) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.008s
+
+OK

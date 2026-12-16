@@ -1,0 +1,21 @@
+commit 7e2cdd657e02b38bc1bfbdf7cb973b1edb25d351
+Author: udaybhan singh <udaybhan200683@gmail.com>
+Date:   Wed Dec 16 17:58:13 2026 +0000
+
+    GS-117 Correct saved recovery-selection receipt reporting
+
+diff --git a/code/tools/local/gs117_tc001_serial_windows.py b/code/tools/local/gs117_tc001_serial_windows.py
+index abd0436..ace2b36 100644
+--- a/code/tools/local/gs117_tc001_serial_windows.py
++++ b/code/tools/local/gs117_tc001_serial_windows.py
+@@ -2665,6 +2665,10 @@ def run_s3_application_update(config, authorize, driver=None):
+     result = {"status": "STARTED", "session_id": session_id,
+               "application_sha256": expected_sha256, "target": manifest["target"],
+               "partition_contract": manifest["partition_contract"],
++              # Evidence only: record the actual configured writer operation.
++              "operation": ("read_only_preflight" if preflight else
++                            "recovery_selection" if config.get("selector_only", False) else
++                            "application_update"),
+               "protected_regions_unchanged": False,
+               "selector_recovery": "NOT_REQUIRED"}
+     try:

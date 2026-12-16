@@ -1,0 +1,11 @@
+test_caller_cannot_override_digest_target_or_ranges (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_caller_cannot_override_digest_target_or_ranges) ... ok
+test_existing_lock_denies_selection (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_existing_lock_denies_selection) ... ok
+test_incomplete_result_never_claims_verified_selection (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_incomplete_result_never_claims_verified_selection) ... ok
+test_normal_application_update_call_unchanged (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_normal_application_update_call_unchanged) ... ok
+test_only_existing_guarded_selector_is_called_with_pinned_digest (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_only_existing_guarded_selector_is_called_with_pinned_digest) ... ok
+test_writer_denial_stays_blocked_and_does_not_trigger_app_update (test_gs117_portal_recovery_selection.RecoverySelectionPortalTests.test_writer_denial_stays_blocked_and_does_not_trigger_app_update) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.023s
+
+OK

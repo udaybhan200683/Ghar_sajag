@@ -1,0 +1,12 @@
+commit 7e2cdd657e02b38bc1bfbdf7cb973b1edb25d351
+Author: udaybhan singh <udaybhan200683@gmail.com>
+Date:   Wed Dec 16 17:58:13 2026 +0000
+
+    GS-117 Correct saved recovery-selection receipt reporting
+
+ .../python/test_gs117_saved_update_receipts.py     | 97 ++++++++++++++++++++++
+ code/tests/python/test_gs117_tc001_console.py      |  4 +-
+ code/tools/local/gs117_tc001_console.py            | 44 ++++++++--
+ code/tools/local/gs117_tc001_serial_windows.py     |  4 +
+ .../OTA0_SAVED_RECEIPT_REPORTING_20261216.md       | 25 ++++++
+ 5 files changed, 167 insertions(+), 7 deletions(-)

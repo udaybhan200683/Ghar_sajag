@@ -1,0 +1,7 @@
+test_blocked_attempt_does_not_imply_live_readiness (test_gs117_ota0_readiness.Ota0ReadinessTests.test_blocked_attempt_does_not_imply_live_readiness) ... ok
+test_suffix_scan_visible_but_unrelated_lines_excluded (test_gs117_ota0_readiness.Ota0ReadinessTests.test_suffix_scan_visible_but_unrelated_lines_excluded) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.003s
+
+OK

@@ -1,0 +1,5 @@
+test_saved_receipts: 6/6 PASS
+test_portal_recovery_selection: 6/6 PASS
+test_ota0_readiness: 2/2 PASS
+test_tc001_console: 252/252 PASS
+test_gs180_build: 11/11 PASS
