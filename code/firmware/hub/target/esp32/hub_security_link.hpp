@@ -77,8 +77,10 @@ public:
                                                const ExpectedNode& exact,
                                                std::uint64_t now_ms);
     std::optional<Outbound> accept(const Mac& source, const std::uint8_t* packet,
-                                    std::size_t length, std::uint64_t now_ms);
+                                    std::size_t length, std::uint64_t now_ms,
+                                    bool existing_rejoin_only=false);
     std::optional<Mac> expire_candidate(std::uint64_t now_ms);
+    std::optional<Mac> cancel_degraded_pending();
     // Called only by the Hub owner after a locally authorized service request.
     // The revocation/quarantine snapshot commits before live access is cut off.
     Removal remove_node(const std::string& device_id);

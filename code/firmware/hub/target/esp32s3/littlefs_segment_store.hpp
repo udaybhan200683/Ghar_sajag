@@ -2,9 +2,12 @@
 
 #include "storage/durable_event_outbox.hpp"
 #include "storage/runtime_state_store.hpp"
+#include "storage/native_recovery_policy.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <sys/stat.h>
 
 namespace gs::hub::storage::s3 {
 
@@ -12,8 +15,19 @@ namespace gs::hub::storage::s3 {
 // use the reviewed `gs_outbox` partition and keep this writer serialized.
 class LittleFsSegmentStore final : public SegmentStore, public RuntimeStateFiles {
 public:
+    explicit LittleFsSegmentStore(NativeWriterGate* gate=nullptr): writer_gate_(gate) {}
+    ~LittleFsSegmentStore();
+    LittleFsSegmentStore(const LittleFsSegmentStore&)=delete;
+    LittleFsSegmentStore& operator=(const LittleFsSegmentStore&)=delete;
     bool mount();
+    bool observe_recovery_roots(security::CommissioningCrypto&, const security::Key32&,
+                                RecoveryMarker&) const;
     bool mounted() const { return mounted_; }
+    void begin_startup_reads();
+    void end_startup_reads();
+    bool has_transient_dependency() const {return transient_path_[0]!='\0';}
+    bool transient_dependency_resolved() const;
+    const NativeRecoveryReadBudget& startup_reads() const { return startup_reads_; }
 
     std::uint64_t partition_capacity_bytes() const override { return total_bytes_; }
     bool segment_size(std::uint16_t segment, bool& exists,
@@ -49,6 +63,14 @@ public:
     bool state_sync(const char* name) override;
 private:
     bool path_for(std::uint16_t segment, char* path, std::size_t capacity) const;
+    int read_stat(const char* path, struct stat* info);
+    std::FILE* open_read(const char* path);
+    NativeRecoveryReadBudget startup_reads_;
+    char transient_path_[64]{};
+    bool transient_open_{false};
+    void remember_terminal_read(const char*,bool,int,bool);
+    NativeWriterGate* const writer_gate_;
+    bool writable() const { return writer_gate_==nullptr || writer_gate_->authorize_write(); }
 
     std::uint64_t total_bytes_{0};
     bool mounted_{false};

@@ -13,6 +13,7 @@
 #include "firmware/common/security/target_identity_signer.hpp"
 #include "firmware/hub/lifecycle/fota/hub_fota_guard.hpp"
 #include "firmware/hub/runtime/hub_runtime.hpp"
+#include "firmware/hub/storage/native_recovery_policy.hpp"
 #include "firmware/hub/runtime/hub_event_log.hpp"
 #include "firmware/hub/storage/hub_durability_owner.hpp"
 #include "firmware/hub/storage/durable_journal_slot_store.hpp"
@@ -61,6 +62,7 @@
 #include <cstring>
 #include <string>
 #include <memory>
+#include <mutex>
 #include <map>
 #include <vector>
 
@@ -78,6 +80,10 @@ C8AckHoldGate g_c8_ack_hold_gate;
 #endif
 
 constexpr char kTag[] = "gs_hub_runtime";
+#if CONFIG_IDF_TARGET_ESP32S3 && !GS_HIL_BUILD
+storage::NativeRecoveryLifecycle g_native_recovery;
+std::mutex g_native_command_gate;
+#endif
 constexpr UBaseType_t kDataQueueDepth = 16U;
 constexpr UBaseType_t kControlQueueDepth = 8U;
 constexpr UBaseType_t kHealthQueueDepth = 1U;
@@ -261,7 +267,40 @@ private:
     S3CloudTrustProvisioning& trust_;
 };
 
-struct CloudSyncTaskContext { CloudSyncWorker* worker{nullptr}; };
+struct OwnerWorkerStop {
+    std::atomic<bool> requested{false},finished{false};
+};
+struct CloudSyncTaskContext {
+    CloudSyncWorker* worker{nullptr};
+    OwnerWorkerStop stop;
+};
+void request_worker_stop(OwnerWorkerStop& stop, TaskHandle_t) {
+    stop.requested.store(true,std::memory_order_release);
+}
+void owner_worker_wait(const OwnerWorkerStop& stop,std::uint32_t ms) {
+    const auto started=xTaskGetTickCount();
+    const auto duration=pdMS_TO_TICKS(ms);
+    const auto slice=std::max<TickType_t>(1,pdMS_TO_TICKS(100));
+    while(!stop.requested.load(std::memory_order_acquire)) {
+        const auto elapsed=xTaskGetTickCount()-started;
+        if(elapsed>=duration)return;
+        if(ulTaskNotifyTake(pdTRUE,std::min<TickType_t>(slice,duration-elapsed))!=0)return;
+    }
+}
+void wait_worker_stop(const OwnerWorkerStop& stop, TaskHandle_t task) {
+    if(task==nullptr)return;
+    // No forced task deletion or owner destruction on timeout. A blocked
+    // worker keeps its references and the owner remains closed/quiescing.
+    std::uint64_t next_log=0;
+    while(!stop.finished.load(std::memory_order_acquire)) {
+        const auto now=static_cast<std::uint64_t>(esp_timer_get_time()/1000);
+        if(now>=next_log) {
+            ESP_LOGW(kTag,"GS117_WORKER_QUIESCE pending=1 admission=CLOSED");
+            next_log=now+10000;
+        }
+        vTaskDelay(1);
+    }
+}
 
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
 class Gs40TestOnlyMonotonicClock final : public S3HubMonotonicClock {
@@ -281,7 +320,6 @@ std::unique_ptr<Gs40TestOnlyMaterialSource> g_gs40_test_material;
 std::unique_ptr<Gs40TestOnlyAuthorityLeaseVerifier> g_gs40_test_authority_verifier;
 std::atomic<bool> g_gs117_status_requested{false};
 std::atomic<TaskHandle_t> g_gs117_status_console_task{nullptr};
-std::atomic<bool> g_gs117_native_recovery_degraded{false};
 
 void gs117_status_console_task(void*) {
     std::array<char, 32> line{};
@@ -302,15 +340,19 @@ void gs117_status_console_task(void*) {
         if (ch == '\r') continue;
         if (ch == '\n') {
             if (used == 14U && std::memcmp(line.data(), "FIXTURE_STATUS", 14U) == 0) {
-                if (g_gs117_native_recovery_degraded.load(std::memory_order_acquire)) {
-                    ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=native_recovery_degraded admission=CLOSED");
+                if (!g_native_recovery.running()) {
+                    ESP_LOGW(kTag,"HIL_FIXTURE_ERROR reason=native_recovery_unavailable phase=%u first=%s current=%s admission=CLOSED",
+                        static_cast<unsigned>(g_native_recovery.phase()),
+                        storage::native_failure_name(g_native_recovery.first_failure()),
+                        storage::native_failure_name(g_native_recovery.current_failure()));
                     used=0;continue;
                 }
                 g_gs117_status_requested.store(true, std::memory_order_release);
-                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000)) == 0) {
-                    if (g_gs117_native_recovery_degraded.load(std::memory_order_acquire))
-                        ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=native_recovery_degraded admission=CLOSED");
-                    else ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=owner_snapshot_timeout");
+                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000)) == 0 || !g_native_recovery.running()) {
+                    ESP_LOGW(kTag,"HIL_FIXTURE_ERROR reason=owner_snapshot_unavailable phase=%u first=%s current=%s",
+                        static_cast<unsigned>(g_native_recovery.phase()),
+                        storage::native_failure_name(g_native_recovery.first_failure()),
+                        storage::native_failure_name(g_native_recovery.current_failure()));
                 } else {
                     ESP_LOGI(kTag, "HIL_FIXTURE_STATUS state=runtime_snapshot");
                     ESP_LOGI(kTag, "HIL_OK command=FIXTURE_STATUS");
@@ -342,6 +384,7 @@ struct CloudAuthorityRefreshContext {
     QueueHandle_t policy_queue{nullptr};
     QueueHandle_t acknowledgement_queue{nullptr};
     bool signed_requests{false};
+    OwnerWorkerStop stop;
 };
 
 // Local routing and journal provenance only. The signed HTTPS listener
@@ -367,11 +410,10 @@ struct Gs40TestOnlyConfigurationAck {
     CloudAuthorityBinding authority;
 };
 
-void cloud_authority_refresh_task(void* opaque) {
-    auto& context = *static_cast<CloudAuthorityRefreshContext*>(opaque);
+void run_cloud_authority_refresh(CloudAuthorityRefreshContext& context) {
     Milliseconds next_configuration_attempt_ms = 0;
     unsigned configuration_retry = 0;
-    for (;;) {
+    while(!context.stop.requested.load(std::memory_order_acquire)) {
         const auto time_result =
             gs40_test_only_recover_time(context.material->config(), *context.time);
         bool configuration_current = false;
@@ -443,8 +485,14 @@ void cloud_authority_refresh_task(void* opaque) {
                 }
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(15000));
+        owner_worker_wait(context.stop,15000);
     }
+}
+void cloud_authority_refresh_task(void* opaque) {
+    auto& context=*static_cast<CloudAuthorityRefreshContext*>(opaque);
+    run_cloud_authority_refresh(context);
+    context.stop.finished.store(true,std::memory_order_release);
+    vTaskDelete(nullptr);
 }
 #endif
 
@@ -461,13 +509,9 @@ bool cloud_route_available() {
         address.ip.addr != 0 && address.gw.addr != 0;
 }
 
-void cloud_node_health_task(void* opaque) {
-    auto& context = *static_cast<CloudSyncTaskContext*>(opaque);
-    if (context.worker == nullptr) {
-        vTaskDelete(nullptr);
-        return;
-    }
-    for (;;) {
+void run_cloud_node_health(CloudSyncTaskContext& context) {
+    if (context.worker == nullptr) return;
+    while(!context.stop.requested.load(std::memory_order_acquire)) {
         const auto now_ms = static_cast<Milliseconds>(esp_timer_get_time() / 1000);
         const bool route_available = cloud_route_available();
         // Durable Node events retain first priority. Current-state health and
@@ -486,17 +530,25 @@ void cloud_node_health_task(void* opaque) {
             ESP_LOGE(kTag, "Cloud event worker stopped after Hub/Home/epoch authority change");
         // A new durable event may arrive while the previous event batch is
         // in HTTPS. Give that work priority over the optional side channels.
+        if (context.stop.requested.load(std::memory_order_acquire)) break;
         if (ulTaskNotifyTake(pdTRUE, 0) != 0) continue;
         const auto result = context.worker->run_node_health_once(route_available, now_ms);
         if (result.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Cloud NodeHealth stopped after Hub/Home/epoch authority change");
+        if(context.stop.requested.load(std::memory_order_acquire))break;
         const auto decisions = context.worker->run_hub_rule_decision_once(
             route_available, now_ms, 2);
         if (decisions.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Hub rule publication stopped after authority change");
         // A notification stays pending even if admission occurs during HTTPS I/O.
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kCloudSyncWorkerDelayMs));
+        owner_worker_wait(context.stop,kCloudSyncWorkerDelayMs);
     }
+}
+void cloud_node_health_task(void* opaque) {
+    auto& context=*static_cast<CloudSyncTaskContext*>(opaque);
+    run_cloud_node_health(context);
+    context.stop.finished.store(true,std::memory_order_release);
+    vTaskDelete(nullptr);
 }
 #endif
 
@@ -1200,15 +1252,12 @@ void trace_owner_stage(const char* stage, std::uint64_t session, unsigned detail
 }
 #endif
 
-void secure_owner_task(void*) {
+bool initialize_secure_owner(HubSecurityLink& security_link, HubSecurityLink::Mac& physical_mac) {
     ESP_LOGI(kTag, "GS40 config=%s heartbeat=%u offline=%u", deployment::sha256,
              deployment::policy.heartbeat_seconds, deployment::policy.offline_seconds);
-    HubSecurityLink security_link;
-    HubSecurityLink::Mac physical_mac{};
     if (esp_wifi_get_mac(WIFI_IF_STA, physical_mac.data()) != ESP_OK) {
         ESP_LOGE(kTag, "Hub security bootstrap failed closed: station identity unavailable");
-        vTaskDelete(nullptr);
-        return;
+        return false;
     }
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     if (!g_gs40_test_material ||
@@ -1218,8 +1267,7 @@ void secure_owner_task(void*) {
     if (!security_link.initialize(physical_mac)) {
 #endif
         ESP_LOGE(kTag, "Hub security bootstrap failed closed");
-        vTaskDelete(nullptr);
-        return;
+        return false;
     }
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     if (!g_gs40_test_material ||
@@ -1227,34 +1275,44 @@ void secure_owner_task(void*) {
             g_gs40_test_material->config().permanent_hub_id,
             security_link.hub_id())) {
         ESP_LOGE(kTag, "TEST_ONLY configured Hub identity does not match physical Hub; startup refused");
-        vTaskDelete(nullptr);
-        return;
+        return false;
     }
 #endif
     for (const auto& mac : security_link.enrolled_macs()) {
         if (add_runtime_peer(mac) != ESP_OK) {
             ESP_LOGE(kTag, "Could not restore enrolled ESP-NOW peer");
-            vTaskDelete(nullptr);
-            return;
+            return false;
         }
     }
-    // Recover the durable owner before constructing an event runtime. It owns
-    // the authoritative epoch and both durable repositories for this task's
-    // lifetime. No target global may retain references to these objects.
+    return true;
+}
+
+// Normal function: all attempt-local objects unwind on return. The outer
+// FreeRTOS task entry never returns. S3 retains one mounted store across
+// attempts (exclusive writer lease handoff), not one mount per retry.
+#if CONFIG_IDF_TARGET_ESP32S3
+storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
+        const HubSecurityLink::Mac& physical_mac,NvsDurableBlobStore& durable_blobs,
+        storage::s3::LittleFsSegmentStore& outbox_storage) {
+    using Failure=storage::NativeFailure;
+#else
+storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
+        const HubSecurityLink::Mac& physical_mac) {
+    using Failure=storage::NativeFailure;
     NvsDurableBlobStore durable_blobs;
+#endif
+    (void)physical_mac;
     NvsStoreInventory durable_inventory;
     if (!durable_blobs.initialize()) {
         ESP_LOGE(kTag, "Durable NVS provider initialization failed closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
     }
     security::Key32 durable_key{};
     auto& commissioning_crypto = security_link.commissioning_crypto();
     if (!security_link.durable_storage_key(durable_key)) {
         commissioning_crypto.secure_zero(durable_key.data(), durable_key.size());
         ESP_LOGE(kTag, "Durable storage key derivation failed closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
     }
     const auto owner_freshness = [&]() {
         switch (security_link.installation_freshness()) {
@@ -1288,8 +1346,7 @@ void secure_owner_task(void*) {
         ESP_LOGE(kTag, "Durability owner unavailable state=%u error=%u; admission closed",
                  static_cast<unsigned>(durability_state),
                  static_cast<unsigned>(durability_owner.error()));
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
     }
 
 #if GS_HIL_CONTROL
@@ -1312,15 +1369,13 @@ void secure_owner_task(void*) {
         // report the old NVS migration complete while leaving those recovered
         // event bodies outside the active replay path.
         ESP_LOGE(kTag, "Legacy slot migration to S3 outbox is unsupported; admission closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
 #else
         HubJournal legacy_journal(128);
         security::Key32 journal_key{};
         if (!security_link.event_journal_key(journal_key)) {
             ESP_LOGE(kTag, "Event journal key unavailable for migration; admission closed");
-            vTaskDelete(nullptr);
-            return;
+            return Failure::Owner;
         }
         durable::DurableJournalSlotStore migration_store(
             durability_owner, commissioning_crypto, journal_key,
@@ -1332,8 +1387,7 @@ void secure_owner_task(void*) {
                 legacy_journal, legacy_store, migration_store) ||
             durability_owner.recover() != durable::DurabilityOwnerState::Ready) {
             ESP_LOGE(kTag, "Legacy Hub journal migration failed closed");
-            vTaskDelete(nullptr);
-            return;
+            return Failure::Owner;
         }
 #endif
     }
@@ -1343,27 +1397,37 @@ void secure_owner_task(void*) {
         durability_owner.durable_store() == nullptr ||
         durability_owner.retirement_repository() == nullptr) {
         ESP_LOGE(kTag, "Durability owner not Ready after migration; admission closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
     }
 
     security::Key32 journal_key{};
     if (!security_link.event_journal_key(journal_key)) {
         ESP_LOGE(kTag, "Event journal key unavailable; admission closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Owner;
     }
 #if CONFIG_IDF_TARGET_ESP32S3
     // Explicit S3 backend selection. Mount never formats and a missing
     // gs_outbox partition is fatal; this source path has no volatile/NVS
     // fallback that could issue a false Durable ACK.
-    storage::s3::LittleFsSegmentStore outbox_storage;
     if (!outbox_storage.mount()) {
         commissioning_crypto.secure_zero(journal_key.data(), journal_key.size());
         ESP_LOGE(kTag, "gs_outbox LittleFS partition unavailable; admission closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Mount;
     }
+    outbox_storage.begin_startup_reads();
+    struct StartupReadScope {
+        storage::s3::LittleFsSegmentStore& store;
+        ~StartupReadScope() { finish(); }
+        bool ended=false;
+        void finish() {
+            if(ended)return;
+            ended=true;store.end_startup_reads();
+            const auto& b=store.startup_reads();
+            ESP_LOGI(kTag,"GS117_NATIVE_READ_BUDGET attempts=%llu retries=%u pauses=%u max_read_op_us=%llu",
+                static_cast<unsigned long long>(b.attempts()),b.retries(),b.pauses(),
+                static_cast<unsigned long long>(b.max_operation_us()));
+        }
+    } startup_reads{outbox_storage};
     storage::OutboxLimits limits;
     // 2 MiB bodies + 1 MiB identities + 512 KiB completions + 128 KiB
     // checkpoint COW + 384 KiB filesystem overhead in the 4 MiB candidate.
@@ -1408,19 +1472,12 @@ void secure_owner_task(void*) {
     trace_owner_stage("native_recovery_end",0,static_cast<unsigned>(native_ready));
 #endif
     if (!native_ready) {
-#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
-        g_gs117_native_recovery_degraded.store(true,std::memory_order_release);
-#endif
-        // Deterministic failure: no retry, reboot, or false readiness. Existing
-        // independent tasks remain responsible for their own safe operations.
-        ESP_LOGE(kTag, "S3 authenticated native event recovery failed; state=DEGRADED admission=CLOSED");
-        vTaskDelete(nullptr);
-        return;
+        ESP_LOGE(kTag, "S3 authenticated native event recovery failed; admission=CLOSED");
+        return Failure::Native;
     }
     if (!runtime.journal().attach_backend(event_backend)) {
         ESP_LOGE(kTag, "S3 recovered native journal attachment failed; admission closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Attachment;
     }
 #else
     durable::DurableJournalSlotStore journal_store(
@@ -1441,8 +1498,7 @@ void secure_owner_task(void*) {
 #endif
     if (!journal_attached) {
         ESP_LOGE(kTag, "Hub durable event store unavailable; refusing event admission");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Attachment;
     }
 #if CONFIG_IDF_TARGET_ESP32S3
     // Reconcile the selected NVS retirement bank into the authenticated
@@ -1476,8 +1532,7 @@ void secure_owner_task(void*) {
                 ESP_LOGE(kTag,
                     "S3 replay fence failed stage=%s result=%s path=BOOT admission=CLOSED report_ack=NONE",
                     replay_fence_reconcile_stage_id(reconciliation.stage), result);
-                vTaskDelete(nullptr);
-                return;
+                return Failure::Fence;
             }
         }
     }
@@ -1486,9 +1541,22 @@ void secure_owner_task(void*) {
     // replay. Bind it before restoring; admission remains closed on any failure.
     if (!runtime.restore_from_journal()) {
         ESP_LOGE(kTag, "Hub durable event replay unavailable; refusing event admission");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Replay;
     }
+#if CONFIG_IDF_TARGET_ESP32S3
+    startup_reads.finish();
+    // Reuse only independently authenticated active sessions from the outer
+    // security owner. Do not synthesize contact/liveness/monitoring readiness.
+    for(const auto& mac:security_link.enrolled_macs()) {
+        if(const auto* node=security_link.ready_node(mac)) {
+            runtime.authorize_node(node->logical_id,node->last_session,true);
+            const auto profile=deployment::for_device(node->device_id);
+            runtime.set_node_offline_timeout(node->logical_id,
+                profile ? std::optional<std::uint32_t>{profile->offline_seconds} : std::nullopt);
+        }
+    }
+    if(!runtime.durable_admission_open())return Failure::Replay;
+#endif
 #if GS_HIL_CONTROL
     ESP_LOGI(kTag, "HIL_JOURNAL_RECOVERED records=%u", static_cast<unsigned>(runtime.journal().size()));
 #endif
@@ -1501,8 +1569,7 @@ void secure_owner_task(void*) {
     if (!g_gs40_test_material || !g_gs40_test_time || !g_gs40_test_clock ||
         !g_gs40_test_random || !g_gs40_test_authority_verifier) {
         ESP_LOGE(kTag, "TEST_ONLY bootstrap state unavailable; CloudSync stays fail closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Dependencies;
     }
     Gs40TestOnlyMaterialSource* test_material = g_gs40_test_material.get();
     Gs40TestOnlyMonotonicClock* test_clock = g_gs40_test_clock.get();
@@ -1518,8 +1585,7 @@ void secure_owner_task(void*) {
         security_link.home_id() != "gs177-test-product" ||
         test_material->config().fixture_home_id != security_link.home_id()) {
         ESP_LOGE(kTag, "Signed Engineering fixture binding mismatch");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Dependencies;
     }
     SignedFixtureCloudTrust cloud_trust(
         {security_link.home_id(), security_link.hub_id(), 1}, *test_time);
@@ -1546,12 +1612,19 @@ void secure_owner_task(void*) {
         if (config_policy_queue != nullptr) vQueueDelete(config_policy_queue);
         if (config_acknowledgement_queue != nullptr) vQueueDelete(config_acknowledgement_queue);
         ESP_LOGE(kTag, "TEST_ONLY household configuration queues unavailable; owner remains closed");
-        vTaskDelete(nullptr);
-        return;
+        return Failure::Dependencies;
     }
     CloudAuthorityRefreshContext refresh_context{test_material, test_time,
         test_clock, test_random, &bootstrap_channel, &cloud_channel, test_lease_verifier,
-        &cloud_trust, config_policy_queue, config_acknowledgement_queue, GS117_SIGNED_REQUESTS != 0};
+        &cloud_trust, config_policy_queue, config_acknowledgement_queue, GS117_SIGNED_REQUESTS != 0, {}};
+    TaskHandle_t refresh_task_handle=nullptr;
+    const auto release_config_queues=[&] {
+        Gs40TestOnlyHouseholdPolicy* policy=nullptr;
+        while(xQueueReceive(config_policy_queue,&policy,0)==pdTRUE)delete policy;
+        Gs40TestOnlyConfigurationAck* ack=nullptr;
+        while(xQueueReceive(config_acknowledgement_queue,&ack,0)==pdTRUE)delete ack;
+        vQueueDelete(config_policy_queue);vQueueDelete(config_acknowledgement_queue);
+    };
 #if !GS117_SIGNED_REQUESTS
     if (!gs40_test_only_refresh_authority(*test_material, *test_time, *test_clock,
             *test_random, bootstrap_channel, *test_lease_verifier)) {
@@ -1612,8 +1685,19 @@ void secure_owner_task(void*) {
     HttpBackendTransport cloud_transport(cloud_channel);
     CloudSyncWorker cloud_worker(runtime.journal(), runtime,
                                  cloud_authority_source, cloud_transport);
-    CloudSyncTaskContext cloud_task_context{&cloud_worker};
+    CloudSyncTaskContext cloud_task_context{&cloud_worker,{}};
     TaskHandle_t cloud_task_handle = nullptr;
+    // All dependencies are composed, but do not start publication if the
+    // initial configuration/checkpoint path closed admission.
+    {
+        const std::lock_guard<std::mutex> lock(g_native_command_gate);
+        if(!g_native_recovery.validated(runtime.durable_admission_open())) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+            release_config_queues();
+#endif
+            return Failure::Replay;
+        }
+    }
     if (xTaskCreate(cloud_node_health_task, "gs_hub_cloud_health",
             kCloudSyncWorkerStackBytes, &cloud_task_context, 3,
             &cloud_task_handle) != pdPASS) {
@@ -1623,7 +1707,6 @@ void secure_owner_task(void*) {
         ESP_LOGI(kTag,
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
             "TEST_ONLY authenticated Cloud NodeHealth scheduler started; publication requires current authority lease");
-        TaskHandle_t refresh_task_handle = nullptr;
         if (xTaskCreate(cloud_authority_refresh_task, "gs40_test_authority",
                 6144, &refresh_context, 4, &refresh_task_handle) != pdPASS) {
             ESP_LOGE(kTag, "TEST_ONLY authority refresh task unavailable; CloudSync remains fail closed");
@@ -1638,6 +1721,10 @@ void secure_owner_task(void*) {
 #endif
 
     std::map<HubSecurityLink::Mac, std::uint64_t> authorized;
+#if CONFIG_IDF_TARGET_ESP32S3
+    for(const auto& mac:security_link.enrolled_macs())
+        if(const auto* node=security_link.ready_node(mac))authorized[mac]=node->last_session;
+#endif
     std::map<HubSecurityLink::Mac, std::pair<std::uint64_t, std::uint32_t>> epoch_confirmed;
     struct RetirementRxState {
         std::uint64_t transport_session{0};
@@ -1682,6 +1769,29 @@ void secure_owner_task(void*) {
         stopped.aborted = true;
         (void)xQueueOverwrite(g_fota_ack_queue, &stopped);
     };
+#if CONFIG_IDF_TARGET_ESP32S3
+    const auto stop_workers=[&](Failure failure) {
+        // Mark closed before join. Worker completion is acknowledged only
+        // after its inner scopes unwind; no stale pointer survives the join.
+        {
+            const std::lock_guard<std::mutex> lock(g_native_command_gate);
+            g_native_recovery.quiesce(failure);
+        }
+        abort_fota();
+        request_worker_stop(cloud_task_context.stop,cloud_task_handle);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        request_worker_stop(refresh_context.stop,refresh_task_handle);
+        wait_worker_stop(refresh_context.stop,refresh_task_handle);
+#endif
+        wait_worker_stop(cloud_task_context.stop,cloud_task_handle);
+        // Permit idle cleanup of self-deleted RTOS tasks. This is not proof
+        // of TCB/heap reclamation; compare equivalent target states.
+        vTaskDelay(1);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        release_config_queues();
+#endif
+    };
+#endif
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     std::uint8_t owner_channel = 0;
     wifi_second_chan_t owner_secondary{};
@@ -1743,13 +1853,16 @@ void secure_owner_task(void*) {
             if (console_task != nullptr) xTaskNotifyGive(console_task);
         }
 #endif
-        if (security_link.faulted()) {
-            ESP_LOGE(kTag, "Hub security owner faulted; refusing event admission");
+        if (security_link.faulted()
 #if CONFIG_IDF_TARGET_ESP32S3
-            if (cloud_task_handle != nullptr) vTaskDelete(cloud_task_handle);
+            || !durable_outbox.healthy() || !runtime_state.healthy() || !runtime.durable_admission_open()
 #endif
-            vTaskDelete(nullptr);
-            return;
+            ) {
+            ESP_LOGE(kTag, "Hub security/durable owner faulted; refusing event admission");
+#if CONFIG_IDF_TARGET_ESP32S3
+            stop_workers(Failure::Runtime);
+#endif
+            return Failure::Runtime;
         }
         const auto now_ms = static_cast<std::uint64_t>(esp_timer_get_time() / 1000);
 #if CONFIG_IDF_TARGET_ESP32S3
@@ -2503,6 +2616,211 @@ void secure_owner_task(void*) {
         ESP_LOGI(kTag, "%s", event_log.c_str());
     }
 }
+
+#if CONFIG_IDF_TARGET_ESP32S3
+class NativeEvidenceObserver {
+public:
+    NativeEvidenceObserver(const storage::s3::LittleFsSegmentStore& files,
+            const NvsDurableBlobStore& blobs,HubSecurityLink& security)
+        :files_(files),blobs_(blobs),security_(security) {}
+    bool observe(storage::RecoveryMarker& result) {
+        if(security_.faulted() || !files_.mounted())return false;
+        security::Key32 key{};
+        auto& crypto=security_.commissioning_crypto();
+        if(!security_.event_journal_key(key))return false;
+        struct Wipe { security::CommissioningCrypto& crypto; security::Key32& key;
+            ~Wipe(){crypto.secure_zero(key.data(),key.size());} } wipe{crypto,key};
+        storage::RecoveryMarker digest{};
+        if(!files_.observe_recovery_roots(crypto,key,digest))return false;
+        const char* names[]={"cp0","cp1","sel0","sel1","ret0","ret1","ret2"};
+        for(const auto* name:names) {
+            security::Bytes bytes;bool found=false;
+            if(!blobs_.read_marker(name,bytes,found))return false;
+            security::Bytes input(digest.begin(),digest.end());
+            input.insert(input.end(),name,name+std::strlen(name));
+            input.push_back(found?1:0);input.insert(input.end(),bytes.begin(),bytes.end());
+            if(!crypto.hmac_sha256(key,input,digest))return false;
+        }
+        result=digest;return true;
+    }
+private:
+    const storage::s3::LittleFsSegmentStore& files_;
+    const NvsDurableBlobStore& blobs_;
+    HubSecurityLink& security_;
+};
+
+// Pending pointer-owning service requests cannot survive an owner boundary.
+// Queue depth is bounded; reject, do not execute any durability/commissioning
+// request. Producers also refuse new requests while the lifecycle is closed.
+void refuse_degraded_commands() {
+    HubSecurityLink::ExpectedNode* requested=nullptr;
+    if(g_request_queue && xQueueReceive(g_request_queue,&requested,0)==pdTRUE) {
+        std::unique_ptr<HubSecurityLink::ExpectedNode> owned(requested);
+        if(owned)std::fill(owned->installer_code.begin(),owned->installer_code.end(),0);
+#if GS_HIL_COMMISSIONING
+        g_fixture_commissioning_state.publish(FixtureCommissioningStatus::Rejected);
+#endif
+    }
+    ReplacementRequest* replacement=nullptr;
+    if(g_replacement_queue && xQueueReceive(g_replacement_queue,&replacement,0)==pdTRUE) {
+        std::unique_ptr<ReplacementRequest> owned(replacement);
+        if(owned)std::fill(owned->replacement.installer_code.begin(),owned->replacement.installer_code.end(),0);
+    }
+    std::string* removal=nullptr;
+    if(g_removal_queue && xQueueReceive(g_removal_queue,&removal,0)==pdTRUE)delete removal;
+    FotaOwnerCommand* command=nullptr;
+    if(g_fota_command_queue && xQueueReceive(g_fota_command_queue,&command,0)==pdTRUE) {
+        std::unique_ptr<FotaOwnerCommand> owned(command);
+        if(owned && g_fota_result_queue) {
+            FotaOwnerResult result;result.command_id=owned->command_id;
+            (void)xQueueOverwrite(g_fota_result_queue,&result);
+        }
+    }
+}
+
+// No runtime, event store, durability owner, retirement repository or epoch
+// argument. Existing authenticated security domain alone may rejoin a known
+// activated Node; post-authentication data classification allows health ONLY.
+// Cloud event/health worker is not started in degraded state. Remote freshness
+// must age to UNKNOWN via the existing backend contract, not stale ACTIVE.
+void service_degraded_radio(HubSecurityLink* security_link,
+        std::map<HubSecurityLink::Mac,storage::IndependentHealthSequence>& health_seen) {
+    refuse_degraded_commands();
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    drain_gs117_receive_diagnostics();
+#endif
+    ReceivedFrame control;
+    if(xQueueReceive(g_security_queue,&control,0)==pdTRUE && security_link && !security_link->faulted()) {
+        const auto reply=security_link->accept(control.source_mac,control.bytes.data(),control.size,
+            static_cast<std::uint64_t>(esp_timer_get_time()/1000),true);
+        if(reply)(void)send_security_message(*reply,control.channel);
+    }
+    ReceivedFrame frame;
+    if(xQueueReceive(g_data_queue,&frame,0)!=pdTRUE || !security_link || security_link->faulted())return;
+    const auto* node=security_link->ready_node(frame.source_mac);
+    auto* frames=security_link->frames_for(frame.source_mac);
+    if(!node || !frames)return;
+    security::SecureFrame protected_frame;protected_frame.size=frame.size;
+    std::copy_n(frame.bytes.data(),frame.size,protected_frame.bytes.data());
+    transport::EncodedFrame plain;
+    if(!frames->open(security::RuntimeDirection::Uplink,protected_frame,plain))return;
+    if(transport::classify_frame(plain.bytes.data(),plain.size)!=transport::FrameClass::NodeHealth)return;
+    const auto health=transport::decode_node_health(plain.bytes.data(),plain.size);
+    if(!health || health.value->node_id!=node->logical_id || health.value->session_id!=node->last_session ||
+       !valid_node_health(*health.value))return;
+    auto found=health_seen.find(frame.source_mac);
+    if(found==health_seen.end()) {
+        if(health_seen.size()>=HubSecurityLink::kInstalledCapacity)return;
+        found=health_seen.emplace(frame.source_mac,storage::IndependentHealthSequence{}).first;
+    }
+    if(!found->second.accept(node->last_session,health.value->health_sequence,
+            static_cast<std::uint64_t>(esp_timer_get_time()/1000)))return;
+    ESP_LOGI(kTag,"GS117_DEGRADED_HEALTH logical=%s session=%llu sequence=%llu admission=CLOSED monitoring=UNAVAILABLE",
+        node->logical_id.c_str(),static_cast<unsigned long long>(node->last_session),
+        static_cast<unsigned long long>(health.value->health_sequence));
+    if(security_link->health_ack_supported(frame.source_mac)) {
+        const auto encoded=transport::encode_node_health_ack(health.value->health_sequence);
+        security::SecureFrame protected_ack;
+        if(encoded && frames->seal(security::RuntimeDirection::Downlink,encoded.frame,protected_ack))
+            (void)esp_now_send(frame.source_mac.data(),protected_ack.bytes.data(),protected_ack.size);
+    }
+}
+
+void run_secure_owner_lifecycle() {
+    auto security_owner=std::make_unique<HubSecurityLink>();HubSecurityLink::Mac physical_mac{};
+    using Failure=storage::NativeFailure;
+    std::map<HubSecurityLink::Mac,storage::IndependentHealthSequence> health_seen;
+    if(!initialize_secure_owner(*security_owner,physical_mac)) {
+        security_owner.reset();
+        g_native_recovery.finish_failed(Failure::Security,false,{},
+            static_cast<std::uint64_t>(esp_timer_get_time()/1000));
+        for(;;) { service_degraded_radio(nullptr,health_seen);vTaskDelay(1); }
+    }
+    // These two providers remain mounted/initialized for this boot and are
+    // handed to exactly one owner attempt at a time. No mutable provider is
+    // passed to the independent radio path or exposed by the observer.
+    auto& security_link=*security_owner;
+    storage::NativeWriterGate gate;
+    NvsDurableBlobStore durable_blobs(&gate);
+    storage::s3::LittleFsSegmentStore outbox_storage(&gate);
+    NativeEvidenceObserver observer(outbox_storage,durable_blobs,security_link);
+    const auto resource_sample=[&](const char* stage) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        trace_owner_stage(stage,0,0);
+        std::uint64_t total=0,used=0;
+        const bool fs_ok=outbox_storage.mounted() && outbox_storage.filesystem_usage(total,used);
+        ESP_LOGI(kTag,"GS117_SUPERVISED_RESOURCES stage=%s psram=%u psram_min=%u tasks=%u data=%u security=%u fs_ok=%u used=%llu total=%llu",
+            stage,static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)),
+            static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)),
+            static_cast<unsigned>(uxTaskGetNumberOfTasks()),
+            static_cast<unsigned>(uxQueueMessagesWaiting(g_data_queue)),
+            static_cast<unsigned>(uxQueueMessagesWaiting(g_security_queue)),static_cast<unsigned>(fs_ok),
+            static_cast<unsigned long long>(used),static_cast<unsigned long long>(total));
+#else
+        (void)stage;
+#endif
+    };
+    for(;;) {
+        resource_sample("before_attempt");
+        Failure failure=Failure::Dependencies;
+        bool mutated=false;
+        {
+            storage::NativeWriterGate::Lease lease(gate);
+            if(lease) {
+                failure=run_secure_owner_attempt(security_link,physical_mac,durable_blobs,outbox_storage);
+                mutated=gate.mutation_attempted();
+            }
+        } // Attempt locals/workers have ended and the only lease is released.
+        if(const auto abandoned=security_link.cancel_degraded_pending())
+            (void)esp_now_del_peer(abandoned->data());
+        const auto enrolled=security_link.faulted()?std::vector<HubSecurityLink::Mac>{}:security_link.enrolled_macs();
+        for(auto i=health_seen.begin();i!=health_seen.end();) {
+            if(std::find(enrolled.begin(),enrolled.end(),i->first)==enrolled.end())i=health_seen.erase(i);
+            else ++i;
+        }
+        storage::RecoveryMarker marker{};
+        const bool eligible=failure!=Failure::Mount && failure!=Failure::Security &&
+            failure!=Failure::Dependencies && !security_link.faulted() && outbox_storage.mounted();
+        const bool observed=eligible && observer.observe(marker);
+        const bool transient=eligible && !mutated &&
+            (failure==Failure::Native || failure==Failure::Attachment || failure==Failure::Fence || failure==Failure::Replay) &&
+            outbox_storage.has_transient_dependency();
+        g_native_recovery.finish_failed(failure,observed,marker,
+            static_cast<std::uint64_t>(esp_timer_get_time()/1000),transient);
+        resource_sample("after_attempt_release");
+        ESP_LOGE(kTag,"GS117_NATIVE_LIFECYCLE phase=DEGRADED first=%s current=%s admission=CLOSED",
+            storage::native_failure_name(g_native_recovery.first_failure()),
+            storage::native_failure_name(g_native_recovery.current_failure()));
+        for(;;) {
+            service_degraded_radio(&security_link,health_seen);
+            const auto now=static_cast<std::uint64_t>(esp_timer_get_time()/1000);
+            if(eligible && !security_link.faulted() && g_native_recovery.observation_due(now)) {
+                storage::RecoveryMarker observed_marker{};
+                const bool read_ok=observer.observe(observed_marker);
+                const bool resolved=transient && outbox_storage.transient_dependency_resolved();
+                if(g_native_recovery.schedule(read_ok,observed_marker,resolved)) {
+                    ESP_LOGI(kTag,"GS117_NATIVE_LIFECYCLE phase=REVALIDATING admission=CLOSED");
+                    break;
+                }
+                if(g_native_recovery.saturated())
+                    ESP_LOGE(kTag,"GS117_NATIVE_RECOVERY marker_history_exhausted=1 admission=CLOSED");
+            }
+            vTaskDelay(1);
+        }
+    }
+}
+#else
+void run_secure_owner_lifecycle() {
+    HubSecurityLink security_link;HubSecurityLink::Mac physical_mac{};
+    if(initialize_secure_owner(security_link,physical_mac))
+        (void)run_secure_owner_attempt(security_link,physical_mac);
+}
+#endif
+
+void secure_owner_task(void*) {
+    run_secure_owner_lifecycle();
+    vTaskDelete(nullptr); // Only after normal C++ scopes have unwound.
+}
 #endif
 
 }  // namespace
@@ -2550,6 +2868,13 @@ void log_c8_ack_hold_fixture() {
 #endif
 
 bool request_node_commissioning(HubSecurityLink::ExpectedNode exact) {
+#if CONFIG_IDF_TARGET_ESP32S3 && !GS_HIL_BUILD
+    const std::lock_guard<std::mutex> lifecycle_lock(g_native_command_gate);
+    if(!g_native_recovery.running()) {
+        std::fill(exact.installer_code.begin(),exact.installer_code.end(),0);
+        return false;
+    }
+#endif
 #if GS_HIL_COMMISSIONING
     if (!g_fixture_commissioning_state.try_reserve_request()) {
         std::fill(exact.installer_code.begin(), exact.installer_code.end(), 0);
@@ -2587,6 +2912,13 @@ bool request_node_replacement(const std::string& old_physical_device_id,
     (void)replacement;
     return false;
 #else
+#if CONFIG_IDF_TARGET_ESP32S3
+    const std::lock_guard<std::mutex> lifecycle_lock(g_native_command_gate);
+    if(!g_native_recovery.running()) {
+        std::fill(replacement.installer_code.begin(),replacement.installer_code.end(),0);
+        return false;
+    }
+#endif
     if (g_replacement_queue == nullptr || old_physical_device_id.empty() ||
         old_physical_device_id.size() > 64) return false;
     auto request = std::make_unique<ReplacementRequest>(
@@ -2603,6 +2935,10 @@ bool request_node_removal(const std::string& physical_device_id) {
     (void)physical_device_id;
     return false;
 #else
+#if CONFIG_IDF_TARGET_ESP32S3
+    const std::lock_guard<std::mutex> lifecycle_lock(g_native_command_gate);
+    if(!g_native_recovery.running())return false;
+#endif
     if (g_removal_queue == nullptr || physical_device_id.empty() ||
         physical_device_id.size() > 64) return false;
     auto request = std::make_unique<std::string>(physical_device_id);
@@ -2615,6 +2951,10 @@ bool request_node_removal(const std::string& physical_device_id) {
 
 #if !GS_HIL_BUILD
 bool submit_fota_owner_command(FotaOwnerCommand command, FotaOwnerResult& result) {
+#if CONFIG_IDF_TARGET_ESP32S3
+    std::unique_lock<std::mutex> lifecycle_lock(g_native_command_gate);
+    if(!g_native_recovery.running())return false;
+#endif
     if (g_fota_command_queue == nullptr || g_fota_result_queue == nullptr ||
         command.physical_device_id.empty() || command.physical_device_id.size() > 64 ||
         command.message.transfer_id == 0) return false;
@@ -2626,6 +2966,9 @@ bool submit_fota_owner_command(FotaOwnerCommand command, FotaOwnerResult& result
     auto* pointer = owned.get();
     if (xQueueSend(g_fota_command_queue, &pointer, 0) != pdTRUE) return false;
     owned.release();
+#if CONFIG_IDF_TARGET_ESP32S3
+    lifecycle_lock.unlock();
+#endif
     const TickType_t started = xTaskGetTickCount();
     const TickType_t deadline = pdMS_TO_TICKS(1500);
     while (xTaskGetTickCount() - started < deadline) {

@@ -338,6 +338,20 @@ bool HubSecurityLink::expected_source(const Mac& source) const {
     return false;
 }
 
+std::optional<HubSecurityLink::Mac> HubSecurityLink::cancel_degraded_pending() {
+    std::optional<Mac> abandoned;
+    if(expected_) {
+        abandoned=expected_->radio_mac;
+        crypto_.secure_zero(expected_->installer_code.data(),expected_->installer_code.size());
+    }
+    expected_.reset();commissioning_.reset();replacing_device_id_.clear();
+    replaced_node_.reset();assemblers_.clear();rejoining_.clear();
+    if(abandoned && registry_)
+        for(const auto& record:registry_->snapshot().active)
+            if(record.radio_mac==*abandoned)return std::nullopt;
+    return abandoned;
+}
+
 std::optional<HubSecurityLink::Mac> HubSecurityLink::expire_candidate(
     std::uint64_t now_ms) {
     if (!expected_ || now_ms <= pairing_deadline_ms_) return std::nullopt;
@@ -478,11 +492,22 @@ std::optional<HubSecurityLink::ReplacedNode> HubSecurityLink::take_replaced_node
 
 std::optional<HubSecurityLink::Outbound> HubSecurityLink::accept(
     const Mac& source, const std::uint8_t* packet, std::size_t length,
-    std::uint64_t now_ms) {
+    std::uint64_t now_ms, bool existing_rejoin_only) {
     if (faulted() || !expected_source(source)) return std::nullopt;
+    if (existing_rejoin_only) {
+        // Only the separately authenticated activated registry is eligible.
+        if(!registry_ || !repository_ ||
+           registry_migration_.phase!=hub::RegistryMigrationPhase::Activated) return std::nullopt;
+        bool known=false;
+        for(const auto& record:registry_->snapshot().active)
+            if(record.radio_mac==source && !record.quarantined && record.last_session!=0) known=true;
+        if(!known)return std::nullopt;
+    }
     auto& assembler = assemblers_.try_emplace(source).first->second;
     const auto message = assembler.push(packet, length, now_ms);
     if (!message) return std::nullopt;
+    if(existing_rejoin_only && message->kind!=security::wire::Kind::RejoinHello &&
+       message->kind!=security::wire::Kind::RejoinFinal) return std::nullopt;
     security::wire::Message outbound;
     if (message->kind == security::wire::Kind::NodeProof &&
         expected_ && expected_->radio_mac == source && commissioning_) {

@@ -2680,3 +2680,21 @@ remain pending. GS-117 Highest/In Progress.
   policy, remaining FD-08 and target qualification.
 - Physical TC-001 remains pending.
 - GS-117 remains Highest / In Progress.
+
+### 2026-12-17 — Combined FD-06 host qualification
+
+- Application baseline: ab26706070dc4d24547f5c33d4e8b6fd634b0f09.
+- Combined patch application and exact byte verification: PASS.
+- Supervisor policy and native owner host tests: PASS.
+- Historical-reader qualification: PASS, 13 persistent byte states.
+- Full runtime checkpoint regression: PASS.
+- Incremental completion ASan/UBSan: PASS.
+- Reader report: code/build/gs148_reader_compatibility/reader-evwziy5m/report.json.
+- Known historical first-event rollback limitation remains.
+- Jira evidence: comments #12479, #12480 and #12481.
+- Owner approved interim commit before target compilation.
+- Engineering Portal committed-source build is next.
+- Engineering/Release builds, complete DG-01..DG-13,
+  longitudinal resource qualification and physical TC-001 remain pending.
+- This checkpoint is NOT final FD-06 acceptance.
+- GS-117 remains Highest / In Progress.

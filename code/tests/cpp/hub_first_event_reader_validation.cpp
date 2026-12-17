@@ -4,6 +4,9 @@
 #define GS_CHECKPOINT_EMBEDDED
 #include "hub_runtime_checkpoint_validation.cpp"
 #include "hub_first_event_recovery_cases.inc"
+#ifndef GS148_OLD_READER
+#include "firmware/hub/storage/native_recovery_policy.hpp"
+#endif
 #include "firmware/node/storage/node_recovery_persistence.hpp"
 #include "firmware/node/runtime/node_runtime.hpp"
 namespace {
@@ -220,7 +223,87 @@ void verify_overlap_sets(FirstFixture& f, bool later) {
                 done==(n==1 || n==3 || (later && n==2)),"FD06 exact completion set");
     }
 }
+void native_lifecycle_policy_tests() {
+    using namespace gs::hub::storage;
+    NativeWriterGate gate;
+    unsigned writes=0;
+    const auto write=[&] { if(!gate.authorize_write())return false; ++writes;return true; };
+    require(!write() && !gate.allows_write(),"DG supervisor cannot write closed gate");
+    {
+        NativeWriterGate::Lease first(gate), second(gate);
+        require(static_cast<bool>(first) && !static_cast<bool>(second) && write() && gate.mutation_attempted(),
+                "DG exclusive writer lease rejects simultaneous attempt");
+    }
+    require(!write() && writes==1,"DG lease unwind closes actual mutation gate seam");
+    for(unsigned cycle=0;cycle<1000;++cycle) {
+        NativeWriterGate::Lease lease(gate);
+        require(static_cast<bool>(lease) && !gate.mutation_attempted(),"DG attempt scope reset");
+    }
+    require(!gate.allows_write(),"DG repeated lease lifetime stable");
+    NativeRecoveryLifecycle life;
+    RecoveryMarker a{},b{},c{},d{};a[0]=1;b[0]=2;c[0]=3;d[0]=4;
+    require(!life.validated(false) && life.validated(true),"DG startup only actual validation opens");
+    life.finish_failed(NativeFailure::Native,true,a,100);
+    require(life.degraded() && !life.validated(true) && !life.schedule(true,a),"DG unchanged and timer cannot reopen");
+    require(!life.observation_due(29999) && life.observation_due(30100) && !life.observation_due(30101),
+            "DG bounded observation cadence");
+    require(!life.schedule(false,b) && life.schedule(true,b) && !life.schedule(true,c) && !life.validated(false),
+            "DG one in flight, invalid evidence and failed validation stay closed");
+    life.finish_failed(NativeFailure::Fence,true,c,30200);
+    require(!life.schedule(true,a) && !life.schedule(true,b) && !life.schedule(true,c),
+            "DG stale and self-generated markers suppressed");
+    require(life.schedule(true,d) && life.validated(true) && life.running() &&
+            life.first_failure()==NativeFailure::Native && life.current_failure()==NativeFailure::None,
+            "DG successful revalidation retains first fault");
+    life.finish_failed(NativeFailure::Native,true,d,40000,true);
+    require(!life.schedule(true,d,false) && life.schedule(true,d,true),"DG resolved explicit transient one attempt");
+    life.finish_failed(NativeFailure::Native,true,d,40100,true);
+    require(!life.schedule(true,d,true),"DG transient does not amplify unchanged marker retries");
+    NativeRecoveryLifecycle unknown;
+    unknown.finish_failed(NativeFailure::Native,false,{},0);
+    require(!unknown.schedule(false,a) && !unknown.schedule(true,a) && unknown.schedule(true,b),
+            "DG first available marker only establishes baseline");
+    NativeRecoveryLifecycle limited;
+    limited.finish_failed(NativeFailure::Native,true,a,0);
+    for(unsigned i=2;i<=NativeRecoveryLifecycle::marker_capacity;++i) {
+        auto token=a;token[0]=static_cast<std::uint8_t>(i);
+        require(limited.schedule(true,token),"DG new marker within bounded history");
+        limited.finish_failed(NativeFailure::Native,true,token,i);
+    }
+    auto overflow=a;overflow[0]=static_cast<std::uint8_t>(NativeRecoveryLifecycle::marker_capacity+1);
+    require(!limited.schedule(true,overflow) && limited.saturated() && limited.degraded(),"DG history exhaustion fail closed");
+    IndependentHealthSequence health;
+    require(health.accept(4,1,100) && !health.accept(4,1,101) && !health.accept(3,5,102) &&
+            !health.accept(4,2,99) && health.accept(4,2,103) && health.accept(5,1,104) &&
+            life.degraded() && !gate.allows_write(),"DG independent liveness never grants admission/write");
+    NativeRecoveryReadBudget budget;std::uint64_t now=0;unsigned calls=0,pauses=0;
+    const auto clock=[&]{return now;};const auto pause=[&]{++pauses;now+=1000;errno=EIO;};
+    const auto failed=[](int rc){return rc!=0;};
+    budget.begin(now);
+    const auto transient=[&]{++calls;errno=calls==1?EINTR:EAGAIN;return calls<3?-1:0;};
+    require(budget.read_only(transient,failed,pause,clock)==0 && calls==3 && budget.retries()==2,"DG shared transient success");
+    const auto unavailable=[&]{++calls;errno=EAGAIN;return -1;};
+    require(budget.read_only(unavailable,failed,pause,clock)==-1 && calls==5 && budget.retries()==3 &&
+            budget.terminal_transient(errno),"DG shared transient exhaustion");
+    budget.begin(now);
+    for(int error:{ENOENT,EIO,EINVAL,0}) {
+        const auto before=calls;const auto hard=[&]{++calls;errno=error;return -1;};
+        require(budget.read_only(hard,failed,pause,clock)==-1 && calls==before+1 && errno==error &&
+                budget.retries()==0 && !budget.terminal_transient(errno),"DG hard failure no retry");
+    }
+    const auto ok=[] {return 0;};budget.begin(now);const auto before=pauses;
+    for(unsigned i=0;i<NativeRecoveryReadBudget::operations_per_pause;++i)
+        require(budget.read_only(ok,failed,pause,clock)==0,"DG reads complete");
+    require(pauses==before+1 && budget.pauses()==1,"DG cooperative operation boundary");
+    now+=NativeRecoveryReadBudget::pause_interval_us;
+    require(budget.read_only(ok,failed,pause,clock)==0 && budget.pauses()==2,"DG cooperative elapsed boundary");
+    budget.end();const auto count=calls;const auto old_pauses=pauses;
+    require(budget.read_only(unavailable,failed,pause,clock)==-1 && calls==count+1 && pauses==old_pauses,
+            "DG normal steady state unchanged");
+    std::cout<<"GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1\n";
+}
 void owner_overlap_tests() {
+    native_lifecycle_policy_tests();
     for (unsigned kind=0;kind<=5;++kind) {
         FirstFixture f;seed_overlap(f,kind==0,kind);
         auto original=f.files.state.files;
@@ -245,6 +328,7 @@ void owner_overlap_tests() {
             require(next && next->ack==gs::AckClass::Durable && f.outbox->record_count()==5,
                     "FD06 subsequent authenticated durable event");
         } else {
+            require(!f.boot(false,true),"FD06 deterministic rejection remains closed on repeated boot");
             Bytes observed,after(size);bool exists=false;
             require((!f.runtime || !f.runtime->durable_admission_open()) &&
                     (!f.outbox || !f.outbox->healthy()) &&

@@ -45,6 +45,7 @@ std::size_t maximum_write_for(const DurablePhysicalKeyRecord& r) {
 }
 
 bool NvsDurableBlobStore::initialize() {
+    if(writer_gate_ && !writer_gate_->allows_write())return false;
     if (initialized_) return true;
     // Deliberately never erase: an NVS error may indicate the only durable history.
     initialized_ = nvs_flash_init_partition(kPartition) == ESP_OK;
@@ -54,37 +55,48 @@ bool NvsDurableBlobStore::initialize() {
 
 bool NvsDurableBlobStore::read(const std::string& logical, security::Bytes& value,
                                bool& found) {
+    return read_impl(logical,value,found,last_error_);
+}
+bool NvsDurableBlobStore::read_marker(const std::string& logical,security::Bytes& value,bool& found) const {
+    value.clear();found=false;
+    if(logical!="cp0" && logical!="cp1" && logical!="sel0" && logical!="sel1" &&
+       logical!="ret0" && logical!="ret1" && logical!="ret2")return false;
+    NvsDurableError error=NvsDurableError::None;
+    return read_impl(logical,value,found,error);
+}
+bool NvsDurableBlobStore::read_impl(const std::string& logical, security::Bytes& value,
+                                    bool& found,NvsDurableError& error) const {
     value.clear(); found = false;
     std::string key;
     DurablePhysicalKeyRecord record;
     if (!durable_logical_to_physical_key(logical, key) ||
         !durable_physical_key_record(key, record)) {
-        last_error_ = NvsDurableError::KeyMapping; return false;
+        error = NvsDurableError::KeyMapping; return false;
     }
-    if (!initialized_) { last_error_ = NvsDurableError::Io; return false; }
+    if (!initialized_) { error = NvsDurableError::Io; return false; }
     nvs_handle_t handle = 0;
     auto rc = nvs_open_from_partition(kPartition, kNamespace, NVS_READONLY, &handle);
-    if (rc == ESP_ERR_NVS_NOT_FOUND) { last_error_ = NvsDurableError::NotFound; return true; }
-    if (rc != ESP_OK) { last_error_ = NvsDurableError::Io; return false; }
+    if (rc == ESP_ERR_NVS_NOT_FOUND) { error = NvsDurableError::NotFound; return true; }
+    if (rc != ESP_OK) { error = NvsDurableError::Io; return false; }
     std::size_t length = 0;
     rc = nvs_get_blob(handle, key.c_str(), nullptr, &length);
     if (rc == ESP_ERR_NVS_NOT_FOUND) {
-        nvs_close(handle); last_error_ = NvsDurableError::NotFound; return true;
+        nvs_close(handle); error = NvsDurableError::NotFound; return true;
     }
     if (rc != ESP_OK) {
-        nvs_close(handle); last_error_ = NvsDurableError::Io; return false;
+        nvs_close(handle); error = NvsDurableError::Io; return false;
     }
     if (length == 0 || length > maximum_for(record)) {
-        nvs_close(handle); last_error_ = NvsDurableError::CorruptValue; return false;
+        nvs_close(handle); error = NvsDurableError::CorruptValue; return false;
     }
     value.resize(length);
     rc = nvs_get_blob(handle, key.c_str(), value.data(), &length);
     nvs_close(handle);
     if (rc != ESP_OK || length != value.size()) {
-        value.clear(); last_error_ = rc == ESP_OK ? NvsDurableError::CorruptValue : NvsDurableError::Io;
+        value.clear(); error = rc == ESP_OK ? NvsDurableError::CorruptValue : NvsDurableError::Io;
         return false;
     }
-    found = true; last_error_ = NvsDurableError::None; return true;
+    found = true; error = NvsDurableError::None; return true;
 }
 
 bool NvsDurableBlobStore::write_immutable(const std::string& k,
@@ -97,6 +109,7 @@ bool NvsDurableBlobStore::replace(const std::string& k, const security::Bytes& v
 
 bool NvsDurableBlobStore::write(const std::string& logical,
                                 const security::Bytes& value, bool immutable) {
+    if (!writable()) { last_error_=NvsDurableError::Io; return false; }
     std::string key;
     DurablePhysicalKeyRecord record;
     if (!durable_logical_to_physical_key(logical, key) ||
@@ -152,6 +165,7 @@ bool NvsDurableBlobStore::write(const std::string& logical,
 
 bool NvsDurableBlobStore::erase_if_equals(const std::string& logical,
                                           const security::Bytes& expected) {
+    if (!writable()) { last_error_=NvsDurableError::Io; return false; }
     std::string key;
     DurablePhysicalKeyRecord record;
     if (!durable_logical_to_physical_key(logical, key) ||
