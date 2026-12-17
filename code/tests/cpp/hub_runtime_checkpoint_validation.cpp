@@ -850,6 +850,8 @@ void timer_and_scale_tests() {
              <<" runtime_object_bytes="<<sizeof(gs::hub::HubRuntime)<<"\n";
 }
 
+#ifndef GS148_OLD_READER
+// Current-reader ACK regression uses the newer exact-content journal API.
 void backend_completion_lifecycle_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -945,6 +947,7 @@ void backend_completion_lifecycle_tests() {
             "unrelated event completes normally after duplicate ACKs");
     std::cout << "PASS: 100 repeated valid ACKs before and after restart, unchanged receipts, later event delivered\n";
 }
+#endif
 
 void sparse_checkpoint_replay_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -2667,8 +2670,14 @@ void completion_overlap_recovery_test() {
         bool pending_completed = true;
         require(reference_reader.backend_completed(four, pending_completed) && !pending_completed,
                 "valid reference retains the fourth event pending");
+#ifndef GS148_OLD_READER
+        require(!reference_reader.host_overlap_projection().complete_selected_scan,
+                "normal recovery exposes no overlap projection");
+#endif
 
-        auto verify_rejection = [&](MemorySegments& image, std::size_t expected_size) {
+        auto verify_rejection = [&](MemorySegments& image, std::size_t expected_size,
+                                    [[maybe_unused]] bool complete_selected_scan,
+                                    std::size_t expected_read_end = 0) {
             Bytes before(expected_size), after(expected_size), observed_head;
             std::uint32_t stored_size = 0;
             require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
@@ -2686,8 +2695,55 @@ void completion_overlap_recovery_test() {
             image.on_completion_read = {};
             require(result == OutboxRecovery::IntegrityFailure && !reader.healthy(),
                     "ambiguous published history must remain closed under current policy");
-            require(recovery_read_end == expected_size,
+            require(recovery_read_end == (expected_read_end ? expected_read_end : expected_size),
                     "diagnostic recovery inspects available published suffix");
+#ifndef GS148_OLD_READER
+            // The pinned compatibility reader predates this host-only API.
+            const auto projection = reader.host_overlap_projection();
+            require(projection.complete_selected_scan == complete_selected_scan,
+                    "projection requires exact selected receipt coverage");
+            using ReceiptEvidence = DurableEventOutbox::HostOverlapProjection::ReceiptEvidence;
+            require(projection.evidence_for(0) == ReceiptEvidence::Unknown &&
+                    projection.evidence_for(99) == ReceiptEvidence::Unknown,
+                    "out-of-scope ordinal cannot establish absence or completion");
+            if (complete_selected_scan) {
+                require(projection.evidence_for(1) == ReceiptEvidence::CompletionObserved &&
+                        projection.evidence_for(3) == ReceiptEvidence::CompletionObserved &&
+                        projection.evidence_for(2) == ReceiptEvidence::PendingBySelectedHistory &&
+                        projection.evidence_for(4) == ReceiptEvidence::PendingBySelectedHistory,
+                        "selected history preserves pending obligations; no authority inferred");
+                auto conflicting_projection = projection;
+                conflicting_projection.retained_pending.insert(
+                    conflicting_projection.retained_pending.begin(), 1);
+                require(conflicting_projection.evidence_for(1) == ReceiptEvidence::Inconsistent,
+                        "conflicting projected evidence cannot imply completion");
+                require(projection.receipt_head == 3 && projection.event_head == 4 &&
+                        projection.repeated_receipts == 1 &&
+                        projection.first_repeat_receipt == 2 && projection.first_repeat_event == 1 &&
+                        projection.receipt_event_ordinals == std::vector<std::uint64_t>{1, 1, 3} &&
+                        projection.retained_completed == std::vector<std::uint64_t>{1, 3} &&
+                        projection.retained_pending == std::vector<std::uint64_t>{2, 4},
+                        "selected stream 1,1,3 projects exact retained sets; never copy the control");
+                require(reader.recover() == OutboxRecovery::IntegrityFailure && !reader.healthy(),
+                        "repeated diagnostic recovery still rejects overlap");
+                const auto repeated = reader.host_overlap_projection();
+                require(repeated.complete_selected_scan &&
+                        repeated.receipt_head == projection.receipt_head &&
+                        repeated.event_head == projection.event_head &&
+                        repeated.checkpoint_boundary == projection.checkpoint_boundary &&
+                        repeated.repeated_receipts == projection.repeated_receipts &&
+                        repeated.receipt_event_ordinals == projection.receipt_event_ordinals &&
+                        repeated.retained_completed == projection.retained_completed &&
+                        repeated.retained_pending == projection.retained_pending,
+                        "repeated scan produces the same non-authoritative projection");
+            } else {
+                require(projection.evidence_for(1) == ReceiptEvidence::Unknown &&
+                        projection.receipt_event_ordinals.empty() &&
+                        projection.retained_completed.empty() && projection.retained_pending.empty() &&
+                        projection.receipt_head == 0 && projection.repeated_receipts == 0,
+                        "partial or missing selected history exposes no projected obligations");
+            }
+#endif
             require(!reader.mark_backend_completed(four), "no completion mutation after rejection");
             require(image.completion_size(present, stored_size) && present && stored_size == expected_size &&
                     image.read_completion(0, after.data(), after.size(), read) && read == after.size() &&
@@ -2698,13 +2754,54 @@ void completion_overlap_recovery_test() {
         auto full = prefix;
         require(full.append_completion(tail.data(), tail.size()) &&
                 full.publish_completion_publication(selected_head), "complete overlap with suffix");
-        verify_rejection(full, full_bytes);
+        verify_rejection(full, full_bytes, true);
 
         auto missing_suffix = prefix;
         const auto partial_size = overlap_end - prefix_bytes;
         require(missing_suffix.append_completion(tail.data(), partial_size) &&
                 missing_suffix.publish_completion_publication(selected_head), "missing committed suffix fixture");
-        verify_rejection(missing_suffix, overlap_end);
+        verify_rejection(missing_suffix, overlap_end, false);
+
+#ifndef GS148_OLD_READER
+        // Negative cases use only the existing in-memory synthetic adapter.
+        // No mutated field image or new recovery authority is involved.
+        auto invalid_head = full;
+        auto wrong_head = selected_head;
+        require(!wrong_head.empty(), "fixture has selected head bytes");
+        wrong_head.back() ^= 1;
+        require(invalid_head.publish_completion_publication(wrong_head),
+                "synthetic invalid head fixture");
+        DurableEventOutbox invalid_head_reader(invalid_head, crypto, key);
+        require(invalid_head_reader.recover() == OutboxRecovery::IntegrityFailure &&
+                !invalid_head_reader.healthy() &&
+                !invalid_head_reader.host_overlap_projection().complete_selected_scan,
+                "invalid selected head exposes no projected obligations");
+        auto invalid_receipt = full;
+        invalid_receipt.corrupt_completion_receipt();
+        DurableEventOutbox invalid_receipt_reader(invalid_receipt, crypto, key);
+        require(invalid_receipt_reader.recover() == OutboxRecovery::IntegrityFailure &&
+                !invalid_receipt_reader.healthy() &&
+                !invalid_receipt_reader.host_overlap_projection().complete_selected_scan,
+                "invalid receipt exposes no projected obligations");
+        auto torn_tail = full;
+        const std::uint8_t tail_byte = 0;
+        require(torn_tail.append_completion(&tail_byte, 1), "synthetic unpublished torn tail");
+        verify_rejection(torn_tail, full_bytes + 1U, false, full_bytes);
+
+        // Existing in-memory fixture only: make the selected suffix disappear
+        // between calls and require the previous projection to be invalidated.
+        auto stale_projection = full;
+        DurableEventOutbox stale_reader(stale_projection, crypto, key);
+        require(stale_reader.recover() == OutboxRecovery::IntegrityFailure &&
+                stale_reader.host_overlap_projection().complete_selected_scan,
+                "fixture establishes a prior complete overlap projection");
+        require(stale_projection.truncate_completion(static_cast<std::uint32_t>(overlap_end)),
+                "synthetic fixture removes the published suffix only");
+        require(stale_reader.recover() == OutboxRecovery::IntegrityFailure &&
+                !stale_reader.host_overlap_projection().complete_selected_scan &&
+                stale_reader.host_overlap_projection().retained_completed.empty(),
+                "a failed re-scan never reuses stale projected obligations");
+#endif
         std::cout << "PASS: published overlap with later receipt and missing suffix remain preserved\n";
     }
     std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
@@ -2999,7 +3096,9 @@ int main(int argc, char** argv) {
             completion_overlap_recovery_test();
             completion_reclamation_serializes_cloud_writer_test();
             completion_serializes_event_insertion_test();
+#ifndef GS148_OLD_READER
             backend_completion_lifecycle_tests();
+#endif
             incremental_completion_reuse_test(); incremental_completion_cut_tests();
             std::cout << "PASS: incremental completion reclamation, mixed replay and crash recovery\n";
             return 0;
@@ -3009,8 +3108,9 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         rule_decision_intent_crash_replay_test();
         configured_activity_checkpoint_extension_test();
         configurable_morning_checkpoint_test();
+        backend_completion_lifecycle_tests();
 #endif
-        backend_completion_lifecycle_tests();sparse_checkpoint_replay_tests();
+        sparse_checkpoint_replay_tests();
         segmented_lifecycle_reuse_tests();
         identity_compaction_planning_test();
         identity_generation_compaction_test();

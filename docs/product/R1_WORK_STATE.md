@@ -14727,3 +14727,35 @@ and a manifest with revision, target, profile, toolchain, configuration and
 partition compatibility. Verify workspace preservation and Portal regression.
 Build history, cancellation and cache/cleanup controls are follow-ups. Preserve
 stable tagged artifacts and evidence. No GS-180 implementation started.
+
+## 2026-12-17 — GS-117 consolidated architecture and offline qualification
+
+Current Jira GS-117 Highest/In Progress; GS-148 Highest/In Progress, GS-147
+High/To Do. Preserve historical work-state sections above. Latest remote baseline
+4493120b8e1e0cd0f3f5669aacbd2d1dd23a7d4b. Owner reports previous patch not committed
+or pushed; local dirty state not verified. Fresh standalone package incorporates
+FD-01–FD-08 and existing 13-case recovery scope. GS-117 historical overlap is the
+immediate blocker, then real connected E2E; no parallel GS-147/148/180 work.
+New host-only projection candidate does not enable production recovery.
+Full repo tests/builds, atomic publication, physical recovery, TC-001 NOT_RUN
+at package preparation; update this record only with verified execution.
+See canonical storage/sync FD section and existing GS-117 evidence directory.
+
+### 2026-12-17 — V2 offline qualification completed
+
+V2 diagnostic projection and both historical-reader compatibility
+corrections applied successfully. Default host, completion overlap,
+index insertion, incremental completion and original V2 ASan/UBSan
+tests passed.
+
+Historical-reader GS148-ARCH-049: PASS, two readers, 11 byte states,
+two boots per reader/state. Known old-reader commercial rollback
+availability limitation remains open.
+
+Final incremental completion regression: PASS, 6556 cumulative
+completions, six crash cuts, wrong key/owner and missing proof.
+
+Jira GS-117 evidence: comments 12451–12458.
+Next: permanent FD-06 automatic recovery implementation and full
+FD-08 qualification. Production recovery and physical TC-001
+remain pending. GS-117 Highest/In Progress.

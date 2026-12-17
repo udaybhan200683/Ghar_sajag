@@ -846,6 +846,10 @@ OutboxRecovery DurableEventOutbox::fail(OutboxRecovery result) {
 OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_initial,
         void* initial_context) {
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
+#ifndef ESP_PLATFORM
+    host_overlap_projection_ = {};
+    HostOverlapProjection projection_candidate;
+#endif
     const auto integrity_failure = [this](unsigned source_line) {
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
         // The matching source/artifact maps the line to the exact rejected condition.
@@ -1276,6 +1280,9 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             completion_publication_record_seen = true;
         }
         if (completion_record_ordinal <= completion_publication_ordinal) {
+#ifndef ESP_PLATFORM
+            projection_candidate.receipt_event_ordinals.push_back(event_ordinal);
+#endif
             if (event_entry.completed) {
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
                 ESP_LOGE("gs_outbox", "GS117_DEV_OUTBOX_OVERLAP origin=%s generation=%llu "
@@ -1296,6 +1303,13 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                     crypto_.secure_zero(frame_digest, sizeof(frame_digest));
                     return integrity_failure(__LINE__);
                 }
+#ifndef ESP_PLATFORM
+                if (projection_candidate.repeated_receipts == 0) {
+                    projection_candidate.first_repeat_receipt = completion_record_ordinal;
+                    projection_candidate.first_repeat_event = event_ordinal;
+                }
+                ++projection_candidate.repeated_receipts;
+#endif
                 completion_overlap_seen = true;
 #endif
             } else {
@@ -1327,6 +1341,29 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (completion_overlap_seen) {
         // No tail truncation, cleanup, publication, or admission after an
         // overlap. Frame/head validation is not proof of the obligations.
+#ifndef ESP_PLATFORM
+        // Only expose an exact published-stream projection. No staged or torn
+        // tail, missing head, or partial result can qualify this evidence.
+        // Retained ordinals are not a retirement proof or backend reconciliation.
+        if (completion_publication_found && completion_publication_record_seen &&
+            !completion_torn_tail &&
+            complete_completion_records == completion_publication_ordinal) {
+            auto& projection = projection_candidate;
+            projection.receipt_head = completion_publication_ordinal;
+            projection.event_head = published_ordinal_;
+            projection.checkpoint_boundary = lifecycle_checkpoint_boundary_;
+            for (std::size_t i = 0; i < index_size_; ++i) {
+                const auto& entry = entry_at(i);
+                auto& ordinals = entry.completed ? projection.retained_completed
+                                                 : projection.retained_pending;
+                ordinals.push_back(entry.ordinal);
+            }
+            std::sort(projection.retained_completed.begin(), projection.retained_completed.end());
+            std::sort(projection.retained_pending.begin(), projection.retained_pending.end());
+            projection.complete_selected_scan = true;
+            host_overlap_projection_ = std::move(projection_candidate);
+        }
+#endif
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
         ESP_LOGE("gs_outbox", "GS117_DEV_OUTBOX_OVERLAP_SCAN selected_head=%llu "
                  "frames_scanned=%llu head_seen=%u torn_tail=%u recovery=REJECTED",

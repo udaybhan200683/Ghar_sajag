@@ -9,6 +9,10 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#ifndef ESP_PLATFORM
+#include <vector>
+#include <utility>
+#endif
 
 namespace gs::hub::storage {
 
@@ -196,6 +200,44 @@ public:
         const std::string&, const security::Bytes&, std::uint32_t,
         const durable::ReportSnapshotReference&);
     OutboxRecovery recover(InitialCandidateValidator = nullptr, void* context = nullptr);
+#ifndef ESP_PLATFORM
+    // Offline qualification evidence only, never recovery authority. This
+    // projects retained event ordinals from the already-validated index after
+    // a complete selected receipt scan. An overlap still fails recovery.
+    struct HostOverlapProjection {
+        bool complete_selected_scan{false};
+        std::uint64_t receipt_head{0};
+        std::uint64_t event_head{0};
+        std::uint64_t checkpoint_boundary{0};
+        std::uint64_t first_repeat_receipt{0};
+        std::uint64_t first_repeat_event{0};
+        std::uint64_t repeated_receipts{0};
+        std::vector<std::uint64_t> receipt_event_ordinals;
+        std::vector<std::uint64_t> retained_completed;
+        std::vector<std::uint64_t> retained_pending;
+
+        // A scoped observation, not an authoritative lifecycle decision.
+        // Missing ordinal/partial inventory never establishes ABSENT_PROVEN.
+        enum class ReceiptEvidence { Unknown, CompletionObserved,
+                                     PendingBySelectedHistory, Inconsistent };
+        ReceiptEvidence evidence_for(std::uint64_t ordinal) const {
+            if (!complete_selected_scan || ordinal == 0) return ReceiptEvidence::Unknown;
+            const bool completed = std::binary_search(retained_completed.begin(),
+                                                       retained_completed.end(), ordinal);
+            const bool pending = std::binary_search(retained_pending.begin(),
+                                                     retained_pending.end(), ordinal);
+            if (completed && pending) return ReceiptEvidence::Inconsistent;
+            if (completed) return ReceiptEvidence::CompletionObserved;
+            if (pending) return ReceiptEvidence::PendingBySelectedHistory;
+            return ReceiptEvidence::Unknown;
+        }
+    };
+    HostOverlapProjection host_overlap_projection() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return host_overlap_projection_.complete_selected_scan
+            ? host_overlap_projection_ : HostOverlapProjection{};
+    }
+#endif
     // Read-only pre-scan proof: recovery cleanup cannot establish emptiness.
     bool initial_storage_empty() const;
     // Only meaningful after a complete healthy scan; includes unselected tails.
@@ -289,6 +331,9 @@ private:
     // Serialize index and durable publication across the owner and CloudSync.
     // Visitors and recovery may reenter this instance on the same task.
     mutable std::recursive_mutex mutex_;
+#ifndef ESP_PLATFORM
+    HostOverlapProjection host_overlap_projection_;
+#endif
     struct IndexEntry;
     static constexpr std::size_t kMaximumBodySegments = 32;
     std::uint16_t physical_segment(std::uint16_t logical) const {

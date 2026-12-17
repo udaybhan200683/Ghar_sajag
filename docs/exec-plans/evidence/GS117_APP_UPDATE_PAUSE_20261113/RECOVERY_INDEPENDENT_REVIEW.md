@@ -83,3 +83,112 @@ durable-before-ACK, no loss, zero duplicate backend records, automatic Android
 presentation, separate PIR qualification and broader recovery. Keep latency
 tuning paused. Existing acceptance remains strictly below 10 seconds, with
 at least 10 paired baseline measurements and 30 independent physical events.
+
+## 2026-12-17 — owner-directed automatic recovery qualification
+
+**Approved direction:** qualify a minimal, bounded automatic recovery algorithm
+once, using existing fixtures and the existing review process. Ordinary boots
+must not require per-boot human approval. No new authorization framework, Portal,
+C3, partition, or transport redesign. The exact recovery and publication mechanism
+remains subject to qualification and applicable owner disposition; this direction
+is not approval of a privileged physical recovery operation or an integrity bypass.
+GS-D029/GS-D032 and the existing protected-operation requirements remain locked.
+The November 7 solo-owner clarification does not allow automation to impersonate
+owner review. Resolve and record outstanding design decisions in the existing process.
+
+### Field evidence and corrected assumptions
+
+Jira #12443: positive S3 diagnostic markers at 01:17:12.463 IST; lifecycle generation
+965, earlier-receipt overlap at position 446, selected published receipt head 524,
+524 frames scanned, head seen, no torn tail; published event/index/checkpoint
+boundary 523, retired=0, outbox recovery result=4 after 25.375644 s.
+This is not the earlier zero-byte observation OBSERVE-20261216T194043-db9a282c.
+The original matching receipt position and exact historical producer attribution
+are unproven. b3753da prevents a reproduced producer race, not historical repair.
+
+- Receipt position 446 is the detected repeat, not a pair with position 524.
+- Accepted pending events may have no completion receipt. Preserve their obligations.
+- Event ordinals, reducer checkpoints and receipt positions are separate domains.
+  Never derive a checkpoint from a receipt head or a unique receipt count.
+- Full bounded frame/head validation is not proof of all accepted obligations.
+  Use actual authenticated event/receipt/ownership binding and established backend
+  and retirement evidence; do not invent a per-receipt payload-digest field.
+- A single sector write is not proof of atomicity. Qualify actual storage interruption
+  and selection behavior. Preserve source history and protected rollback dependencies.
+
+### Minimal candidate and scope of work
+
+Keep the existing normal reader unchanged during offline qualification. Reuse the
+maintained `completion_overlap_recovery_test()` in
+`code/tests/cpp/hub_runtime_checkpoint_validation.cpp`. Do not introduce another
+standalone fixture/model. Its field-shaped case contains a valid independent
+control and a different overlapping stream. Derive expected identity sets from
+the actual selected stream: the control completing 1,2,3 does not establish that
+identity 2 completed in the overlapping stream (1,1,3). Preserve 2 and 4 as pending
+in the latter unless authoritative evidence proves otherwise. Extend existing
+fixtures to exercise the proposed read-only proof without reopening admission.
+The authenticated receipt/snapshot boundary, not the numerical reducer checkpoint,
+determines the required receipt scan range; validate the full selected history if
+no trustworthy shorter boundary exists. Snapshot overlaps and other unproven
+histories remain rejected. Preserve source bytes, original EventKeys, payloads,
+completed and pending sets, outstanding delivery, and retirement credits. A redundant
+receipt must not confer another completion or retirement credit. Do not use the
+normal reclamation path as an unqualified repair shortcut. Evaluate existing
+crash-consistent publication primitives and compatibility before selecting a format.
+
+During recovery admission stays closed, no stale ACKs are issued, and C3 uses its
+existing retry behavior. Once a recovery design is qualified and approved, ordinary
+supported boot recovery is automatic. Uncertain state remains fail closed. Do not
+assume the observed C3 callback failure is caused solely by the recovery duration.
+Normal boot <2 s is an optimization objective, not an approved acceptance change;
+measure normal and exceptional paths, stack/heap/PSRAM, CPU, watchdog and capacity.
+
+### Required qualification matrix
+
+1. Historical overlap corresponding to position 446: exact reconciliation.
+2. Valid suffix corresponding to head 524: all obligations accounted for.
+3. Multiple redundant receipts: no duplicate logical completion or credit.
+4. Conflicting payload/identity, ownership or epoch: reject.
+5. Missing suffix or accepted event body: reject, preserve evidence.
+6. Invalid authenticated head or receipt: reject.
+7. Pending event without receipt: preserve original delivery obligation.
+8. Interrupted recovery at each publication step: no partial selection/data loss.
+9. Insufficient storage: preserve original evidence, fail closed.
+10. Older reader/application rollback: verified compatible recovery or fail closed.
+11. Repeated startup: idempotent state and no duplicate business event.
+12. Subsequent event processing: durable-before-ACK and correct retirement.
+13. Checkpoint/ordinal semantics: unchanged unless justified by existing reducer contract.
+Also retain existing negative cases for stale proof, ambiguous inventory, snapshot
+    overlap, invalid binding, failed verification and interrupted storage operations.
+
+Run focused C++ fixtures, affected functional/integration/regression/security checks,
+ASan/UBSan, Engineering and Release builds, and measured resource bounds. Record
+actual evidence separately from physical acceptance. Do not treat synthetic
+fixtures or the 524-frame diagnostic scan as field recovery proof. Record owner
+review disposition before enabling maintained production recovery behavior.
+No physical recovery or TC-001 execution until offline qualification and applicable
+review/operation requirements are satisfied. Existing strict <10 s end-to-end,
+>=10 paired baseline and >=30 independent physical events remain unchanged; preserve
+real PIR vs Engineering injection distinction, original EventKey, zero loss and
+zero duplicate PostgreSQL/business records, and installed Android presentation.
+
+**State at preparation:** source/fixture review only. Remote baseline
+`4493120b8e1e0cd0f3f5669aacbd2d1dd23a7d4b`; local WSL state not independently
+accessible. Offline implementation, new tests, builds, review disposition on the
+specific algorithm, physical recovery and TC-001 are NOT_RUN. Synchronize the
+existing RESUME_HANDOFF.md and R1_WORK_STATE.md in the canonical worktree, retaining
+historical evidence and unrelated edits. No new Jira or priority change.
+
+### Consolidated FD direction and next implementation (2026-12-17)
+
+The owner directs consolidation and implementation after the review series. See the
+canonical storage/sync FD-01–FD-08 section and dated C3_S3_BACKEND_FROZEN_DESIGN_20261217.md.
+Freeze direction, not qualification; use non-exclusive durable evidence outcomes,
+stable degraded entry/exit, resource budgets and longitudinal trends, and retain
+all prior tests and protected controls. Older notes requesting per-run review do
+not require repeated approval for already-covered ordinary Engineering work;
+applicable new mechanism qualification and protected-operation scope remain.
+The standalone replacement patch supersedes both earlier December 17 patch files;
+local application and test results are not established. The host-only projection
+remains non-authoritative and preserves integrity rejection. The field-shaped
+fixture is scaled synthetic evidence (1,1,3), not the real 446/524 inventory.

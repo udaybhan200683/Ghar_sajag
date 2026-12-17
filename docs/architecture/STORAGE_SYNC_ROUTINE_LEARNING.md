@@ -557,3 +557,270 @@ does not change GS-D032, approve the still-PROPOSED `GS40T/1` contract, issue
 credentials, or authorize a physical image/ownership change. See the current
 [GS-117 evidence](../exec-plans/evidence/GS117_ANDROID_VERTICAL_READINESS_20261022.md)
 for the actual S3 image and remaining test-only authority prerequisites.
+
+## 2026-12-17 — Consolidated commercial fault-recoverable architecture (FD-01–FD-08)
+
+**Direction accepted for sequential engineering by owner, not a qualification claim.**
+Base source `4493120b8e1e0cd0f3f5669aacbd2d1dd23a7d4b` on
+`feature/r1-commercial-baseline`. GS-117 remains the active priority. This section
+consolidates the December 17 design reviews and supersedes their proposed
+simplifications wherever inconsistent; it does not amend locked GS-D025/026/027/028/029/030/031/032/033/034,
+existing supported scope, or physical/release acceptance. Existing security,
+identity, ownership, safety and protected-operation controls stay in force.
+Do not create a separate framework or parallel worktree. Routine software and
+already-covered Engineering operations do not require repeated approval; normal
+qualified product recovery executes automatically without external dependency.
+
+**Architecture direction frozen:** FD-01–FD-08 are the consolidated design direction.
+Do not introduce speculative components, mechanisms or requirement additions.
+Correctness, concurrency safety, resource stability, crash recovery, six-node
+scalability and multi-day retention are qualification obligations, not properties
+granted by the freeze. Amend direction only for verified source/test findings,
+material requirement gaps, or explicitly approved product changes. Finite tests
+establish evidence within their measured scope, not absolute race/leak freedom.
+
+### Component responsibilities and normal delivery
+
+One S3 N16R8 Hub (16 MiB flash, 8 MiB PSRAM), six independently enrolled battery
+ESP32-C3 sensor Nodes, shared authenticated backend and caregiver Android/PWA.
+PIR GPIO4 is the established physical input; reed and resident button paths need
+separate physical evidence. Household rules and safety-relevant learning run
+locally; backend holds long-term history, idempotent effects and caregiver read
+model. No clinical/emergency-dispatch or battery-endurance claim from code alone.
+
+```text
+C3 sensing -> semantic event -> durable local pending store -> authenticated radio
+   |                                                                |
+   |<---------------- matching durable application ACK -------------|
+   |                                              S3 authenticated ingress
+   v                                                    -> dedupe + durable event
+persist retirement -> authenticated retirement proof    -> local reducer/checkpoint
+                                                       -> durable cloud obligation
+                                                                |
+                                                        bounded CloudSync worker
+                                                                v
+                                            authenticated HTTPS -> backend transaction
+                                                                |
+                                      matching COMMITTED -> S3 durable receipt
+                                                                |
+                                         caregiver API -> installed Android/PWA
+```
+
+MAC TX success, event ACK, backend COMMITTED, Android presentation, caregiver
+acknowledgement and FOTA/health messages are distinct. C3 persists before TX;
+S3 validates exact EventKey/content/owner and required local state before durable
+ACK; C3 persists matching retirement. S3 retries immutable original identity
+until exact authenticated durable backend completion, then persists completion.
+Backend checks current Home/epoch/enrollment and returns only after durable
+commit; same key and exact content is idempotent, conflict rejected. No old-Home
+reparenting; preserve revocation/transfer prerequisites. UI must be backend-first
+and must not fabricate activity or infer a local fault without evidence. Event
+occurrence time/uncertainty, receive time, commit time and fresh contact are
+separate. C3 transport session can advance independently of original event
+session; packet counters, event ordinals, checkpoints, receipt heads and
+lifecycle generations never substitute for one another.
+
+Use existing authenticated rejoin, replay checking, bounded radio callbacks,
+serialized storage/runtime owner and independent bounded CloudSync worker (current
+interface limits batch 16 and retry hints 64; hints are not durable authority).
+WAN delay must not block RF/event ACK. Per-node fairness includes bounded maximum
+wait, not just round-robin slots/P95. A noisy, disconnected or backlog-heavy Node
+must not starve others; important work gets bounded priority; fresh and historical
+traffic both make progress. Preserve local rules during WAN outage. Qualify
+ESP-NOW/Wi-Fi coexistence and reconnect storms on six real Nodes; no HIL claim.
+
+### FD-01 — Durable obligations and evidence (GS-117/GS-148)
+
+At every lifecycle boundary each outstanding obligation has sufficient durable
+evidence; no premature release. C3 and S3 may both hold a pending event after
+lost ACK; S3 and backend may both hold it after a lost backend response. Derive
+non-exclusive predicates from existing authenticated durable records, not new
+persistent owner flags. Track C3 retention/retirement, S3 admission, backend
+completion, locally persisted receipt, and live retention/recovery dependencies.
+
+| Evidence outcome | Meaning |
+|---|---|
+| PRESENT_VALID | Trustworthy record for the scoped component/obligation exists |
+| ABSENT_PROVEN | Complete authoritative inventory/retirement evidence establishes legitimate absence for that component |
+| INCONSISTENT | Evidence conflicts or fails validation |
+| UNKNOWN | Evidence insufficient, unreadable, incomplete, or not authoritative |
+
+An incomplete scan or lookup miss cannot prove absence. Scoped proven absence
+cannot alone establish end-to-end completion. Diagnostic projections of a
+rejected stream are non-authoritative even when its selected frames validate.
+They cannot confer retirement, ACK, completion or deletion rights. Test lost ACK,
+reboots, lost cloud replies, exact retries, same-key conflicts and unknown evidence.
+
+### FD-02 and FD-03 — Complete retirement accounting and protocol scalability (GS-147/GS-148)
+
+Existing retirement protocol v1 binds complete durable pending set (currently
+32 keys), persisted generation/highwater, authenticated digest and fragmented
+transport to enrolled identity and selected durable snapshot. A report limited
+to a RAM transmission window is unsafe if a larger journal has other pending
+records. Complete pending population (including sequenced Heartbeat messages,
+not unsequenced NodeHealth) must be represented. A digest authenticates supplied
+content but does not itself prove complete inventory. Incomplete, stale, wrong
+owner/generation or conflicting reports must not grant retirement eligibility.
+Reuse existing protocol; compare extended complete sets, exact compact encoding
+or bounded incremental proofs only if measured need justifies change. Evaluate
+radio fragments, memory, flash wear, report generation, restore and S3 dedupe
+horizon together. No protocol change in the immediate GS-117 milestone.
+
+### FD-04 — Transaction-wide capacity and sustainable retention (GS-148/GS-147)
+
+One immutable body where feasible; distinct lifecycles in shared physical storage:
+C3 pending until durable ACK/retirement; S3 unsynced until persisted backend
+completion; identity/dedupe until authenticated retirement makes replay safe;
+local history per approved policy; reducer checkpoint until safely replaced;
+backend history per backend policy. Separate completion metadata reclamation
+from body/identity reclamation. Preserve all live checkpoint, report, replay
+fence and rollback roots. Never use age alone to delete pending events.
+
+Extend existing capacity/admission serialization across body, identity/dedupe,
+publication/checkpoint metadata, future completion obligations and crash-safe
+workspace. Structural reserve cannot be spent by ordinary admissions. Test
+ordinary boundary, important admission, insufficient workspace, concurrent
+admission vs admission/completion/checkpoint/GC/recovery, completion vs index
+modification, and exhaustion. One request wins only if capacity fits one; both
+may succeed if capacity fits both. No double spending or prepared-state stranding.
+Do not select numerical reserve or enable production body deletion without
+qualified retention, proof and workspace. Finite capacity is explicit.
+
+NORMAL: ordinary admission and sync. PRESSURE: eligible reclamation/approved
+ordinary detail reduction. CRITICAL: protect important-event reserve and refuse
+ordinary work as required. SATURATED: no unsafe ACK, preserve accepted evidence,
+continue independently trustworthy local functions, expose actual coverage loss.
+Pressure alone need not mean lost coverage; no silent accepted-event eviction.
+Critical classifications, thresholds, protected reserve, overflow policy, commercial
+partition map and sustainable capacity remain OPEN numerical/policy decisions.
+
+Three different retention objectives: (1) locked 72 h WAN-only design target,
+powered Hub/Nodes and functional local radio, volume guarantee unqualified;
+96 h extension proposed, (2) per-C3 Hub-off 96 h proposed subject to workload,
+capacity and battery, (3) synced local rolling history horizon open. At 64 semantic
+events/node/day and illustrative 20% record reserve, 4 days gives 256 ordinary
+records, 320 total; 24/144/432 events/day give 120/720/2160 total respectively.
+Current defaults 32 retained/32 TX entries (not additive). Use bounded durable
+journal and small RAM TX window for future GS-147, not constant increase.
+Existing 4 MiB S3 outbox candidate is not final partition/capacity proof. Measure
+actual record sizes, metadata, pinned history, reserve and GC workspace. Six-node
+NORMAL/HIGH/STRESS proposals 384/1776/23232 events/day, 96 h HIGH 7104 backlog.
+At 1776/day live arrivals, proposed 24 h drain needs 370 successful durable
+commits/hour minimum, 463/h with illustrative 25% margin; not a promised rate.
+Measure both fresh latency and net backlog drain, not attempts. Qualify supported
+per-node skew/bursts, live traffic, wear, loss-aware gaps, repeated GC and battery.
+
+### FD-05 — Truthful caregiver status (GS-40/GS-179)
+
+Derive a deterministic status from independent connectivity/cloud freshness,
+per-node observation coverage, storage health/refusals, runtime/admission health.
+Default configured NodeHealth 300 s, derived Node lease 910 s, independent
+Hub/cloud freshness 190 s; preserve trusted legacy profiles and unknown profile
+semantics. Old retained activity is not current liveness; no activity is not no
+observation. Use existing contracts, version outward semantics only as needed.
+Precedence: no fresh authenticated Hub info -> current status UNKNOWN; confirmed
+persistent runtime fault -> unavailable; confirmed recovering -> recovering;
+not admission-ready -> monitoring not yet available; actual coverage loss ->
+partial/degraded; mandatory healthy conditions -> active (storage warning if
+pressure without lost coverage). Test meaningful combinations and invalid/missing
+input. Radio contact alone cannot establish readiness. When a fault prevents
+remote reporting, age to unknown; never infer a specific storage fault from WAN
+silence. No new policy engine or speculative health service. Existing authenticated
+health path may report faults only if independently trustworthy and available.
+
+### FD-06 — Automatic bounded recovery and stable degraded behavior (GS-117)
+
+STARTUP_VALIDATION -> valid -> RUNNING. Supported recoverable inconsistency ->
+RECOVERING -> verified committed state -> RUNNING. Transient errors -> bounded
+retry. Deterministic persistent integrity failure -> DEGRADED directly, admission
+closed, evidence retained, no repeated expensive retry/restart loop. Preserve
+independently safe functions and truthful diagnostics. Exit only after new valid
+evidence and full revalidation; timer may trigger bounded check, never confer
+readiness. If no trustworthy recovery exists remain degraded. No runtime external
+approval, Jira, Portal or WAN dependency for supported local recovery.
+
+Historical field markers #12443: generation 965, repeat position 446, selected
+receipt head 524, 524 frames, head seen, no torn tail, published/index/checkpoint
+boundary 523, retired 0, result 4; ~28.166 ms checkpoint, ~25.376 s outbox. Earlier
+zero-byte capture is distinct; no original matching receipt position or full
+backend/retirement proof established. A complete scan is not recovery proof.
+The five corrections: locate duplicate by exact identity, not assumed 446/524
+pair; preserve pending events without completion receipt; do not equate checkpoint
+and receipt head; prove actual authenticated event/receipt/owner/obligation binding;
+atomicity requires tested storage behavior, not a single-sector assumption.
+Do not invent per-receipt payload digest fields. Existing receipt binding is exact
+event key/ordinal and verified body. Preserve source history and all accepted
+obligations; read-only reconciliation first, publish only via qualified existing
+crash-consistent selection or a justified compatible extension, verify before
+admission. Snapshot overlaps, missing/ambiguous authority and conflicts stay closed.
+No new protected authority, production GC, partition or C3/Portal redesign.
+
+### FD-07 — Immutable semantic events and battery-first processing (GS-147/GS-148)
+
+Persist original EventKey, immutable payload/approved semantic summary, time and
+uncertainty, ownership context and pending obligation. First meaningful PIR
+observation remains timely; eligible repeats may contribute to a separate
+immutable summary, never modify previously admitted/transmissible payload. Define
+journaled vs volatile aggregation and observation gap handling, especially reboot
+mid-episode; never fabricate duration/coverage. Exact important door transitions,
+I Am OK, Call Family and safety events preserved where supported. NodeHealth and
+bounded radio diagnostics separate from business stream; routine stats bounded.
+No extra 40–120 s consolidation wake; preserve BAT-C8 and safe fail-awake behavior.
+Numeric semantic workload and aggregation encoding remain open under GS-D026/027.
+
+### FD-08 — Qualification, resource stability and execution order
+
+Reuse existing host fixtures, named completion race/idempotency regressions
+b3753da/f415979, `--completion-index-insertion`, `--incremental-completion`,
+`--completion-overlap`; extend only on coverage gaps. Retain all thirteen recovery
+cases: historical repeat, later selected suffix, multiple repeats, conflicting
+payload/ownership, missing suffix/body, invalid head/receipt, pending without
+receipt, interrupted publication at each cut, insufficient workspace, compatible
+rollback/fail-closed, repeated boot, subsequent durable ACK/retirement, independent
+checkpoint/event/receipt ordinals. Include stale/partial evidence, unknown vs
+proven absence and snapshot overlap. Existing read-only host projection is not
+production repair. Full selected-stream scan must account for the exact synthetic
+1,1,3 receipts: completed 1,3; pending 2,4; independent control 2,1,3 is not authority.
+
+Organize existing detailed use cases into six campaigns without reducing coverage:
+A connected E2E (GS-117), B historical recovery (GS-117), C WAN outage/backfill
+(GS-148/179), D Hub outage/C3 sleep and journal (GS-147), E six-node RF/fairness
+(GS-96/63), F storage lifecycle/interruption/rollback (GS-148/139/118). Include
+GS-121 physical workflows and existing release gates. Combined cases include WAN
+outage + S3 reboot, Hub returns while WAN absent, six large reconnect backlogs,
+repeated interruption during drain, pressure during rollback, journal beyond RAM
+window, important event at saturation, one blocked cloud item, midnight delayed
+events, flapping WAN, caregiver reconnect, persistent degraded plus WAN unavailable.
+Use [detailed review and use-case register](../exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/C3_S3_BACKEND_FROZEN_DESIGN_20261217.md).
+
+Correctness and resource gates separate: record exact source/image/profile,
+fixture/workload, cuts, result and limits. Measure normal/exceptional boot to
+admission readiness, checkpoint/outbox/reconciliation time, current/peak internal
+RAM/PSRAM, min free heap, largest contiguous block, stack high-water, peak flash
+workspace, reads/writes/erases, watchdog, transient retries and subsequent boot.
+Normal <2 s optimization objective, not release criterion. No arbitrary 25 s
+acceptance. Normal authenticated validation still runs; no unnecessary repeated
+exceptional reconciliation. During matched steady-state and repeated fault/soak
+cycles record longitudinal current heap, free/peak PSRAM, fragmentation, stacks,
+queues, post-GC occupancy, tasks/connections, resets/watchdog and committed vs
+outstanding obligations. Minimum heap alone is a historical low-water mark, not
+leak proof. Compare equivalent workload/idle points, bound expected cache growth,
+record sample interval and limits. Six-node multi-day soak and repeated reclaim
+remain qualification, not achieved; no extra reporting infrastructure.
+
+Run focused new and affected component/contract/security regressions, ASan/UBSan,
+Engineering/Release builds, resource measurements, fault injection and relevant
+physical qualification. Full release gate at actual release candidate or explicit
+request; record NOT_RUN rather than PASS. Preserve GS-117 strict <10 s from
+NodeRuntime creation to installed APK for every qualifying normal event, >=10
+independent baseline and >=30 independent fresh physical acceptance events,
+min/median/mean/P95/max, original identity/time/room/type, zero lost/duplicate
+events, no manual refresh/unexpected reset; separate optical PIR from USB-trigger
+and simulation evidence. Reconnect/backlog/cold start measured separately.
+
+Sequence: GS-117 historical recovery then connected physical acceptance; GS-148
+storage lifecycle/WAN capacity; GS-147 C3 journal + retirement coupling; GS-96/63
+multi-node/RF; GS-40/179 health/backend integration and GS-121/118/173/116
+broader workflows/release gates at applicable dependencies. Later sequence is a
+review recommendation, not a Jira rank/status change. One active implementation.
+No hardware action authorized by this document. No new implementation PASS here.

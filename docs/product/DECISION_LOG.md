@@ -2117,3 +2117,13 @@ Keep live readiness and authorization checks, with technical evidence
 available on demand. Persist browser test-button timestamps as diagnostic
 metadata distinct from server receipt and device event time. Preserve
 historical missing values and keep portal overhead separate from delivery.
+
+### 2026-12-17 — FD-01–FD-08 consolidated engineering direction
+
+Owner directs documentation consolidation and implementation. Adopt the frozen
+engineering direction in [storage/sync contract](../architecture/STORAGE_SYNC_ROUTINE_LEARNING.md)
+and its detailed use-case register. No new locked numerical requirements,
+partition/format decision, protected authorization change or release qualification.
+Existing GS-D025 72h WAN-only design target remains; 96h, C3 Hub-off duration,
+workload, retention and reserve values remain proposed/open. Routine qualified
+recovery autonomous; uncertain state fail closed. GS-117 remains active.

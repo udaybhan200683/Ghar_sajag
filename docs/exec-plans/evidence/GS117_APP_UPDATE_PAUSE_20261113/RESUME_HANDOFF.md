@@ -2591,3 +2591,35 @@ handoff was found in current Jira evidence. Next execute isolated integration
 and interruption tests when the authorized maintainer supplies the procedure
 requested in #12366. No hardware operation, firmware build, or Portal changes.
 Functional acceptance remains unverified and latency tuning paused.
+
+### 2026-12-17 — consolidated direction / offline patch replacement
+
+Current field evidence #12443: receipt overlap at 446, selected head 524,
+full bounded scan, no torn tail, checkpoint/index boundary 523, result 4.
+No proven permanent repair; admission remains closed. Owner requests fresh
+standalone patch and design consolidation. Read canonical FD-01–FD-08 and
+C3_S3_BACKEND_FROZEN_DESIGN_20261217.md. Earlier two patches superseded; do
+not assume local application. Check worktree/HEAD/status and patch applicability
+before applying; preserve local edits. First host gate completion-overlap, then
+existing insertion/incremental tests, remaining 13 cases and relevant regressions,
+sanitisers/target builds/resource gates. Host projection is not recovery authority.
+Production repair/qualification and TC-001 pending. No hardware change.
+
+### 2026-12-17 — V2 offline qualification completed
+
+V2 diagnostic projection and both historical-reader compatibility
+corrections applied successfully. Default host, completion overlap,
+index insertion, incremental completion and original V2 ASan/UBSan
+tests passed.
+
+Historical-reader GS148-ARCH-049: PASS, two readers, 11 byte states,
+two boots per reader/state. Known old-reader commercial rollback
+availability limitation remains open.
+
+Final incremental completion regression: PASS, 6556 cumulative
+completions, six crash cuts, wrong key/owner and missing proof.
+
+Jira GS-117 evidence: comments 12451–12458.
+Next: permanent FD-06 automatic recovery implementation and full
+FD-08 qualification. Production recovery and physical TC-001
+remain pending. GS-117 Highest/In Progress.
