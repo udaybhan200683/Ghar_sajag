@@ -208,7 +208,11 @@ def main(argv=None):
     p.add_argument("--list",action="store_true")
     p.add_argument("--reuse-report",type=Path,action="append",default=[],
         help="explicit same-source/profile executed prerequisites, verified logs and binaries")
+    p.add_argument("--record-impact-baseline",action="store_true",
+        help="Record a clean full-fast baseline for read-only Git impact planning")
     args=p.parse_args(argv)
+    if args.record_impact_baseline and (args.suite != "fast" or args.list or args.reuse_report):
+        p.error("impact baseline requires a fresh full fast campaign")
     try:
         data=load_registry();stages=select(data,args.suite)
     except (ValueError,OSError,KeyError,json.JSONDecodeError) as error:
@@ -216,6 +220,19 @@ def main(argv=None):
     if args.list:
         for s in stages: print(s["id"]," ".join(s["command"]))
         return 0
+    impact_source = None
+    if args.record_impact_baseline:
+        try:
+            if __package__:
+                from .impact_selection import working_identity, clean_commit_inventory
+            else:
+                from impact_selection import working_identity, clean_commit_inventory
+            impact_source = working_identity(ROOT.parent)
+            if not impact_source["clean"] or not clean_commit_inventory(ROOT.parent, impact_source["head"], impact_source):
+                raise ValueError("Clean committed source required to record an impact baseline")
+            impact_registry_sha256 = hashlib.sha256(REGISTRY.read_bytes()).hexdigest()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print("IMPACT BASELINE FAIL:", error); return 2
     extra=["validation/component_gate.py","validation/suites.json",
            "tests/python/test_component_gate.py","scripts/build_validation_targets.py",
            *[f for s in stages for f in s.get("inputs",[])]]
@@ -267,6 +284,18 @@ def main(argv=None):
         "tracked_dirty":bool(subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True).strip()),
         "seconds":round(time.monotonic()-started,3),"stages":rows}
     if not unchanged: report["software_status"]="FAIL";report["reason"]="STALE_ARTIFACT: source changed during campaign"
+    if impact_source is not None:
+        try:
+            impact_unchanged = (working_identity(ROOT.parent) == impact_source and
+                hashlib.sha256(REGISTRY.read_bytes()).hexdigest() == impact_registry_sha256 and
+                head == impact_source["head"])
+        except (OSError, ValueError, subprocess.SubprocessError):
+            impact_unchanged = False
+        report.update(impact_source=impact_source, impact_source_unchanged=impact_unchanged,
+                      impact_registry_sha256=impact_registry_sha256)
+        if not impact_unchanged:
+            report["software_status"] = "FAIL"
+            report["reason"] = "STALE_ARTIFACT: impact baseline source changed"
     (campaign/"report.json").write_text(json.dumps(report,indent=2)+"\n")
     print("SOFTWARE",report["software_status"],"PHYSICAL NOT_RUN",campaign/"report.json",flush=True)
     return 0 if report["software_status"]=="PASS" else 1

@@ -2990,6 +2990,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body)
+        elif urlsplit(self.path).path == "/api/validation/plan":
+            from gs180_validation_plan import preview
+            try:
+                self.reply(200, preview(ROOT, self.path))
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except (OSError, KeyError, TypeError, subprocess.SubprocessError):
+                self.reply(503, {"error": "Validation plan unavailable; inspect canonical source and registry."})
+        elif self.path == "/api/validation/catalogue":
+            from gs180_validation_plan import catalogue
+            try:
+                self.reply(200, catalogue(ROOT))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                self.reply(503, {"error": "Canonical validation catalogue unavailable."})
         elif self.path == "/api/build/revisions":
             try:
                 self.reply(200, BUILD_MANAGER.revisions())
@@ -3150,7 +3164,49 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 :root{font:15px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1120px;margin:0 auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(1.35rem,4vw,2rem);margin:.3rem 0 1rem}h2{font-size:1.15rem;margin-top:0}nav,.actions,.metrics{display:flex;flex-wrap:wrap;gap:8px}button{border:1px solid #cbd5e1;background:white;color:#1e293b;padding:.65rem .85rem;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}button.primary,nav button[aria-pressed=true]{background:#2563eb;color:white;border-color:#2563eb}button:not(:disabled):hover{filter:brightness(.94)}button:disabled{opacity:.55;cursor:not-allowed}:focus-visible{outline:3px solid #2563eb;outline-offset:3px}.card,section{background:white;border:1px solid #dbe3ee;border-radius:12px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(0,2fr);gap:14px}.grid>section{min-width:0}.badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#e2e8f0;font-size:.82rem;font-weight:700}.pass{color:#166534;background:#dcfce7}.fail{color:#991b1b;background:#fee2e2}.pending{color:#92400e;background:#fef3c7}.readiness-row,.pipeline summary{display:flex;justify-content:space-between;gap:8px;align-items:center}.readiness-row,.pipeline details{padding:6px 0;border-bottom:1px solid #e2e8f0}details{margin:.5rem 0}summary{cursor:pointer}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{font-size:.8rem}small,.muted{color:#475569}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8f0}.scroll{overflow:auto}img{max-width:100%}[hidden]{display:none!important}@media(max-width:700px){body{padding:12px}.grid{grid-template-columns:1fr}}
 </style>
 <header><h1>Ghar Sajag — Engineering Validation Portal</h1><span class="badge pending">TEST_ONLY</span></header>
-<nav aria-label="Workflows"><button data-tab="motion" aria-pressed="true">Tests</button><button data-tab="history" aria-pressed="false">History</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="maintenance" aria-pressed="false">Flash</button></nav>
+<div class="actions" style="justify-content:space-between"><nav aria-label="Workflows"><button data-tab="validation" aria-pressed="false">Validation</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="maintenance" aria-pressed="false">Flash</button><button data-tab="motion" aria-pressed="true">Test</button></nav><button data-tab="history" aria-pressed="false" aria-label="Execution history">History</button></div>
+<section id="validation" hidden>
+<style>#validation .validation-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}#validation label{display:block;font-weight:650}#validation select,#validation input{box-sizing:border-box;width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit}#validation pre{max-height:32vh;overflow:auto}#validation .scroll{max-height:40vh}</style>
+<h2>Software validation — plan preview</h2>
+<p class="muted">Read-only impact analysis. This candidate does not execute validation, build firmware, or touch devices.</p>
+<div class="validation-fields">
+<div><label for="val-source">Source</label><select id="val-source"><option value="working">Current working tree</option><option value="head">Current HEAD</option><option value="latest">Latest local canonical commit</option><option value="pinned">Commit / local branch / tag</option></select><input id="val-revision" hidden placeholder="Full SHA or refs/heads/... / refs/tags/..."></div>
+<div><label for="val-mode">Validation mode</label><select id="val-mode"><option value="delta">Automatic Delta</option><option value="component">Component Qualification</option><option value="release">Full Release Qualification</option><option value="manual">Manual Focused Selection</option></select></div>
+<div id="val-component-wrap" hidden><label for="val-components">Components (select one or more)</label><select id="val-components" multiple size="6"><option>node</option><option>hub</option><option>contract</option><option>backend</option><option>pwa</option><option>tooling</option></select></div>
+</div>
+<details id="val-add-details"><summary>Additional registered stages / manual selection</summary><label for="val-additional">Registered stages</label><select id="val-additional" multiple size="6"></select></details>
+<div class="actions"><button id="val-preview" class="primary">Review Validation Plan</button><button disabled title="Execution integration requires qualification">Start Validation (not enabled)</button><button id="val-export" disabled>Export Plan</button></div>
+<p id="val-status" role="status" class="muted">No validation plan generated.</p>
+<div id="val-result" hidden><div id="val-summary"></div><details><summary>Source changes and baseline details</summary><pre id="val-changes"></pre></details><details open><summary>Selected registered stages and reasons</summary><div class="scroll"><table><thead><tr><th>Stage</th><th>Components</th><th>Reason</th><th>Status</th></tr></thead><tbody id="val-stages"></tbody></table></div></details></div>
+<script>
+(()=>{document.addEventListener('DOMContentLoaded',()=>{
+const el=id=>document.getElementById(id); let latest=null, catalogueLoaded=false;
+const picked=id=>Array.from(el(id).selectedOptions, x=>x.value);
+function controls(){el('val-revision').hidden=el('val-source').value!=='pinned';el('val-component-wrap').hidden=el('val-mode').value!=='component';if(el('val-mode').value==='manual')el('val-add-details').open=true;latest=null;el('val-export').disabled=true;el('val-result').hidden=true;el('val-status').textContent='Review the updated selection to refresh the plan.';}
+async function getJSON(path){const r=await fetch(path,{cache:'no-store'});const data=await r.json();if(!r.ok)throw new Error(data.error||'Request failed');return data;}
+async function loadCatalogue(){if(catalogueLoaded)return;try{const data=await getJSON('/api/validation/catalogue');el('val-additional').replaceChildren(...data.stages.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id+' ('+s.components.join(', ')+')';return o;}));catalogueLoaded=true;}catch(e){el('val-status').textContent=e.message;}}
+for(const id of ['val-source','val-mode','val-components','val-additional','val-revision'])el(id).addEventListener('change',controls);
+el('val-revision').addEventListener('input',controls);
+document.querySelector('[data-tab="validation"]').addEventListener('click',loadCatalogue);
+el('val-preview').addEventListener('click',async()=>{
+ const button=el('val-preview');button.disabled=true;el('val-export').disabled=true;el('val-result').hidden=true;latest=null;el('val-status').textContent='Inspecting Git source and validation evidence…';
+ const params=new URLSearchParams({source:el('val-source').value,mode:el('val-mode').value});
+ if(el('val-source').value==='pinned')params.set('revision',el('val-revision').value.trim());
+ if(el('val-mode').value==='component')for(const c of picked('val-components'))params.append('component',c);
+ for(const a of picked('val-additional'))params.append('additional',a);
+ const inputs=['val-source','val-mode','val-components','val-additional','val-revision'];inputs.forEach(id=>el(id).disabled=true);
+ try{const p=await getJSON('/api/validation/plan?'+params.toString());latest=p;
+ const summary=el('val-summary');summary.replaceChildren();
+ for(const line of ['Source: '+p.source+' · '+p.commit,'Working tree: '+(p.working_identity.clean?'clean':'modified (includes staged/unstaged/untracked)'),'Baseline: '+(p.baseline?p.baseline.commit+' — '+p.baseline.reason:'No verified baseline; conservative selection'),'Affected components: '+p.affected_components.join(', '),'Scope: '+p.scope+' · '+p.stages.length+' stages · Qualification NOT_RUN','Historical registry matches current: '+p.registry_matches_selected_commit,'Physical qualification: NOT_RUN']){const row=document.createElement('p');row.textContent=line;summary.append(row);}
+ el('val-changes').textContent=JSON.stringify({baseline:p.baseline,changes:p.changes,unknown:p.unknown_paths,fallback:p.fallback,working_identity:p.working_identity},null,2);
+ const body=el('val-stages');body.replaceChildren();for(const stage of p.stages){const row=document.createElement('tr');for(const value of [stage.id,stage.components.join(', '),stage.reasons.join('; '),stage.status]){const td=document.createElement('td');td.textContent=value;row.append(td);}body.append(row);}
+ el('val-result').hidden=false;el('val-export').disabled=false;el('val-status').textContent=p.note;
+ }catch(e){el('val-status').textContent=e.message;}finally{button.disabled=false;inputs.forEach(id=>el(id).disabled=false);}
+});
+el('val-export').addEventListener('click',()=>{if(!latest)return;const blob=new Blob([JSON.stringify(latest,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='validation-plan-'+latest.commit.slice(0,12)+'.json';a.click();URL.revokeObjectURL(url);});
+});})();
+</script>
+</section>
 <div class="grid" id="motion">
 <section><h2>Readiness</h2><div id="readiness-summary">Loading…</div><p id="blocked" class="muted"></p><p id="test-build-busy" class="muted" role="status"></p><details><summary>Advanced Diagnostics</summary><p id="power-mode"></p><pre id="readiness"></pre></details>
 <h2>Test cases</h2><div class="scroll"><table class="test-cases"><thead><tr><th>Scenario</th><th>Action</th></tr></thead><tbody>

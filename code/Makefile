@@ -806,3 +806,10 @@ $(HOST_TEST_OBJECTS): Makefile build/gs40_generated/gs/node_health_config.hpp
 .PHONY: gs179-physical-session-offline-test
 gs179-physical-session-offline-test:
 	python3 tests/windows/gs179_physical_session_test.py
+
+# GS-D029 synthetic design oracle only; not production recovery qualification.
+.PHONY: gs117-recovery-contract-model-host-test
+gs117-recovery-contract-model-host-test:
+	mkdir -p build
+	$(HOST_CXX) $(CXXFLAGS) tests/cpp/gs117_recovery_contract_model.cpp -o build/gs117_recovery_contract_model
+	./build/gs117_recovery_contract_model
