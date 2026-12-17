@@ -845,11 +845,45 @@ OutboxRecovery DurableEventOutbox::fail(OutboxRecovery result) {
 
 OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_initial,
         void* initial_context) {
+    return recover_impl(validate_initial, initial_context, nullptr, nullptr);
+}
+
+bool DurableEventOutbox::prepare_historical_overlap(const HistoricalOverlapProof& proof,
+        HistoricalOverlapCandidate& candidate) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
+    candidate = {};
+    // Do not invalidate a healthy runtime or recurse through a proof callback.
+    if (compacting_ || (initialized_ && !faulted_) || !proof.authority_current ||
+        !proof.verify_obligation || proof.storage_epoch == 0 ||
+        !valid_report_reference(proof.report)) return false;
+    (void)recover_impl(nullptr, nullptr, &proof, &candidate);
+    return candidate.prepared;
+}
+
+OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator validate_initial,
+        void* initial_context, const HistoricalOverlapProof* proof,
+        HistoricalOverlapCandidate* candidate) {
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
 #ifndef ESP_PLATFORM
     host_overlap_projection_ = {};
     HostOverlapProjection projection_candidate;
 #endif
+    security::Key32 source_binding{}, scanned_body_binding{};
+    const auto bind_source = [&](std::uint8_t tag, const std::uint8_t* data,
+                                 std::size_t bytes) {
+        // Domain-separate this transient commitment from all persisted formats.
+        constexpr char domain[] = "GS117/OverlapCandidate/v1";
+        security::Bytes input(domain, domain + sizeof(domain) - 1);
+        input.insert(input.end(), source_binding.begin(), source_binding.end());
+        input.push_back(tag);
+        if (bytes != 0) input.insert(input.end(), data, data + bytes);
+        security::Key32 next{};
+        const bool ok = crypto_.hmac_sha256(lifecycle_key_, input, next);
+        crypto_.secure_zero(input.data(), input.size());
+        if (ok) source_binding = next;
+        crypto_.secure_zero(next.data(), next.size());
+        return ok;
+    };
     const auto integrity_failure = [this](unsigned source_line) {
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
         // The matching source/artifact maps the line to the exact rejected condition.
@@ -948,6 +982,21 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
         (!lifecycle_found && retired_through_ != 0))
         return integrity_failure(__LINE__);
     published_ordinal_ = publication_ordinal;
+    if (proof) {
+        // First supported repair scope: retained, dense event bodies with an
+        // exact selected replay fence. Never finish an existing reset while
+        // preparing a read-only candidate; the normal reader owns that path.
+        if (!candidate || !publication_found || !lifecycle_found || body_manifest_ ||
+            retired_through_ != 0 || lifecycle_reset_pending_ || completion_reset_pending_ ||
+            replay_fence_epoch_ != proof->storage_epoch || replay_fence_bank_ != proof->report.bank ||
+            lifecycle_report_generation_ != proof->report.generation ||
+            lifecycle_report_digest_ != proof->report.digest ||
+            proof->checkpoint_boundary < published_ordinal_ ||
+            proof->checkpoint_boundary < lifecycle_checkpoint_boundary_ ||
+            !bind_source(1, publication.data(), publication.size()) ||
+            !bind_source(2, lifecycle_root.data(), lifecycle_root.size()))
+            return integrity_failure(__LINE__);
+    }
     if (lifecycle_reset_pending_ && !complete_pending_reclaim())
         return fail(OutboxRecovery::StorageFailure);
 
@@ -1038,6 +1087,12 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             if (!decode_record(physical_segment(segment), offset, frame_size, expected_ordinal,
                                &entry, key, payload, frame_digest))
                 return integrity_failure(__LINE__);
+            if (proof && (!bind_source(3, frame_digest, sizeof(frame_digest)) ||
+                !fold_snapshot_binding(scanned_body_binding, expected_ordinal, key, payload))) {
+                crypto_.secure_zero(frame_digest, sizeof(frame_digest));
+                crypto_.secure_zero(payload.data(), payload.size());
+                return integrity_failure(__LINE__);
+            }
             if (!body_manifest_ && !completion_snapshot_.empty() && expected_ordinal == completion_snapshot_boundary_) {
                 if (!crypto_.constant_time_equal(frame_digest, lifecycle_publication_digest_, 32))
                     return integrity_failure(__LINE__);
@@ -1162,6 +1217,7 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (!snapshot_anchor_seen || (!completion_snapshot_.empty() &&
         recovered_snapshot_binding != completion_snapshot_binding_))
         return integrity_failure(__LINE__);
+    if (proof && completion_reset_pending_) return integrity_failure(__LINE__);
     if (completion_reset_pending_ && !complete_pending_completion_reclaim())
         return fail(OutboxRecovery::StorageFailure);
 
@@ -1211,13 +1267,17 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             completion_publication, completion_publication_ordinal,
             completion_publication_digest))
         return integrity_failure(__LINE__);
+    if (proof && (!completion_publication_found ||
+        !bind_source(4, completion_publication.data(), completion_publication.size())))
+        return integrity_failure(__LINE__);
     std::uint32_t completion_offset = 0;
     std::uint32_t published_completion_bytes = 0;
     std::uint64_t complete_completion_records = 0;
     bool completion_publication_record_seen = false;
     bool completion_torn_tail = false;
-    // Diagnostic scan only: an overlap never becomes authoritative recovery.
+    // An overlap never becomes authoritative recovery in this reader.
     bool completion_overlap_seen = false;
+    std::uint64_t redundant_receipts = 0;
     while (completion_offset < completion_file_bytes) {
         const auto remaining = completion_file_bytes - completion_offset;
         if (remaining < kPrefixBytes) { completion_torn_tail = true; break; }
@@ -1280,6 +1340,10 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
             completion_publication_record_seen = true;
         }
         if (completion_record_ordinal <= completion_publication_ordinal) {
+            if (proof && !bind_source(5, frame_digest, sizeof(frame_digest))) {
+                crypto_.secure_zero(frame_digest, sizeof(frame_digest));
+                return integrity_failure(__LINE__);
+            }
 #ifndef ESP_PLATFORM
             projection_candidate.receipt_event_ordinals.push_back(event_ordinal);
 #endif
@@ -1292,13 +1356,14 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                          static_cast<unsigned long long>(completion_record_ordinal),
                          static_cast<unsigned long long>(completion_publication_ordinal));
 #endif
-                // Release readers retain their existing immediate rejection.
-                // Host and existing Engineering diagnostic builds may inspect
-                // the remaining frames, but cannot select this history.
+                // Ordinary Release recovery retains its immediate rejection.
+                // Explicit read-only preparation may inspect the suffix on target.
 #if defined(ESP_PLATFORM) && !(defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
-                crypto_.secure_zero(frame_digest, sizeof(frame_digest));
-                return integrity_failure(__LINE__);
-#else
+                if (!proof) {
+                    crypto_.secure_zero(frame_digest, sizeof(frame_digest));
+                    return integrity_failure(__LINE__);
+                }
+#endif
                 if (event_entry.snapshot_completed) {
                     crypto_.secure_zero(frame_digest, sizeof(frame_digest));
                     return integrity_failure(__LINE__);
@@ -1310,8 +1375,8 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
                 }
                 ++projection_candidate.repeated_receipts;
 #endif
+                ++redundant_receipts;
                 completion_overlap_seen = true;
-#endif
             } else {
                 event_entry.completed = true;
                 ++completed_count_;
@@ -1341,12 +1406,89 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
     if (completion_overlap_seen) {
         // No tail truncation, cleanup, publication, or admission after an
         // overlap. Frame/head validation is not proof of the obligations.
+        if (proof) {
+            if (!completion_publication_found || !completion_publication_record_seen ||
+                completion_torn_tail || complete_completion_records != completion_publication_ordinal ||
+                torn_tail || complete_records != published_ordinal_ || index_size_ != published_ordinal_ ||
+                published_ordinal_ == 0 || completed_count_ > index_size_)
+                return integrity_failure(__LINE__);
+            const auto bitmap_bytes = published_ordinal_ / 8 + (published_ordinal_ % 8 != 0);
+            if (bitmap_bytes > kLifecycleMaximumBytes - kReplayFenceSnapshotHeaderBytes - 32)
+                return fail(OutboxRecovery::UnsupportedConfiguration);
+
+            HistoricalOverlapCandidate prepared;
+            prepared.lifecycle_generation = lifecycle_generation_;
+            prepared.event_head = published_ordinal_;
+            prepared.receipt_head = completion_publication_ordinal;
+            prepared.checkpoint_boundary = proof->checkpoint_boundary;
+            prepared.redundant_receipts = redundant_receipts;
+            prepared.completed_bitmap.assign(static_cast<std::size_t>(bitmap_bytes), 0);
+            struct CandidateVisit {
+                DurableEventOutbox* outbox;
+                const HistoricalOverlapProof* proof;
+                HistoricalOverlapCandidate* result;
+                security::Key32 body_binding{};
+                std::uint64_t seen{0};
+            } state{this, proof, &prepared, {}, 0};
+            const auto verify = [](void* opaque, std::uint64_t ordinal, const std::string& key,
+                                   const security::Bytes& payload) -> bool {
+                auto& state = *static_cast<CandidateVisit*>(opaque);
+                auto& outbox = *state.outbox;
+                if (ordinal != ++state.seen || ordinal > state.result->event_head) return false;
+                security::Key32 digest{};
+                if (!outbox.digest_identity(key, digest.data())) return false;
+                const auto at = outbox.find_index(digest.data());
+                if (at >= outbox.index_size_ || compare_digest(
+                        outbox.entry_at(at).identity_digest, digest.data()) != 0 ||
+                    outbox.entry_at(at).ordinal != ordinal) return false;
+                const bool completed = outbox.entry_at(at).completed;
+                if (!outbox.fold_snapshot_binding(state.body_binding, ordinal, key, payload) ||
+                    !state.proof->verify_obligation(state.proof->context, ordinal, key, payload, completed))
+                    return false;
+                if (completed) {
+                    const auto bit = ordinal - 1;
+                    state.result->completed_bitmap[bit / 8] |= static_cast<std::uint8_t>(1U << (bit % 8));
+                    ++state.result->completed;
+                } else ++state.result->pending;
+                return true;
+            };
+            // Prevent reentrant recovery while the owner verifies the inventory.
+            struct MutationGuard {
+                bool& busy;
+                explicit MutationGuard(bool& flag) : busy(flag) { busy = true; }
+                ~MutationGuard() { busy = false; }
+            } mutation_guard(compacting_);
+            if (!proof->authority_current(proof->context) || !visit_selected_records(verify, &state) ||
+                state.seen != published_ordinal_ || state.body_binding != scanned_body_binding ||
+                prepared.completed != completed_count_ ||
+                prepared.completed + prepared.pending != index_size_ ||
+                !proof->authority_current(proof->context)) return integrity_failure(__LINE__);
+            // Reject changed selectors before exposing the transient candidate.
+            security::Bytes observed;
+            bool found = false;
+            std::uint32_t observed_bytes = 0;
+            if (!storage_.read_publication(observed, found) || !found || observed != publication ||
+                !storage_.read_lifecycle_root(observed, found) || !found || observed != lifecycle_root ||
+                !storage_.read_completion_publication(observed, found) || !found ||
+                observed != completion_publication || !storage_.completion_size(found, observed_bytes) ||
+                !found || observed_bytes != completion_file_bytes) return integrity_failure(__LINE__);
+            std::uint8_t boundary[8]{};
+            put_u64(boundary, proof->checkpoint_boundary);
+            if (!bind_source(6, boundary, sizeof(boundary)) ||
+                !bind_source(7, prepared.completed_bitmap.data(), prepared.completed_bitmap.size()))
+                return integrity_failure(__LINE__);
+            prepared.source_binding = source_binding;
+            prepared.prepared = true;
+            *candidate = std::move(prepared);
+            // Even a fully prepared candidate has no publication or ACK rights.
+            return integrity_failure(__LINE__);
+        }
 #ifndef ESP_PLATFORM
         // Only expose an exact published-stream projection. No staged or torn
         // tail, missing head, or partial result can qualify this evidence.
         // Retained ordinals are not a retirement proof or backend reconciliation.
         if (completion_publication_found && completion_publication_record_seen &&
-            !completion_torn_tail &&
+            !completion_torn_tail && !torn_tail && complete_records == published_ordinal_ &&
             complete_completion_records == completion_publication_ordinal) {
             auto& projection = projection_candidate;
             projection.receipt_head = completion_publication_ordinal;
@@ -1374,6 +1516,9 @@ OutboxRecovery DurableEventOutbox::recover(InitialCandidateValidator validate_in
 #endif
         return integrity_failure(__LINE__);
     }
+    // Preparation is never an alternative normal recovery path. In particular
+    // it cannot truncate an unpublished tail or clean an inactive bank.
+    if (proof) return integrity_failure(__LINE__);
     if (completion_torn_tail) {
         // Drop only unpublished tail bytes. The authenticated completion head
         // continues to cover every accepted backend receipt.
@@ -2499,6 +2644,12 @@ bool DurableEventOutbox::for_each_pending(RecordVisitor visitor, void* context) 
 bool DurableEventOutbox::for_each(RecordVisitor visitor, void* context) {
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || visitor == nullptr) return false;
+    return visit_selected_records(visitor, context);
+}
+
+// Private iterator: normal callers keep the healthy gate; candidate preparation
+// uses it only after the complete read-only scan while holding the owner lock.
+bool DurableEventOutbox::visit_selected_records(RecordVisitor visitor, void* context) {
     std::uint64_t ordinal = retired_through_ + 1U;
     for (std::uint16_t segment = 0; segment < limits_.segment_count; ++segment) {
         bool exists = false;

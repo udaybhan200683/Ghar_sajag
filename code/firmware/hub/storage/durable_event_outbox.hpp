@@ -200,6 +200,42 @@ public:
         const std::string&, const security::Bytes&, std::uint32_t,
         const durable::ReportSnapshotReference&);
     OutboxRecovery recover(InitialCandidateValidator = nullptr, void* context = nullptr);
+
+    // Startup-only preparation. The caller must own the closed admission gate
+    // and provide evidence from the existing authenticated owner/checkpoint
+    // stores, independently of the rejected receipt scan. Callbacks are read-only
+    // and must not reenter the outbox or modify its storage.
+    struct HistoricalOverlapProof {
+        std::uint32_t storage_epoch{0};
+        durable::ReportSnapshotReference report;
+        std::uint64_t checkpoint_boundary{0}; // reducer/outbox boundary, not receipt head
+        bool (*authority_current)(void*){nullptr};
+        // Prove the exact accepted body and its owner and that the observed
+        // completed/pending classification preserves all delivery/retirement
+        // obligations. A receipt lookup alone is not independent proof.
+        bool (*verify_obligation)(void*, std::uint64_t, const std::string&,
+                                  const security::Bytes&, bool completed){nullptr};
+        void* context{nullptr};
+    };
+    struct HistoricalOverlapCandidate {
+        bool prepared{false};
+        std::uint64_t lifecycle_generation{0};
+        std::uint64_t event_head{0};
+        std::uint64_t receipt_head{0};
+        std::uint64_t checkpoint_boundary{0};
+        std::uint64_t redundant_receipts{0};
+        std::size_t completed{0};
+        std::size_t pending{0};
+        // Ordinal 1 starts at bit 0; supported only for unretired dense bodies.
+        security::Bytes completed_bitmap;
+        // Binds every scanned authenticated frame and the selected roots, not
+        // just the last receipt. In-memory candidate; NOT publication authority.
+        security::Key32 source_binding{};
+    };
+    // Never writes storage or opens admission. A later publication transaction
+    // must revalidate the complete candidate and the current owner proof.
+    bool prepare_historical_overlap(const HistoricalOverlapProof&,
+                                    HistoricalOverlapCandidate&);
 #ifndef ESP_PLATFORM
     // Offline qualification evidence only, never recovery authority. This
     // projects retained event ordinals from the already-validated index after
@@ -417,6 +453,9 @@ private:
                        IndexEntry* index_entry, std::string& key,
                        security::Bytes& payload,
                        std::uint8_t frame_digest[32] = nullptr);
+    OutboxRecovery recover_impl(InitialCandidateValidator, void*,
+                                const HistoricalOverlapProof*, HistoricalOverlapCandidate*);
+    bool visit_selected_records(RecordVisitor, void*);
     OutboxRecovery fail(OutboxRecovery result);
 
     SegmentStore& storage_;

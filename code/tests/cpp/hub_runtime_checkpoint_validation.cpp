@@ -2763,6 +2763,140 @@ void completion_overlap_recovery_test() {
         verify_rejection(missing_suffix, overlap_end, false);
 
 #ifndef GS148_OLD_READER
+        // A separately prepared synthetic owner witness and exact body inventory
+        // exercise the production-capable read-only candidate stage. No fixture
+        // callback is a substitute for the actual boot-time authenticated owner.
+        auto proof_seed = seed;
+        DurableEventOutbox proof_seed_writer(proof_seed, crypto, key);
+        require(proof_seed_writer.recover() == OutboxRecovery::Ready, "proof seed ready");
+        gs::hub::durable::ReportSnapshotReference report;
+        report.bank = 0; report.generation = 9; report.digest.fill(0x61);
+        require(proof_seed_writer.publish_replay_fence(7, report, 4), "selected owner witness");
+        Bytes proof_root;
+        require(proof_seed.read_lifecycle_root(proof_root, present) && present,
+                "capture synthetic owner root");
+        auto proof_image = full;
+        require(proof_image.publish_lifecycle_root(proof_root), "bind synthetic owner root");
+        struct ProofInventory {
+            std::vector<std::pair<std::string, Bytes>> bodies;
+            bool current{true};
+            bool missing{false};
+            bool expire_during_scan{false};
+        } inventory;
+        const auto collect_body = [](void* opaque, std::uint64_t ordinal,
+                const std::string& key, const Bytes& payload) {
+            auto& rows = static_cast<ProofInventory*>(opaque)->bodies;
+            if (ordinal != rows.size() + 1) return false;
+            rows.emplace_back(key, payload);
+            return true;
+        };
+        require(proof_seed_writer.for_each(collect_body, &inventory) && inventory.bodies.size() == 4,
+                "exact fixture body evidence");
+        DurableEventOutbox::HistoricalOverlapProof proof;
+        proof.storage_epoch = 7; proof.report = report; proof.checkpoint_boundary = 4;
+        proof.context = &inventory;
+        proof.authority_current = [](void* opaque) {
+            return static_cast<ProofInventory*>(opaque)->current;
+        };
+        proof.verify_obligation = [](void* opaque, std::uint64_t ordinal,
+                const std::string& key, const Bytes& payload, bool completed) {
+            auto& inventory = *static_cast<ProofInventory*>(opaque);
+            if (inventory.expire_during_scan) inventory.current = false;
+            if (ordinal == 0 || ordinal > inventory.bodies.size() || inventory.missing) return false;
+            const auto& body = inventory.bodies[ordinal - 1];
+            return body.first == key && body.second == payload && completed == (ordinal == 1 || ordinal == 3);
+        };
+        DurableEventOutbox::HistoricalOverlapCandidate candidate;
+        DurableEventOutbox proof_reader(proof_image, crypto, key);
+        Bytes before_receipts(full_bytes), after_receipts(full_bytes), before_publication, observed;
+        require(proof_image.read_completion(0, before_receipts.data(), before_receipts.size(), read) &&
+                read == before_receipts.size() && proof_image.read_publication(before_publication, present) &&
+                present, "capture source before preparation");
+        const auto lifecycle_writes = proof_image.lifecycle_publish_count;
+        const auto read_bodies = [](MemorySegments& image) {
+            std::vector<Bytes> bodies;
+            for (std::uint16_t n = 0; n < 32; ++n) {
+                bool exists = false;
+                std::uint32_t size = 0;
+                std::size_t actual = 0;
+                require(image.segment_size(n, exists, size), "fixture segment inventory");
+                Bytes bytes(size);
+                if (size != 0) require(image.read(n, 0, bytes.data(), size, actual) &&
+                                        actual == size, "fixture exact segment read");
+                // Include presence, including an existing empty segment.
+                bytes.insert(bytes.begin(), exists ? 1 : 0);
+                bodies.push_back(std::move(bytes));
+            }
+            return bodies;
+        };
+        const auto original_bodies = read_bodies(proof_image);
+        require(proof_reader.prepare_historical_overlap(proof, candidate) && candidate.prepared &&
+                candidate.event_head == 4 && candidate.receipt_head == 3 &&
+                candidate.checkpoint_boundary == 4 && candidate.redundant_receipts == 1 &&
+                candidate.completed == 2 && candidate.pending == 2 &&
+                candidate.completed_bitmap == Bytes{0x05} && !proof_reader.healthy() &&
+                !proof_reader.mark_backend_completed(four), "exact prepared bitmap remains non-authoritative");
+        const auto binding = candidate.source_binding;
+        require(proof_reader.prepare_historical_overlap(proof, candidate) &&
+                candidate.source_binding == binding && !proof_reader.healthy(), "stable prepared source binding");
+        require(!proof_seed_writer.prepare_historical_overlap(proof, candidate) &&
+                !candidate.prepared && proof_seed_writer.healthy(), "healthy reader stays healthy");
+        auto missing_callback = proof; missing_callback.verify_obligation = nullptr;
+        require(!proof_reader.prepare_historical_overlap(missing_callback, candidate) &&
+                !candidate.prepared, "missing proof callback rejects");
+        auto wrong_epoch = proof; ++wrong_epoch.storage_epoch;
+        require(!proof_reader.prepare_historical_overlap(wrong_epoch, candidate) && !candidate.prepared,
+                "wrong owner epoch rejects and clears prior candidate");
+        auto wrong_report = proof; wrong_report.report.digest[0] ^= 1;
+        require(!proof_reader.prepare_historical_overlap(wrong_report, candidate) && !candidate.prepared,
+                "wrong report rejects");
+        auto behind = proof; --behind.checkpoint_boundary;
+        require(!proof_reader.prepare_historical_overlap(behind, candidate) && !candidate.prepared,
+                "reducer checkpoint coverage cannot be replaced by receipt head");
+        inventory.missing = true;
+        require(!proof_reader.prepare_historical_overlap(proof, candidate) && !candidate.prepared,
+                "missing independent obligation proof rejects");
+        inventory.missing = false; inventory.expire_during_scan = true;
+        require(!proof_reader.prepare_historical_overlap(proof, candidate) && !candidate.prepared,
+                "owner proof expiring during verification rejects");
+        inventory.current = true; inventory.expire_during_scan = false;
+        require(proof_image.lifecycle_publish_count == lifecycle_writes &&
+                proof_image.read_publication(observed, present) && present && observed == before_publication &&
+                proof_image.read_lifecycle_root(observed, present) && present && observed == proof_root &&
+                proof_image.read_completion_publication(observed, present) && present && observed == selected_head &&
+                proof_image.read_completion(0, after_receipts.data(), after_receipts.size(), read) &&
+                read == after_receipts.size() && before_receipts == after_receipts &&
+                read_bodies(proof_image) == original_bodies && !proof_reader.healthy(),
+                "preparation never changes selected source or opens admission");
+        auto proof_missing = missing_suffix;
+        require(proof_missing.publish_lifecycle_root(proof_root), "partial proof image root");
+        DurableEventOutbox proof_missing_reader(proof_missing, crypto, key);
+        require(!proof_missing_reader.prepare_historical_overlap(proof, candidate) && !candidate.prepared,
+                "independent proof cannot replace missing selected receipts");
+        // Stage an additional unpublished event in a separate synthetic image.
+        auto staged_body = proof_seed;
+        DurableEventOutbox staging_writer(staged_body, crypto, key);
+        require(staging_writer.recover() == OutboxRecovery::Ready, "staged body seed ready");
+        const auto staged_event = event(5);
+        Bytes staged_payload;
+        require(gs::hub::HubJournal::encode_event_payload(staged_event, staged_payload),
+                "encode staged body fixture");
+        staged_body.fail_next_publication();
+        require(staging_writer.append(staged_event.key.str(), staged_payload, AdmissionClass::Ordinary) !=
+                    gs::hub::storage::OutboxAdmission::Committed && !staging_writer.healthy(),
+                "create unpublished body fixture");
+        require(staged_body.append_completion(before_receipts.data(), before_receipts.size()) &&
+                staged_body.publish_completion_publication(selected_head), "stage overlap receipts");
+        const auto staged_source = read_bodies(staged_body);
+        DurableEventOutbox staged_reader(staged_body, crypto, key);
+        require(!staged_reader.prepare_historical_overlap(proof, candidate) && !candidate.prepared &&
+                !staged_reader.healthy() && read_bodies(staged_body) == staged_source,
+                "unpublished event cannot enter prepared obligations");
+        require(staged_reader.recover() == OutboxRecovery::IntegrityFailure &&
+                !staged_reader.host_overlap_projection().complete_selected_scan,
+                "host projection excludes an unpublished body");
+        std::cout << "PASS: bounded overlap candidate, exact independent obligations, source binding and closed admission\n";
+
         // Negative cases use only the existing in-memory synthetic adapter.
         // No mutated field image or new recovery authority is involved.
         auto invalid_head = full;

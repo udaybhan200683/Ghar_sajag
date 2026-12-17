@@ -14759,3 +14759,20 @@ Jira GS-117 evidence: comments 12451–12458.
 Next: permanent FD-06 automatic recovery implementation and full
 FD-08 qualification. Production recovery and physical TC-001
 remain pending. GS-117 Highest/In Progress.
+
+### 2026-12-17 — FD-06 candidate host qualification
+
+- Bounded read-only recovery candidate: PASS.
+- Full checkpoint regression: PASS.
+- Integrated ASan/UBSan and leak detection: PASS.
+- Incremental completion through 6556 completions: PASS.
+- Existing six reclamation crash cuts: PASS.
+- Historical-reader GS148-ARCH-049: PASS.
+- Two readers, 11 byte states, two reboots per state.
+- Known old-reader commercial rollback limitation remains open.
+- Reader report: code/build/gs148_reader_compatibility/reader-g7in8d9b/report.json.
+- Jira evidence: comments 12460–12464.
+- Next: authenticated startup ownership integration and
+  source-preserving crash-consistent recovery publication.
+- Full FD-08, target builds and physical TC-001 remain pending.
+- GS-117 remains Highest / In Progress.
