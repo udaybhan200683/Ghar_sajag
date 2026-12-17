@@ -4285,6 +4285,44 @@ class TC001Test(unittest.TestCase):
             approved, approved + " private transcript", "random output",
         ]}}), {"s3": [approved]})
 
+    def test_maintenance_supervisor_projection_and_incomplete_capture(self):
+        before = "I (6734) gs_hub_runtime: GS117_SUPERVISED_RESOURCES stage=before_attempt psram=8386164 psram_min=8386164 tasks=11 data=0 security=0 fs_ok=0 used=0 total=0"
+        reject = "E (48984) gs_outbox: GS117_DEV_OUTBOX_REJECT line=1638 published=523"
+        heap = "I (6734) gs_hub_runtime: GS117_DEV_RADIO role=s3 boot_id=abcd1234 stage=before_attempt session=0 detail=0 heap=100 largest=90 minimum=80 stack_min=70"
+        evidence = {"serial_evidence": {"s3": [before, heap, reject, before + " private=secret", heap.replace("session=0", "session=42")]},
+                    "phase_timing": {"observation_elapsed_ms": 60000, "observation_budget_ms": 60000, "termination_reason": "deadline"}}
+        logs = tc.maintenance_logs(evidence)
+        self.assertEqual(logs["s3"], [before, heap, reject])
+        summary = tc.maintenance_recovery_summary(evidence, logs)
+        self.assertEqual(summary["status"], "NO_FINAL_RESULT_CAPTURED")
+        self.assertIsNone(summary["outbox_result"])
+        self.assertEqual(summary["observation_elapsed_ms"], 60000)
+        self.assertEqual(summary["termination_reason"], "deadline")
+        self.assertFalse(summary["live_verified"])
+
+    def test_maintenance_recovery_result_distinguishes_final_and_revalidation(self):
+        final = "I (90000) gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY stage=outbox_recover result=0 elapsed_us=83000000"
+        resources = "I (90001) gs_hub_runtime: GS117_DEV_NATIVE_RESOURCES ready=1 elapsed_us=83000001 psram_free=500 psram_min=400 fs_ok=1 fs_used=200 fs_total=400"
+        degraded = "E (90002) gs_hub_runtime: GS117_NATIVE_LIFECYCLE phase=DEGRADED first=NATIVE current=ATTACHMENT admission=CLOSED"
+        retry = "I (120002) gs_hub_runtime: GS117_NATIVE_LIFECYCLE phase=REVALIDATING admission=CLOSED"
+        cases = [([final, resources], "OUTBOX_READY_OBSERVED", 0),
+                 ([final.replace("result=0", "result=1")], "OUTBOX_EMPTY_OBSERVED", 1),
+                 ([final.replace("result=0", "result=4")], "OUTBOX_FAILURE_OBSERVED", 4),
+                 ([final, degraded], "DEGRADED_OBSERVED", 0),
+                 ([final, resources.replace("ready=1", "ready=0")], "NATIVE_NOT_READY_OBSERVED", 0),
+                 ([final, degraded, retry], "NO_FINAL_RESULT_CAPTURED", None),
+                 ([final, final.replace("(90000)", "(10)").replace("stage=outbox_recover", "stage=checkpoint_before_outbox")], "NO_FINAL_RESULT_CAPTURED", None),
+                 ([], "NOT_OBSERVED", None)]
+        for lines, status, code in cases:
+            with self.subTest(status=status, lines=lines):
+                observation = {"serial_evidence": {"s3": lines}}
+                logs = tc.maintenance_logs(observation)
+                self.assertEqual(logs["s3"], lines)
+                summary = tc.maintenance_recovery_summary(observation, logs)
+                self.assertEqual(summary["status"], status)
+                self.assertEqual(summary["outbox_result"], code)
+                self.assertFalse(summary["live_verified"])
+
     def test_maintenance_is_read_only_and_reports_saved_com10_evidence(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)

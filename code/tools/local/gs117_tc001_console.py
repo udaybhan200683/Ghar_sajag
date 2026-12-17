@@ -2853,13 +2853,67 @@ def maintenance_logs(observation):
     if not isinstance(evidence, dict):
         return {}
     # Expose bounded diagnostic summaries, not arbitrary serial transcripts.
+    # New supervisor markers have exact numeric fields and fixed stage names.
+    failure = r"(?:NONE|SECURITY|OWNER|MOUNT|NATIVE|ATTACHMENT|FENCE|REPLAY|RUNTIME|DEPENDENCIES|UNKNOWN)"
+    supervisor = (
+        r"gs_hub_runtime: (?:"
+        r"GS117_DEV_NATIVE_RESOURCES ready=[01] elapsed_us=[0-9]+ psram_free=[0-9]+ psram_min=[0-9]+ fs_ok=[01] fs_used=[0-9]+ fs_total=[0-9]+|"
+        r"GS117_SUPERVISED_RESOURCES stage=(?:before_attempt|after_attempt_release) psram=[0-9]+ psram_min=[0-9]+ tasks=[0-9]+ data=[0-9]+ security=[0-9]+ fs_ok=[01] used=[0-9]+ total=[0-9]+|"
+        r"GS117_NATIVE_LIFECYCLE phase=(?:DEGRADED first=" + failure + r" current=" + failure + r"|REVALIDATING) admission=CLOSED|"
+        r"GS117_NATIVE_RECOVERY marker_history_exhausted=1 admission=CLOSED|"
+        r"GS117_DEV_RADIO role=s3 boot_id=[0-9a-fA-F]{8} stage=(?:before_attempt|after_attempt_release|native_recovery_begin|native_recovery_end) session=0 detail=[01] heap=[0-9]+ largest=[0-9]+ minimum=[0-9]+ stack_min=[0-9]+)"
+    )
+    legacy = r"(?:gs_outbox: GS117_DEV_OUTBOX_(?:OVERLAP_SCAN|OVERLAP|REJECT)|gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY)(?: [a-z_0-9]+=[A-Za-z_0-9]+)+"
     patterns = {
-        "s3": r"(?:I|E|W) \(\d+\) (?:gs_outbox: GS117_DEV_OUTBOX_(?:OVERLAP_SCAN|OVERLAP|REJECT)|gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY)(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
+        "s3": r"(?:I|E|W) \(\d+\) (?:" + legacy + "|" + supervisor + ")",
         "c3": r"I \(\d+\) gs_node_runtime: HIL_STATE role=c3(?: [a-z_0-9]+=[A-Za-z_0-9]+)+",
     }
     return {role: [line for line in evidence.get(role, [])[:80]
                    if isinstance(line, str) and len(line) <= 1024 and re.fullmatch(pattern, line)]
             for role, pattern in patterns.items() if isinstance(evidence.get(role), list)}
+
+
+def maintenance_recovery_summary(observation, logs):
+    """Summarize only saved evidence; never assert live admission/readiness."""
+    result = {"status": "NOT_OBSERVED", "outbox_result": None,
+              "recovery_elapsed_us": None, "live_verified": False}
+    timing = observation.get("phase_timing", {})
+    if isinstance(timing, dict):
+        for key in ("observation_budget_ms", "observation_elapsed_ms"):
+            value = timing.get(key)
+            if type(value) in (int, float) and 0 <= value <= 86400000:
+                result[key] = value
+        if timing.get("termination_reason") == "deadline":
+            result["termination_reason"] = "deadline"
+    last_uptime = None
+    for line in logs.get("s3", []):
+        stamp = re.match(r"[IEW] \(([0-9]+)\) ", line)
+        if stamp is None:
+            continue
+        uptime = int(stamp.group(1))
+        if last_uptime is not None and uptime < last_uptime:
+            result.update(status="NOT_OBSERVED", outbox_result=None,
+                          recovery_elapsed_us=None)
+        last_uptime = uptime
+        if ("GS117_SUPERVISED_RESOURCES stage=before_attempt " in line or
+                "GS117_NATIVE_LIFECYCLE phase=REVALIDATING " in line or
+                "stage=native_recovery_begin session=0 " in line):
+            result.update(status="NO_FINAL_RESULT_CAPTURED", outbox_result=None,
+                          recovery_elapsed_us=None)
+        elif "GS117_NATIVE_LIFECYCLE phase=DEGRADED " in line:
+            result["status"] = "DEGRADED_OBSERVED"
+        else:
+            final = re.fullmatch(r"[IEW] \([0-9]+\) gs_hub_runtime: GS117_DEV_NATIVE_RECOVERY stage=outbox_recover result=([0-5]) elapsed_us=([0-9]+)", line)
+            if final:
+                code = int(final.group(1))
+                result.update(status={0: "OUTBOX_READY_OBSERVED", 1: "OUTBOX_EMPTY_OBSERVED"}.get(code, "OUTBOX_FAILURE_OBSERVED"),
+                              outbox_result=code, recovery_elapsed_us=int(final.group(2)))
+            elif "GS117_DEV_NATIVE_RESOURCES ready=0 " in line:
+                result["status"] = "NATIVE_NOT_READY_OBSERVED"
+            elif (result["status"] == "NOT_OBSERVED" and
+                  ("GS117_DEV_NATIVE_RECOVERY " in line or "GS117_DEV_OUTBOX_" in line)):
+                result["status"] = "NO_FINAL_RESULT_CAPTURED"
+    return result
 
 
 def maintenance_status(state: Path):
@@ -2885,6 +2939,7 @@ def maintenance_status(state: Path):
     update = device_updates.get("s3", {})
     update_summary = s3_update_receipt_summary(update)
     observation = latest_maintenance_record(state.glob("OBSERVE-*.json"))
+    logs = maintenance_logs(observation)
     captures = observation.get("serial_capture")
     s3 = captures.get("s3") if isinstance(captures, dict) else None
     byte_count = s3.get("bytes_read") if isinstance(s3, dict) else None
@@ -2896,7 +2951,7 @@ def maintenance_status(state: Path):
                      ("application_readback_sha256", "session_id")},
                      "status": s3_update_receipt_summary(receipt).get("status", "NOT_VERIFIED")}
                      for role, receipt in device_updates.items()},
-        "logs": maintenance_logs(observation),
+        "logs": logs,
         "evidence": "Saved reports only. Verify live readiness through the reviewed procedure.",
         "application_update": {
             "interface": "Reviewed local application-only updater",
@@ -2914,6 +2969,7 @@ def maintenance_status(state: Path):
             "run_id": observation.get("run_id"),
             "completed_at": observation.get("completed_at"),
             "s3_bytes_captured": byte_count,
+            "recovery": maintenance_recovery_summary(observation, logs),
             "identity": observation.get("stages", {}).get("identity")
                 if isinstance(observation.get("stages"), dict) else None,
             "s3_fixture_status": observation.get("stages", {}).get("s3_fixture_status")
@@ -3457,8 +3513,16 @@ function diagnosticText(filtered){
 function renderLogs(){
  if(pausedLogs||!maintenanceReport)return;
  const serial=maintenanceReport.serial_diagnostics, panel=byId('maintenance-log');
+ const recovery=serial.recovery;
+ const details=recovery?['Saved recovery: '+recovery.status,
+  recovery.outbox_result==null?'':'Outbox result '+recovery.outbox_result,
+  recovery.recovery_elapsed_us==null?'':'Recovery '+(recovery.recovery_elapsed_us/1000000).toFixed(3)+' s',
+  recovery.observation_elapsed_ms==null?'':'Observed '+(recovery.observation_elapsed_ms/1000).toFixed(1)+' s',
+  recovery.observation_budget_ms==null?'':'Budget '+(recovery.observation_budget_ms/1000).toFixed(1)+' s',
+  recovery.termination_reason==='deadline'?'Capture deadline reached':'',
+  'Live readiness not established'].filter(Boolean).join(' · '):'';
  byId('maintenance-log-time').textContent=(formatTime(serial.completed_at,true)||'No saved capture')+
-  ' · host report completion time. Line timestamps are device uptime.';
+  ' · host report completion time. Line timestamps are device uptime.'+(details?' · '+details:'');
  panel.textContent=clearedRun===serial.run_id?'':diagnosticText(true);
  if(byId('maintenance-autoscroll').checked)panel.scrollTop=panel.scrollHeight;
 }

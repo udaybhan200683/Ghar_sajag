@@ -1,0 +1,11 @@
+# FD-06 Engineering runtime observation — 2026-12-18
+
+Baseline `9f957f0a18d6186163a07108666f834ba984671a`, canonical R1 branch.
+
+- Engineering job `job-20261217T174618925273Z-b5c3ceaffd07`: PASS, 2342816-byte S3 image SHA256 `53ea26c36fac2bad4a9086ca2e4db095093b2d7c5b08ab70d948737a33ee4f17`; partition verification PASS (7 entries, two 4 MiB OTA slots, 4 MiB outbox, 256 KiB state). Owner-provided receipt, Jira #12492.
+- Application update `3a88e488d72382597828a268b9f9f66f`: exact image readback, protected regions unchanged, USB re-enumerated, OTA0 sequence 73; saved receipt not live-slot attestation. Jira #12497.
+- Existing observation `OBSERVE-20261217T182645-c8129f9d`: supervisor before_attempt at device 6734 ms; checkpoint result 2 at 6874 ms (28858 us); overlap generation 965, receipt position 446, head 524; initial reject at 48984 ms with published/checkpoint/index 523; 524 frames, no torn tail. Host observation 60000 ms, deadline termination, 4433 bytes, zero dropped lines/deadline overruns/late reads; C3 state/identity PASS, S3 fixture NOT_VERIFIED. Final repair outcome not captured. Jira #12498.
+- This presentation-only candidate exposes the existing saved, bounded supervisor, native resource and selected resource-stage markers using strict allowlists, and summarizes observed final outbox result separately from initial rejection. Revalidation/new attempt clears prior result; no live readiness claim. No raw transcript endpoint or access change. Earlier evidence remains intact.
+- Current paired observer hard limit is 60 seconds (separate development profile 90 seconds). A longer capture requires applicable review and scope reconciliation; no duration, serial helper, authorization, reset, command, firmware or deployment changes are made here. Do not substitute a different profile to increase the limit.
+- Focused projection tests added; source-excerpt tests only in authoring environment. Canonical portal regression, source-bound review where applicable, and actual extended observation are pending. Engineering build/deployment evidence does not establish recovery or TC-001 acceptance.
+- GS-117 Highest / In Progress; next required evidence is final authenticated repair outcome and runtime readiness. No C3 change, rebuild or repeat update indicated.
