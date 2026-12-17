@@ -3729,8 +3729,12 @@ async function loadBuildRevisions(){
 function secondsLabel(ms){const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+'m '+s%60+'s';}
 function renderBuildActivity(data){
  const p=byId('build-progress'), progress=data.progress, started=Date.parse(data.started_at), completed=Date.parse(data.completed_at), last=Date.parse(data.last_output_at);
- p.hidden=!progress&&data.status!=='PASS';p.value=data.status==='PASS'?100:progress?.percent||0;
- const labels=[];
+ const failed=['FAIL','INTERRUPTED','CANCELLED'].includes(data.status);
+ p.hidden=!progress&&data.status!=='PASS'&&!failed;p.value=data.status==='PASS'?100:progress?.percent||0;
+ p.style.accentColor=failed?'#dc2626':data.status==='PASS'?'#15803d':'';
+ p.style.outline=failed?'2px solid #dc2626':'';
+ p.setAttribute('aria-label',failed?'Build '+data.status.toLowerCase():'Build progress');
+ const labels=failed?['Build '+data.status.toLowerCase()]:[];
  if(data.status==='PASS')labels.push('Verified complete');else if(progress)labels.push('Latest compiler counter: '+progress.done+'/'+progress.total+' ('+progress.percent+'%)');
  if(Number.isFinite(started)){if(Number.isFinite(completed))labels.push('Elapsed '+secondsLabel(completed-started));else if(data.busy)labels.push('Elapsed '+secondsLabel(Date.now()-started));else if(Number.isFinite(last))labels.push('Last recorded activity after '+secondsLabel(last-started));}
  if(Number.isFinite(last)){labels.push('Last output '+formatTime(data.last_output_at,true));if(data.busy&&Date.now()-last>90000)labels.push('No recent output — not necessarily stalled');}
@@ -3750,7 +3754,7 @@ async function pollBuildJob(){
   if(!response.ok)throw new Error('Build status unavailable');
   buildStatusKnown=true;buildRunning=!!data.busy;buildCurrent=data;
   byId('build-job-status').textContent=[data.status,data.reason,data.job_id].filter(Boolean).join(' · ');
-  byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Canonical build branch: '+(data.source_branch||'Not recorded'):'',data.revision?'Commit: '+data.revision:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
+  byId('build-job-evidence').textContent=[data.started_at?'Started: '+formatTime(data.started_at,true):'',data.completed_at?'Completed: '+formatTime(data.completed_at,true):'',data.revision?'Canonical build branch: '+(data.source_branch||'Not recorded'):'',data.revision?'Commit: '+data.revision:'',data.log_path?'Full build log: '+data.log_path:'',data.image?'Binary: '+data.image:'',data.sha256?'Build SHA-256: '+data.sha256:''].filter(Boolean).join('\\n');
   renderBuildActivity(data);
   const log=byId('build-job-log');log.textContent=data.log||'';log.scrollTop=log.scrollHeight;
   if(!buildRunning&&data.job_id!==buildLastCompleted){

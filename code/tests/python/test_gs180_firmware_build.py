@@ -150,6 +150,9 @@ class BuildManagerTests(unittest.TestCase):
         result = self.wait_done()
         self.assertEqual(result["status"], "FAIL")
         self.assertNotIn("image", result)
+        expected_log = self.manager.state / result["job_id"] / "build.log"
+        self.assertEqual(result["log_path"], str(expected_log.absolute()))
+        self.assertTrue(expected_log.is_file())
 
     def test_interrupted_receipt_not_pass(self):
         directory = self.manager.state / "job-20261214T120000Z-a"

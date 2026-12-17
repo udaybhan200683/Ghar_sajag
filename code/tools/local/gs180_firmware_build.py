@@ -175,8 +175,11 @@ class BuildManager:
         if not include_log:
             return report
         report["log"] = ""
+        log_path = directory / "build.log"
+        report["log_path"] = ""
         try:
-            with (directory / "build.log").open("rb") as source:
+            with log_path.open("rb") as source:
+                report["log_path"] = str(log_path.absolute())
                 info = os.fstat(source.fileno())
                 source.seek(max(0, info.st_size - 16000))
                 report["log"] = source.read(16000).decode(errors="replace")
