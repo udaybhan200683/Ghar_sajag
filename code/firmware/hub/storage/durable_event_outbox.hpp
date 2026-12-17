@@ -16,6 +16,8 @@
 
 namespace gs::hub::storage {
 
+class RuntimeStateFiles;
+
 enum class AdmissionClass : std::uint8_t { Ordinary, Protected };
 
 enum class OutboxAdmission : std::uint8_t {
@@ -228,6 +230,7 @@ public:
         std::size_t pending{0};
         // Ordinal 1 starts at bit 0; supported only for unretired dense bodies.
         security::Bytes completed_bitmap;
+        security::Key32 completed_binding{};
         // Binds every scanned authenticated frame and the selected roots, not
         // just the last receipt. In-memory candidate; NOT publication authority.
         security::Key32 source_binding{};
@@ -236,6 +239,10 @@ public:
     // must revalidate the complete candidate and the current owner proof.
     bool prepare_historical_overlap(const HistoricalOverlapProof&,
                                     HistoricalOverlapCandidate&);
+    // Exclusive startup transaction. Retains a synced exact source archive
+    // before selecting the existing authenticated completion snapshot format.
+    // False leaves admission closed; no source deletion before selection.
+    bool repair_historical_overlap(const HistoricalOverlapProof&, RuntimeStateFiles&);
 #ifndef ESP_PLATFORM
     // Offline qualification evidence only, never recovery authority. This
     // projects retained event ordinals from the already-validated index after

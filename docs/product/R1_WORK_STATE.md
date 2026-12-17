@@ -14776,3 +14776,23 @@ remain pending. GS-117 Highest/In Progress.
   source-preserving crash-consistent recovery publication.
 - Full FD-08, target builds and physical TC-001 remain pending.
 - GS-117 remains Highest / In Progress.
+
+### 2026-12-17 — Combined FD-06 host qualification
+
+- Source-preserving recovery publication: PASS.
+- Eight interruption/resource scenarios: PASS.
+- Repeated boot and subsequent completion receipt: PASS.
+- Bounded candidate and independent obligations: PASS.
+- Full checkpoint regression: PASS.
+- Integrated ASan/UBSan: PASS.
+- Incremental completion through 6556 completions: PASS.
+- Six existing reclamation crash cuts: PASS.
+- GS148-ARCH-049: PASS, two actual readers, 11 byte
+  states and two reboots per reader/state.
+- Known old-reader commercial rollback limitation remains.
+- Report: code/build/gs148_reader_compatibility/reader-qs_kuspy/report.json.
+- Jira evidence: comments 12466–12467.
+- Actual startup owner-path qualification, repaired-state
+  rollback, stable degraded operation, remaining FD-08 cases,
+  target builds/resources and physical TC-001 remain pending.
+- GS-117 remains Highest / In Progress.

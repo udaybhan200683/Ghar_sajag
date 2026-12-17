@@ -299,10 +299,16 @@ bool LittleFsSegmentStore::publish_completion_publication(
 }
 
 namespace {
+bool overlap_archive_name(const char* name) {
+    if (name==nullptr || std::strlen(name)!=24 || std::strncmp(name,"overlap.",8)!=0) return false;
+    for (std::size_t i=8;i<24;++i)
+        if (!((name[i]>='0' && name[i]<='9') || (name[i]>='a' && name[i]<='f'))) return false;
+    return true;
+}
 bool state_path(const char* name, char* path, std::size_t capacity) {
-    if(std::strcmp(name,"identity.log")!=0 && std::strcmp(name,"identity.head")!=0 &&
-       std::strcmp(name,"application.head")!=0 && std::strcmp(name,"identity.a")!=0 &&
-       std::strcmp(name,"identity.b")!=0)return false;
+    if(!overlap_archive_name(name) && std::strcmp(name,"identity.log")!=0 &&
+       std::strcmp(name,"identity.head")!=0 && std::strcmp(name,"application.head")!=0 &&
+       std::strcmp(name,"identity.a")!=0 && std::strcmp(name,"identity.b")!=0)return false;
     const int n=std::snprintf(path,capacity,"/gsoutbox/%s",name);
     return n>0 && static_cast<std::size_t>(n)<capacity;
 }
@@ -330,6 +336,7 @@ bool LittleFsSegmentStore::state_append_sync(const char* name, const security::B
     return std::fclose(file)==0 && ok;
 }
 bool LittleFsSegmentStore::state_replace(const char* name, const security::Bytes& data) {
+    if (overlap_archive_name(name)) return false;
     char path[64],temporary[72];if(!mounted_ || !state_path(name,path,sizeof(path)))return false;
     std::snprintf(temporary,sizeof(temporary),"%s.new",path);
     FILE* file=std::fopen(temporary,"wb");if(!file)return false;
@@ -342,6 +349,7 @@ bool LittleFsSegmentStore::state_replace(const char* name, const security::Bytes
     return std::fclose(file)==0 && synced;
 }
 bool LittleFsSegmentStore::state_truncate(const char* name, std::uint32_t size) {
+    if (overlap_archive_name(name)) return false;
     char path[64];if(!mounted_ || !state_path(name,path,sizeof(path)))return false;
     FILE* file=std::fopen(path,"r+");if(!file)return size==0 && errno==ENOENT;
     const bool ok=::ftruncate(fileno(file),size)==0 && ::fsync(fileno(file))==0;
@@ -355,6 +363,7 @@ bool LittleFsSegmentStore::state_capacity(std::uint64_t& total, std::uint64_t& u
     total=filesystem_total;used=filesystem_used;return true;
 }
 bool LittleFsSegmentStore::state_remove(const char* name) {
+    if (overlap_archive_name(name)) return false;
     char path[64];if(!mounted_ || !state_path(name,path,sizeof(path)))return false;
     if(std::remove(path)==0)return true;
     return errno==ENOENT;

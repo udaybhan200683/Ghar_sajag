@@ -2868,6 +2868,90 @@ void completion_overlap_recovery_test() {
                 read == after_receipts.size() && before_receipts == after_receipts &&
                 read_bodies(proof_image) == original_bodies && !proof_reader.healthy(),
                 "preparation never changes selected source or opens admission");
+
+        // Inspect an independently authenticated dense identity ledger without
+        // truncating tails, removing inactive candidates or publishing state.
+        StateFiles identity_files;
+        gs::hub::storage::RuntimeStateStore identity_writer(identity_files,crypto,key);
+        gs::hub::storage::IdentityOwnerEvidence identity_owner;
+        identity_owner.enrollment_slot=0; identity_owner.enrollment_generation=9;
+        identity_owner.binding_digest.fill(0x63);
+        require(identity_writer.recover(0),"inspection source recovery");
+        for (std::uint64_t n=1;n<=4;++n) {
+            gs::DomainEvent accepted;
+            require(gs::hub::HubJournal::decode_event_payload(inventory.bodies[n-1].second,accepted) &&
+                    identity_writer.prepare_identity(accepted,n,{},&identity_owner) &&
+                    identity_writer.confirm_event_publication(n),"independent identity row publication");
+        }
+        require(identity_writer.save_checkpoint(Bytes{0x31},4),"inspection checkpoint");
+        identity_files.files["identity.a"]=Bytes{0x42};
+        const auto original_identity=identity_files.files;
+        gs::hub::storage::RuntimeStateStore inspector(identity_files,crypto,key);
+        require(inspector.prepare_overlap_inventory(4) && inspector.overlap_inventory_current() &&
+                identity_files.files==original_identity,"strict inspection preserves every source file");
+        require(!inspector.save_checkpoint(Bytes{0x32},4) &&
+                identity_files.files==original_identity,"read-only inspection cannot save state");
+        identity_files.files["identity.log"].push_back(0x55);
+        const auto torn_identity=identity_files.files;
+        gs::hub::storage::RuntimeStateStore torn_inspector(identity_files,crypto,key);
+        require(!torn_inspector.prepare_overlap_inventory(4) && identity_files.files==torn_identity,
+                "strict inspection rejects rather than truncates an identity tail");
+
+        // Use actual archive and selected-root transaction with synthetic proof;
+        // the original fixture stays unchanged for the rejection tests below.
+        for (unsigned cut=0;cut<9;++cut) {
+            auto repaired_image=proof_image;
+            StateFiles archive_files;
+            DurableEventOutbox repaired(repaired_image,crypto,key);
+            if (cut==1) archive_files.capacity_bytes=1024;
+            if (cut==2) archive_files.partial_append=true;
+            if (cut==3) repaired_image.fail_lifecycle_publication_once=true;
+            if (cut==4) repaired_image.fail_lifecycle_publication_after_write_once=true;
+            if (cut==5) repaired_image.fail_next_completion_publication();
+            if (cut==6) repaired_image.fail_truncate_after_write_once=true;
+            if (cut==7 || cut==8) {
+                repaired_image.fail_lifecycle_at=repaired_image.lifecycle_publish_count+2;
+                repaired_image.fail_lifecycle_at_after_write=(cut==8);
+            }
+            const bool first=repaired.repair_historical_overlap(proof,archive_files);
+            require(first==(cut==0),"overlap repair initial cut result");
+            if (cut!=0) {
+                require(!repaired.healthy(),"interrupted repair remains closed");
+                if (cut==1 || cut==2 || cut==3) {
+                    Bytes intact(before_receipts.size()); std::size_t got=0;
+                    require(repaired_image.read_completion(0,intact.data(),intact.size(),got) &&
+                            got==intact.size() && intact==before_receipts,
+                            "preselection failure retains original receipt stream");
+                }
+                archive_files.halted=false; archive_files.capacity_bytes=4U*1024U*1024U;
+                DurableEventOutbox reboot(repaired_image,crypto,key);
+                if (reboot.recover()!=OutboxRecovery::Ready)
+                    require(reboot.repair_historical_overlap(proof,archive_files),
+                            "same source resumes verified repair after interruption");
+                require(reboot.healthy(),"reboot repaired reader healthy");
+            }
+            require(archive_files.files.size()==1,"single source archive retained");
+            const auto& saved=archive_files.files.begin()->second;
+            require(saved.size()>before_receipts.size() &&
+                    std::equal(before_receipts.begin(),before_receipts.end(),
+                               saved.end()-before_receipts.size()),"archive exact original receipts");
+            require(read_bodies(repaired_image)==original_bodies,"repair preserves all bodies");
+            DurableEventOutbox reopened(repaired_image,crypto,key);
+            require(reopened.recover()==OutboxRecovery::Ready && reopened.healthy(),"repaired snapshot replay");
+            for (std::uint64_t n=1;n<=4;++n) {
+                bool completed=false;
+                require(reopened.backend_completed(inventory.bodies[n-1].first,completed) &&
+                        completed==(n==1 || n==3),"repair preserves exact pending/completed obligations");
+            }
+            const auto saved_before=saved;
+            require(reopened.mark_backend_completed(inventory.bodies[1].first),"later completion after repair");
+            DurableEventOutbox later(repaired_image,crypto,key);
+            bool completed=false;
+            require(later.recover()==OutboxRecovery::Ready &&
+                    later.backend_completed(inventory.bodies[1].first,completed) && completed &&
+                    archive_files.files.begin()->second==saved_before,"later receipt retains archive and survives reboot");
+        }
+        std::cout << "PASS: source-preserving overlap publication, eight interruption/resource cases and subsequent receipt\n";
         auto proof_missing = missing_suffix;
         require(proof_missing.publish_lifecycle_root(proof_root), "partial proof image root");
         DurableEventOutbox proof_missing_reader(proof_missing, crypto, key);

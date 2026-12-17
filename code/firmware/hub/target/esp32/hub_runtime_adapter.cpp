@@ -1384,7 +1384,8 @@ void secure_owner_task(void*) {
         owner.binding_digest=binding.digest;
         return true;
     };
-    if (!runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,&security_link)) {
+    if (!runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,&security_link,
+                                       &outbox_storage)) {
         ESP_LOGE(kTag, "S3 authenticated native event recovery failed; admission closed");
         vTaskDelete(nullptr);
         return;

@@ -95,6 +95,10 @@ public:
     using InitialEmptyValidator = bool (*)(void*);
     bool recover(std::uint64_t published_event_highwater,
                  InitialEmptyValidator = nullptr, void* context = nullptr);
+    // Exclusive startup inspection. Never truncates or cleans source files.
+    // Only the exact dense, fully checkpointed selected inventory is supported.
+    bool prepare_overlap_inventory(std::uint64_t published_event_highwater);
+    bool overlap_inventory_current();
     // Read-only exact selected native initial inventory; no tail truncation or
     // candidate cleanup. Null event proves empty, otherwise exactly identity 1.
     bool inspect_initial(const DomainEvent*, security::Bytes& checkpoint,
@@ -171,6 +175,9 @@ public:
     }
 private:
     struct IdentityIndexEntry;
+    bool recover_impl(std::uint64_t, InitialEmptyValidator, void*, bool inspection);
+    security::Bytes inspection_head_;
+    bool inspection_only_{false};
     bool seal(std::uint8_t type, std::uint64_t ordinal, const security::Bytes&, security::Bytes&);
     bool open(std::uint8_t type, const security::Bytes&, std::uint64_t&, security::Bytes&);
     bool read_object(const char*, security::Bytes&, bool&, std::size_t maximum);

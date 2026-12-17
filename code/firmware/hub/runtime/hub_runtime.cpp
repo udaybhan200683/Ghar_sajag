@@ -697,7 +697,8 @@ bool HubRuntime::checkpoint_state() {
 }
 
 bool HubRuntime::recover_native_outbox(storage::DurableEventOutbox& outbox,
-        InitialEnrollmentResolver resolve, void* owner_context) {
+        InitialEnrollmentResolver resolve, void* owner_context,
+        storage::RuntimeStateFiles* recovery_archive) {
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     const auto recovery_start_us = esp_timer_get_time();
     const auto trace_recovery = [recovery_start_us](const char* stage, unsigned result) {
@@ -755,7 +756,89 @@ bool HubRuntime::recover_native_outbox(storage::DurableEventOutbox& outbox,
             return valid;
         }
     };
-    const auto recovery=outbox.recover(Proof::candidate,&context);
+    auto recovery=outbox.recover(Proof::candidate,&context);
+    // Only the exceptional, independently proved dense overlap path may
+    // publish a repair. Unknown or conflicting histories stay closed.
+    if (recovery==storage::OutboxRecovery::IntegrityFailure && recovery_archive &&
+        initial_found && initial_boundary!=0 && !durable_admission_open()) {
+        const auto* selected=durability_owner_->recovery_state();
+        auto* repository=durability_owner_->retirement_repository();
+        const auto epoch=durability_owner_->epoch();
+        if (selected && repository && epoch && *epoch!=0 &&
+            !selected->checkpoint.migration_view && !selected->checkpoint.legacy_dedupe_unverified &&
+            selected->checkpoint.report_snapshot &&
+            runtime_state_->prepare_overlap_inventory(initial_boundary) &&
+            HubCheckpointCodec::restore(*this,initial_checkpoint)) {
+            struct OverlapOwner {
+                Context* boot;
+                durable::RetirementSnapshotRepository* repository;
+                durable::ReportSnapshotReference report;
+                durable::RetirementSnapshot snapshot;
+                const security::Bytes* checkpoint;
+                std::uint32_t epoch;
+                std::uint64_t boundary, generation, last;
+                security::Key32 registry;
+            } owner{&context,repository,*selected->checkpoint.report_snapshot,{},
+                    &initial_checkpoint,*epoch,initial_boundary,
+                    selected->checkpoint_generation,selected->last_ordinal,
+                    selected->checkpoint.registry_table_digest};
+            storage::DurableEventOutbox::HistoricalOverlapProof proof;
+            proof.storage_epoch=owner.epoch; proof.report=owner.report;
+            proof.checkpoint_boundary=owner.boundary; proof.context=&owner;
+            proof.authority_current=[](void* opaque) {
+                auto& o=*static_cast<OverlapOwner*>(opaque);
+                auto& r=o.boot->runtime;
+                if (r.durable_admission_open() || r.journal_replayed_ || r.state_applied_ ||
+                    !r.runtime_state_->overlap_inventory_current() ||
+                    !r.durability_owner_->refresh_recovery_state()) return false;
+                const auto* s=r.durability_owner_->recovery_state();
+                if (!s || s->storage_epoch!=o.epoch || s->checkpoint_generation!=o.generation ||
+                    s->last_ordinal!=o.last || s->checkpoint.registry_table_digest!=o.registry ||
+                    s->checkpoint.migration_view || s->checkpoint.legacy_dedupe_unverified ||
+                    !s->checkpoint.report_snapshot) return false;
+                const auto& ref=*s->checkpoint.report_snapshot;
+                if (ref.bank!=o.report.bank || ref.generation!=o.report.generation ||
+                    ref.digest!=o.report.digest || !o.repository->load(ref,o.snapshot) ||
+                    o.snapshot.storage_epoch!=o.epoch || o.snapshot.legacy_binding_domain ||
+                    !r.runtime_state_->compaction_authority_matches(o.epoch,ref.generation,
+                                                                   ref.bank,ref.digest)) return false;
+                security::Bytes checkpoint; std::uint64_t boundary=0; bool found=false;
+                return r.runtime_state_->load_checkpoint(checkpoint,boundary,found) && found &&
+                    boundary==o.boundary && checkpoint==*o.checkpoint;
+            };
+            proof.verify_obligation=[](void* opaque,std::uint64_t ordinal,
+                    const std::string& key,const security::Bytes& payload,bool completed) {
+                auto& o=*static_cast<OverlapOwner*>(opaque);
+                DomainEvent event; storage::IdentityOwnerEvidence persisted,current;
+                security::Bytes canonical;
+                std::uint64_t observed=0; std::optional<std::uint16_t> minute;
+                bool found=false,matches=false;
+                if (!HubJournal::decode_event_payload(payload,event) || event.key.str()!=key ||
+                    !HubJournal::encode_event_payload(event,canonical) || canonical!=payload ||
+                    !o.boot->runtime.runtime_state_->lookup_identity(event,observed,minute,found,matches,
+                                                                   &persisted) ||
+                    !found || !matches || observed!=ordinal || !persisted.authenticated() ||
+                    !o.boot->resolve(o.boot->owner_context,event,current) || !current.authenticated() ||
+                    current.enrollment_slot!=persisted.enrollment_slot ||
+                    current.enrollment_generation!=persisted.enrollment_generation ||
+                    current.binding_digest!=persisted.binding_digest ||
+                    persisted.enrollment_slot>=o.snapshot.nodes.size()) return false;
+                const auto slot=persisted.enrollment_slot;
+                const bool occupied=(o.snapshot.occupancy_mask & (1U<<slot))!=0;
+                if (occupied && (o.snapshot.nodes[slot].enrollment_generation!=persisted.enrollment_generation ||
+                                 o.snapshot.nodes[slot].binding_digest!=persisted.binding_digest)) return false;
+                // The selected authenticated receipt supplies backend completion;
+                // exact independent identity and Node retirement proof authorize
+                // substitution into the existing snapshot. Pending bodies remain
+                // pending even when Node has retired its local copy.
+                return !completed || (occupied && durable::retirement_proves_node_durable_retirement(
+                    o.snapshot,slot,persisted.enrollment_generation,event.key.session_id,event.key.sequence));
+            };
+            if (proof.authority_current(proof.context) &&
+                outbox.repair_historical_overlap(proof,*recovery_archive))
+                recovery=storage::OutboxRecovery::Ready;
+        }
+    }
 #if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     trace_recovery("outbox_recover", static_cast<unsigned>(recovery));
 #endif

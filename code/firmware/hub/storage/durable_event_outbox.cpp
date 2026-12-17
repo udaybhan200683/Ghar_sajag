@@ -1,4 +1,6 @@
 #include "storage/durable_event_outbox.hpp"
+#include "storage/runtime_state_store.hpp"
+#include <cstdio>
 
 #include <algorithm>
 #include <array>
@@ -860,6 +862,123 @@ bool DurableEventOutbox::prepare_historical_overlap(const HistoricalOverlapProof
     return candidate.prepared;
 }
 
+// The archive is evidence, not a new selector or an authorization source.
+// Use the existing selected snapshot transaction only after its exact source
+// has been copied, synced and re-read. An interrupted archive append is
+// resumed only if every already written byte agrees with the same source.
+bool DurableEventOutbox::repair_historical_overlap(const HistoricalOverlapProof& proof,
+        RuntimeStateFiles& archive) {
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
+    HistoricalOverlapCandidate candidate;
+    if (!prepare_historical_overlap(proof, candidate) ||
+        candidate.checkpoint_boundary != candidate.event_head ||
+        candidate.lifecycle_generation > std::numeric_limits<std::uint64_t>::max()-2)
+        return false;
+    security::Bytes publication, root, head;
+    bool found=false; std::uint32_t receipt_bytes=0;
+    if (!storage_.read_publication(publication,found) || !found ||
+        !storage_.read_lifecycle_root(root,found) || !found ||
+        !storage_.read_completion_publication(head,found) || !found ||
+        !storage_.completion_size(found,receipt_bytes) || !found ||
+        receipt_bytes != completion_bytes_ || receipt_bytes == 0) return false;
+    char name[40]{};
+    const auto named=std::snprintf(name,sizeof(name),"overlap.%016llx",
+        static_cast<unsigned long long>(candidate.lifecycle_generation));
+    if (named!=24) return false;
+    security::Bytes header(96,0);
+    header[0]='G'; header[1]='S'; header[2]='H'; header[3]='A'; header[4]=1;
+    put_u64(header.data()+8,candidate.lifecycle_generation);
+    put_u64(header.data()+16,candidate.event_head);
+    put_u64(header.data()+24,candidate.receipt_head);
+    put_u64(header.data()+32,candidate.checkpoint_boundary);
+    put_u32(header.data()+40,static_cast<std::uint32_t>(publication.size()));
+    put_u32(header.data()+44,static_cast<std::uint32_t>(root.size()));
+    put_u32(header.data()+48,static_cast<std::uint32_t>(head.size()));
+    put_u32(header.data()+52,static_cast<std::uint32_t>(candidate.completed_bitmap.size()));
+    put_u32(header.data()+56,receipt_bytes);
+    std::copy(candidate.source_binding.begin(),candidate.source_binding.end(),header.begin()+64);
+    for (const auto* part : {&publication,&root,&head,&candidate.completed_bitmap})
+        header.insert(header.end(),part->begin(),part->end());
+    security::Key32 mac{};
+    if (!crypto_.hmac_sha256(lifecycle_key_,header,mac)) return false;
+    header.insert(header.end(),mac.begin(),mac.end());
+    crypto_.secure_zero(mac.data(),mac.size());
+    const auto expected_wide=static_cast<std::uint64_t>(header.size())+receipt_bytes;
+    if (expected_wide>UINT32_MAX) return false;
+    const auto expected=static_cast<std::uint32_t>(expected_wide);
+    std::uint32_t existing=0; std::uint64_t total=0,used=0;
+    // Conservative extra workspace for snapshot/head COW and filesystem metadata.
+    constexpr std::uint64_t reserve=32U*1024U;
+    if (!archive.state_size(name,found,existing) || (!found && existing!=0) ||
+        existing>expected || !archive.state_capacity(total,used) || used>total ||
+        static_cast<std::uint64_t>(expected-existing)+reserve>total-used) return false;
+    const auto copy_pass=[&](bool append_missing) {
+        std::uint32_t offset=0;
+        const auto chunk=[&](const std::uint8_t* data,std::size_t n) {
+            const auto saved=std::min<std::size_t>(n,existing>offset?existing-offset:0);
+            security::Bytes check(saved);
+            if (saved && (!archive.state_read(name,offset,check.data(),saved) ||
+                !std::equal(check.begin(),check.end(),data))) return false;
+            if (saved<n && (!append_missing ||
+                !archive.state_append_sync(name,security::Bytes(data+saved,data+n)))) return false;
+            offset+=static_cast<std::uint32_t>(n);
+            return true;
+        };
+        constexpr std::size_t block=1024;
+        for (std::size_t i=0;i<header.size();) {
+            const auto n=std::min(block,header.size()-i);
+            if (!chunk(header.data()+i,n)) return false;
+            i+=n;
+        }
+        security::Bytes bytes(block);
+        for (std::uint32_t pos=0;pos<receipt_bytes;) {
+            const auto n=std::min<std::size_t>(block,receipt_bytes-pos);
+            std::size_t actual=0;
+            if (!storage_.read_completion(pos,bytes.data(),n,actual) || actual!=n ||
+                !chunk(bytes.data(),n)) return false;
+            pos+=static_cast<std::uint32_t>(n);
+        }
+        return offset==expected;
+    };
+    if (!copy_pass(true) || !archive.state_sync(name) ||
+        !archive.state_size(name,found,existing) || !found || existing!=expected ||
+        !copy_pass(false)) return false;
+    HistoricalOverlapCandidate verified;
+    if (!prepare_historical_overlap(proof,verified) ||
+        verified.source_binding!=candidate.source_binding ||
+        verified.completed_binding!=candidate.completed_binding ||
+        verified.completed_bitmap!=candidate.completed_bitmap ||
+        !copy_pass(false) || !proof.authority_current(proof.context)) return false;
+    // The complete source has remained selected under exclusive startup ownership.
+    security::Bytes observed;
+    std::uint64_t ordinal=0; std::uint8_t digest[32]{};
+    if (!storage_.read_publication(observed,found) || !found || observed!=publication ||
+        !decode_publication(observed,ordinal,digest) || ordinal!=verified.event_head ||
+        !storage_.read_lifecycle_root(observed,found) || !found || observed!=root ||
+        !storage_.read_completion_publication(observed,found) || !found || observed!=head)
+        return false;
+    completion_snapshot_=verified.completed_bitmap;
+    completion_snapshot_binding_=verified.completed_binding;
+    completion_snapshot_boundary_=verified.event_head;
+    completion_reset_pending_=true;
+    security::Bytes next;
+    if (!encode_lifecycle_root(lifecycle_generation_+1U,retired_through_,
+            verified.checkpoint_boundary,lifecycle_report_generation_,lifecycle_report_digest_,
+            ordinal,digest,false,next) || !proof.authority_current(proof.context) ||
+        !storage_.publish_lifecycle_root(next) ||
+        !storage_.read_lifecycle_root(observed,found) || !found || observed!=next) return false;
+    // A committed pending snapshot is already understood by the existing
+    // reader, which finishes the reset and revalidates it before readiness.
+    // Never retry a possibly committed write in this call on error.
+    if (recover()!=OutboxRecovery::Ready || !healthy() ||
+        published_ordinal_!=verified.event_head || completed_count_!=verified.completed ||
+        completion_snapshot_!=verified.completed_bitmap || published_completion_ordinal_!=0) {
+        fail(OutboxRecovery::IntegrityFailure);
+        return false;
+    }
+    return true;
+}
+
 OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator validate_initial,
         void* initial_context, const HistoricalOverlapProof* proof,
         HistoricalOverlapCandidate* candidate) {
@@ -1446,6 +1565,8 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
                     !state.proof->verify_obligation(state.proof->context, ordinal, key, payload, completed))
                     return false;
                 if (completed) {
+                    if (!outbox.fold_snapshot_binding(state.result->completed_binding,
+                                                      ordinal, key, payload)) return false;
                     const auto bit = ordinal - 1;
                     state.result->completed_bitmap[bit / 8] |= static_cast<std::uint8_t>(1U << (bit % 8));
                     ++state.result->completed;
