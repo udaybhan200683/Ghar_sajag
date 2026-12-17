@@ -11,7 +11,7 @@ idf_component_register(
         "${GS_PRODUCT_ROOT}/firmware/common/shared/include"
         "${GS_PRODUCT_ROOT}/firmware/hub"
         "${GS_PRODUCT_ROOT}/firmware/common/security"
-    PRIV_REQUIRES joltwallet__littlefs
+    PRIV_REQUIRES joltwallet__littlefs esp_timer
 )
 
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_17)
