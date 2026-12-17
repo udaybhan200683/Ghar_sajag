@@ -259,7 +259,7 @@ struct FirstFixture {
         out.enrollment_slot=node->enrollment_slot;out.enrollment_generation=node->enrollment_generation;
         out.binding_digest=descriptor.owner_digest;return out.authenticated();
     }
-    bool boot(bool initialize_transport=true) {
+    bool boot(bool initialize_transport=true, [[maybe_unused]] bool repair_overlap=false) {
         runtime.reset();backend.reset();state.reset();outbox.reset();owner.reset();files.reset();
         reload_registry();
         owner=std::make_unique<gs::hub::durable::HubDurabilityOwner>(inventory.blobs,inventory,crypto,key,
@@ -274,7 +274,7 @@ struct FirstFixture {
         const auto old_recovered=outbox->recover();
         if (old_recovered!=OutboxRecovery::Empty && old_recovered!=OutboxRecovery::Ready) return false;
 #else
-        if (!runtime->recover_native_outbox(*outbox,resolve,this)) return false;
+        if (!runtime->recover_native_outbox(*outbox,resolve,this,repair_overlap ? &files : nullptr)) return false;
 #endif
         if (!runtime->journal().attach_backend(*backend)) return false;
         const auto recovered=owner->recovery_state();

@@ -2660,3 +2660,23 @@ remain pending. GS-117 Highest/In Progress.
   rollback, stable degraded operation, remaining FD-08 cases,
   target builds/resources and physical TC-001 remain pending.
 - GS-117 remains Highest / In Progress.
+
+### 2026-12-17 — FD-06 native owner and rollback qualification
+
+- Actual native startup owner-path host validation: PASS.
+- Multiple receipt overlap and five rejection cases: PASS.
+- Subsequent durable admission: PASS.
+- Historical-reader GS148-ARCH-049: PASS.
+- Two actual readers, 13 byte states, two reboots per state.
+- FD-06 repaired and repaired-later: OLD and FIX READY_EXACT.
+- Both readers preserve archive and exact obligations.
+- Each repaired state retains four events and four identities.
+- fd06_old_repaired_availability=READY_EXACT.
+- Separate known first-event commercial rollback limitation remains.
+- Report: code/build/gs148_reader_compatibility/reader-wr6w5fig/report.json.
+- Jira evidence: comments 12469–12471.
+- Target-only status instrumentation remains unqualified.
+- Next: stable degraded lifecycle, bounded retry, watchdog
+  policy, remaining FD-08 and target qualification.
+- Physical TC-001 remains pending.
+- GS-117 remains Highest / In Progress.

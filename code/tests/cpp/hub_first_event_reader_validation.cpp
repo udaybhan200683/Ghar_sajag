@@ -136,8 +136,137 @@ void export_projection(const std::string& node_path,const std::string& cloud_pat
     require(evidence.good(),"Node/Hub recovery projection evidence");
     std::cout<<"GS148-ARCH-007/009/051 PASS production_c3_s3_recovery=1 lost_ack=1 committed_events=2\n";
 }
+// The selected report is independently persisted by the actual repository.
+// The receipt overlap is deliberately constructed only in the host adapter.
+// No fixture bypasses the maintained native startup owner checks.
+void seed_overlap(FirstFixture& f, bool multiple, unsigned rejection) {
+    using namespace gs::hub::durable;
+    require(f.boot(),"FD06 native fixture boot");
+    for (std::uint64_t n=1;n<=4;++n) {
+        const auto admitted=f.send(make_message(n));
+        require(admitted && admitted->ack==gs::AckClass::Durable,"FD06 authenticated admission");
+    }
+    gs::hub::storage::IdentityOwnerEvidence owner;
+    require(FirstFixture::resolve(&f,first_event(1),owner),"FD06 authenticated registry owner");
+    RecoveryState selected;
+    require(f.owner->durable_store()->recover(selected),"FD06 selected NVS state");
+    RetirementSnapshot report;
+    report.storage_epoch=1;
+    report.generation=selected.checkpoint.report_snapshot ? selected.checkpoint.report_snapshot->generation+1 : 1;
+    report.occupancy_mask=static_cast<std::uint16_t>(1U<<owner.enrollment_slot);
+    auto& node=report.nodes[owner.enrollment_slot];
+    node.binding_digest=owner.binding_digest;
+    node.enrollment_generation=owner.enrollment_generation;
+    node.current_origin_session=42;
+    node.report_generation=report.generation;
+    node.report_hmac.fill(8);
+    node.durable_admission_highwater=4;
+    // Node pending E1 is deliberately incompatible with completion substitution.
+    if (rejection==1) {node.pending_count=1;node.pending[0]={42,1};}
+    if (rejection==2) ++node.enrollment_generation;
+    RetirementSnapshotReference reference;
+    require(f.owner->retirement_repository()->prepare_bank(report,selected.recovery_report_bank_mask,reference),
+            "FD06 independent selected report bank");
+    auto cp=selected.checkpoint;
+    ++cp.generation;cp.report_snapshot=reference;
+    require(f.owner->durable_store()->checkpoint(cp) &&
+            f.outbox->publish_replay_fence(1,reference,4),"FD06 checkpoint and outbox witness");
+    // Build valid encrypted receipt frames at their original receipt ordinals,
+    // then combine them into the selected overlapping history. All event keys
+    // come from the actual admitted native fixture; no fabricated MAC or key.
+    const auto seed=f.files.segments;
+    const auto frame=[&](const std::vector<unsigned>& order, Bytes& head) {
+        auto image=seed;
+        DurableEventOutbox writer(image,f.crypto,f.key);
+        require(writer.recover()==OutboxRecovery::Ready,"FD06 receipt control reader");
+        std::uint32_t offset=0;
+        for (const auto n:order) {
+            offset=static_cast<std::uint32_t>(writer.completion_bytes());
+            require(writer.mark_backend_completed(first_event(n).key.str()),"FD06 valid control receipt");
+        }
+        Bytes tail(static_cast<std::size_t>(writer.completion_bytes())-offset);
+        std::size_t got=0;bool found=false;
+        require(image.read_completion(offset,tail.data(),tail.size(),got) && got==tail.size() &&
+                image.read_completion_publication(head,found) && found,"FD06 selected receipt frame");
+        return tail;
+    };
+    Bytes head, stream;
+    const auto append=[&](const std::vector<unsigned>& order) {
+        const auto tail=frame(order,head);stream.insert(stream.end(),tail.begin(),tail.end());
+    };
+    append({1});append({2,1});
+    if (multiple) {append({2,3,1});append({1,2,4,3});}
+    else append({2,1,3});
+    require(f.files.segments.append_completion(stream.data(),stream.size()) &&
+            f.files.segments.publish_completion_publication(head),"FD06 selected overlap fixture");
+    if (rejection==3) {
+        // Corrupt the final selected receipt, not an unselected tail.
+        require(f.files.segments.truncate_completion(static_cast<std::uint32_t>(stream.size()-1)),
+                "FD06 missing selected suffix");
+    }
+    if (rejection==4) f.files.state.files["identity.log"].push_back(0x55);
+    if (rejection==5) {
+        std::uint64_t total=0,used=0;
+        require(f.files.filesystem_usage(total,used) && total>used+1024U,
+                "FD06 fixture workspace accounting");
+        f.files.segments.additional_usage=total-used-1024U;
+    }
+}
+void verify_overlap_sets(FirstFixture& f, bool later) {
+    require(f.outbox->record_count()==4 && f.state->identities()==4,"FD06 exact retained inventory");
+    for (unsigned n=1;n<=4;++n) {
+        bool done=false;
+        require(f.outbox->backend_completed(first_event(n).key.str(),done) &&
+                done==(n==1 || n==3 || (later && n==2)),"FD06 exact completion set");
+    }
+}
+void owner_overlap_tests() {
+    for (unsigned kind=0;kind<=5;++kind) {
+        FirstFixture f;seed_overlap(f,kind==0,kind);
+        auto original=f.files.state.files;
+        Bytes head,root,receipts;bool found=false;std::uint32_t size=0;std::size_t got=0;
+        require(f.files.read_lifecycle_root(root,found) && found &&
+                f.files.read_completion_publication(head,found) && found &&
+                f.files.completion_size(found,size) && found,"FD06 capture selected source");
+        receipts.resize(size);
+        require(f.files.read_completion(0,receipts.data(),size,got) && got==size,"FD06 capture receipts");
+        const bool ready=f.boot(false,true);
+        require(ready==(kind==0),"FD06 actual startup owner classification");
+        if (kind==0) {
+            require(f.runtime->durable_admission_open(),"FD06 full replay before admission");
+            verify_overlap_sets(f,false);
+            require(f.boot(false,true),"FD06 repeated repaired boot");
+            verify_overlap_sets(f,false);
+            require(f.outbox->mark_backend_completed(first_event(2).key.str()) && f.boot(false,true),
+                    "FD06 subsequent completion across reboot");
+            verify_overlap_sets(f,true);
+            f.rejoin();
+            const auto next=f.send(make_message(5));
+            require(next && next->ack==gs::AckClass::Durable && f.outbox->record_count()==5,
+                    "FD06 subsequent authenticated durable event");
+        } else {
+            Bytes observed,after(size);bool exists=false;
+            require((!f.runtime || !f.runtime->durable_admission_open()) &&
+                    (!f.outbox || !f.outbox->healthy()) &&
+                    f.files.state.files==original &&
+                    f.files.read_lifecycle_root(observed,exists) && exists && observed==root &&
+                    f.files.read_completion_publication(observed,exists) && exists && observed==head &&
+                    f.files.read_completion(0,after.data(),size,got) && got==size && after==receipts,
+                    "FD06 rejected boot preserves selected evidence and closes admission");
+        }
+    }
+    std::cout<<"GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1\n";
+}
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
+    if (name=="fd06-repaired" || name=="fd06-repaired-later") {
+        seed_overlap(f,false,0);
+        require(f.boot(false,true),"FD06 repaired snapshot writer");
+        const bool later=name=="fd06-repaired-later";
+        if (later) require(f.outbox->mark_backend_completed(first_event(2).key.str()) &&
+                           f.boot(false,true),"FD06 later receipt snapshot writer");
+        verify_overlap_sets(f,later);snapshot(f,path,false);return;
+    }
     if (name=="empty-interrupted") {
         DurableEventOutbox outbox(f.files,f.crypto,f.key);require(outbox.recover()==OutboxRecovery::Empty,"empty outbox");
         RuntimeStateStore state(f.files,f.crypto,f.key);OutboxJournalBackend backend(outbox);
@@ -174,10 +303,36 @@ int main(int argc,char** argv) {
 #ifndef GS148_OLD_READER
         if(std::string(argv[1])=="projection") {export_projection(argv[2],argv[3]);return 0;}
         if(std::string(argv[1])=="write") {write_state(argv[2],argv[3]);return 0;}
+        if(std::string(argv[1])=="fd06-owner") {owner_overlap_tests();return 0;}
 #endif
         require(std::string(argv[1])=="probe","reader mode");FirstFixture f;load_snapshot(f,argv[3]);
+        const std::string name=argv[2];
+        const bool repaired=name=="fd06-repaired" || name=="fd06-repaired-later";
+        const auto source_state=f.files.state.files;
         const bool first=f.boot(false);const bool second=f.boot(false);
         require(first==second,"reader reboot classification idempotent");
+        if (repaired) {
+            unsigned archives=0;
+            for (const auto& entry:source_state) {
+                if (entry.first.rfind("overlap.",0)!=0) continue;
+                ++archives;
+                const auto actual=f.files.state.files.find(entry.first);
+                require(actual!=f.files.state.files.end() && actual->second==entry.second,
+                        "FD06 historical reader preserves source archive");
+            }
+            require(archives==1,"FD06 exactly one preserved source archive");
+            if (second) {
+                for (unsigned n=1;n<=4;++n) {
+                    bool done=false;
+                    require(f.outbox->backend_completed(first_event(n).key.str(),done) &&
+                            done==(n==1 || n==3 || (name=="fd06-repaired-later" && n==2)),
+                            "FD06 historical reader exact completion set");
+                }
+            } else {
+                require(!f.runtime || !f.runtime->durable_admission_open(),"FD06 historical reader fails closed");
+            }
+            std::cout<<"FD06 archive_preserved=1 obligations="<<(second?"EXACT":"CLOSED")<<'\n';
+        }
         std::cout<<"GS148 READER "<<argv[2]<<" "<<(second?"READY":"FAIL_CLOSED")
             <<" public="<<(second?f.outbox->record_count():0)<<" identities="<<(second?f.state->identities():0)<<" boots=2\n";
         return second?0:2;

@@ -57,8 +57,16 @@ def main():
         'pending-two-boots':(False,True,0,1), 'published':(True,True,1,1),
         'committed':(True,True,1,1), 'acked-missing-head':(False,False,0,0),
         'populated-missing-head':(False,False,0,0), 'malformed-head':(False,False,0,0),
-        'pending-missing-checkpoint':(False,False,0,0)}
+        'pending-missing-checkpoint':(False,False,0,0),
+        # On repaired snapshots an older reader may either preserve exact
+        # obligations or fail closed. Record availability separately.
+        'fd06-repaired':(None,True,4,4), 'fd06-repaired-later':(None,True,4,4)}
     records=[];fixed=ROOT/'build/gs148_fixed_reader'
+    native=run([str(fixed),'fd06-owner','unused','unused'])
+    (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
+    if native.returncode or 'GS117 FD06 NATIVE_OWNER PASS' not in native.stdout:
+        raise RuntimeError(native.stdout+native.stderr)
+    print(native.stdout.strip())
     for name,(old_ready,fixed_ready,public,identities) in cases.items():
         snapshot=work/(name+'.bin');writer=run([str(fixed),'write',name,str(snapshot)])
         if writer.returncode: raise RuntimeError(writer.stderr)
@@ -66,17 +74,24 @@ def main():
         record={'state':name,'snapshot_sha256':digest,'readers':{}}
         for label,executable,ready in [('OLD',old,old_ready),('FIX',fixed,fixed_ready)]:
             result=run([str(executable),'probe',name,str(snapshot)])
+            expected_ready=ready
+            if ready is None: ready=result.returncode==0
             expected=0 if ready else 2
             status='READY' if ready else 'FAIL_CLOSED'
             valid=result.returncode==expected and f'{name} {status}' in result.stdout and 'boots=2' in result.stdout
             if ready: valid=valid and f'public={public} identities={identities}' in result.stdout
-            record['readers'][label]={'exit':result.returncode,'expected_ready':ready,'passed':valid,
+            if name.startswith('fd06-'):
+                valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
+            record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':ready,'passed':valid,
                 'stdout':result.stdout,'stderr':result.stderr}
             if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
                 raise RuntimeError('reader mutated shared input snapshot')
             if not valid: raise RuntimeError(json.dumps(record,indent=2))
         records.append(record)
     report={'baseline':BASELINE,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
+        'fd06_native_owner':'PASS','fd06_old_repaired_availability':
+            'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'].startswith('fd06-'))
+            else 'FAIL_CLOSED',
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
         'old_reader_supported_availability':'FAIL_KNOWN_FIRST_EVENT_LIMITATION',
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}

@@ -281,6 +281,7 @@ std::unique_ptr<Gs40TestOnlyMaterialSource> g_gs40_test_material;
 std::unique_ptr<Gs40TestOnlyAuthorityLeaseVerifier> g_gs40_test_authority_verifier;
 std::atomic<bool> g_gs117_status_requested{false};
 std::atomic<TaskHandle_t> g_gs117_status_console_task{nullptr};
+std::atomic<bool> g_gs117_native_recovery_degraded{false};
 
 void gs117_status_console_task(void*) {
     std::array<char, 32> line{};
@@ -301,10 +302,16 @@ void gs117_status_console_task(void*) {
         if (ch == '\r') continue;
         if (ch == '\n') {
             if (used == 14U && std::memcmp(line.data(), "FIXTURE_STATUS", 14U) == 0) {
+                if (g_gs117_native_recovery_degraded.load(std::memory_order_acquire)) {
+                    ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=native_recovery_degraded admission=CLOSED");
+                    used=0;continue;
+                }
                 g_gs117_status_requested.store(true, std::memory_order_release);
-                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000)) == 0)
-                    ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=owner_snapshot_timeout");
-                else {
+                if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5000)) == 0) {
+                    if (g_gs117_native_recovery_degraded.load(std::memory_order_acquire))
+                        ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=native_recovery_degraded admission=CLOSED");
+                    else ESP_LOGW(kTag, "HIL_FIXTURE_ERROR reason=owner_snapshot_timeout");
+                } else {
                     ESP_LOGI(kTag, "HIL_FIXTURE_STATUS state=runtime_snapshot");
                     ESP_LOGI(kTag, "HIL_OK command=FIXTURE_STATUS");
                 }
@@ -1384,9 +1391,29 @@ void secure_owner_task(void*) {
         owner.binding_digest=binding.digest;
         return true;
     };
-    if (!runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,&security_link,
-                                       &outbox_storage)) {
-        ESP_LOGE(kTag, "S3 authenticated native event recovery failed; admission closed");
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    const auto recovery_started=esp_timer_get_time();
+    trace_owner_stage("native_recovery_begin",0,0);
+#endif
+    const bool native_ready=runtime.recover_native_outbox(durable_outbox,resolve_initial_owner,
+                                                          &security_link,&outbox_storage);
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    std::uint64_t fs_total=0,fs_used=0;
+    const bool fs_ok=outbox_storage.filesystem_usage(fs_total,fs_used);
+    ESP_LOGI(kTag, "GS117_DEV_NATIVE_RESOURCES ready=%u elapsed_us=%lld psram_free=%u psram_min=%u fs_ok=%u fs_used=%llu fs_total=%llu",
+        static_cast<unsigned>(native_ready),static_cast<long long>(esp_timer_get_time()-recovery_started),
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(fs_ok),static_cast<unsigned long long>(fs_used),static_cast<unsigned long long>(fs_total));
+    trace_owner_stage("native_recovery_end",0,static_cast<unsigned>(native_ready));
+#endif
+    if (!native_ready) {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        g_gs117_native_recovery_degraded.store(true,std::memory_order_release);
+#endif
+        // Deterministic failure: no retry, reboot, or false readiness. Existing
+        // independent tasks remain responsible for their own safe operations.
+        ESP_LOGE(kTag, "S3 authenticated native event recovery failed; state=DEGRADED admission=CLOSED");
         vTaskDelete(nullptr);
         return;
     }
