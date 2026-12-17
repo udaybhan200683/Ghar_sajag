@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ghar Sajag — Local Validation Planner</title>
+<style>
+:root{font:14px system-ui;color:#1e293b;background:#f1f5f9}body{max-width:1200px;margin:auto;padding:14px}h1{font-size:1.35rem;margin:0 0 8px}h2{font-size:1.05rem}p{margin:7px 0}section{background:#fff;border:1px solid #cbd5e1;border-radius:9px;padding:12px;margin:10px 0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px}label{display:block;font-weight:600}select,input,button{box-sizing:border-box;font:inherit;padding:7px;border:1px solid #cbd5e1;border-radius:6px;background:white;color:inherit}select,input{width:100%}button{cursor:pointer;font-weight:600}button:disabled{opacity:.55;cursor:not-allowed}button.primary{background:#2563eb;color:#fff}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}nav,.actions{display:flex;flex-wrap:wrap;gap:6px}nav a{color:#2459ac;padding:7px}nav span{background:#dbeafe;padding:7px;border-radius:6px}.muted{color:#475569}.scroll,pre{max-height:38vh;overflow:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e2e8f0;padding:6px;text-align:left;vertical-align:top}details{margin:8px 0}[hidden]{display:none!important}
+</style></head><body>
+<header><h1>Ghar Sajag — Local Engineering Validation</h1><p class="muted">READ_ONLY · No hardware network required. No tests, builds, flash, ingress or hardware commands are available here.</p></header>
+<nav aria-label="Engineering workflows"><span aria-current="page">Validation</span><a href="http://127.0.0.1:18791/">Managed portal — Build / Flash / Test / History</a></nav>
+<section><h2>Software validation — plan preview</h2>
+<div class="fields">
+<div><label for="source">Source</label><select id="source"><option value="working">Current working tree</option><option value="head">Current HEAD</option><option value="latest">Latest local canonical commit</option><option value="pinned">Commit / local branch / tag</option></select><input id="revision" hidden placeholder="Full SHA or refs/heads/... / refs/tags/..." maxlength="255"></div>
+<div><label for="mode">Validation mode</label><select id="mode"><option value="delta">Automatic Delta</option><option value="component">Component Qualification</option><option value="release">Full Release Qualification</option><option value="manual">Manual Focused Selection</option></select></div>
+<div id="component-wrap" hidden><label for="components">Components</label><select id="components" multiple size="6"><option>node</option><option>hub</option><option>contract</option><option>backend</option><option>pwa</option><option>tooling</option></select></div>
+</div>
+<details id="additional-wrap"><summary>Additional registered stages / manual selection</summary><label for="additional">Registered stages</label><select id="additional" multiple size="7"></select><button id="reload">Reload catalogue</button><p id="catalogue-status" role="status" class="muted"></p></details>
+<div class="actions"><button id="preview" class="primary">Review Validation Plan</button><button id="export" disabled>Export Plan</button></div>
+<p id="status" role="status" class="muted">No plan generated. Qualification: NOT_RUN.</p>
+<div id="result" hidden><div id="summary"></div><details><summary>Source changes, baseline and identity</summary><pre id="changes"></pre></details><details open><summary>Selected stages and reasons</summary><div class="scroll"><table><thead><tr><th>Stage</th><th>Components</th><th>Reason</th><th>Status</th></tr></thead><tbody id="stages"></tbody></table></div></details></div>
+</section>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const inputs=['source','mode','revision','components','additional'];
+let latest=null,busy=false,catalogueBusy=false;
+const picked=id=>Array.from(el(id).selectedOptions,o=>o.value);
+function invalidate(){latest=null;el('export').disabled=true;el('result').hidden=true;el('status').textContent='Review the selected source again. Qualification: NOT_RUN.';}
+function controls(){el('revision').hidden=el('source').value!=='pinned';el('component-wrap').hidden=el('mode').value!=='component';if(el('mode').value==='manual')el('additional-wrap').open=true;invalidate();}
+function lockControls(){for(const id of inputs)el(id).disabled=busy;el('additional').disabled=busy||catalogueBusy;el('reload').disabled=busy||catalogueBusy;el('preview').disabled=busy||catalogueBusy;}
+async function getJSON(path){const response=await fetch(path,{cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(value.error||'Request failed');return value;}
+async function loadCatalogue(){if(busy||catalogueBusy)return;catalogueBusy=true;lockControls();const previous=picked('additional');el('catalogue-status').textContent='Loading canonical validation registry…';try{const data=await getJSON('/api/validation/catalogue');el('additional').replaceChildren(...data.stages.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id+' ('+s.components.join(', ')+')';o.selected=previous.includes(s.id);return o;}));el('catalogue-status').textContent=data.stages.length+' registered stages';if(previous.some(id=>!picked('additional').includes(id)))invalidate();}catch(error){el('additional').replaceChildren();invalidate();el('catalogue-status').textContent=error.message;}finally{catalogueBusy=false;lockControls();}}
+for(const id of inputs)el(id).addEventListener('change',controls);
+el('revision').addEventListener('input',controls);
+el('reload').addEventListener('click',loadCatalogue);
+el('preview').addEventListener('click',async()=>{
+ if(busy||catalogueBusy)return;invalidate();busy=true;lockControls();el('status').textContent='Inspecting Git source and existing validation evidence…';
+ const params=new URLSearchParams({source:el('source').value,mode:el('mode').value});
+ if(el('source').value==='pinned')params.set('revision',el('revision').value.trim());
+ if(el('mode').value==='component')for(const c of picked('components'))params.append('component',c);
+ for(const a of picked('additional'))params.append('additional',a);
+ try{const plan=await getJSON('/api/validation/plan?'+params.toString());
+ if(plan.execution_enabled!==false||plan.qualification_status!=='NOT_RUN')throw Error('Unexpected planner response. No qualification established.');
+ const summary=el('summary');summary.replaceChildren();
+ for(const line of ['Source: '+plan.source+' · '+plan.commit,'Working tree: '+(plan.working_identity.clean?'clean':'modified'),'Baseline: '+(plan.baseline?plan.baseline.commit+' — '+plan.baseline.reason:'No verified baseline; conservative selection'),'Affected components: '+plan.affected_components.join(', '),'Scope: '+plan.scope+' · '+plan.stages.length+' stages','Historical registry matches current: '+plan.registry_matches_selected_commit,'Software / physical qualification: NOT_RUN']){const p=document.createElement('p');p.textContent=line;summary.append(p);}
+ el('changes').textContent=JSON.stringify({baseline:plan.baseline,changes:plan.changes,unknown:plan.unknown_paths,fallback:plan.fallback,working_identity:plan.working_identity},null,2);
+ const body=el('stages');body.replaceChildren();for(const stage of plan.stages){const row=document.createElement('tr');for(const value of [stage.id,stage.components.join(', '),stage.reasons.join('; '),stage.status]){const td=document.createElement('td');td.textContent=value;row.append(td);}body.append(row);}
+ latest=plan;el('result').hidden=false;el('export').disabled=false;el('status').textContent=plan.note;
+ }catch(error){el('status').textContent=error.message+' — qualification NOT_RUN.';}finally{busy=false;lockControls();}
+});
+el('export').addEventListener('click',()=>{if(!latest)return;const url=URL.createObjectURL(new Blob([JSON.stringify(latest,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='validation-plan-'+latest.commit.slice(0,12)+'.json';a.click();URL.revokeObjectURL(url);});
+loadCatalogue();
+</script></body></html>

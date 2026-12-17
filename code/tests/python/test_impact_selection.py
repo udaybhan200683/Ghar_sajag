@@ -1,15 +1,20 @@
 """Focused offline selector tests (temporary synthetic Git repository only)."""
+import http.client
+import json
 import subprocess
+import threading
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 CODE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(CODE))
 sys.path.insert(0, str(CODE / "tools/local"))
 from validation import impact_selection as impact
 from gs180_validation_plan import parse_request
+import gs180_local_validation_portal as local_portal
 
 
 def stage(key, components, **extra):
@@ -140,6 +145,107 @@ class GitInventoryTests(unittest.TestCase):
         self.git("commit", "-qam", "second")
         rows = impact.diff(self.root, self.base, "HEAD")
         self.assertEqual({p for row in rows for p in row["paths"]}, {"original.cpp", "removed.cpp"})
+
+
+class LocalPortalHTTPTests(unittest.TestCase):
+    """Actual loopback HTTP, with a synthetic planner and no real device services."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.server = local_portal.make_server(self.root, port=0)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.thread.join, 5)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, method, path, headers=None, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        try:
+            conn.request(method, path, headers=headers or {}, body=body)
+            response = conn.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            conn.close()
+
+    def test_loopback_page_and_source_headers(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        status, headers, body = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"READ_ONLY", body)
+        self.assertIn(b"Review Validation Plan", body)
+        self.assertIn(b"http://127.0.0.1:18791/", body)
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-GS180-Local-Portal-Source"], self.server.source_sha256)
+        self.assertEqual(len(self.server.source_sha256), 64)
+        head_status, head_headers, head_body = self.request("HEAD", "/")
+        self.assertEqual(head_status, 200)
+        self.assertEqual(head_headers["Content-Length"], str(len(body)))
+        self.assertEqual(head_body, b"")
+
+    def test_catalogue_uses_shared_adapter(self):
+        data = {"stages": [{"id": "fixture", "components": ["hub"]}]}
+        with mock.patch.object(local_portal.planner, "catalogue", return_value=data) as call:
+            status, _, body = self.request("GET", "/api/validation/catalogue")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), data)
+            call.assert_called_once_with(self.root)
+
+    def test_plan_uses_shared_adapter_without_execution(self):
+        def fixture_preview(root, path):
+            self.assertEqual(root, self.root)
+            parsed = parse_request(path)
+            self.assertEqual(parsed["additional"], ["fixture"])
+            self.assertEqual(parsed["mode"], "manual")
+            return {"execution_enabled": False, "qualification_status": "NOT_RUN"}
+        with mock.patch.object(local_portal.planner, "preview", side_effect=fixture_preview):
+            status, _, body = self.request("GET", "/api/validation/plan?mode=manual&additional=fixture")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["qualification_status"], "NOT_RUN")
+
+    def test_invalid_planner_fields_rejected(self):
+        for path in ("/api/validation/plan?command=make", "/api/validation/plan?source=head&source=working"):
+            status, _, _ = self.request("GET", path)
+            self.assertEqual(status, 400)
+
+    def test_guard_rejects_foreign_host_origin_and_fetch_site(self):
+        for headers in ({"Host": "example.invalid"}, {"Origin": "http://example.invalid"},
+                        {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"},
+                        {"Sec-Fetch-Site": "same-site"}):
+            status, _, _ = self.request("GET", "/", headers)
+            self.assertEqual(status, 403, headers)
+        host = f"127.0.0.1:{self.server.server_port}"
+        status, _, _ = self.request("GET", "/", {"Origin": f"http://{host}", "Sec-Fetch-Site": "same-origin"})
+        self.assertEqual(status, 200)
+
+    def test_no_build_flash_test_ingress_or_history_routes(self):
+        for path in ("/api/build/start", "/api/build/status", "/api/maintenance", "/api/maintenance/run",
+                     "/api/run", "/api/status", "/api/verify-android", "/api/ingress", "/evidence/x", "/../secret"):
+            status, _, _ = self.request("GET", path)
+            self.assertEqual(status, 404, path)
+        for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            status, _, _ = self.request(method, "/api/validation/plan", body="{}")
+            self.assertEqual(status, 405, method)
+        status, _, _ = self.request("POST", "/api/run", {"Origin": "http://example.invalid"})
+        self.assertEqual(status, 403)
+
+    def test_catalogue_failure_is_visible(self):
+        with mock.patch.object(local_portal.planner, "catalogue", side_effect=ValueError("fixture failure")):
+            status, _, body = self.request("GET", "/api/validation/catalogue")
+            self.assertEqual(status, 503)
+            self.assertIn("error", json.loads(body))
+
+    def test_plan_failure_is_visible_and_head_does_not_plan(self):
+        with mock.patch.object(local_portal.planner, "preview", side_effect=OSError("fixture failure")) as call:
+            status, _, body = self.request("GET", "/api/validation/plan?mode=delta")
+            self.assertEqual(status, 503)
+            self.assertIn("error", json.loads(body))
+            status, _, body = self.request("HEAD", "/api/validation/plan?mode=delta")
+            self.assertEqual(status, 405)
+            self.assertEqual(body, b"")
+            self.assertEqual(call.call_count, 1)
 
 
 if __name__ == "__main__":

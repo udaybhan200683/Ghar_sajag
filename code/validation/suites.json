@@ -166,6 +166,8 @@
         "validation/impact_selection.py",
         "validation/component_gate.py",
         "tools/local/gs180_validation_plan.py",
+        "tools/local/gs180_local_validation_portal.py",
+        "tools/local/gs180_local_validation_portal.html",
         "tests/python/test_impact_selection.py"
       ],
       "success": "Ran (\\d+) tests?",
