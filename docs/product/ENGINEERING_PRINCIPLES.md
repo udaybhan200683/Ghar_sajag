@@ -45,6 +45,18 @@ Consolidate outstanding owner actions and continue independent permitted work.
 Changes to protected authorization mechanisms require independent review and
 explicit adult-owner authorization.
 
+For GS-117 observation readiness, use the informational local report:
+
+`python3 code/tools/local/gs117_authorization_status.py`
+
+It reports the S3-only receipt status, distinguishes the paired Engineering
+observer, and describes the legacy and persistent bootstrap policies. A
+declared active policy can still be expired, out of scope, or rejected by
+procedure review. A validated receipt is pending live guards and adult
+supervision. The report never reserves an operation or opens hardware.
+See the [GS-117 authorization review](../exec-plans/evidence/GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md)
+for the current issuance limitation and reviewed-scope boundary.
+
 ## Diagnosability by design
 
 Design, implement, review and test Engineering traces as part of firmware

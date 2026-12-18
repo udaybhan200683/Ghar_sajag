@@ -77,3 +77,14 @@ review and is outside this logging operation. Once the active receipt is
 visible, rerun the maintained read-only `--observe-once` path and preserve its
 exact session output. Do not issue events, reset, flash, clear storage, or
 inspect Android event status.
+
+## Authorization workflow investigation — 2026-12-18
+
+The [source-backed workflow review](GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md)
+establishes that the expired historical HIL and changed-procedure persistent
+policies are bootstrap-only. The existing standing observer is paired; the
+S3-only passive path has no maintained owner-facing receipt issuer. The new
+local reporting command explains these distinctions without reserving authority.
+The next prerequisite is independent review and adult-owner authorization of
+the S3-only workflow, followed by validated implementation and supervised
+capture. Physical qualification and the deferred Phase 3 decision are unchanged.

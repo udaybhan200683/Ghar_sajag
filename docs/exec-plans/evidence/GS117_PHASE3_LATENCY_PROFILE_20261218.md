@@ -229,3 +229,10 @@ TEST_INFRA_ONLY: Portal recovery selection 6/6 and the target-extracted radio
 diagnostic probe 5/5, 194 internal checks. Full details and the read-only
 Portal status-route caveat are in
 [`GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md`](GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+
+## Authorization workflow clarification — 2026-12-18
+
+The [GS-117 workflow review](GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md)
+identifies the missing actionable S3-only authorization workflow independently
+of the legacy bootstrap checks. No live S3 trace or new latency attribution was
+obtained. Scheduling correction remains DEFER UNTIL LIVE S3 TRACE.

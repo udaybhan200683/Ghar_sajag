@@ -2160,3 +2160,11 @@ qualification obligations. No change to the strict connected APK latency
 requirement is approved. Numerical WAN recovery and drain targets remain open
 for measurement and owner approval. See the Phase 2 evidence for implementation
 bounds and verified software results.
+
+### 2026-12-18 — GS-117 S3-only Engineering observation (PROPOSED)
+
+The reviewed standing paired observer and legacy S3-only passive operation
+have different scopes. A persistent, revocable S3-only grant within the
+existing architecture is proposed for independent protected-change review
+and explicit adult-owner authorization. No protected change is approved by
+this entry. See [workflow investigation](../exec-plans/evidence/GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md).

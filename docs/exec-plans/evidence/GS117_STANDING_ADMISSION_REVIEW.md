@@ -88,3 +88,19 @@ each read. Keep the existing one-use route for operations outside standing
 scope. Owner revocation stops new reservations. Production cannot inherit
 an Engineering grant or enter a fixture command path. No protected admission
 code or owner authority is changed by this review proposal.
+
+### 2026-12-18 — S3-only observation review scope (proposed)
+
+The paired standing observer exists and has historical physical evidence. Its
+scope includes C3 access and differs from one-open, command-free S3 passive
+capture. Extend the existing reviewed Engineering admission only after an
+independent reviewer and adult owner approve the exact S3-only operation,
+owner-controlled activation/revocation, and reset-risk and supervision terms.
+Require the registered S3 identity, a bounded invocation, existing shared
+hardware exclusion, private audit, and a fail-closed procedure-review check.
+Keep separate permissions for the pair, motion, updates, readback, resets,
+destructive work and Production. Retain the legacy receipt path and history.
+The reviewer must verify the trusted owner activation mechanism; a status
+report or implementation-created record cannot confer authority. Validate
+repeat admission under a valid grant and all rejection cases before any live
+qualification. See the [source-backed workflow review](GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md).

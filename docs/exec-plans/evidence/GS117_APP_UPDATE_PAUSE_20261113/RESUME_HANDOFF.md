@@ -2809,3 +2809,24 @@ this scope, then run the existing observer. Do not reuse an old reference,
 modify the authorization allowlist, inject events, or inspect Android event
 status. Physical evidence remains pending; the scheduling correction remains
 deferred until live trace.
+
+### 2026-12-18 — Engineering observation authorization workflow
+
+The canonical source review and new informational status command distinguish
+expired bootstrap authority, changed-procedure persistent bootstrap scope,
+paired standing observation, and S3-only one-use observation. The maintained
+repository has no owner-facing S3-only issuer. The earlier suggested issuance
+step is therefore not currently executable through the maintained tooling.
+See [workflow investigation](../GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md)
+and the [pending protected review](../GS117_STANDING_ADMISSION_REVIEW.md).
+
+Host authorization/console 354/354 and Portal presentation 6/6 passed. The
+Phase 2 binary still matches its recorded hash and size; its running status
+and same-boot evidence remain unknown. No device, Android, protected source
+or private state was changed. Started at local/remote HEAD
+`6c1e8ac401dc3832d5538b48575d54c57b4b5495`; pre-existing dirty files and evidence
+remain preserved. Next: independent review and adult-owner authorization for
+the S3-only workflow, followed by its validated implementation if required
+and supervised passive observation. Preserve all Phase 2 recovery and Phase 4
+acceptance obligations; Phase 3 scheduling is deferred until live trace.
+GS-117 remains Highest / In Progress.

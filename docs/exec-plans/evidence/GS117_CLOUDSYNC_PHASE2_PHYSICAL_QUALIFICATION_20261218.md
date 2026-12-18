@@ -247,3 +247,13 @@ observer requires a fresh S3-only receipt and records that one passive serial
 open can reset the board. Exact gate results and the existing `ObserveS3`
 procedure are in
 [`GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md`](GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+
+## Authorization workflow clarification — 2026-12-18
+
+See [GS-117 workflow review](GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md).
+The Phase 2 candidate again matches its recorded hash and size. S3-only passive
+authority remains unavailable through an actionable maintained issuer; the
+paired standing observer is a different operation. Independent review and
+adult-owner authorization of the proposed S3-only workflow precede protected
+implementation and supervised capture. Running firmware, same-boot traces
+and all physical recovery/resource obligations remain NOT_VERIFIED.
