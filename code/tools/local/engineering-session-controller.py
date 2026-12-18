@@ -120,6 +120,12 @@ def invoke_executor(operation, directory, lease_id):
              '-EngineeringOperation',operation,'-ControllerPid',str(os.getpid()),
              '-ServiceDirectory',str(directory),'-NetworkLeaseId',lease_id]
     def record_failure(reason, result=None):
+        category = None
+        if result is not None and result.stderr:
+            match = re.search(r'GS179-WINDOWS-PROXY BLOCKED: (engineering_executor_receipt_timeout)\b',
+                              result.stderr)
+            if match:
+                category = match.group(1)
         path = directory / 'controller-network-actions.jsonl'
         with path.open('a') as out:
             out.write(json.dumps({
@@ -128,6 +134,7 @@ def invoke_executor(operation, directory, lease_id):
                 'failure': reason,
                 'exit': result.returncode if result is not None else None,
                 'stderr_present': bool(result.stderr) if result is not None else None,
+                'executor_error_category': category,
             }) + '\n')
         path.chmod(0o600)
 

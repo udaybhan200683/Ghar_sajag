@@ -104,6 +104,20 @@ class ContinuousEngineeringLifecycleTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'fixed_engineering_operation_required'):
                 self.controller.invoke_executor(operation,Path('/unused'),lease)
 
+    def test_empty_executor_response_preserves_safe_failure_category(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            result = SimpleNamespace(stdout='', returncode=1, stderr=(
+                'GS179-WINDOWS-PROXY BLOCKED: engineering_executor_receipt_timeout\n'
+                'private diagnostic text'))
+            with patch.object(self.controller.subprocess, 'run', return_value=result):
+                with self.assertRaisesRegex(RuntimeError, 'engineering_executor_empty_response'):
+                    self.controller.invoke_executor('Close', directory, 'a' * 64)
+            import json
+            record = json.loads((directory / 'controller-network-actions.jsonl').read_text())
+            self.assertEqual(record['executor_error_category'], 'engineering_executor_receipt_timeout')
+            self.assertNotIn('private diagnostic text', str(record))
+
     def test_ready_receipt_must_match_live_process_and_time(self):
         now=datetime.now(timezone.utc)
         row=dict(at=now.isoformat(),pid=42,status=dict(profile='GS179_TEST_ONLY',listener_ready='YES',postgres_ready='YES',trusted_time_ready='YES'))

@@ -46,6 +46,25 @@ int main() {
                 recovered.persisted() == 2 && recovered.pending() == 2,
                 "ACK did not retire only the matching old event");
 
+        NodeRuntime before_interruption("bathroom", 850);
+        const auto first_retained = before_interruption.record(EventKind::Motion, "Bathroom", 1, 0);
+        const auto second_retained = before_interruption.record(EventKind::DoorOpen, "Bathroom", 2, 0);
+        const auto third_retained = before_interruption.record(EventKind::CallFamily, "Bathroom", 3, 0);
+        require(first_retained && second_retained && third_retained,
+                "three-event interruption fixture failed");
+        NodeRuntime after_interruption("bathroom", 945);
+        require(after_interruption.restore_recovery(before_interruption.recovery_snapshot(), 0),
+                "three retained events failed to restore after session jump");
+        require(after_interruption.persisted() == 3 && after_interruption.pending() == 3,
+                "retained obligations were lost across session jump");
+        for (const auto& key : {*first_retained, *second_retained, *third_retained}) {
+            require(after_interruption.has_pending_key(key), "original EventKey was lost");
+            require(after_interruption.acknowledge(key, gs::AckClass::Durable),
+                    "exact durable ACK did not retire recovered obligation");
+        }
+        require(after_interruption.persisted() == 0 && after_interruption.pending() == 0,
+                "recovered obligations did not complete");
+
         auto corrupt = saved;
         corrupt.retained.pop_back();
         NodeRuntime orphan("bathroom", 8);

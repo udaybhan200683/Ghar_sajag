@@ -14902,3 +14902,7 @@ remain pending. GS-117 Highest/In Progress.
 - Validation: focused tests 2/2 PASS; `python3 -m unittest test_gs117_tc001_console test_gs117_authorization_status` 266/266 PASS; targeted `git diff --check` PASS.
 - No physical access, selector/flash read, reset, event, Android inspection, standing grant, issuer, policy, or receipt activation. Console procedure fingerprint changed; it must be reviewed before physical use.
 - Remaining external prerequisite: no separated authenticated owner-control/read source or qualified owner key is available to this implementation context. Phase 2 physical qualification remains NOT_VERIFIED; Phase 3 scheduling remains DEFER UNTIL LIVE S3 TRACE; Phase 4 acceptance and original TC-001 FAIL remain unchanged. GS-117 Highest / In Progress.
+
+### 2026-12-18 — Focused network and retained recovery host investigation
+
+Executor diagnostic-loss regression reproduced and corrected; endpoint suite 38/38 PASS. Three synthetic retained events survive 850→945 in NodeRuntime host test; focused CloudSync worker tests PASS. Field reconnect/admission/retained-delivery failures remain unreproduced; no firmware change or physical access. Running S3 identity/boot NOT_VERIFIED. See GS117_NETWORK_RETAINED_RECOVERY_20261218.md in evidence. GS-117 Highest / In Progress; Phase 2 physical outstanding, Phase 3 DEFER UNTIL LIVE S3 TRACE.
