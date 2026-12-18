@@ -14906,3 +14906,7 @@ remain pending. GS-117 Highest/In Progress.
 ### 2026-12-18 — Focused network and retained recovery host investigation
 
 Executor diagnostic-loss regression reproduced and corrected; endpoint suite 38/38 PASS. Three synthetic retained events survive 850→945 in NodeRuntime host test; focused CloudSync worker tests PASS. Field reconnect/admission/retained-delivery failures remain unreproduced; no firmware change or physical access. Running S3 identity/boot NOT_VERIFIED. See GS117_NETWORK_RETAINED_RECOVERY_20261218.md in evidence. GS-117 Highest / In Progress; Phase 2 physical outstanding, Phase 3 DEFER UNTIL LIVE S3 TRACE.
+
+### 2026-12-18 — Phase 1/2 regression characterization
+
+New static Phase 1 partial HTTPS/TLS sum 9680/8192 (Phase 2 3440/8192); select headroom 96 with wrapper. Controlled host traversal pause blocks admission, then exact commit succeeds; Phase 2 incremental lock hold unmeasured. New host case reproduces selected-but-unsubmitted promotion losing acceleration until ordinary deadline. Candidate version embeds parent at build before Phase 2 commit; running firmware/boot NOT_VERIFIED. See GS117_PHASE1_PHASE2_REGRESSION_REVIEW_20261218.md. No firmware or physical changes. GS-117 Highest/In Progress; Phase 2 physical outstanding; Phase 3 DEFER UNTIL LIVE S3 TRACE; Phase 4 unchanged.

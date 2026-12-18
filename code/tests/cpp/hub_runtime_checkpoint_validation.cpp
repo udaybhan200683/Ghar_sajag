@@ -2022,6 +2022,35 @@ void cloudsync_recovery_retry_deadline_test() {
     std::cout << "GS117 REPEATED RECOVERY PASS cycles=12 selection_total_ms=" << selection_total
               << " scripted_submission_total_ms=" << submission_total << '\n';
 
+    // Characterize a promotion selected behind an urgent ordinary event.
+    const auto deferred = admit(0);
+    transport.outage = true;
+    for (auto time : {1500000, 1501000, 1506000})
+        require(worker.run_once(true, time, 4, false).submitted == 1,
+                "promotion characterization establishes deferred event");
+    transport.outage = false;
+    const auto recovery_witness = admit(1);
+    require(worker.run_once(true, 1506100, 4, false).verified_recovery &&
+            journal.cloud_completed(recovery_witness.key), "recovery witness completes");
+    const auto urgent = admit(2, true);
+    transport.overrides[urgent.key.str()] = BackendReplyStatus::NetworkFailure;
+    const auto skipped = worker.run_once(true, 1506200, 4, false);
+    require(skipped.selection_reason == CloudSelectionReason::AcceleratedRetry &&
+            skipped.submitted == 1 && skipped.accelerated_attempts == 0 &&
+            transport.submitted_keys.back().str() == urgent.key.str() &&
+            !journal.cloud_completed(deferred.key),
+            "earlier urgent failure skips selected promotion before submission");
+    transport.overrides.clear();
+    require(worker.run_once(true, 1507200, 4, false).verified_recovery &&
+            journal.cloud_completed(urgent.key), "urgent retry proves recovery again");
+    const auto still_deferred = worker.run_once(true, 1511200, 4, false);
+    require(still_deferred.submitted == 0 && !journal.cloud_completed(deferred.key),
+            "unsubmitted promotion is consumed until ordinary deadline");
+    require(worker.run_once(true, 1536000, 4, false).completed == 1 &&
+            journal.cloud_completed(deferred.key), "ordinary deadline preserves delivery");
+    std::cout << "GS117 SKIPPED PROMOTION CHARACTERIZATION PASS selected_not_submitted=YES "
+                 "ordinary_deadline=1536000ms\n";
+
     // Fill the bounded conflict hint cache and force eviction. A new transient
     // failure cannot authorize early eligibility once conflict history was lost.
     transport.overrides[conflict.key.str()] = BackendReplyStatus::Conflict;
@@ -3568,6 +3597,64 @@ void completion_overlap_recovery_test() {
     std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
 }
 
+void pending_traversal_serializes_admission_characterization_test() {
+    using namespace gs::hub::storage;
+    using Clock = std::chrono::steady_clock;
+    for (std::size_t count : {0U, 1U, 8U, 24U}) {
+        gs::host::security::OpenSslCommissioningCrypto crypto;
+        MemorySegments flash(4U * 1024U * 1024U);
+        DurableEventOutbox outbox(flash, crypto, storage_key());
+        require(outbox.recover() == OutboxRecovery::Empty, "traversal fixture empty");
+        OutboxJournalBackend backend(outbox);
+        gs::hub::HubRuntime runtime(32, backend);
+        runtime.authorize_node("room1", 42, true);
+        for (std::size_t i = 1; i <= count; ++i) admit(runtime, i);
+        std::promise<void> entered, resume, admission_started;
+        auto resumed = resume.get_future();
+        struct Gate {
+            std::promise<void>& entered;
+            std::future<void>& resumed;
+            std::size_t visited{0};
+        } gate{entered, resumed};
+        const auto visitor = [](void* opaque, const gs::DomainEvent&) {
+            auto& g = *static_cast<Gate*>(opaque);
+            if (g.visited++ == 0) {
+                g.entered.set_value();
+                g.resumed.wait();
+            }
+            return true;
+        };
+        if (count == 0) {
+            require(runtime.journal().for_each_pending(visitor, &gate) && gate.visited == 0,
+                    "empty pending traversal returns immediately");
+            admit(runtime, 1);
+            continue;
+        }
+        auto reader = std::async(std::launch::async, [&] {
+            return runtime.journal().for_each_pending(visitor, &gate);
+        });
+        if (entered.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+            resume.set_value();
+            require(false, "pending traversal reaches callback");
+        }
+        auto writer = std::async(std::launch::async, [&] {
+            const auto start = Clock::now();
+            admission_started.set_value();
+            admit(runtime, count + 1);
+            return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+        });
+        admission_started.get_future().wait();
+        const bool waited = writer.wait_for(std::chrono::milliseconds(100)) == std::future_status::timeout;
+        resume.set_value();
+        const auto wait_ms = writer.get();
+        require(reader.get() && waited && gate.visited == count &&
+                outbox.record_count() == count + 1,
+                "admission waits behind pending traversal, then commits exactly once");
+        std::cout << "GS117 OUTBOX TRAVERSAL CONTENTION HOST PASS pending=" << count
+                  << " injected_pause_ms=100 admission_elapsed_ms=" << wait_ms << '\n';
+    }
+}
+
 void completion_reclamation_serializes_cloud_writer_test() {
     using namespace gs::hub::storage;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -3849,6 +3936,10 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::string(argv[1]) == "--completion-overlap") {
             completion_overlap_recovery_test();
             completion_reclamation_serializes_cloud_writer_test();
+            return 0;
+        }
+        if (argc == 2 && std::string(argv[1]) == "--pending-traversal-contention") {
+            pending_traversal_serializes_admission_characterization_test();
             return 0;
         }
         if (argc == 2 && std::string(argv[1]) == "--completion-index-insertion") {
