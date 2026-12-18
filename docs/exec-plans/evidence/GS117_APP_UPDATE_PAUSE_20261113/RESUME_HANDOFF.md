@@ -2861,3 +2861,27 @@ owner-controlled authenticated review/read trust source, then protected
 implementation, focused full regressions and refreshed review. Phase 2 physical
 remains NOT_VERIFIED, Phase 3 scheduling remains deferred until live S3 trace,
 and Phase 4 acceptance remains unchanged.
+
+### 2026-12-18 — Post-review S3 observer host regression
+
+The independent reviewer in GS-117 #12550 approved implementation and
+validation but withheld activation. Resumed host work without repeating the
+owner approval request. Added two host-only tests covering the existing
+one-use S3 path: exact COM10-only request, one open, DTR/RTS low, no serial
+writes, one-use consumption, and replay rejection before USB enumeration.
+Those tests exposed a generic operation label; the console now reports
+`S3_ONLY_PASSIVE_OBSERVATION` for that existing scope. Focused tests passed
+2/2 and `python3 -m unittest test_gs117_tc001_console
+test_gs117_authorization_status` passed 266/266. Targeted diff check passed.
+
+No standing S3 grant/issuer, policy, receipt, or fingerprint was created. The
+owner-only issuance trust source remains unavailable (read-write Jira access,
+no separate authenticated owner verifier/key), so protected admission work that
+depends on that trust and all activation remain pending. Other activation
+conditions are current selector-derived partition bounds, the full rejection
+matrix, and refreshed current-procedure review. No hardware, selector, flash,
+Android, or event operation occurred. Physical Phase 2 stays NOT_VERIFIED;
+Phase 3 scheduling stays DEFER UNTIL LIVE S3 TRACE; Phase 4 and the original
+TC-001 failure remain unchanged. Exact next authorized action: make the
+established independent owner-control/read trust source available; meanwhile
+continue host-only development and analysis.

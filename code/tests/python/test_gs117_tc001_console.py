@@ -1660,6 +1660,64 @@ class TC001Test(unittest.TestCase):
                     's3': {'port':'COM10','serial_number':'E0:72:A1:D3:8D:34'}})
             opened.assert_not_called()
 
+    def test_s3_passive_helper_is_exact_hub_only_bounded_and_command_free(self):
+        class FakeSerial:
+            def __init__(self):
+                self.port = None
+                self.baudrate = None
+                self.timeout = None
+                self.dtr = True
+                self.rts = True
+                self.is_open = False
+                self.opens = 0
+                self.writes = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                self.is_open = False
+
+            def open(self):
+                self.is_open = True
+                self.opens += 1
+
+            def write(self, value):
+                self.writes.append(value)
+                return len(value)
+
+        stream = FakeSerial()
+        board = {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
+                 "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"}
+        config = {"action": "ObserveS3", "s3": board}
+        with patch.object(tc_serial, "ports", return_value=[board]) as enumerate_ports, \
+                patch.object(tc_serial.serial, "Serial", return_value=stream) as serial_open, \
+                patch.object(tc_serial, "collect", return_value="") as collect, \
+                patch.object(tc_serial.time, "monotonic", side_effect=[0.0, 0.0, 61.0]), \
+                patch.object(tc_serial.time, "sleep") as sleep:
+            observation = tc_serial.observe_s3(config)
+
+        enumerate_ports.assert_called_once_with()
+        serial_open.assert_called_once_with()
+        collect.assert_called_once()
+        self.assertEqual(collect.call_args.kwargs["deadline"], 60.0)
+        sleep.assert_called_once_with(0.02)
+        self.assertEqual(stream.port, "COM10")
+        self.assertEqual(stream.baudrate, 115200)
+        self.assertIs(stream.dtr, False)
+        self.assertIs(stream.rts, False)
+        self.assertEqual(stream.opens, 1)
+        self.assertEqual(stream.writes, [])
+        self.assertEqual(set(observation), {"s3", "serial_capture"})
+
+        invalid = {**config, "c3": {"port": "COM4"}}
+        with patch.object(tc_serial, "ports") as enumerate_ports, \
+                patch.object(tc_serial.serial, "Serial") as serial_open:
+            with self.assertRaisesRegex(ValueError, "S3_PASSIVE_OBSERVATION_SCOPE_INVALID"):
+                tc_serial.observe_s3(invalid)
+            enumerate_ports.assert_not_called()
+            serial_open.assert_not_called()
+
     def test_node_only_observer_records_sleep_state_and_one_host_query(self):
         clock = [0.0]
         opened = []
@@ -4673,6 +4731,55 @@ class TC001Test(unittest.TestCase):
         self.assertEqual(config["observation_seconds"], 60)
         self.assertFalse(report["approval_receipt_consumed"])
         self.assertEqual(report["motion_injection"], "NOT_AUTHORIZED")
+
+    def test_s3_only_receipt_observation_targets_hub_and_rejects_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipt = root / "approval.json"
+            approval = self._write_read_only_observation_approval(receipt)
+            approval.pop("c3")
+            approval["approval_ref"] = tc.S3_PUBLICATION_OBSERVATION_REF
+            approval["approval_scope"] = tc.S3_PUBLICATION_OBSERVATION_SCOPE
+            receipt.write_text(json.dumps(approval))
+            receipt.chmod(0o600)
+            visible = [{"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
+                        "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"}]
+            observed = {"s3": ["CloudSync bounded passive evidence"],
+                        "serial_capture": {"s3": {"bytes_read": 28}}}
+            hardware_calls = []
+
+            def hardware(action, config=None):
+                hardware_calls.append((action, config))
+                return visible if action == "List" else observed
+
+            with patch.object(tc, "STATE", root / "state"), \
+                    patch.object(tc, "powershell", side_effect=hardware):
+                report = tc.Controller().observe_once(
+                    approval_path=receipt, evidence_path=root / "report.json")
+
+            self.assertEqual([action for action, _ in hardware_calls], ["List", "ObserveS3"])
+            self.assertEqual(hardware_calls[1][1], {
+                "s3": {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
+                       "usb_hwid": visible[0]["usb_hwid"]}})
+            self.assertEqual(report["operation"], "S3_ONLY_PASSIVE_OBSERVATION")
+            self.assertEqual(report["devices"], {"s3": {
+                "port": "COM10", "serial_number": "E0:72:A1:D3:8D:34"}})
+            self.assertEqual(report["stages"]["c3_get_state"], "NOT_RUN")
+            self.assertEqual(report["serial_evidence"]["c3"], [])
+            self.assertTrue(report["approval_receipt_consumed"])
+            self.assertTrue(report["serial_open_reset_risk_accepted"])
+            self.assertEqual(report["motion_injection"], "NOT_AUTHORIZED")
+            self.assertFalse(receipt.exists())
+            consumed = list(root.glob("approval.consumed.*.json"))
+            self.assertEqual(len(consumed), 1)
+            self.assertEqual(consumed[0].stat().st_mode & 0o777, 0o600)
+
+            receipt.write_text(json.dumps(approval))
+            receipt.chmod(0o600)
+            with patch.object(tc, "powershell") as hardware:
+                with self.assertRaisesRegex(ValueError, "one_use_observation_approval_already_consumed"):
+                    tc.Controller().observe_once(approval_path=receipt)
+                hardware.assert_not_called()
 
     def _assert_paired_approval_is_one_use_and_60_seconds(self, approval_ref):
         with tempfile.TemporaryDirectory() as directory:

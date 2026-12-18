@@ -88,3 +88,26 @@ local reporting command explains these distinctions without reserving authority.
 The next prerequisite is independent review and adult-owner authorization of
 the S3-only workflow, followed by validated implementation and supervised
 capture. Physical qualification and the deferred Phase 3 decision are unchanged.
+
+## Post-review host-only regression — 2026-12-18
+
+After reconciling independent disposition #12550, added host-only coverage for
+the existing receipt-gated S3 passive observer and corrected its report label
+to identify S3-only scope. The legacy observer remains the only executable
+S3-only route: it requires a current one-use receipt, matches registered COM10,
+consumes before opening, captures passively for at most 60 seconds with
+DTR/RTS low, and issues no command. Focused cases passed 2/2; the full affected
+console and authorization-status suites passed 266/266. No physical interface,
+selector or flash read, reset, event injection, Android check, or policy/receipt
+activation occurred. The console hash changed, so procedure review must be
+refreshed before any eventual physical run.
+
+The protected standing grant/issuer was not implemented because the reviewed
+owner-only issuance trust source remains unavailable: Jira access is read-write
+from this agent context and no independently authenticated owner key/read
+verifier is provisioned. This is separate from #12550's approval to implement
+and validate; the reviewer still withholds activation until owner control,
+selector-derived partition bounds, the complete rejection matrix and refreshed
+source review are satisfied. Phase 2 physical evidence remains NOT_VERIFIED,
+Phase 3 remains DEFER UNTIL LIVE S3 TRACE, and Phase 4 acceptance remains
+unchanged.

@@ -14895,3 +14895,10 @@ remain pending. GS-117 Highest/In Progress.
 - #12550 approves implementation and validation but prohibits activation until independently verified owner control, selector-derived OTA bounds, complete rejection regression and refreshed procedure review are satisfied. Current Jira connector remains read-write; no owner trust key or separated authenticated verifier is provisioned. Caller-provided owner fields or same-user policy files cannot meet reviewed owner-only issuance.
 - Re-ran authorization/console/readback/endpoint host suites: 354/354 PASS. Existing guards pass; no new S3 standing grant/issuer coverage or current physical selector readback is claimed.
 - Next: establish the existing owner-controlled review/read trust source, then complete protected implementation, full positive/negative suite and refreshed review. No device access. Phase 2 NOT_VERIFIED; Phase 3 deferred until live S3 trace; Phase 4 unchanged. GS-117 Highest / In Progress.
+
+### 2026-12-18 — GS-117 post-review S3 host regressions
+
+- Added two host-only tests for existing one-use S3 observation: exact COM10-only target, one serial open, DTR/RTS low, no command writes, receipt consumption and replay rejection before enumeration. Corrected the operation label to `S3_ONLY_PASSIVE_OBSERVATION` when that legacy path is selected.
+- Validation: focused tests 2/2 PASS; `python3 -m unittest test_gs117_tc001_console test_gs117_authorization_status` 266/266 PASS; targeted `git diff --check` PASS.
+- No physical access, selector/flash read, reset, event, Android inspection, standing grant, issuer, policy, or receipt activation. Console procedure fingerprint changed; it must be reviewed before physical use.
+- Remaining external prerequisite: no separated authenticated owner-control/read source or qualified owner key is available to this implementation context. Phase 2 physical qualification remains NOT_VERIFIED; Phase 3 scheduling remains DEFER UNTIL LIVE S3 TRACE; Phase 4 acceptance and original TC-001 FAIL remain unchanged. GS-117 Highest / In Progress.

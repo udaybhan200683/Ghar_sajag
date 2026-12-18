@@ -180,3 +180,20 @@ that trusts caller-provided owner fields or a same-user local file would fail
 the reviewed trust requirement. The next eligible action is to make the
 established owner-controlled review/read trust source available, while preserving
 normal host work. No production policy, private receipt, or device state changed.
+
+### 2026-12-18 — Host regression continuation after #12550
+
+Added two host-only regressions for the maintained legacy one-use S3 passive
+path. The controller fixture verifies that only registered COM10 is passed to
+`ObserveS3`, the receipt is consumed once with mode 0600, no C3 request or motion
+authority is present, and replay is rejected before hardware enumeration. The
+serial-helper fixture verifies one open, DTR/RTS low, no serial write, fixed
+60-second loop bound, and rejection of extra C3 scope before port enumeration.
+The regression exposed and corrected the console's generic operation label for
+S3-only reports. `python3 -m unittest test_gs117_tc001_console
+test_gs117_authorization_status` passed 266/266; the two focused tests passed
+2/2. No protected standing grant, issuer, fingerprint, private policy, or
+receipt was created. The console procedure hash changed, so current procedure
+review remains required before activation. The #12550 owner-control and
+selector-derived-bound conditions remain outstanding; no device access or
+physical qualification is claimed.

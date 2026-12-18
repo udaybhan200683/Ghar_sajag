@@ -1960,6 +1960,8 @@ class Controller:
                         else {**standing_identity, "approval_ref": "GS-D034:standing-registered-observation"})
             report["approval_ref"] = approval["approval_ref"]
             s3_only = approval["approval_ref"] in S3_PASSIVE_OBSERVATION_REFS
+            if s3_only:
+                report["operation"] = "S3_ONLY_PASSIVE_OBSERVATION"
             visible = powershell("List")
             if isinstance(visible, dict):
                 visible = [visible]

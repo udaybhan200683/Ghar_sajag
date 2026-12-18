@@ -151,3 +151,40 @@ sequence reconciliation, physical outage scenarios and all Phase 4 strict
 less-than-10-second installed-APK acceptance obligations remain open. Android
 was not inspected and the restricted Portal status route was not invoked.
 GS-117 stays Highest / In Progress.
+
+## 2026-12-18 — Post-review host-only continuation
+
+Jira #12550 permits implementation and validation but withholds activation.
+The independent reviewer confirms exact S3-only coverage, bounded capture,
+reset-risk acceptance, shared exclusion, revocation and audit requirements.
+Activation still needs independently verified owner control, selector-derived
+OTA bounds, the complete rejection matrix and refreshed procedure review. The
+current Jira connector is read-write and there is no separated authenticated
+owner trust source or qualified owner key; no local receipt or caller-provided
+owner fields were created.
+
+Added host fixtures for the existing legacy one-use `ObserveS3` path. They
+verify exact registered COM10 selection, one open with DTR/RTS low, no serial
+writes, no C3 interface in the request, private one-use consumption, and
+replay rejection before USB enumeration. The test exposed that reports kept the
+generic operation label despite taking the S3-only path; the console now labels
+that report `S3_ONLY_PASSIVE_OBSERVATION`. This changes presentation only and
+does not add standing authority or change the observation guard.
+
+Validation from `code/tests/python`:
+
+- The two new focused regressions: 2/2 PASS.
+- `python3 -m unittest test_gs117_tc001_console test_gs117_authorization_status`:
+  266 tests PASS.
+- Targeted `git diff --check` for the console and test file: PASS.
+
+These are host fixture results. No USB enumeration, COM10 open, selector or
+flash read, physical reset, event injection, Android inspection, receipt
+issuance, or policy activation occurred. The console fingerprint changed for
+the presentation correction, so any eventual physical activation still needs
+current procedure review. Phase 2 physical qualification remains NOT_VERIFIED;
+Phase 3 scheduling remains DEFER UNTIL LIVE S3 TRACE; Phase 4 requirements and
+the original TC-001 failure are unchanged. The exact remaining external
+prerequisite is the established independently authenticated owner-control
+source, after which the protected S3 grant implementation and rejection matrix
+can proceed under #12550.
