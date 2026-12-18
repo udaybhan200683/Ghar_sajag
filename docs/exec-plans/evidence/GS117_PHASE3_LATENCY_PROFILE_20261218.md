@@ -34,7 +34,7 @@ the matching application ACK are 1.17–1.63 seconds. Those are C3-clock
 durations, not UTC timestamps, and the saved reports do not retain boot-bound
 wall-clock correlation for them.
 
-| EventKey sequence | Saved run ID suffix | C3 log NodeRuntime → application ACK | Portal ACK-observation → API observation | ACK observation → backend request dispatch | Dispatch → portal exact-row/API observation |
+| EventKey sequence | Saved run ID suffix | C3 log NodeRuntime → application ACK | Portal ACK-observation → API observation | ACK observation → backend request dispatch | Approx. dispatch timestamp → portal exact-row/API observation |
 |---:|---|---:|---:|---:|---:|
 | 143 | `20261218T050802Z-e52bf17e` | 1.350 s | 46.876 s | 44.024 s | 2.732 s |
 | 230 | `20261218T121507Z-8f128a5e` | 1.490 s | 61.662 s | 57.228 s | 4.346 s |
@@ -78,11 +78,13 @@ application dispatch/request handling, not at a separately instrumented
 PostgreSQL commit-completion timestamp.
 
 In all five reports, the portal observed the exact durable row and the API
-match in the same final backend helper call, 1.414–4.346 seconds after the
-recorded dispatch second. That brackets successful durable transaction and
-API availability by the observation time, but does not provide the exact
-database commit instant. The authenticated API snapshot timestamp in the
-report is within that same final helper call.
+match in the same final backend helper call, approximately 1.4–4.4 seconds
+after the recorded dispatch timestamp. The dispatch value is only precise to
+one second, so these differences have about one-second quantization
+uncertainty. That brackets successful durable transaction and API
+availability by the observation time, but does not provide the exact database
+commit instant. The authenticated API snapshot timestamp in the report is
+within that same final helper call.
 
 The Portal polls the exact backend lookup every two seconds. Across each
 whole wait, saved reports attribute 11.098–19.816 seconds to accumulated exact
@@ -131,6 +133,14 @@ worker scheduling behavior has been changed. A scheduling correction that
 yields to newly admitted durable events between batch submissions changes
 product scheduling behavior and awaits owner approval under the existing
 instruction to approve design changes first.
+
+This turn did not obtain target-side DNS, TCP, TLS, HTTP, CloudSync selection,
+submission, heap, stack-watermark or live queue timings. It did not measure
+PostgreSQL transaction duration independently from Portal polling. The
+existing six-node host recovery case reports 12 backlog events, 10 fresh
+arrivals, two probes and 10 promotions; it is not a throughput or physical
+six-node qualification. The source/test characterization therefore narrows
+the investigation but does not establish a measured production bottleneck.
 
 ## Phase 2 provenance and physical qualification boundary
 
