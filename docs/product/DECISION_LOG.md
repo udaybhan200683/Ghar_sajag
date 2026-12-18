@@ -2127,3 +2127,22 @@ partition/format decision, protected authorization change or release qualificati
 Existing GS-D025 72h WAN-only design target remains; 96h, C3 Hub-off duration,
 workload, retention and reserve values remain proposed/open. Routine qualified
 recovery autonomous; uncertain state fail closed. GS-117 remains active.
+
+### 2026-12-18 — GS-117 CloudSync retry investigation Phase 1 (APPROVED)
+
+Owner approved bounded, exact-event Engineering diagnostics and deterministic
+host characterization of the existing per-event retry eligibility gap
+(GS-117 #12525). The Phase 1 implementation preserves the existing retry
+schedule and does not change scheduling behavior. The historical cause of
+EventKey 850/135 delay remains unproven.
+
+The approved subsequent Phase 2 direction is recorded in the
+[storage/sync contract](../architecture/STORAGE_SYNC_ROUTINE_LEARNING.md). It
+requires authenticated exact-receipt event-delivery recovery under unchanged
+ownership, transient-category eligibility, bounded and paced promotion,
+anti-flapping behavior, per-node fairness, fresh-event progress and an
+authorized bounded probe when all pending events are deferred. The current
+milestone does not authorize that scheduling correction. No numerical
+outage-recovery or backlog-drain target is approved; those targets require
+separate measurement and owner approval. The connected installed-APK limit
+remains strictly below ten seconds.

@@ -14834,3 +14834,12 @@ remain pending. GS-117 Highest/In Progress.
   longitudinal resource qualification and physical TC-001 remain pending.
 - This checkpoint is NOT final FD-06 acceptance.
 - GS-117 remains Highest / In Progress.
+
+### 2026-12-18 — GS-117 CloudSync Phase 1 diagnostics and defect characterization
+
+- Added bounded exact-EventKey selection and submission diagnostics to the maintained CloudSync worker, with Engineering-only ESP32-S3 log output. No Phase 2 retry scheduling change was made.
+- Deterministic actual-worker baseline test reproduced Event A’s original 456,000 ms retry deadline: route restored at 158,000 ms, Event B authenticated COMMITTED at 159,000 ms, Event A remained deferred/durable/uncompleted until its original deadline, then completed exactly once.
+- Worker diagnostics now distinguish no eligible event, per-event deferral, permanent conflict hint, owner/enrollment and request rejection, transport/auth/receipt/backend failures, durable completion failure and authenticated completion. Diagnostic result is fixed-capacity and compile-gated under TEST_ONLY Engineering controls.
+- Host checkpoint, backend commit, P2D/API integration and ASan/UBSan checkpoint validations passed. Canonical S3 Engineering outbox build passed with the 4 MiB outbox, 256 KiB state partition and dual 4 MiB OTA slots. Full command and artifact evidence: [GS-117 CloudSync Phase 1 evidence](../exec-plans/evidence/GS117_CLOUDSYNC_PHASE1_20261218.md).
+- EventKey 850/135 historical delay cause remains unproven. TC-001 remains FAIL; installed APK acceptance and Hub local completion persistence remain open. No hardware was reflashed/reset, the outbox was not cleared, and no new motion event was generated.
+- GS-117 remains Highest / In Progress. Phase 2 direction is approved for a subsequent milestone; its recovery scheduling behavior and outage/backlog targets are not implemented or numerically approved here.

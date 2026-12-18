@@ -390,6 +390,8 @@ gs::DomainEvent event(std::uint64_t sequence) {
     e.occurred_at=100+sequence;e.received_at=e.occurred_at;e.monotonic_ms=sequence*1000;
     return e;
 }
+static_assert(sizeof(gs::hub::CloudWorkerResult) <= 4096U,
+              "bounded CloudSync diagnostics must fit the worker stack budget");
 void checkpoint_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -1493,6 +1495,7 @@ void cloudsync_worker_authority_test() {
     struct Slots final : JournalSlotStore {
         std::array<Bytes, 128> events{}, completions{};
         std::size_t completed{0};
+        bool fail_completion_writes{false};
         bool read(std::size_t i, Bytes& blob, bool& found) override {
             blob = events.at(i); found = !blob.empty(); return true;
         }
@@ -1504,6 +1507,7 @@ void cloudsync_worker_authority_test() {
             blob = completions.at(i); found = !blob.empty(); return true;
         }
         bool write_completion(std::size_t i, const Bytes& blob) override {
+            if (fail_completion_writes) return false;
             if (!completions.at(i).empty()) return false;
             completions[i] = blob; ++completed; return true;
         }
@@ -1524,7 +1528,8 @@ void cloudsync_worker_authority_test() {
     struct Transport final : CloudBackendTransport {
         Authority& authority;
         std::vector<std::string> bodies;
-        enum class Reply { Lost, WrongKey, Committed, ChangeOwner } reply{Reply::Lost};
+        enum class Reply { Lost, WrongKey, AuthenticationFailure, TransientFailure,
+                           Committed, ChangeOwner } reply{Reply::Lost};
         explicit Transport(Authority& source) : authority(source) {}
         BackendCommitReply submit(const BackendCommitRequest& request) override {
             bodies.push_back(request.json_body());
@@ -1534,6 +1539,12 @@ void cloudsync_worker_authority_test() {
                 authority.binding.ownership_epoch++;
                 return {BackendReplyStatus::Committed, request.event.key, true, false};
             }
+            if (reply == Reply::AuthenticationFailure)
+                return {BackendReplyStatus::AuthenticationFailure,
+                        request.event.key, false, false};
+            if (reply == Reply::TransientFailure)
+                return {BackendReplyStatus::TransientFailure,
+                        request.event.key, false, false};
             auto key = request.event.key;
             if (reply == Reply::WrongKey) key.sequence++;
             return {BackendReplyStatus::Committed, key, true, reply == Reply::Committed};
@@ -1568,29 +1579,68 @@ void cloudsync_worker_authority_test() {
     authority.available = true;
     auto blocked = worker.run_once(true, 0);
     require(blocked.refused_original == 1 && transport.bodies.empty() &&
-            !journal.cloud_completed(original.key),
+            !journal.cloud_completed(original.key) && blocked.event_diagnostic_count == 1 &&
+            blocked.event_diagnostics[0].key.str() == original.key.str() &&
+            blocked.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::OriginalOwnershipRejected &&
+            !blocked.event_diagnostics[0].ownership_validated &&
+            !blocked.event_diagnostics[0].submission_attempted,
             "wrong original owner cannot upload or complete retained data");
     authority.owned = true;
     auto first = worker.run_once(true, 0);
     require(first.submitted == 1 && first.completed == 0 &&
-            !journal.cloud_completed(original.key) && slots.completed == 0,
+            !journal.cloud_completed(original.key) && slots.completed == 0 &&
+            first.event_diagnostics[0].key.str() == original.key.str() &&
+            first.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::NetworkOrTransportFailure &&
+            first.event_diagnostics[0].submission_attempted &&
+            !first.event_diagnostics[0].authenticated_receipt &&
+            first.event_diagnostics[0].retry_deadline_ms == 1000,
             "lost HTTP response retains durable original event");
-    require(worker.run_once(true, 999).submitted == 0,
+    const auto deferred = worker.run_once(true, 999);
+    require(deferred.submitted == 0 && deferred.event_diagnostic_count == 1 &&
+            deferred.selection_reason == CloudSelectionReason::DeferredByRetryDeadline &&
+            deferred.event_diagnostics[0].key.str() == original.key.str() &&
+            deferred.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::DeferredRetryDeadline &&
+            deferred.event_diagnostics[0].retry_remaining_ms == 1,
             "bounded retry deadline prevents early resend");
     transport.reply = Transport::Reply::WrongKey;
-    require(worker.run_once(true, 1000).submitted == 1 &&
-            !journal.cloud_completed(original.key),
+    const auto wrong_receipt = worker.run_once(true, 1000);
+    require(wrong_receipt.submitted == 1 && !journal.cloud_completed(original.key) &&
+            wrong_receipt.event_diagnostics[0].key.str() == original.key.str() &&
+            wrong_receipt.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::InvalidOrMismatchedReceipt &&
+            !wrong_receipt.event_diagnostics[0].authenticated_receipt,
             "wrong EventKey cannot complete original event");
     require(transport.bodies.size() == 2 && transport.bodies[0] == transport.bodies[1] &&
             transport.bodies[0].find("\"cloudsync_version\":2") != std::string::npos &&
             transport.bodies[0].find("\"node_enrollment_generation\":9") != std::string::npos,
             "retry preserves original request, time and owner generation");
+    transport.reply = Transport::Reply::AuthenticationFailure;
+    const auto authentication_failure = worker.run_once(true, 6000);
+    require(authentication_failure.submitted == 1 &&
+            authentication_failure.event_diagnostics[0].key.str() == original.key.str() &&
+            authentication_failure.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::AuthenticationFailure &&
+            !authentication_failure.event_diagnostics[0].authenticated_receipt,
+            "authentication failure is identified without accepting a receipt");
+    transport.reply = Transport::Reply::TransientFailure;
+    const auto backend_transient = worker.run_once(true, 36000);
+    require(backend_transient.submitted == 1 &&
+            backend_transient.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::BackendTransientFailure,
+            "backend transient failure has a distinct diagnostic reason");
     transport.reply = Transport::Reply::ChangeOwner;
-    require(worker.run_once(true, 6000).submitted == 1 &&
+    const auto ownership_changed_during_submit = worker.run_once(true, 156000);
+    require(ownership_changed_during_submit.submitted == 1 &&
+            ownership_changed_during_submit.event_diagnostics[0].key.str() == original.key.str() &&
+            ownership_changed_during_submit.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::OriginalOwnershipRejected &&
             !journal.cloud_completed(original.key) && slots.completed == 0 &&
-            worker.run_once(true, 7000).state == CloudWorkerState::AuthorityChanged,
+            worker.run_once(true, 156001).state == CloudWorkerState::AuthorityChanged,
             "ownership transition during a committed response cannot close local event");
-    require(transport.bodies.size() == 3 && transport.bodies[2] == transport.bodies[0],
+    require(transport.bodies.size() == 5 && transport.bodies[4] == transport.bodies[0],
             "uncertain ownership response preserves the exact original request");
 
     // A new trusted installation source may resume only under the original
@@ -1611,16 +1661,212 @@ void cloudsync_worker_authority_test() {
     recovered_transport.reply = Transport::Reply::Committed;
     CloudSyncWorker recovered_worker(rebooted, rebooted_runtime,
                                       recovered_authority, recovered_transport);
-    const auto recovered = recovered_worker.run_once(true, 7001);
+    const auto recovered = recovered_worker.run_once(true, 156002);
     require(recovered.submitted == 1 && recovered.completed == 1 &&
             slots.completed == 1 && rebooted.cloud_completed(original.key) &&
-            recovered_transport.bodies[0] == transport.bodies[0],
+            recovered_transport.bodies[0] == transport.bodies[0] &&
+            recovered.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::AuthenticatedCompletion &&
+            recovered.event_diagnostics[0].authenticated_receipt,
             "authenticated duplicate COMMITTED durably retires exact event after reboot");
     HubJournal final_boot(128);
     require(final_boot.attach_persistence(crypto, slots, key) &&
             final_boot.cloud_completed(original.key) && slots.completed == 1,
             "completion survives another reboot without duplicate local effect");
+
+    const auto no_pending = recovered_worker.run_once(true, 156003);
+    require(no_pending.state == CloudWorkerState::Ready && no_pending.submitted == 0 &&
+            no_pending.selection_reason == CloudSelectionReason::NoEligiblePendingEvent &&
+            no_pending.pending_examined == 0 && no_pending.event_diagnostic_count == 0,
+            "empty selector result is distinct from a deferred pending EventKey");
+
+    const auto construction_rejected = event(2);
+    require(rebooted.commit(construction_rejected) == CommitResult::Stored,
+            "request-construction rejection fixture is durably pending");
+    recovered_authority.original_key = construction_rejected.key.str();
+    const auto rejected_request = recovered_worker.run_once(true, 156004);
+    require(rejected_request.state == CloudWorkerState::Ready &&
+            rejected_request.submitted == 0 && rejected_request.refused_original == 1 &&
+            rejected_request.event_diagnostic_count == 1 &&
+            rejected_request.event_diagnostics[0].key.str() == construction_rejected.key.str() &&
+            rejected_request.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::RequestConstructionRejected &&
+            rejected_request.event_diagnostics[0].ownership_validated &&
+            !rejected_request.event_diagnostics[0].enrollment_validated &&
+            !rejected_request.event_diagnostics[0].submission_attempted,
+            "request construction rejection identifies the original EventKey before I/O");
+
+    require(restored.prepare_identity(construction_rejected, 2, {}, &owner) &&
+            restored.confirm_event_publication(2) &&
+            restored.save_checkpoint(gs::security::Bytes{0x02}, 2),
+            "request-construction fixture receives original enrollment provenance");
+    recovered_transport.reply = Transport::Reply::Committed;
+    slots.fail_completion_writes = true;
+    const auto completion_failure = recovered_worker.run_once(true, 156005);
+    require(completion_failure.state == CloudWorkerState::StorageFault &&
+            completion_failure.submitted == 1 && completion_failure.completed == 0 &&
+            completion_failure.event_diagnostic_count == 1 &&
+            completion_failure.event_diagnostics[0].key.str() == construction_rejected.key.str() &&
+            completion_failure.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::DurableCompletionFailure &&
+            completion_failure.event_diagnostics[0].authenticated_receipt &&
+            completion_failure.event_diagnostics[0].submission_attempted &&
+            !rebooted.cloud_completed(construction_rejected.key) && slots.completed == 1,
+            "authenticated receipt with failed local completion persistence stays pending");
     std::cout << "GS148-CLOUD-WORKER-001 PASS\n";
+}
+
+void cloudsync_retry_deadline_baseline_characterization_test() {
+    using namespace gs::hub;
+    using namespace gs::hub::storage;
+    struct Slots final : JournalSlotStore {
+        std::array<Bytes, 128> events{}, completions{};
+        std::size_t completion_writes{0};
+        bool read(std::size_t index, Bytes& blob, bool& found) override {
+            blob = events.at(index); found = !blob.empty(); return true;
+        }
+        bool write(std::size_t index, const Bytes& blob) override {
+            if (!events.at(index).empty()) return false;
+            events[index] = blob; return true;
+        }
+        bool read_completion(std::size_t index, Bytes& blob, bool& found) override {
+            blob = completions.at(index); found = !blob.empty(); return true;
+        }
+        bool write_completion(std::size_t index, const Bytes& blob) override {
+            if (!completions.at(index).empty()) return false;
+            completions[index] = blob; ++completion_writes; return true;
+        }
+    } slots;
+    struct Authority final : CloudAuthoritySource {
+        CloudAuthorityBinding binding{"home-1", "hub-1", 3};
+        std::set<std::string> owned_keys;
+        bool available{true};
+        bool current_binding(CloudAuthorityBinding& output) override {
+            if (!available) return false;
+            output = binding;
+            return true;
+        }
+        bool original_event_owned(const gs::DomainEvent& item,
+                                  const CloudAuthorityBinding& requested) override {
+            return requested == binding && owned_keys.count(item.key.str()) != 0;
+        }
+    } authority;
+    struct Transport final : CloudBackendTransport {
+        std::size_t event_a_failures{0};
+        std::vector<gs::EventKey> submitted_keys;
+        BackendCommitReply submit(const BackendCommitRequest& request) override {
+            submitted_keys.push_back(request.event.key);
+            if (request.event.key.sequence == 1 && event_a_failures < 5) {
+                ++event_a_failures;
+                return {BackendReplyStatus::NetworkFailure, request.event.key, false, false};
+            }
+            return {BackendReplyStatus::Committed, request.event.key, true, false};
+        }
+    } transport;
+
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    StateFiles files;
+    RuntimeStateStore state(files, crypto, key);
+    require(state.recover(0), "baseline identity ledger starts clean");
+    const auto event_a = event(1);
+    const auto event_b = event(2);
+    IdentityOwnerEvidence owner;
+    owner.enrollment_slot = 2;
+    owner.enrollment_generation = 9;
+    owner.binding_digest[0] = 0x73;
+    require(state.prepare_identity(event_a, 1, {}, &owner) &&
+            state.confirm_event_publication(1) &&
+            state.save_checkpoint(gs::security::Bytes{0x01}, 1),
+            "Event A original owner provenance is durable");
+    authority.owned_keys.insert(event_a.key.str());
+
+    HubJournal journal(128);
+    require(journal.attach_persistence(crypto, slots, key) &&
+            journal.commit(event_a) == CommitResult::Stored,
+            "Event A is durably admitted before retry characterization");
+    HubRuntime runtime;
+    runtime.bind_runtime_state(state);
+    CloudSyncWorker worker(journal, runtime, authority, transport);
+
+    const std::array<gs::Milliseconds, 5> failure_times{0, 1000, 6000, 36000, 156000};
+    const std::array<gs::Milliseconds, 5> expected_deadlines{1000, 6000, 36000, 156000, 456000};
+    for (std::size_t index = 0; index < failure_times.size(); ++index) {
+        const auto failed = worker.run_once(true, failure_times[index], 4, false);
+        require(failed.state == CloudWorkerState::Ready && failed.submitted == 1 &&
+                failed.event_diagnostic_count == 1 &&
+                failed.event_diagnostics[0].reason ==
+                    CloudEventDiagnosticReason::NetworkOrTransportFailure &&
+                failed.event_diagnostics[0].key.str() == event_a.key.str() &&
+                failed.event_diagnostics[0].submission_attempted &&
+                failed.event_diagnostics[0].retry_deadline_ms == expected_deadlines[index],
+                "worker records exact Event A transport failure and retry deadline");
+    }
+    require(transport.event_a_failures == 5 && !journal.cloud_completed(event_a.key) &&
+            journal.pending_cloud(4).size() == 1,
+            "five failures leave Event A durable and uncompleted");
+
+    const auto disconnected = worker.run_once(false, 157000, 4, false);
+    require(disconnected.state == CloudWorkerState::Offline,
+            "local disconnect is reported using the actual worker state");
+    const auto restored_without_candidate = worker.run_once(true, 158000, 4, false);
+    require(restored_without_candidate.state == CloudWorkerState::Ready &&
+            restored_without_candidate.submitted == 0 &&
+            restored_without_candidate.selection_reason ==
+                CloudSelectionReason::DeferredByRetryDeadline &&
+            restored_without_candidate.event_diagnostic_count == 1 &&
+            restored_without_candidate.event_diagnostics[0].key.str() == event_a.key.str() &&
+            restored_without_candidate.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::DeferredRetryDeadline &&
+            restored_without_candidate.event_diagnostics[0].retry_failure_count == 4 &&
+            restored_without_candidate.event_diagnostics[0].retry_deadline_ms == 456000 &&
+            restored_without_candidate.event_diagnostics[0].retry_remaining_ms == 298000,
+            "restored local route leaves Event A deferred at its per-event deadline");
+
+    require(state.prepare_identity(event_b, 2, {}, &owner) &&
+            state.confirm_event_publication(2) &&
+            state.save_checkpoint(gs::security::Bytes{0x02}, 2),
+            "Event B original owner provenance is durable at admission");
+    authority.owned_keys.insert(event_b.key.str());
+    require(journal.commit(event_b) == CommitResult::Stored,
+            "Event B is durably admitted after local connectivity restoration");
+    const auto event_b_delivery = worker.run_once(true, 159000, 4, false);
+    require(event_b_delivery.state == CloudWorkerState::Ready &&
+            event_b_delivery.submitted == 1 && event_b_delivery.completed == 1 &&
+            event_b_delivery.event_diagnostic_count == 2 &&
+            event_b_delivery.event_diagnostics[0].key.str() == event_a.key.str() &&
+            event_b_delivery.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::DeferredRetryDeadline &&
+            event_b_delivery.event_diagnostics[1].key.str() == event_b.key.str() &&
+            event_b_delivery.event_diagnostics[1].reason ==
+                CloudEventDiagnosticReason::AuthenticatedCompletion &&
+            event_b_delivery.event_diagnostics[1].authenticated_receipt &&
+            journal.cloud_completed(event_b.key) && !journal.cloud_completed(event_a.key) &&
+            slots.completion_writes == 1,
+            "verified Event B delivery does not advance Event A retry eligibility");
+    require(event_b_delivery.event_diagnostics[0].retry_deadline_ms == 456000 &&
+            transport.submitted_keys.back().str() == event_b.key.str(),
+            "the successful request and deferred diagnostic retain exact original keys");
+
+    const auto before_deadline = worker.run_once(true, 455999, 4, false);
+    require(before_deadline.submitted == 0 && !journal.cloud_completed(event_a.key),
+            "Event A remains deferred one millisecond before its original deadline");
+    const auto recovered = worker.run_once(true, 456000, 4, false);
+    require(recovered.submitted == 1 && recovered.completed == 1 &&
+            recovered.event_diagnostic_count == 1 &&
+            recovered.event_diagnostics[0].key.str() == event_a.key.str() &&
+            recovered.event_diagnostics[0].reason ==
+                CloudEventDiagnosticReason::AuthenticatedCompletion &&
+            recovered.event_diagnostics[0].authenticated_receipt &&
+            journal.cloud_completed(event_a.key) && slots.completion_writes == 2,
+            "Event A completes on its ordinary deadline with one durable completion");
+    const auto after_completion = worker.run_once(true, 456001, 4, false);
+    require(after_completion.submitted == 0 &&
+            after_completion.selection_reason == CloudSelectionReason::NoEligiblePendingEvent &&
+            slots.completion_writes == 2 && transport.submitted_keys.size() == 7,
+            "completed EventKeys cause no duplicate submission or completion write");
+    std::cout << "BASELINE DEFECT CHARACTERIZATION PASS: retry_deadline=456000ms "
+                 "Event_B_verified_at=159000ms Event_A_remained_deferred\n";
 }
 #endif
 
@@ -3298,6 +3544,7 @@ int main(int argc, char** argv) {
         }
         if (argc == 2 && std::string(argv[1]) == "--cloud-worker") {
             cloudsync_worker_authority_test();
+            cloudsync_retry_deadline_baseline_characterization_test();
             return 0;
         }
 #endif
@@ -3336,6 +3583,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         concurrent_identity_publication_test();
 #ifndef GS148_OLD_READER
         cloudsync_worker_authority_test();
+        cloudsync_retry_deadline_baseline_characterization_test();
 #endif
         runtime_identity_compaction_and_replay_test();
         identity_generation_filesystem_test();

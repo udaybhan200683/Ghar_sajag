@@ -755,6 +755,39 @@ crash-consistent selection or a justified compatible extension, verify before
 admission. Snapshot overlaps, missing/ambiguous authority and conflicts stay closed.
 No new protected authority, production GC, partition or C3/Portal redesign.
 
+### 2026-12-18 — CloudSync retry recovery investigation, Phase 1
+
+Owner-approved Phase 1 (#12525) characterizes the bounded per-event retry gap
+and adds exact-event Engineering diagnostics. The current worker can be Ready
+from local route and authority checks while event HTTPS has not succeeded.
+Connectivity restoration resets global retry state, while the existing selector
+continues to enforce each event's retry deadline. Local route, configuration
+success, or Wi-Fi state is not authenticated event-delivery recovery evidence.
+The incident's historical cause remains unproven.
+
+Approved direction for a subsequent Phase 2 correction is verified
+authenticated event-delivery recovery under unchanged ownership. HTTP 200/201
+alone is insufficient. Mismatched EventKeys, invalid receipts, changed
+ownership, and authentication/security failures cannot accelerate retries.
+Eligible transient failures may be accelerated by category while preserving
+permanent conflicts, security restrictions and failure counters. The design
+must account for eviction of bounded permanent-error hints, use bounded
+recovery generations and per-event promotion, pace attempts across passes and
+generations, protect against network flapping, preserve minimum per-node
+fairness and fresh-event progress, and permit a bounded authorized probe when
+all pending events are deferred. Existing urgent Call Family priority remains.
+No added threads, scheduler framework, protocol redesign or outbox replacement
+is approved.
+
+Phase 2 regression coverage is expected to include six simulated C3 nodes,
+uneven and simultaneous backlogs, urgent events, backend outage with Wi-Fi
+available, all-deferred events, network flapping, authentication failures,
+permanent conflicts, lost receipts, ownership transfer, storage faults,
+backlog draining and repeated recovery resource stability. Outage recovery and
+backlog-drain targets require separate measured approval. The existing
+connected-event limit remains strictly below ten seconds from C3 NodeRuntime
+creation to automatic installed Android display.
+
 ### FD-07 — Immutable semantic events and battery-first processing (GS-147/GS-148)
 
 Persist original EventKey, immutable payload/approved semantic summary, time and

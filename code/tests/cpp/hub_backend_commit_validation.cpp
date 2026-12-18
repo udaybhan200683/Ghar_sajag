@@ -139,8 +139,19 @@ int main(int argc, char** argv) {
             require(cloud.handle_backend_reply(a.key, reply(a.key, BackendReplyStatus::NetworkFailure, false), 0) ==
                     BackendReceiptResult::RetryScheduled, "lost response remains pending");
             require(slots.completion_writes == 0, "network retry wrote NVS");
-            require(cloud.next_batch(1, 16).size() == 1 &&
-                    cloud.next_batch(1, 16).front().key.str() == b.key.str(),
+            const auto eligible_after_retry_failure = cloud.next_batch(1, 16);
+            const auto selection_after_retry_failure = cloud.selection_diagnostics();
+            require(eligible_after_retry_failure.size() == 1 &&
+                    eligible_after_retry_failure.front().key.str() == b.key.str() &&
+                    selection_after_retry_failure.reason ==
+                        gs::hub::CloudSelectionReason::EligibleBatch &&
+                    selection_after_retry_failure.pending_examined == 2 &&
+                    selection_after_retry_failure.retry_deferred == 1 &&
+                    selection_after_retry_failure.eligible == 1 &&
+                    selection_after_retry_failure.representative_deferred &&
+                    selection_after_retry_failure.representative_deferred->key.str() ==
+                        a.key.str() &&
+                    selection_after_retry_failure.representative_deferred->retry_deadline_ms == 1000,
                     "failed Node does not starve other Node");
             require(cloud.handle_backend_reply(b.key, reply(b.key, BackendReplyStatus::Committed), 1) ==
                     BackendReceiptResult::Completed, "second Node committed");
@@ -204,7 +215,17 @@ int main(int argc, char** argv) {
             require(cloud.handle_backend_reply(a.key, reply(a.key, BackendReplyStatus::Conflict), 0) ==
                     BackendReceiptResult::PermanentError && !hub.cloud_completed(a.key),
                     "conflict never completes");
-            require(cloud.next_batch(0, 16).size() == 1, "conflict does not starve second Node");
+            const auto after_conflict = cloud.next_batch(0, 16);
+            const auto conflict_selection = cloud.selection_diagnostics();
+            require(after_conflict.size() == 1 &&
+                    after_conflict.front().key.str() == b.key.str() &&
+                    conflict_selection.permanent_conflict_hints == 1 &&
+                    conflict_selection.representative_permanent_conflict &&
+                    conflict_selection.representative_permanent_conflict->key.str() ==
+                        a.key.str() &&
+                    conflict_selection.representative_permanent_conflict->reason ==
+                        gs::hub::CloudEventDiagnosticReason::PermanentConflictHint,
+                    "permanent conflict hint is identified without starving the other Node");
             require(cloud.handle_backend_reply(b.key,
                     reply(b.key, BackendReplyStatus::Committed, false), 1) ==
                     BackendReceiptResult::RetryScheduled && failed.completion_writes == 0,

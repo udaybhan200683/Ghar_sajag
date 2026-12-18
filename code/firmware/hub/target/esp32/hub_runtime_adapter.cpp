@@ -509,8 +509,55 @@ bool cloud_route_available() {
         address.ip.addr != 0 && address.gw.addr != 0;
 }
 
+const char* cloud_selection_reason_name(gs::hub::CloudSelectionReason reason) {
+    using gs::hub::CloudSelectionReason;
+    switch (reason) {
+        case CloudSelectionReason::NotEvaluated: return "not_evaluated";
+        case CloudSelectionReason::EligibleBatch: return "eligible_batch";
+        case CloudSelectionReason::NoEligiblePendingEvent: return "no_eligible_pending";
+        case CloudSelectionReason::DeferredByRetryDeadline: return "retry_deadline_deferred";
+        case CloudSelectionReason::PermanentConflictSchedulingHint: return "permanent_conflict_hint";
+        case CloudSelectionReason::Disconnected: return "disconnected";
+        case CloudSelectionReason::GlobalRetryBackoff: return "global_retry_backoff";
+        case CloudSelectionReason::StorageFault: return "storage_fault";
+    }
+    return "unknown";
+}
+
+const char* cloud_worker_state_name(gs::hub::CloudWorkerState state) {
+    using gs::hub::CloudWorkerState;
+    switch (state) {
+        case CloudWorkerState::Offline: return "offline";
+        case CloudWorkerState::AuthorityUnavailable: return "authority_unavailable";
+        case CloudWorkerState::AuthorityChanged: return "authority_changed";
+        case CloudWorkerState::Ready: return "ready";
+        case CloudWorkerState::StorageFault: return "storage_fault";
+    }
+    return "unknown";
+}
+
+const char* cloud_event_reason_name(gs::hub::CloudEventDiagnosticReason reason) {
+    using gs::hub::CloudEventDiagnosticReason;
+    switch (reason) {
+        case CloudEventDiagnosticReason::DeferredRetryDeadline: return "retry_deadline_deferred";
+        case CloudEventDiagnosticReason::PermanentConflictHint: return "permanent_conflict_hint";
+        case CloudEventDiagnosticReason::OriginalOwnershipRejected: return "original_owner_rejected";
+        case CloudEventDiagnosticReason::RequestConstructionRejected: return "request_construction_rejected";
+        case CloudEventDiagnosticReason::NetworkOrTransportFailure: return "network_transport_failure";
+        case CloudEventDiagnosticReason::AuthenticationFailure: return "authentication_failure";
+        case CloudEventDiagnosticReason::InvalidOrMismatchedReceipt: return "invalid_or_mismatched_receipt";
+        case CloudEventDiagnosticReason::BackendTransientFailure: return "backend_transient_failure";
+        case CloudEventDiagnosticReason::DurableCompletionFailure: return "durable_completion_failure";
+        case CloudEventDiagnosticReason::AuthenticatedCompletion: return "authenticated_completion";
+    }
+    return "unknown";
+}
+
 void run_cloud_node_health(CloudSyncTaskContext& context) {
     if (context.worker == nullptr) return;
+    bool emitted_cloud_event_diagnostic = false;
+    Milliseconds last_cloud_event_diagnostic_ms = 0;
+    std::size_t cloud_event_diagnostic_cursor = 0;
     while(!context.stop.requested.load(std::memory_order_acquire)) {
         const auto now_ms = static_cast<Milliseconds>(esp_timer_get_time() / 1000);
         const bool route_available = cloud_route_available();
@@ -519,12 +566,48 @@ void run_cloud_node_health(CloudSyncTaskContext& context) {
         // after the durable event batch has had its turn.
         const auto events = context.worker->run_once(route_available, now_ms, 4, false);
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
-        ESP_LOGI(kTag, "TEST_ONLY CloudSync state=%u submitted=%u completed=%u refused_original=%u selection_ms=%lld submission_ms=%lld elapsed_ms=%lld",
-                 static_cast<unsigned>(events.state), static_cast<unsigned>(events.submitted),
+        ESP_LOGI(kTag, "TEST_ONLY CloudSync state=%s select=%s pending_examined=%u eligible=%u deferred=%u conflict_hint=%u submitted=%u completed=%u refused_original=%u selection_ms=%lld submission_ms=%lld elapsed_ms=%lld",
+                 cloud_worker_state_name(events.state),
+                 cloud_selection_reason_name(events.selection_reason),
+                 static_cast<unsigned>(events.pending_examined),
+                 static_cast<unsigned>(events.eligible),
+                 static_cast<unsigned>(events.retry_deferred),
+                 static_cast<unsigned>(events.permanent_conflict_hints),
+                 static_cast<unsigned>(events.submitted),
                  static_cast<unsigned>(events.completed), static_cast<unsigned>(events.refused_original),
                  static_cast<long long>(events.selection_ms),
                  static_cast<long long>(events.submission_ms),
                  static_cast<long long>(esp_timer_get_time() / 1000 - now_ms));
+        if (events.event_diagnostic_count != 0 &&
+            (!emitted_cloud_event_diagnostic ||
+             (now_ms >= last_cloud_event_diagnostic_ms &&
+              now_ms - last_cloud_event_diagnostic_ms >= 30000))) {
+            const auto diagnostic_index = cloud_event_diagnostic_cursor %
+                events.event_diagnostic_count;
+            const auto& diagnostic = events.event_diagnostics[diagnostic_index];
+            ESP_LOGI(kTag, "TEST_ONLY CloudSyncEvent boot=%08x fw=%s reason=%s device=%s node=%s session=%llu sequence=%llu event_mono_ms=%lld retry_failures=%u retry_deadline_ms=%lld retry_remaining_ms=%lld attempted=%u authenticated_receipt=%u owner_valid=%u enrollment_valid=%u select_ms=%lld submit_ms=%lld",
+                     static_cast<unsigned>(g_gs117_diagnostic_boot_id),
+                     esp_app_get_description()->version,
+                     cloud_event_reason_name(diagnostic.reason),
+                     diagnostic.key.physical_device_id.c_str(),
+                     diagnostic.key.source_id.c_str(),
+                     static_cast<unsigned long long>(diagnostic.key.session_id),
+                     static_cast<unsigned long long>(diagnostic.key.sequence),
+                     static_cast<long long>(diagnostic.event_monotonic_ms),
+                     static_cast<unsigned>(diagnostic.retry_failure_count),
+                     static_cast<long long>(diagnostic.retry_deadline_ms),
+                     static_cast<long long>(diagnostic.retry_remaining_ms),
+                     static_cast<unsigned>(diagnostic.submission_attempted),
+                     static_cast<unsigned>(diagnostic.authenticated_receipt),
+                     static_cast<unsigned>(diagnostic.ownership_validated),
+                     static_cast<unsigned>(diagnostic.enrollment_validated),
+                     static_cast<long long>(diagnostic.selection_ms),
+                     static_cast<long long>(diagnostic.submission_ms));
+            cloud_event_diagnostic_cursor = (diagnostic_index + 1U) %
+                events.event_diagnostic_count;
+            last_cloud_event_diagnostic_ms = now_ms;
+            emitted_cloud_event_diagnostic = true;
+        }
 #endif
         if (events.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Cloud event worker stopped after Hub/Home/epoch authority change");

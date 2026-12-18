@@ -13,6 +13,7 @@
 #include "storage/journal.hpp"
 #include "gs/rules.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -70,6 +71,55 @@ struct NodeHealthReply {
     NodeHealthReplyStatus status{NodeHealthReplyStatus::InvalidResponse};
 };
 enum class BackendReceiptResult { Completed, RetryScheduled, PermanentError, StorageFault };
+
+enum class CloudEventDiagnosticReason : std::uint8_t {
+    DeferredRetryDeadline,
+    PermanentConflictHint,
+    OriginalOwnershipRejected,
+    RequestConstructionRejected,
+    NetworkOrTransportFailure,
+    AuthenticationFailure,
+    InvalidOrMismatchedReceipt,
+    BackendTransientFailure,
+    DurableCompletionFailure,
+    AuthenticatedCompletion
+};
+
+struct CloudEventDiagnostic {
+    EventKey key;
+    CloudEventDiagnosticReason reason{CloudEventDiagnosticReason::InvalidOrMismatchedReceipt};
+    std::size_t retry_failure_count{0};
+    Milliseconds retry_deadline_ms{0};
+    Milliseconds retry_remaining_ms{0};
+    Milliseconds event_monotonic_ms{0};
+    Milliseconds selection_ms{0};
+    Milliseconds submission_ms{0};
+    bool submission_attempted{false};
+    bool authenticated_receipt{false};
+    bool ownership_validated{false};
+    bool enrollment_validated{false};
+};
+
+enum class CloudSelectionReason : std::uint8_t {
+    NotEvaluated,
+    EligibleBatch,
+    NoEligiblePendingEvent,
+    DeferredByRetryDeadline,
+    PermanentConflictSchedulingHint,
+    Disconnected,
+    GlobalRetryBackoff,
+    StorageFault
+};
+
+struct CloudSelectionDiagnostics {
+    CloudSelectionReason reason{CloudSelectionReason::NotEvaluated};
+    std::size_t pending_examined{0};
+    std::size_t eligible{0};
+    std::size_t retry_deferred{0};
+    std::size_t permanent_conflict_hints{0};
+    std::optional<CloudEventDiagnostic> representative_deferred;
+    std::optional<CloudEventDiagnostic> representative_permanent_conflict;
+};
 
 class CloudBackendTransport {
 public:
@@ -135,6 +185,9 @@ public:
     BackendReceiptResult handle_backend_reply(const EventKey& requested,
                                                const BackendCommitReply& reply,
                                                Milliseconds now_ms);
+    CloudSelectionDiagnostics selection_diagnostics() const { return selection_diagnostics_; }
+    std::size_t retry_failure_count(const EventKey& key) const;
+    Milliseconds retry_deadline(const EventKey& key) const;
     std::size_t drive_batch(CloudBackendTransport& transport, const std::string& home_id,
                             Milliseconds now_ms, std::size_t limit = 16);
     void record_failure(Milliseconds now_ms);
@@ -151,6 +204,7 @@ private:
     std::map<std::string, Milliseconds> event_retry_after_;
     std::map<std::string, std::size_t> event_failures_;
     std::set<std::string> permanent_errors_;
+    CloudSelectionDiagnostics selection_diagnostics_;
 };
 
 // Only a trusted installation/credential owner may supply this capability.
@@ -264,6 +318,13 @@ struct CloudWorkerResult {
     std::size_t node_health_accepted{0};
     Milliseconds selection_ms{0};
     Milliseconds submission_ms{0};
+    CloudSelectionReason selection_reason{CloudSelectionReason::NotEvaluated};
+    std::size_t pending_examined{0};
+    std::size_t eligible{0};
+    std::size_t retry_deferred{0};
+    std::size_t permanent_conflict_hints{0};
+    std::array<CloudEventDiagnostic, CloudSync::kMaximumBatch + 2> event_diagnostics{};
+    std::size_t event_diagnostic_count{0};
 };
 
 // Call only from a separately owned, bounded network worker, never the ESP-NOW

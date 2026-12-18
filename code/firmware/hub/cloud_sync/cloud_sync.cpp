@@ -374,8 +374,20 @@ void CloudSync::set_connected(bool connected, Milliseconds now_ms) {
 
 std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t limit) {
     GS_TRACE(gs::log::Category::Hub, "H08", "next_batch.enter", "-");
-    if (!connected_ || journal_.storage_fault() || now_ms < retry_after_ms_ || limit == 0)
+    selection_diagnostics_ = {};
+    if (journal_.storage_fault()) {
+        selection_diagnostics_.reason = CloudSelectionReason::StorageFault;
         return {};
+    }
+    if (!connected_) {
+        selection_diagnostics_.reason = CloudSelectionReason::Disconnected;
+        return {};
+    }
+    if (now_ms < retry_after_ms_) {
+        selection_diagnostics_.reason = CloudSelectionReason::GlobalRetryBackoff;
+        return {};
+    }
+    if (limit == 0) return {};
 
     limit = std::min(limit, kMaximumBatch);
     // Scan durable storage without materializing the complete backlog. Keep
@@ -393,11 +405,37 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
     const auto select = [](void* opaque, const DomainEvent& event) -> bool {
         auto& state = *static_cast<BatchContext*>(opaque);
         if (state.sync->journal_.cloud_completed(event.key)) return true;
+        ++state.sync->selection_diagnostics_.pending_examined;
         const auto id = event.key.str();
         const auto retry = state.sync->event_retry_after_.find(id);
-        if (state.sync->permanent_errors_.count(id) != 0 ||
-            (retry != state.sync->event_retry_after_.end() &&
-             state.now_ms < retry->second)) return true;
+        if (state.sync->permanent_errors_.count(id) != 0) {
+            ++state.sync->selection_diagnostics_.permanent_conflict_hints;
+            if (!state.sync->selection_diagnostics_.representative_permanent_conflict) {
+                CloudEventDiagnostic diagnostic;
+                diagnostic.key = event.key;
+                diagnostic.event_monotonic_ms = event.monotonic_ms;
+                diagnostic.reason = CloudEventDiagnosticReason::PermanentConflictHint;
+                state.sync->selection_diagnostics_.representative_permanent_conflict =
+                    std::move(diagnostic);
+            }
+            return true;
+        }
+        if (retry != state.sync->event_retry_after_.end() && state.now_ms < retry->second) {
+            ++state.sync->selection_diagnostics_.retry_deferred;
+            if (!state.sync->selection_diagnostics_.representative_deferred) {
+                CloudEventDiagnostic diagnostic;
+                diagnostic.key = event.key;
+                diagnostic.event_monotonic_ms = event.monotonic_ms;
+                diagnostic.reason = CloudEventDiagnosticReason::DeferredRetryDeadline;
+                diagnostic.retry_failure_count = state.sync->retry_failure_count(event.key);
+                diagnostic.retry_deadline_ms = retry->second;
+                diagnostic.retry_remaining_ms = retry->second - state.now_ms;
+                state.sync->selection_diagnostics_.representative_deferred =
+                    std::move(diagnostic);
+            }
+            return true;
+        }
+        ++state.sync->selection_diagnostics_.eligible;
 
         auto& selected = *state.batch;
         const auto position = std::find_if(selected.begin(), selected.end(),
@@ -410,8 +448,29 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
         selected.insert(selected.begin() + index, event);
         return true;
     };
-    if (!journal_.for_each_pending(select, &context)) return {};
+    if (!journal_.for_each_pending(select, &context)) {
+        selection_diagnostics_.reason = CloudSelectionReason::StorageFault;
+        return {};
+    }
+    if (!batch.empty())
+        selection_diagnostics_.reason = CloudSelectionReason::EligibleBatch;
+    else if (selection_diagnostics_.retry_deferred != 0)
+        selection_diagnostics_.reason = CloudSelectionReason::DeferredByRetryDeadline;
+    else if (selection_diagnostics_.permanent_conflict_hints != 0)
+        selection_diagnostics_.reason = CloudSelectionReason::PermanentConflictSchedulingHint;
+    else
+        selection_diagnostics_.reason = CloudSelectionReason::NoEligiblePendingEvent;
     return batch;
+}
+
+std::size_t CloudSync::retry_failure_count(const EventKey& key) const {
+    const auto found = event_failures_.find(key.str());
+    return found == event_failures_.end() ? 0 : found->second;
+}
+
+Milliseconds CloudSync::retry_deadline(const EventKey& key) const {
+    const auto found = event_retry_after_.find(key.str());
+    return found == event_retry_after_.end() ? 0 : found->second;
 }
 
 std::optional<BackendCommitRequest> CloudSync::request_for(const std::string& home_id,
@@ -526,11 +585,13 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
     CloudWorkerResult result;
     if (journal_.storage_fault()) {
         result.state = CloudWorkerState::StorageFault;
+        result.selection_reason = CloudSelectionReason::StorageFault;
         return result;
     }
     if (!network_ready) {
         sync_.set_connected(false, now_ms);
         result.state = CloudWorkerState::Offline;
+        result.selection_reason = CloudSelectionReason::Disconnected;
         return result;
     }
     CloudAuthorityBinding binding;
@@ -553,34 +614,75 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
     const auto batch = sync_.next_batch(now_ms, limit);
     result.selection_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         Clock::now() - selection_started).count();
+    const auto selection = sync_.selection_diagnostics();
+    result.selection_reason = selection.reason;
+    result.pending_examined = selection.pending_examined;
+    result.eligible = selection.eligible;
+    result.retry_deferred = selection.retry_deferred;
+    result.permanent_conflict_hints = selection.permanent_conflict_hints;
+    if (selection.representative_deferred &&
+        result.event_diagnostic_count < result.event_diagnostics.size()) {
+        auto diagnostic = *selection.representative_deferred;
+        diagnostic.selection_ms = result.selection_ms;
+        result.event_diagnostics[result.event_diagnostic_count++] = std::move(diagnostic);
+    }
+    if (selection.representative_permanent_conflict &&
+        result.event_diagnostic_count < result.event_diagnostics.size()) {
+        auto diagnostic = *selection.representative_permanent_conflict;
+        diagnostic.selection_ms = result.selection_ms;
+        result.event_diagnostics[result.event_diagnostic_count++] = std::move(diagnostic);
+    }
     for (const auto& event : batch) {
+        if (result.event_diagnostic_count >= result.event_diagnostics.size()) break;
+        auto& diagnostic = result.event_diagnostics[result.event_diagnostic_count++];
+        diagnostic.key = event.key;
+        diagnostic.event_monotonic_ms = event.monotonic_ms;
+        diagnostic.selection_ms = result.selection_ms;
         if (!same_authority(binding)) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
+            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
             break;
         }
         if (!authority_.original_event_owned(event, binding)) {
             ++result.refused_original;
+            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+            diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
+            diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
+            diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
+                ? diagnostic.retry_deadline_ms - now_ms : 0;
             continue;
         }
+        diagnostic.ownership_validated = true;
         const auto request = sync_.request_for(binding.home_id, event);
         if (!request || request->cloudsync_version != 2 ||
             request->node_enrollment_generation == 0) {
             ++result.refused_original;
+            diagnostic.reason = CloudEventDiagnosticReason::RequestConstructionRejected;
+            diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
+            diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
+            diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
+                ? diagnostic.retry_deadline_ms - now_ms : 0;
             continue;
         }
+        diagnostic.enrollment_validated = true;
         // Recheck immediately before I/O. Backend current-epoch policy is the
         // final authority if ownership changes after this snapshot.
-        if (!same_authority(binding) ||
-            !authority_.original_event_owned(event, binding)) {
+        const bool authority_matches = same_authority(binding);
+        const bool original_owner_matches = authority_matches &&
+            authority_.original_event_owned(event, binding);
+        if (!original_owner_matches) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
+            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
             break;
         }
         const auto submission_started = Clock::now();
         const auto reply = transport_.submit(*request);
-        result.submission_ms += std::chrono::duration_cast<std::chrono::milliseconds>(
+        diagnostic.submission_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
             Clock::now() - submission_started).count();
+        result.submission_ms += diagnostic.submission_ms;
+        diagnostic.submission_attempted = true;
         ++result.submitted;
         // A response arriving after transfer/revocation cannot close the old
         // Hub's local obligation even when the server committed it earlier.
@@ -588,9 +690,33 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
             !authority_.original_event_owned(event, binding)) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
+            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
             break;
         }
         const auto outcome = sync_.handle_backend_reply(event.key, reply, now_ms);
+        diagnostic.authenticated_receipt = reply.authenticated_backend &&
+            reply.key.str() == event.key.str();
+        if (outcome == BackendReceiptResult::StorageFault) {
+            diagnostic.reason = CloudEventDiagnosticReason::DurableCompletionFailure;
+        } else if (outcome == BackendReceiptResult::Completed) {
+            diagnostic.reason = CloudEventDiagnosticReason::AuthenticatedCompletion;
+        } else if (reply.status == BackendReplyStatus::NetworkFailure) {
+            diagnostic.reason = CloudEventDiagnosticReason::NetworkOrTransportFailure;
+        } else if (reply.status == BackendReplyStatus::AuthenticationFailure) {
+            diagnostic.reason = CloudEventDiagnosticReason::AuthenticationFailure;
+        } else if (reply.status == BackendReplyStatus::TransientFailure) {
+            diagnostic.reason = CloudEventDiagnosticReason::BackendTransientFailure;
+        } else if (!diagnostic.authenticated_receipt ||
+                   (reply.status != BackendReplyStatus::Conflict &&
+                    reply.status != BackendReplyStatus::Committed)) {
+            diagnostic.reason = CloudEventDiagnosticReason::InvalidOrMismatchedReceipt;
+        } else {
+            diagnostic.reason = CloudEventDiagnosticReason::PermanentConflictHint;
+        }
+        diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
+        diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
+        diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
+            ? diagnostic.retry_deadline_ms - now_ms : 0;
         if (outcome == BackendReceiptResult::Completed) ++result.completed;
         if (outcome == BackendReceiptResult::StorageFault) {
             result.state = CloudWorkerState::StorageFault;
