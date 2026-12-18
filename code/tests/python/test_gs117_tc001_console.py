@@ -4181,6 +4181,71 @@ class TC001Test(unittest.TestCase):
         self.assertEqual(success["selected_slot_after"], 0)
         self.assertFalse(success["live_slot_verified"])
 
+    def test_flash_observation_reads_only_bound_current_writer_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory)
+            observation = tc.FlashObservation()
+            log = evidence / "official-tool.log"
+            log.write_text("Erasing 100%\nWriting at 0x00010000... ( 25 %)\r"
+                           "Writing at 0x00020000 [====] 62.5%\nReading at 100%\n")
+            self.assertIsNone(observation.snapshot()["writer_percent"])
+            observation.note("artifact_bound", evidence)
+            self.assertIsNone(observation.snapshot()["writer_percent"])
+            observation.note("application_write")
+            observed = observation.snapshot()
+            self.assertEqual(observed["writer_percent"], 62.5)
+            self.assertTrue(observed["writer_log_updated_at"])
+            self.assertNotIn(str(evidence), json.dumps(observed))
+            observation.note("selector_update")
+            self.assertIsNone(observation.snapshot()["writer_percent"])
+            # Recovery selection is never presented as application writing.
+            other = tc.FlashObservation()
+            other.note("artifact_bound", evidence)
+            other.note("selector_update")
+            self.assertIsNone(other.snapshot()["writer_percent"])
+
+    def test_flash_observation_missing_or_untrusted_log_never_invents_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory)
+            observation = tc.FlashObservation()
+            observation.note("artifact_bound", evidence)
+            observation.note("application_write")
+            self.assertIsNone(observation.snapshot()["writer_percent"])
+            other = evidence / "other.log"
+            other.write_text("Writing at 0x00010000... ( 100 %)\n")
+            (evidence / "official-tool.log").symlink_to(other)
+            self.assertIsNone(observation.snapshot()["writer_percent"])
+            self.assertIsNone(tc.FlashObservation.writer_percent("Erasing 100%\nReading 99%"))
+            self.assertIsNone(tc.FlashObservation.writer_percent("Writing at 0x00010000... (101%)"))
+
+    def test_maintenance_display_cannot_attach_previous_attempt_observation(self):
+        controller = tc.Controller()
+        report = {"operation": "application_update", "status": "RUNNING"}
+        controller.maintenance_current = report
+        observation = tc.FlashObservation()
+        controller._maintenance_flash_observation = (report, observation)
+        self.assertEqual(controller.maintenance_display()["live_observation"]["stage"], "preparing")
+        controller.maintenance_current = {**report}
+        self.assertNotIn("live_observation", controller.maintenance_display())
+        controller.maintenance_current = {**report, "status": "FAIL"}
+        self.assertNotIn("live_observation", controller.maintenance_display())
+
+    def test_maintenance_display_remains_available_when_observation_fails(self):
+        controller = tc.Controller()
+        report = {"operation": "application_update", "status": "RUNNING"}
+        observation = tc.FlashObservation()
+        controller.maintenance_current = report
+        controller._maintenance_flash_observation = (report, observation)
+        with patch.object(observation, "snapshot", side_effect=OSError("unavailable")):
+            self.assertEqual(controller.maintenance_display(), report)
+
+    def test_flash_factory_layout_and_single_progress_bar(self):
+        html = tc.HTML
+        self.assertLess(html.index("2. Firmware package"), html.index("3. Factory Installation"))
+        self.assertLess(html.index("3. Factory Installation"), html.index("4. Flash operation"))
+        self.assertEqual(html.count('id="maintenance-progress"'), 1)
+        self.assertIn('id="maintenance-factory-install" disabled', html)
+
     def test_maintenance_worker_reports_bound_failure_without_replacing_guard(self):
         controller = tc.Controller()
         error = ValueError("s3_update_windows_writer_failed_exit_1")
@@ -4222,7 +4287,8 @@ class TC001Test(unittest.TestCase):
             self.assertEqual(controller.start_maintenance(request)["status"], "RUNNING")
             self.assertIsNone(controller.start_maintenance({"operation": "observe"}))
             worker.call_args.kwargs["target"]()
-            update.assert_called_once_with(Path(image), digest)
+            update.assert_called_once_with(Path(image), digest,
+                                           observation=controller._maintenance_flash_observation[1])
             self.assertEqual(controller.maintenance_current["reference"], "receipt")
             self.assertFalse(controller.lock.locked())
             controller.start_maintenance({"operation": "observe"})

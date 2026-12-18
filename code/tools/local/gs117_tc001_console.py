@@ -682,7 +682,77 @@ def _run_s3_update_windows(config: dict, authorize_request) -> dict:
             raise RuntimeError("s3_update_writer_process_tree_cleanup_failed") from cleanup_error
 
 
-def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False, device="s3", preflight_only=False) -> dict:
+class FlashObservation:
+    """Attempt-local display evidence only; never authorizes or drives the writer."""
+    STAGES = frozenset(("preparing", "artifact_bound", "application_erase",
+                        "application_write", "selector_update", "selector_recovery",
+                        "writer_result_received"))
+    TAIL_BYTES = 16384
+
+    def __init__(self):
+        self._state = ("preparing", None, (("preparing", utc()),))
+
+    def note(self, stage, evidence=None):
+        if stage not in self.STAGES:
+            return
+        _, log, events = self._state
+        if stage == "artifact_bound" and evidence is not None:
+            # The parent supplies its own current binding directory, never a browser path.
+            log = Path(evidence) / "official-tool.log"
+        self._state = (stage, log, (*events[-7:], (stage, utc())))
+
+    @staticmethod
+    def writer_percent(text):
+        # Only explicit application-writing records, not erase/read/verify percentages.
+        result = None
+        for line in re.split(r"[\r\n]", text):
+            if not re.match(r"^\s*Writing at 0x[0-9a-f]+\b", line, re.I):
+                continue
+            match = re.search(r"(?<![\d.\-])(\d{1,3}(?:\.\d+)?)\s*%", line)
+            if match:
+                value = float(match.group(1))
+                if 0 <= value <= 100:
+                    result = value
+        return result
+
+    def snapshot(self):
+        state = self._state
+        stage, log, events = state
+        result = {"stage": stage, "events": [{"stage": name, "at": at} for name, at in events],
+                  "writer_percent": None, "writer_log_updated_at": None}
+        if stage == "application_write" and log is not None:
+            try:
+                # Bounded read of the existing official log; no arbitrary paths,
+                # symlink following, hardware access, or raw log content in HTTP.
+                fd = os.open(log, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                with os.fdopen(fd, "rb") as stream:
+                    info = os.fstat(stream.fileno())
+                    if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
+                        stream.seek(max(0, info.st_size - self.TAIL_BYTES))
+                        text = stream.read(self.TAIL_BYTES).decode(errors="replace")
+                        result["writer_percent"] = self.writer_percent(text)
+                        result["writer_log_updated_at"] = datetime.fromtimestamp(
+                            info.st_mtime, timezone.utc).isoformat()
+            except (OSError, ValueError, OverflowError):
+                pass
+        if self._state is not state:
+            # A boundary changed while reading. Never attach old bytes to a new stage.
+            stage, _, events = self._state
+            return {"stage": stage, "events": [{"stage": name, "at": at} for name, at in events],
+                    "writer_percent": None, "writer_log_updated_at": None}
+        return result
+
+
+def _flash_observe(observation, stage, evidence=None):
+    # Display evidence must not change a guarded operation's outcome.
+    if observation is not None:
+        try:
+            observation.note(stage, evidence)
+        except Exception:
+            pass
+
+
+def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector_only=False, device="s3", preflight_only=False, observation=None) -> dict:
     """Run the registered S3 app-only writer under the live Engineering session."""
     import gs117_hil_authorization as auth
     import gs117_tc001_serial_windows as serial_helper
@@ -725,6 +795,7 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
             partition_contract)
         binding_path = evidence / "artifact-binding.json"
         binding_sha256 = sha256(binding_path)
+        _flash_observe(observation, "artifact_bound", evidence)
         run.update(writer_started=False, ownership_active=True,
                    update_binding_sha256=binding_sha256, update_image_sha256=expected_sha256)
         writer_sequence = 0
@@ -769,6 +840,7 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
                     "binding_sha256": binding_sha256,
                 })
             writer_sequence = request["sequence"]
+            _flash_observe(observation, request["boundary"])
             return {"kind": "s3_update_write_authorization",
                     "sequence": writer_sequence, "session_id": run["session_id"],
                     "allowed": True}
@@ -792,6 +864,7 @@ def s3_application_update_once(artifact: Path, expected_sha256: str, *, selector
         run["writer_started"] = True
         try:
             report = _run_s3_update_windows(config, authorize_request)
+            _flash_observe(observation, "writer_result_received")
             run["functional_outcome"] = "PASS"
             run["evidence"] = {"directory": str(evidence),
                                "application_sha256": expected_sha256,
@@ -996,12 +1069,28 @@ class Controller:
         self.current: dict | None = None
         self.morning_current: dict | None = None
         self.maintenance_current: dict | None = None
+        self._maintenance_flash_observation = None
         self.maintenance_lock = threading.Lock()
         self._morning_active_report: dict | None = None
         self._readiness_at = 0.0
         self._readiness_observed_at: str | None = None
         self._readiness: dict = {}
         self._readiness_probes = threading.Lock()
+
+    def maintenance_display(self):
+        current = self.maintenance_current
+        attempt = self._maintenance_flash_observation
+        if current is not None and current.get("status") == "RUNNING" and attempt is not None:
+            report, observation = attempt
+            if current is report:
+                try:
+                    observed = observation.snapshot()
+                except Exception:
+                    # An unavailable display observation must not block saved status.
+                    return self.maintenance_current
+                if self.maintenance_current is current and self._maintenance_flash_observation is attempt:
+                    return {**current, "live_observation": observed}
+        return self.maintenance_current
 
     def start_maintenance(self, request):
         operation = request.get("operation")
@@ -1031,14 +1120,17 @@ class Controller:
             self.maintenance_lock.release()
             return None
         report = {"operation": operation, "status": "RUNNING", "started_at": utc()}
+        observation = FlashObservation() if update else None
+        self._maintenance_flash_observation = (report, observation) if update else None
         self.maintenance_current = report
 
         def run():
             try:
                 if selector:
-                    result = s3_application_update_once(Path(image), digest, selector_only=True)
+                    result = s3_application_update_once(Path(image), digest, selector_only=True,
+                                                        observation=observation)
                 else:
-                    result = (s3_application_update_once(Path(image), digest) if update
+                    result = (s3_application_update_once(Path(image), digest, observation=observation) if update
                               else self.observe_once(standing=True))
                 status = result.get("status" if update else "overall", "NOT_VERIFIED")
                 receipt = s3_update_receipt_summary(result) if update else None
@@ -3101,7 +3193,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 self.reply(503, {"error": type(error).__name__})
         elif self.path == "/api/maintenance":
-            self.reply(200, {**maintenance_status(STATE), "current": CONTROLLER.maintenance_current,
+            self.reply(200, {**maintenance_status(STATE), "current": CONTROLLER.maintenance_display(),
                              "busy": CONTROLLER.maintenance_lock.locked() or CONTROLLER.lock.locked()
                              or BUILD_MANAGER.busy()})
         elif self.path == "/api/progress":
@@ -3332,7 +3424,14 @@ el('val-export').addEventListener('click',()=>{if(!latest)return;const blob=new 
 <p id="maintenance-target-note" role="status" class="flash-notice" hidden>C3 firmware updates are not integrated into this Portal. Saved C3 diagnostics remain available.</p>
 <p class="muted">Verified Portal builds supply their recorded expected hash automatically. Legacy or external binaries require an independently verified expected hash. The guarded updater still checks the exact image, compatibility and authorization.</p>
 </div></div>
-<div class="flash-panel" style="margin-top:14px"><h3>3. Flash operation</h3>
+<div class="flash-panel" style="margin-top:14px"><h3>3. Factory Installation</h3>
+<p class="muted">Fresh installation requires qualified R1 storage initialization and authenticated commissioning. Inspect all four components of the selected verified S3 build without accessing a device.</p>
+<div class="actions"><button type="button" id="maintenance-factory-inspect" disabled>Inspect complete firmware</button><button type="button" id="maintenance-factory-install" disabled>Factory Installation (unavailable)</button></div>
+<p id="maintenance-factory-status" role="status" class="flash-notice">Select a verified S3 build to inspect its components.</p>
+<pre id="maintenance-factory-components" hidden></pre>
+<p id="maintenance-factory-gates" class="muted">Installation not qualified. No erase, flash or commissioning operation is exposed here.</p>
+</div>
+<div class="flash-panel" style="margin-top:14px"><h3>4. Flash operation</h3>
 <p class="flash-notice">Application-only update to OTA0 on the registered S3. OTA1 recovery remains protected. The existing guarded updater verifies the live device, image and destination; a saved receipt never proves current slot readiness.</p>
 <div class="actions"><button id="maintenance-upgrade" class="primary" disabled>Update OTA0 application</button></div>
 <details id="maintenance-recovery-panel"><summary>Prepare OTA0 update — select retained recovery</summary>
@@ -3346,17 +3445,11 @@ el('val-export').addEventListener('click',()=>{if(!latest)return;const blob=new 
 <div id="maintenance-progress-panel" hidden>
 <progress id="maintenance-progress" max="100" aria-label="Flash operation progress" style="width:100%;height:12px" hidden></progress>
 <p id="maintenance-progress-detail" role="status" class="muted"></p>
+<details id="maintenance-live-observation" hidden><summary>Current attempt observations</summary><pre id="maintenance-live-events" class="flash-log"></pre></details>
 </div>
 <p id="maintenance-request-feedback" role="status" class="muted"></p>
 <p id="maintenance-receipt-summary" class="flash-notice" hidden></p>
 <details id="maintenance-receipt-details" hidden><summary>Update receipt details (saved evidence)</summary><pre id="maintenance-receipt-data"></pre></details>
-</div>
-<div class="flash-panel" style="margin-top:14px"><h3>4. Factory Installation</h3>
-<p class="muted">Fresh installation requires qualified R1 storage initialization and authenticated commissioning. Inspect all four components of the selected verified S3 build without accessing a device.</p>
-<div class="actions"><button type="button" id="maintenance-factory-inspect" disabled>Inspect complete firmware</button><button type="button" id="maintenance-factory-install" disabled>Factory Installation (unavailable)</button></div>
-<p id="maintenance-factory-status" role="status" class="flash-notice">Select a verified S3 build to inspect its components.</p>
-<pre id="maintenance-factory-components" hidden></pre>
-<p id="maintenance-factory-gates" class="muted">Installation not qualified. No erase, flash or commissioning operation is exposed here.</p>
 </div>
 <details class="flash-evidence"><summary><strong>Saved firmware evidence and lifecycle availability</strong></summary>
 <dl><dt>Application updater</dt><dd id="maintenance-update"></dd>
@@ -3495,7 +3588,7 @@ function renderDevice(){
  if(!maintenanceReport){
   byId('maintenance-upgrade').disabled=true;byId('maintenance-observe').disabled=true;
   byId('maintenance-recovery-select').disabled=true;
-  byId('maintenance-recovery-availability').textContent='Operation status unavailable; waiting for refresh.';
+  byId('maintenance-recovery-availability').textContent='';
   byId('maintenance-availability').textContent='Operation status unavailable; waiting for refresh.';return;
  }
  const role=deviceSelect.value, device=maintenanceReport.devices[role], firmware=maintenanceReport.firmware[role];
@@ -3512,7 +3605,7 @@ function renderDevice(){
  const flashReason=sharedReason||(role!=='s3'?'C3 updates are not integrated.':!firmwarePackageReady()?'Select a binary with its verified expected SHA-256.':'');
  const recoveryReason=sharedReason||(role!=='s3'?'Recovery selection is S3-only.':!byId('maintenance-recovery-image').value.trim().startsWith('/')?'Supply the independently verified recovery image path.':'');
  byId('maintenance-recovery-select').disabled=!!recoveryReason;
- byId('maintenance-recovery-availability').textContent=recoveryReason||'Existing guarded recovery checks apply; selection alone is not an app update.';
+ byId('maintenance-recovery-availability').textContent=sharedReason?'':recoveryReason||'Existing guarded recovery checks apply; selection alone is not an app update.';
  byId('maintenance-upgrade').disabled=!!flashReason;
  byId('maintenance-observe').disabled=!!sharedReason;
  byId('maintenance-availability').textContent=flashReason||'Request available; live compatibility, recovery and authorization checks still apply.';
@@ -3570,7 +3663,7 @@ byId('maintenance-log-save').onclick=()=>{
 function renderUpdateReceipt(data){
  const op=data.current, saved=data.application_update.receipt;
  const current=op?.update_receipt;
- const receipt=current?.session_id?current:saved;
+ const receipt=current?.session_id?current:op?.status==='RUNNING'?null:saved;
  const summary=byId('maintenance-receipt-summary'), details=byId('maintenance-receipt-details');
  summary.hidden=details.hidden=!receipt?.session_id;
  if(summary.hidden)return;
@@ -3581,14 +3674,30 @@ function renderUpdateReceipt(data){
 }
 function renderFlashProgress(data){
  const panel=byId('maintenance-progress-panel'), bar=byId('maintenance-progress'), detail=byId('maintenance-progress-detail');
- bar.hidden=true;bar.removeAttribute('value');
+ const observations=byId('maintenance-live-observation'), events=byId('maintenance-live-events');
+ bar.hidden=true;bar.removeAttribute('value');observations.hidden=true;events.textContent='';
  if(!data){panel.hidden=false;detail.textContent='Flash progress unavailable; operation state is not verified.';return;}
  const op=data.current, isUpdate=op?.operation==='application_update', isRecovery=op?.operation==='recovery_selection';
  panel.hidden=!isUpdate&&!isRecovery;
  if(panel.hidden){detail.textContent='';return;}
  const label=isRecovery?'Recovery selection':'Application update';
  if(op.status==='RUNNING'&&!op.completed_at&&data.busy===true){
-  bar.hidden=false;detail.textContent=label+' in progress — exact percentage is unavailable.';return;
+  const live=op.live_observation;
+  const names={preparing:'Preparing guarded request — no write evidence yet',
+   artifact_bound:'Artifact bound — device inspection/compatibility checks pending or running',
+   application_erase:'Application erase boundary authorized — completion not established',
+   application_write:'Application write boundary authorized',
+   selector_update:'Selector update boundary authorized — final checks pending',
+   selector_recovery:'Selector recovery boundary authorized — final outcome pending',
+   writer_result_received:'Bound writer result received — completing parent checks'};
+  const stage=names[live?.stage]||'Current execution stage not reported';
+  bar.hidden=false;
+  const pct=live?.writer_percent;
+  const hasTransfer=isUpdate&&live?.stage==='application_write'&&typeof pct==='number'&&Number.isFinite(pct)&&pct>=0&&pct<=100;
+  if(hasTransfer&&pct<100)bar.value=pct;
+  detail.textContent=label+' · '+stage+(hasTransfer?' · Last writer-reported transfer '+pct+'% (not verified operation completion)':' · Exact transfer percentage unavailable')+(hasTransfer&&live.writer_log_updated_at?' · Log updated '+formatTime(live.writer_log_updated_at,true):'');
+  if(live?.events?.length){observations.hidden=false;events.textContent=live.events.map(event=>formatTime(event.at,true)+' · '+(names[event.stage]||'Observation unavailable')).join('\\n');}
+  return;
  }
  const receipt=op.update_receipt;
  const verified=!!op.completed_at&&data.busy===false&&receipt?.session_id&&receipt.session_id===op.reference&&
