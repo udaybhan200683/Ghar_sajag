@@ -1339,6 +1339,21 @@ class Controller:
             ingress_status["caregiver_health_configured"] = observed.get(
                 "HUB_INGRESS_READY", "NOT_REPORTED")
             ingress_status["fixture_identity_time_receipt"] = fixture_status["status"]
+            # The existing read-only caregiver probe returns a bounded snapshot.
+            # Never expose unregistered rows or treat a stale snapshot as delivery proof.
+            if isinstance(home, dict):
+                home = dict(home)
+                snapshot = home.pop("motion_snapshot", None)
+                if (fixture_status["status"] == "PASS" and enrollment_status["status"] == "PASS"
+                        and isinstance(fixture, dict) and isinstance(snapshot, dict)
+                        and isinstance(snapshot.get("events"), list)):
+                    home["motion_snapshot"] = {
+                        "observed_at": snapshot.get("observed_at"),
+                        "events": [e for e in snapshot["events"] if isinstance(e, dict)
+                                   and isinstance(e.get("event_key"), dict)
+                                   and e["event_key"].get("physical_device_id") == fixture.get("physical_device_id")
+                                   and e["event_key"].get("logical_node_id") == "bedroom"][:10],
+                    }
             self._readiness = {"backend": observed, "caregiver_home": home,
                                "readiness_phase_ms": phase_ms,
                                "physical_boards": hardware,
@@ -2754,7 +2769,7 @@ class Controller:
             report["backend_evidence"] = {key: outcome.get(key) for key in
                                           ("durable_count", "caregiver_count", "event_id",
                                            "caregiver_event_id",
-                                           "committed_at", "event_kind", "event_location",
+                                           "committed_at", "api_snapshot_read_at", "event_kind", "event_location",
                                            "occurred_at", "received_at", "committing_hub_id",
                                            "ownership_epoch", "node_enrollment_generation")}
             if (outcome.get("caregiver_count") != 1 or outcome.get("event_kind") != "MOTION" or
@@ -3364,6 +3379,7 @@ el('val-export').addEventListener('click',()=>{if(!latest)return;const blob=new 
 <tr><td>Morning Routine<br><label for="stimulus-interval">Test stimulus interval (seconds)</label> <input id="stimulus-interval" type="number" min="1" max="600" value="10"></td><td><button id="morning-run" disabled>Run Morning Routine</button><button id="morning-details" type="button">Details</button></td></tr>
 </tbody></table></div><p class="muted">Opening COM4 may reboot C3. COM10 stays closed for motion tests. Each scenario retains its own readiness and authorization.</p></section>
 <section><h2>Current execution</h2><p id="interaction-feedback" role="status"></p><p id="run-clock"></p><p id="live-progress" role="status"></p><div id="current">No execution yet.</div>
+<details open id="live-motion-panel"><summary><b>Recent motion — Caregiver API</b></summary><div id="live-motion" role="status">No authorized motion snapshot available.</div></details>
 <details id="morning-routine"><summary><b>Morning Routine — policy and results</b></summary><details><summary>Room and policy details</summary><dl><dt>Desired / applied policy version</dt><dd id="morning-version">Unavailable</dd><dt>Included rooms</dt><dd id="morning-included">Unavailable</dd><dt>Required rooms</dt><dd id="morning-required">Unavailable</dd><dt>Optional rooms</dt><dd id="morning-optional">Unavailable</dd></dl></details><p id="morning-policy">Loading applied household policy…</p><p id="morning-blocked"></p><p id="morning-feedback" role="status"></p><div id="morning-current">No Morning Routine attempt yet.</div><details><summary>Previous attempts</summary><div id="morning-history"></div></details></details></section></div>
 <style>.test-cases button{margin:2px 0;font-size:.82rem}.test-cases input{width:70px;max-width:100%;font:inherit}.test-cases td{vertical-align:middle}#morning-routine{max-height:40vh;overflow:auto}#build-progress{width:100%;height:12px}#build-job-history{max-height:24vh;overflow:auto}@media(min-width:701px){#motion>section{max-height:calc(100vh - 115px);overflow:auto}#motion{grid-template-columns:minmax(320px,1fr) minmax(0,1.35fr)}}</style>
 <section id="history" hidden><h2>Execution history</h2><label for="history-filter">Filter history</label> <input id="history-filter" placeholder="Date, EventKey, result, or test"><p id="history-feedback" role="status"></p><div class="scroll" id="previous"></div></section>
@@ -3471,40 +3487,40 @@ const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',yea
 function formatTime(value,full=false){const d=new Date(value||'');return Number.isNaN(d.getTime())?'':(full?localDate.format(d)+', ':'')+localTime.format(d)}
 const esc=escape;
 const byId=id=>document.getElementById(id);
-const stagesOrder={environment:'Environment readiness',c3_identity:'C3 identity',s3_identity:'S3 identity',c3_injection:'Motion injection',node_event_key:'NodeRuntime EventKey',s3_admission:'S3 durable admission',hub_cloudsync:'Hub CloudSync',backend_commit:'Backend commit',postgres_exactly_once:'PostgreSQL exactly-once',caregiver_api:'Caregiver API',android_apk:'Android APK'};
+const stagesOrder={environment:'Environment Ready',c3_identity:'C3 Identity Verified',s3_identity:'S3 Identity Verified',c3_injection:'C3 Motion Input Accepted',node_event_key:'C3 Event Created',s3_admission:'S3 Event Stored & ACKed',hub_cloudsync:'Cloud Delivery Verified',backend_commit:'Database Event Saved',postgres_exactly_once:'No Duplicate Events',caregiver_api:'Caregiver API Event Available',android_apk:'Caregiver App Event Visible'};
 const badge=value=>{const v=value||'NOT_VERIFIED', style=v==='PASS'?'pass':v==='FAIL'?'fail':v==='BLOCKED'||v==='PARTIAL'||v==='RUNNING'?'pending':'',icon=v==='PASS'?'✓':v==='FAIL'?'×':'•';return '<span class="badge '+style+'">'+icon+' '+esc(v)+'</span>';};
 const keyLabel=x=>x?.event_key?x.event_key.origin_session_id+'/'+x.event_key.event_sequence:'Not observed';
 const stageStatus=(x,k)=>x?.stages?.[k]?.status;
 const duration=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3)+' s':'Not measured';
-// Preserve sub-millisecond receipt precision until calculating the interval.
-function receiptTimeMs(value){
- if(typeof value!=='string')return NaN;
- const m=/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[.]([0-9]{1,6}))?(Z|[+-][0-9]{2}:[0-9]{2})$/.exec(value);
- return m?Date.parse(m[1]+m[3])+Number('0.'+(m[2]||'0'))*1000:NaN;
-}
-function caregiverApiIntervalMs(x){
- if(stageStatus(x,'c3_injection')!=='PASS'||stageStatus(x,'caregiver_api')!=='PASS')return NaN;
- const start=receiptTimeMs(x.stages.c3_injection.at),end=receiptTimeMs(x.stages.caregiver_api.at);
- return Number.isFinite(start)&&Number.isFinite(end)&&end>=start?end-start:NaN;
-}
-function sameEvent(a,b){
- return !!(a?.event_key&&b?.event_key)&&['physical_device_id','logical_node_id','origin_session_id','event_sequence'].every(k=>a.event_key[k]===b.event_key[k]);
-}
-function previousEventIntervalMs(x,reports){
- const start=receiptTimeMs(x?.started_at);
- if(!Number.isFinite(start)||!Array.isArray(reports))return NaN;
- const previous=reports.filter(r=>r?.execution_kind==='SINGLE_EVENT'&&r.run_id&&r.run_id!==x.run_id&&r.event_key&&
-  !sameEvent(r,x)&&Number.isFinite(receiptTimeMs(r.completed_at))&&receiptTimeMs(r.started_at)<start)
-  .sort((a,b)=>receiptTimeMs(b.started_at)-receiptTimeMs(a.started_at))[0];
- return caregiverApiIntervalMs(previous);
-}
+// Legacy report stage timestamps are host verification writes, not C3 acceptance.
+// Do not turn an uncorrelated clock or an API snapshot into a latency sample.
 function eventLatencySummary(x,reports){
- return '<p title="Recorded Motion injection stage to Caregiver API verification; includes polling, excludes earlier serial processing. Not physical or APK latency."><b>Current event latency:</b> '+esc(duration(caregiverApiIntervalMs(x)))+'<br><b>Previous event latency:</b> '+esc(duration(previousEventIntervalMs(x,reports)))+'</p>';
+ return '<p title="C3 acceptance and Caregiver API clocks are not correlated by the current telemetry. Historical stage-write intervals are not delivery latency."><b>Current event latency:</b> Not measured<br><b>Previous event latency:</b> Not measured</p>';
+}
+function eventKeyIdentity(key){
+ if(!key||typeof key.physical_device_id!=='string'||!key.physical_device_id||typeof key.logical_node_id!=='string'||!key.logical_node_id)return null;
+ const decimal=v=>typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)?v:Number.isSafeInteger(v)&&v>0?String(v):null;
+ const session=decimal(key.origin_session_id),sequence=decimal(key.event_sequence);
+ return session&&sequence?JSON.stringify([key.physical_device_id,key.logical_node_id,session,sequence]):null;
+}
+function liveMotionMarkup(snapshot,reports,paused=false){
+ if(paused)return '<p class="muted">API observation paused while another operation is running.</p>';
+ if(!snapshot||!Array.isArray(snapshot.events)||!formatTime(snapshot.observed_at,true))return '<p class="muted">No authorized motion snapshot available.</p>';
+ const known=new Set((Array.isArray(reports)?reports:[]).flatMap(r=>{
+  const run=r?.active_run||r;
+  const key=eventKeyIdentity(run?.event_key);
+  return run?.event_source==='C3_HIL_INJECTED'&&key?[key]:[];
+ }));
+ const rows=snapshot.events.slice(0,10).filter(e=>eventKeyIdentity(e?.event_key)).map(e=>{
+  const key=e.event_key,source=known.has(eventKeyIdentity(key))?'Portal injection':'Source not verified';
+  return '<tr><td>'+esc(key.logical_node_id)+'</td><td>'+esc(key.origin_session_id+'/'+key.event_sequence)+'</td><td>'+source+'</td><td>'+esc(e.api_appearances===1?'Visible':'Duplicate projection')+'</td><td>Not measured</td></tr>';
+ }).join('');
+ return '<p class="muted">Last authenticated API snapshot: '+esc(formatTime(snapshot.observed_at,true))+' · API visibility only; physical source and C3 clock not established.</p>'+(rows?'<table><thead><tr><th>Node</th><th>Event</th><th>Source</th><th>API</th><th>Latency</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>No registered motion events in this snapshot.</p>');
 }
 const clickLabel=x=>formatTime(x?.interaction?.client_button_pressed_at,true)||'Not recorded';
 const stageList=x=>'<div class="pipeline">'+Object.entries(stagesOrder).filter(([k])=>x.stages?.[k]).map(([k,label])=>{
  const v=x.stages[k],at=v.reason==='not reached'?'':formatTime(v.at);
- return '<details data-detail="'+k+'"><summary><span>'+label+'</span><span>'+esc(at)+' '+badge(v.status)+'</span></summary><small>'+esc(v.reason||'')+'</small></details>';
+ return '<details data-detail="'+k+'"><summary><span>'+label+'</span><span title="Portal verification record time, not device activity time">'+esc(at)+' '+badge(v.status)+'</span></summary><small>'+esc(v.reason||'')+'</small></details>';
 }).join('')+'</div>';
 function update(id,html){
  const el=byId(id);
@@ -3542,6 +3558,10 @@ update('readiness-summary',Object.entries({'Backend':d.backend?.LOCAL_BACKEND_RE
 let submitting=false, polling=false;
 function renderProgress(data){
  if(Array.isArray(data.previous))history=data.previous;
+ if(data.readiness_pending)update('live-motion',liveMotionMarkup(null,[],true));
+ else if(Object.prototype.hasOwnProperty.call(data,'caregiver_home')){
+  update('live-motion',liveMotionMarkup(data.caregiver_home?.motion_snapshot,[data.current,...history]));
+ }
  const run=data.current;
  if(!run)return;
  document.getElementById('run-clock').textContent=formatTime(run.started_at,true);

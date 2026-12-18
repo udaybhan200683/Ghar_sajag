@@ -25,50 +25,41 @@ class CaregiverApiCompletionDisplayTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_two_latencies_replace_timestamp_block_without_gmt_suffix(self):
+    def test_legacy_stage_timestamps_are_not_delivery_latency(self):
         self.check_js(r"""
 const assert=require('node:assert/strict');
-const run={run_id:'current',execution_kind:'SINGLE_EVENT',started_at:'2026-12-18T02:51:31Z',event_key:{origin_session_id:854,event_sequence:2},overall:'PARTIAL', completed_at:'2026-12-18T02:52:17.290119+00:00',
- stages:{c3_injection:{status:'PASS',at:'2026-12-18T02:51:49.431965+00:00'},
- caregiver_api:{status:'PASS',at:'2026-12-18T02:52:17.274059+00:00'},
- android_apk:{status:'NOT_VERIFIED'}}};
-assert.equal(duration(caregiverApiIntervalMs(run)), '27.842 s');
-assert.equal(formatTime(run.completed_at,true),'18 Dec 2026, 08:22:17.290');
-assert.equal(formatTime(run.completed_at),'08:22:17.290');
-const previous={run_id:'previous',execution_kind:'SINGLE_EVENT',started_at:'2026-12-17T19:07:00Z',completed_at:'2026-12-17T19:08:15Z',event_key:{origin_session_id:854,event_sequence:1},stages:{c3_injection:{status:'PASS',at:'2026-12-17T19:07:51.131Z'},caregiver_api:{status:'PASS',at:'2026-12-17T19:08:14.240Z'}}};
-const html=oneRun(run,[run,previous]);
-assert.ok(html.includes('Current event latency:</b> 27.842 s'));
-assert.ok(html.includes('Previous event latency:</b> 23.109 s'));
-for(const label of ['Test button pressed:','Request received ·','Run started ·','Completed ·'])assert.ok(!html.includes(label),label);
-assert.equal(duration(previousEventIntervalMs(run,[previous,run])),'23.109 s');
-assert.ok(Number.isNaN(previousEventIntervalMs(previous,[run,previous])));
-assert.ok(Number.isNaN(previousEventIntervalMs(run,[])));
-const same={...previous,run_id:'same',event_key:run.event_key};
-assert.ok(Number.isNaN(previousEventIntervalMs(run,[same])));
-const failed={...previous,run_id:'failed',started_at:'2026-12-18T02:40:00Z',completed_at:'2026-12-18T02:41:00Z',event_key:{origin_session_id:854,event_sequence:3},stages:{...previous.stages,caregiver_api:{status:'FAIL'}}};
-assert.ok(Number.isNaN(previousEventIntervalMs(run,[previous,failed])));
-assert.ok(oneRun(run,[]).includes('Previous event latency:</b> Not measured'));
-assert.ok(!html.includes('GMT'));
-assert.ok(!artifactDate.format(new Date(run.completed_at)).includes('GMT'));
+const key={physical_device_id:'c3-gs179-test',logical_node_id:'bedroom',origin_session_id:850,event_sequence:126};
+const run={run_id:'current',execution_kind:'SINGLE_EVENT',event_source:'C3_HIL_INJECTED',event_key:key,overall:'PARTIAL',completed_at:'2026-12-18T03:45:32.595Z',stages:{c3_injection:{status:'PASS',at:'2026-12-18T03:45:08.275Z'},caregiver_api:{status:'PASS',at:'2026-12-18T03:45:32.582Z'},android_apk:{status:'NOT_VERIFIED'}}};
+const html=oneRun(run,[]);
+assert.ok(html.includes('Current event latency:</b> Not measured'));
+assert.ok(html.includes('Previous event latency:</b> Not measured'));
+assert.ok(!html.includes('24.307 s'));
+assert.ok(html.includes('C3 Motion Input Accepted'));
+assert.ok(html.includes('Caregiver API Event Available'));
+assert.ok(html.includes('Caregiver App Event Visible'));
+for(const label of ['Test button pressed:','Request received ·','Run started ·','Completed ·','GMT'])assert.ok(!html.includes(label),label);
+assert.equal(formatTime(run.completed_at,true),'18 Dec 2026, 09:15:32.595');
 assert.ok(!artifactDate.resolvedOptions().timeZoneName);
-assert.equal(run.stages.caregiver_api.at,'2026-12-18T02:52:17.274059+00:00');
 """)
 
-    def test_incomplete_failed_invalid_and_reversed_reports_are_not_measured(self):
+    def test_live_snapshot_never_infers_physical_source_or_latency(self):
         self.check_js(r"""
 const assert=require('node:assert/strict');
-const start='2026-12-18T02:51:49.431965+00:00';
-const end='2026-12-18T02:52:17.274059+00:00';
-const run=(a,b,s='PASS',t='PASS')=>({stages:{c3_injection:{status:s,at:a},caregiver_api:{status:t,at:b}}});
-for(const sample of [{},run(start,end,'FAIL'),run(start,end,'PASS','NOT_VERIFIED'),
- run(end,start),run(null,end),run(start,'invalid'),run(start,'2026-12-18T02:52:17')]){
- assert.ok(Number.isNaN(caregiverApiIntervalMs(sample)));
- assert.ok(eventLatencySummary(sample,[]).includes('Current event latency:</b> Not measured'));
-}
-assert.equal(duration(caregiverApiIntervalMs(run('2026-12-18T08:21:49.431965+05:30',end))),'27.842 s');
-assert.equal(duration(caregiverApiIntervalMs(run(start,start))),'0.000 s');
-assert.equal(formatTime('invalid',true),'');
-""", timezone="UTC")
+const key={physical_device_id:'c3-gs179-test',logical_node_id:'bedroom',origin_session_id:'850',event_sequence:'126'};
+const known={event_source:'C3_HIL_INJECTED',event_key:{...key,origin_session_id:850,event_sequence:126}};
+const snapshot={observed_at:'2026-12-18T03:45:32.582Z',events:[{event_key:key,api_appearances:1},{event_key:{...key,event_sequence:'127'},api_appearances:2}]};
+const html=liveMotionMarkup(snapshot,[known]);
+assert.ok(html.includes('Portal injection'));
+assert.ok(html.includes('Source not verified'));
+assert.ok(html.includes('Duplicate projection'));
+assert.ok(html.includes('Not measured'));
+assert.ok(!html.includes('Real PIR'));
+assert.ok(liveMotionMarkup(snapshot,[],true).includes('paused'));
+assert.ok(liveMotionMarkup(null,[]).includes('No authorized'));
+assert.equal(eventKeyIdentity({...key,event_sequence:Number.MAX_SAFE_INTEGER+1}),null);
+assert.equal(eventKeyIdentity({origin_session_id:'850',event_sequence:'126'}),null);
+assert.notEqual(eventKeyIdentity({...key,event_sequence:'9007199254740993'}),eventKeyIdentity({...key,event_sequence:'9007199254740992'}));
+""")
 
 
 if __name__ == "__main__":

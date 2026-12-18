@@ -1,6 +1,7 @@
 """Read-only PostgreSQL and authorized caregiver projection for physical TC-001."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import http.cookiejar
 import urllib.error
 import json
@@ -19,6 +20,35 @@ from gs179_verified_endpoint import (
 )
 
 HOME = "gs177-test-product"
+
+
+def project_recent_motion(overview: dict, observed_at: str) -> dict:
+    """Bounded API visibility snapshot, not proof of physical origin or latency."""
+    events = overview.get("recent_events")
+    if not isinstance(events, list):
+        return {"observed_at": observed_at, "events": []}
+    counts = {}
+    motion = {}
+    for row in events:
+        if not isinstance(row, dict) or not isinstance(row.get("event_key"), dict):
+            continue
+        key = row["event_key"]
+        device, logical = key.get("physical_device_id"), key.get("logical_node_id")
+        session, sequence = key.get("origin_session_id"), key.get("event_sequence")
+        if (not isinstance(device, str) or not is_gs179_test_node_id(device)
+                or logical != "bedroom" or type(session) is not int or type(sequence) is not int
+                or not (0 < session < 2**64 and 0 < sequence < 2**64)):
+            continue
+        identity = (device, logical, session, sequence)
+        counts[identity] = counts.get(identity, 0) + 1
+        if row.get("kind") == "MOTION" and identity not in motion:
+            motion[identity] = {"physical_device_id": device, "logical_node_id": logical,
+                                "origin_session_id": str(session), "event_sequence": str(sequence)}
+    # Retain API order, not assumed C3 or backend arrival order. A 64-bit key
+    # is string-encoded to avoid accidental JavaScript precision loss.
+    return {"observed_at": observed_at, "events": [
+        {"event_key": key, "api_appearances": counts[identity]}
+        for identity, key in list(motion.items())[:10]]}
 
 
 def read_caregiver_configuration(call, home_id: str = HOME) -> dict:
@@ -173,6 +203,7 @@ def run(request: dict) -> dict:
         configuration = (read_caregiver_configuration(call)
                          if action == "readiness" else None)
         status, overview = call(f"/lite/v1/homes/{HOME}/overview")
+        api_snapshot_read_at = datetime.now(timezone.utc).isoformat()
     finally:
         call("/lite/v1/auth/logout", "POST", {})
     if status != 200 or overview.get("source") != "AUTHENTICATED_GS148_TEST_ONLY":
@@ -182,7 +213,8 @@ def run(request: dict) -> dict:
                 "source": overview["source"], "backend_origin": origin,
                 "source_freshness": overview.get("source_freshness"),
                 "monitoring": overview.get("monitoring"),
-                "configuration": configuration}
+                "configuration": configuration,
+                "motion_snapshot": project_recent_motion(overview, api_snapshot_read_at)}
     if action == "morning_decision":
         return project_morning_decision(rows, overview, request["decision_id"])
 
@@ -197,6 +229,7 @@ def run(request: dict) -> dict:
             "occurred_at": matches[0].get("occurred_at") if matches else None,
             "received_at": matches[0].get("received_at") if matches else None,
             "event_id": rows[0][0], "committed_at": rows[0][1],
+            "api_snapshot_read_at": api_snapshot_read_at,
             "committing_hub_id": rows[0][2], "ownership_epoch": rows[0][3],
             "node_enrollment_generation": rows[0][4],
             "source_freshness": overview.get("source_freshness"),
