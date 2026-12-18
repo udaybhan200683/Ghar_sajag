@@ -14,7 +14,9 @@ OLD_ELF = Path(os.environ.get('GS_HUB_OLD_STACK_ELF',
                             '/tmp/gs_r1_normal_hub/gs_hw_m1_hub.elf'))
 NEW_ELF = Path(os.environ.get('GS_HUB_STACK_ELF',
                              ROOT / 'build/hub_owner_stackfix/gs_hw_m1_hub.elf'))
-OBJDUMP = '/home/udaybhan/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32-elf-objdump'
+OBJDUMP = os.environ.get(
+    'GS_HUB_STACK_OBJDUMP',
+    '/home/udaybhan/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32-elf-objdump')
 OWNER = 'gs::hub::target::(anonymous namespace)::secure_owner_task(void*)'
 RECOVER = 'gs::hub::durable::HubDurabilityOwner::recover(std::array<unsigned char, 32u> const*)'
 GENESIS = 'gs::hub::durable::HubDurabilityOwner::initialize_epoch_one(bool)'
@@ -22,8 +24,8 @@ CHECKPOINT = 'gs::hub::durable::DurableStore::checkpoint(gs::hub::durable::Check
 STORE_RECOVER = 'gs::hub::durable::DurableStore::recover(gs::hub::durable::RecoveryState&)'
 
 
-def frames(elf):
-    text = subprocess.check_output([OBJDUMP, '-dC', str(elf)], text=True)
+def frames(elf, objdump=OBJDUMP):
+    text = subprocess.check_output([objdump, '-dC', str(elf)], text=True)
     return {m[1]: int(m[2], 0) for m in re.finditer(
         r'^[0-9a-f]+ <([^\n]+)>:\n[^\n]*entry\s+a1,\s+(0x[0-9a-f]+|[0-9]+)',
         text, re.M)}
@@ -64,6 +66,77 @@ class TargetStackBudget(unittest.TestCase):
         print(f'HUB TARGET STACK frames={required} allocation={budget} reserve={budget-required}')
         self.assertGreaterEqual(budget, required + 16384)
         self.assertIn('uxTaskGetStackHighWaterMark(nullptr)', source)
+
+
+class CloudSyncTargetStackBudget(unittest.TestCase):
+    baseline_elf = Path(os.environ.get(
+        'GS117_CLOUDSYNC_PHASE1_ELF',
+        '/tmp/gs117_phase1_target_build/engineering/20261218T061329Z-2-69NWs5/build/gs_r1_s3_hub.elf'))
+    corrected_elf = Path(os.environ.get('GS117_CLOUDSYNC_TARGET_ELF', '/missing/gs_r1_s3_hub.elf'))
+    objdump = os.environ.get(
+        'GS117_CLOUDSYNC_STACK_OBJDUMP',
+        '/home/udaybhan/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump')
+    task = 'gs::hub::target::(anonymous namespace)::cloud_node_health_task(void*)'
+    loop = 'gs::hub::target::(anonymous namespace)::run_cloud_node_health(gs::hub::target::(anonymous namespace)::CloudSyncTaskContext&)'
+    worker = 'gs::hub::CloudSyncWorker::run_once(bool, long long, unsigned int, bool)'
+    selector = 'gs::hub::CloudSync::next_batch(long long, unsigned int)'
+    callback = 'gs::hub::CloudSync::next_batch(long long, unsigned int)::{lambda(void*, gs::DomainEvent const&)#1}::_FUN(void*, gs::DomainEvent const&)'
+    submit = 'gs::hub::HttpBackendTransport::submit(gs::hub::BackendCommitRequest const&)'
+    health = 'gs::hub::CloudSyncWorker::run_node_health_once(bool, long long)'
+    decisions = 'gs::hub::CloudSyncWorker::run_hub_rule_decision_once(bool, long long, unsigned int)'
+
+    @unittest.skipUnless(Path(os.environ.get(
+        'GS117_CLOUDSYNC_PHASE1_ELF',
+        '/tmp/gs117_phase1_target_build/engineering/20261218T061329Z-2-69NWs5/build/gs_r1_s3_hub.elf')).is_file(),
+        'Requires the measured Phase 1 S3 Engineering ELF')
+    @unittest.skipUnless(Path(os.environ.get(
+        'GS117_CLOUDSYNC_STACK_OBJDUMP',
+        '/home/udaybhan/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump')).is_file(),
+        'Requires ESP32-S3 Xtensa objdump')
+    def test_phase1_cloudsync_frames_match_recorded_target_evidence(self):
+        measured = frames(self.baseline_elf, self.objdump)
+        self.assertEqual(measured[self.task], 32)
+        self.assertEqual(measured[self.loop], 6912)
+        self.assertEqual(measured[self.worker], 784)
+        self.assertEqual(measured[self.selector], 336)
+        self.assertEqual(measured[self.submit], 144)
+        self.assertEqual(measured[self.health], 192)
+        self.assertEqual(measured[self.decisions], 528)
+
+    @unittest.skipUnless(Path(os.environ.get('GS117_CLOUDSYNC_TARGET_ELF', '/missing/gs_r1_s3_hub.elf')).is_file(),
+                         'Set GS117_CLOUDSYNC_TARGET_ELF to the rebuilt canonical Engineering ELF')
+    @unittest.skipUnless(Path(os.environ.get(
+        'GS117_CLOUDSYNC_STACK_OBJDUMP',
+        '/home/udaybhan/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump')).is_file(),
+        'Requires ESP32-S3 Xtensa objdump')
+    def test_corrected_cloudsync_static_call_chain_has_target_headroom(self):
+        measured = frames(self.corrected_elf, self.objdump)
+        source = (ROOT / 'firmware/hub/target/esp32/hub_runtime_adapter.cpp').read_text()
+        budget = int(re.search(r'kCloudSyncWorkerStackBytes\s*=\s*(\d+)', source)[1])
+        self.assertEqual(budget, 8192)
+        select_path = sum(measured[name] for name in
+                          [self.task, self.loop, self.worker, self.selector, self.callback])
+        submit_path = sum(measured[name] for name in
+                          [self.task, self.loop, self.worker, self.submit])
+        https_frame = next(value for name, value in measured.items()
+                           if name.startswith('gs::hub::target::HttpsBackendChannel::request('))
+        tls_frames = sum(measured[name] for name in
+                         ['esp_tls_conn_new_sync', 'esp_tls_low_level_conn',
+                          'mbedtls_ssl_handshake', 'mbedtls_ssl_handshake_step',
+                          'mbedtls_ssl_handshake_client_step'])
+        https_path = submit_path + https_frame + tls_frames
+        health_path = sum(measured[name] for name in [self.task, self.loop, self.health])
+        decisions_path = sum(measured[name] for name in [self.task, self.loop, self.decisions])
+        print('GS117 S3 CloudSync static frames: '
+              f'select={select_path}/{budget} submit={submit_path}/{budget} '
+              f'https_partial={https_path}/{budget} node_health={health_path}/{budget} decisions={decisions_path}/{budget}; '
+              f'run_cloud_node_health={measured[self.loop]}')
+        # This reserve covers additional nested helpers, Xtensa window spills,
+        # and allocator/logging calls; live TLS high-water remains separately gated.
+        self.assertGreaterEqual(budget - select_path, 2048)
+        self.assertGreaterEqual(budget - https_path, 2048)
+        self.assertGreaterEqual(budget - health_path, 2048)
+        self.assertGreaterEqual(budget - decisions_path, 2048)
 
 
 if __name__ == '__main__':

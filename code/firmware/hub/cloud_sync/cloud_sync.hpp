@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <map>
 #include <mutex>
@@ -86,7 +87,30 @@ enum class CloudEventDiagnosticReason : std::uint8_t {
 };
 
 struct CloudEventDiagnostic {
-    EventKey key;
+    struct Key {
+        static constexpr std::size_t kIdentifierCapacity = 64;
+        std::array<char, kIdentifierCapacity + 1> source_id{};
+        std::array<char, kIdentifierCapacity + 1> physical_device_id{};
+        std::uint64_t session_id{0};
+        std::uint64_t sequence{0};
+
+        bool assign(const EventKey& event) {
+            if (event.source_id.size() > kIdentifierCapacity ||
+                event.physical_device_id.size() > kIdentifierCapacity) return false;
+            std::memcpy(source_id.data(), event.source_id.data(), event.source_id.size());
+            std::memcpy(physical_device_id.data(), event.physical_device_id.data(),
+                        event.physical_device_id.size());
+            source_id[event.source_id.size()] = '\0';
+            physical_device_id[event.physical_device_id.size()] = '\0';
+            session_id = event.session_id;
+            sequence = event.sequence;
+            return true;
+        }
+        std::string str() const {
+            return EventKey(source_id.data(), session_id, sequence,
+                            physical_device_id.data()).str();
+        }
+    } key;
     CloudEventDiagnosticReason reason{CloudEventDiagnosticReason::InvalidOrMismatchedReceipt};
     std::size_t retry_failure_count{0};
     Milliseconds retry_deadline_ms{0};
@@ -108,7 +132,9 @@ enum class CloudSelectionReason : std::uint8_t {
     PermanentConflictSchedulingHint,
     Disconnected,
     GlobalRetryBackoff,
-    StorageFault
+    StorageFault,
+    RecoveryProbe,
+    AcceleratedRetry
 };
 
 struct CloudSelectionDiagnostics {
@@ -117,8 +143,11 @@ struct CloudSelectionDiagnostics {
     std::size_t eligible{0};
     std::size_t retry_deferred{0};
     std::size_t permanent_conflict_hints{0};
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
     std::optional<CloudEventDiagnostic> representative_deferred;
     std::optional<CloudEventDiagnostic> representative_permanent_conflict;
+#endif
 };
 
 class CloudBackendTransport {
@@ -185,25 +214,50 @@ public:
     BackendReceiptResult handle_backend_reply(const EventKey& requested,
                                                const BackendCommitReply& reply,
                                                Milliseconds now_ms);
-    CloudSelectionDiagnostics selection_diagnostics() const { return selection_diagnostics_; }
+    const CloudSelectionDiagnostics& selection_diagnostics() const { return selection_diagnostics_; }
     std::size_t retry_failure_count(const EventKey& key) const;
     Milliseconds retry_deadline(const EventKey& key) const;
     std::size_t drive_batch(CloudBackendTransport& transport, const std::string& home_id,
                             Milliseconds now_ms, std::size_t limit = 16);
     void record_failure(Milliseconds now_ms);
     bool connected() const { return connected_; }
-    std::size_t retry_entries() const { return event_failures_.size() + permanent_errors_.size(); }
+    std::size_t retry_entries() const { return event_retries_.size() + permanent_errors_.size(); }
+    bool delivery_interrupted() const { return delivery_interrupted_; }
+    std::uint32_t recovery_generation() const { return recovery_generation_; }
+
+    // Existing 30-second retry tier and 5-second worker cadence bound extra I/O.
+    static constexpr Milliseconds kRecoveryProbeIntervalMs = 30000;
+    static constexpr Milliseconds kRecoveryPromotionIntervalMs = 5000;
 
 private:
+    friend class CloudSyncWorker;
     void make_retry_room(const std::string& id);
+    void verified_completion();
+    void fence_recovery();
+    struct EventRetry {
+        Milliseconds deadline{0};
+        std::size_t failures{0};
+        std::uint32_t failure_generation{0};
+        bool transient{false};
+        bool expedited{false};
+    };
     HubJournal& journal_;
     HubRuntime* runtime_{nullptr};
     bool connected_{false};
     std::size_t failures_{0};
     Milliseconds retry_after_ms_{0};
-    std::map<std::string, Milliseconds> event_retry_after_;
-    std::map<std::string, std::size_t> event_failures_;
+    std::map<std::string, EventRetry> event_retries_;
+    bool recovery_enabled_{false};
+    bool delivery_interrupted_{false};
+    bool recovery_fenced_{false};
+    std::uint32_t recovery_generation_{0};
+    Milliseconds probe_after_ms_{0};
+    Milliseconds promotion_after_ms_{0};
+    // Last selected physical node, bounded by the established identifier limit.
+    std::string recovery_node_cursor_;
+    bool conflict_hint_evicted_{false};
     std::set<std::string> permanent_errors_;
+    bool capture_diagnostics_{true};
     CloudSelectionDiagnostics selection_diagnostics_;
 };
 
@@ -309,6 +363,14 @@ private:
 
 enum class CloudWorkerState { Offline, AuthorityUnavailable, AuthorityChanged,
                               Ready, StorageFault };
+struct CloudWorkerSideChannelResult {
+    CloudWorkerState state{CloudWorkerState::AuthorityUnavailable};
+    std::size_t submitted{0};
+    std::size_t completed{0};
+    std::size_t refused_original{0};
+    std::size_t node_health_submitted{0};
+    std::size_t node_health_accepted{0};
+};
 struct CloudWorkerResult {
     CloudWorkerState state{CloudWorkerState::AuthorityUnavailable};
     std::size_t submitted{0};
@@ -319,12 +381,22 @@ struct CloudWorkerResult {
     Milliseconds selection_ms{0};
     Milliseconds submission_ms{0};
     CloudSelectionReason selection_reason{CloudSelectionReason::NotEvaluated};
+    std::uint32_t recovery_generation{0};
+    bool delivery_interrupted{false};
+    bool verified_recovery{false};
+    std::size_t recovery_probes{0};
+    std::size_t accelerated_attempts{0};
     std::size_t pending_examined{0};
     std::size_t eligible{0};
     std::size_t retry_deferred{0};
     std::size_t permanent_conflict_hints{0};
-    std::array<CloudEventDiagnostic, CloudSync::kMaximumBatch + 2> event_diagnostics{};
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+    // At most one record per applicable selection reason and one attempted
+    // event are retained per pass. Release builds do not carry this storage.
+    std::array<CloudEventDiagnostic, 3> event_diagnostics{};
     std::size_t event_diagnostic_count{0};
+#endif
 };
 
 // Call only from a separately owned, bounded network worker, never the ESP-NOW
@@ -334,19 +406,20 @@ class CloudSyncWorker {
 public:
     CloudSyncWorker(HubJournal& journal, HubRuntime& runtime,
                     CloudAuthoritySource& authority, CloudBackendTransport& transport);
+    void set_diagnostic_capture(bool enabled) { sync_.capture_diagnostics_ = enabled; }
     CloudWorkerResult run_once(bool network_ready, Milliseconds now_ms,
                                std::size_t limit = 4,
                                bool include_live_node_health = true);
     // Split owner-thread capture from bounded network I/O. The capture method
     // never sends; the network method never reads HubRuntime or the journal.
     bool refresh_node_health_snapshot(Milliseconds now_ms);
-    CloudWorkerResult run_node_health_once(bool network_ready, Milliseconds now_ms);
+    CloudWorkerSideChannelResult run_node_health_once(bool network_ready, Milliseconds now_ms);
     // Owner-task snapshot and receipt handoff keep the network worker away from
     // mutable HubRuntime and checkpoint state.
     bool refresh_hub_rule_decision_snapshot();
-    CloudWorkerResult run_hub_rule_decision_once(bool network_ready,
-                                                  Milliseconds now_ms,
-                                                  std::size_t limit = 2);
+    CloudWorkerSideChannelResult run_hub_rule_decision_once(bool network_ready,
+                                                             Milliseconds now_ms,
+                                                             std::size_t limit = 2);
     bool take_hub_rule_decision_receipts(std::vector<HubRuleDecisionReceipt>& out);
     void finish_hub_rule_decision_receipt(const HubRuleDecisionReceipt& receipt,
                                           bool checkpointed);

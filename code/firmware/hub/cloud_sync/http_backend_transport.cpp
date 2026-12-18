@@ -165,6 +165,11 @@ namespace gs::hub {
 BackendCommitReply HttpBackendTransport::decode(const BackendCommitRequest& request,
                                                const BackendHttpResponse& response) {
     BackendCommitReply reply;
+    if (response.temporary_transport_failure && response.network_attempted &&
+        response.status == 0 && response.body.empty() && !response.message_complete) {
+        reply.status = BackendReplyStatus::NetworkFailure;
+        return reply;
+    }
     if (!response.server_authenticated || !response.message_complete ||
         response.body.size() > kMaximumResponseBytes) return reply;
     if (response.status == 401 || response.status == 403) {

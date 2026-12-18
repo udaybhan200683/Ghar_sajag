@@ -17,6 +17,24 @@
 #include <limits>
 #include <sstream>
 
+#if defined(ESP_PLATFORM)
+static_assert(sizeof(gs::hub::CloudEventDiagnostic) <= 256U,
+              "bounded CloudSync EventKey diagnostic record exceeds target size budget");
+static_assert(sizeof(gs::hub::CloudEventDiagnostic::Key) <= 160U,
+              "fixed diagnostic EventKey exceeds target size budget");
+static_assert(sizeof(gs::hub::CloudWorkerSideChannelResult) <= 64U,
+              "NodeHealth/rule side-channel result must remain compact");
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+static_assert(sizeof(gs::hub::CloudWorkerResult) <= 1536U,
+              "Engineering CloudSync result exceeds target stack size budget");
+#else
+static_assert(sizeof(gs::hub::CloudWorkerResult) <= 128U,
+              "Release worker result must exclude verbose records");
+static_assert(sizeof(gs::hub::CloudSelectionDiagnostics) <= 64U,
+              "Release selector must exclude verbose records");
+#endif
+#endif
+
 namespace {
 std::string json_string(const std::string& value) {
     constexpr char hex[] = "0123456789abcdef";
@@ -51,12 +69,33 @@ gs::Milliseconds backoff(std::size_t failures) {
     return delays[std::min(failures, static_cast<std::size_t>(4))];
 }
 
+gs::Milliseconds deadline_after(gs::Milliseconds now, gs::Milliseconds delay) {
+    return now > std::numeric_limits<gs::Milliseconds>::max() - delay
+        ? std::numeric_limits<gs::Milliseconds>::max() : now + delay;
+}
+
 bool batch_before(const gs::DomainEvent& left, const gs::DomainEvent& right) {
     const bool left_urgent = left.kind == gs::EventKind::CallFamily;
     const bool right_urgent = right.kind == gs::EventKind::CallFamily;
     if (left_urgent != right_urgent) return left_urgent;
     return left.occurred_at < right.occurred_at;
 }
+
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+bool diagnostic_key_within_bounds(const gs::EventKey& key) {
+    // Hub enrollment and event identity contracts cap both identifiers at 64
+    // bytes. Avoid diagnostic string allocations for malformed/oversized keys.
+    const auto safe = [](const std::string& id) {
+        return id.size() <= gs::hub::CloudEventDiagnostic::Key::kIdentifierCapacity &&
+            std::all_of(id.begin(), id.end(), [](unsigned char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+                    (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.' || c == ':';
+            });
+    };
+    return safe(key.source_id) && safe(key.physical_device_id);
+}
+#endif
 }  // namespace
 
 namespace gs::hub {
@@ -398,7 +437,9 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
         Milliseconds now_ms;
         std::size_t limit;
         std::vector<DomainEvent>* batch;
-    } context{this, now_ms, limit, nullptr};
+        std::optional<DomainEvent> recovery_candidate;
+        std::optional<DomainEvent> fresh_candidate;
+    } context{this, now_ms, limit, nullptr, {}, {}};
     std::vector<DomainEvent> batch;
     batch.reserve(limit);
     context.batch = &batch;
@@ -407,35 +448,80 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
         if (state.sync->journal_.cloud_completed(event.key)) return true;
         ++state.sync->selection_diagnostics_.pending_examined;
         const auto id = event.key.str();
-        const auto retry = state.sync->event_retry_after_.find(id);
+        const auto retry = state.sync->event_retries_.find(id);
         if (state.sync->permanent_errors_.count(id) != 0) {
             ++state.sync->selection_diagnostics_.permanent_conflict_hints;
-            if (!state.sync->selection_diagnostics_.representative_permanent_conflict) {
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (state.sync->capture_diagnostics_ &&
+                !state.sync->selection_diagnostics_.representative_permanent_conflict &&
+                diagnostic_key_within_bounds(event.key)) {
                 CloudEventDiagnostic diagnostic;
-                diagnostic.key = event.key;
+                diagnostic.key.assign(event.key);
                 diagnostic.event_monotonic_ms = event.monotonic_ms;
                 diagnostic.reason = CloudEventDiagnosticReason::PermanentConflictHint;
                 state.sync->selection_diagnostics_.representative_permanent_conflict =
                     std::move(diagnostic);
             }
+#endif
             return true;
         }
-        if (retry != state.sync->event_retry_after_.end() && state.now_ms < retry->second) {
+        if (retry != state.sync->event_retries_.end() && state.now_ms < retry->second.deadline) {
             ++state.sync->selection_diagnostics_.retry_deferred;
-            if (!state.sync->selection_diagnostics_.representative_deferred) {
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (state.sync->capture_diagnostics_ &&
+                !state.sync->selection_diagnostics_.representative_deferred &&
+                diagnostic_key_within_bounds(event.key)) {
                 CloudEventDiagnostic diagnostic;
-                diagnostic.key = event.key;
+                diagnostic.key.assign(event.key);
                 diagnostic.event_monotonic_ms = event.monotonic_ms;
                 diagnostic.reason = CloudEventDiagnosticReason::DeferredRetryDeadline;
                 diagnostic.retry_failure_count = state.sync->retry_failure_count(event.key);
-                diagnostic.retry_deadline_ms = retry->second;
-                diagnostic.retry_remaining_ms = retry->second - state.now_ms;
+                diagnostic.retry_deadline_ms = retry->second.deadline;
+                diagnostic.retry_remaining_ms = retry->second.deadline - state.now_ms;
                 state.sync->selection_diagnostics_.representative_deferred =
                     std::move(diagnostic);
+            }
+#endif
+            auto& sync = *state.sync;
+            const auto& metadata = retry->second;
+            const bool probe = sync.delivery_interrupted_ && state.now_ms >= sync.probe_after_ms_;
+            const bool promotion = !sync.delivery_interrupted_ &&
+                metadata.failure_generation < sync.recovery_generation_;
+            if (sync.recovery_enabled_ && !sync.recovery_fenced_ && metadata.transient &&
+                !metadata.expedited && state.now_ms >= sync.promotion_after_ms_ &&
+                (probe || promotion) && event.key.physical_device_id.size() <= 64 &&
+                !event.key.physical_device_id.empty()) {
+                // Rotate across physical node identities. Urgency orders the
+                // first selection and events within each node.
+                const auto before = [&](const DomainEvent& other) {
+                    const bool urgent = event.kind == EventKind::CallFamily;
+                    const bool other_urgent = other.kind == EventKind::CallFamily;
+                    if (sync.recovery_node_cursor_.empty() && urgent != other_urgent) return urgent;
+                    const auto& node = event.key.physical_device_id;
+                    const auto& other_node = other.key.physical_device_id;
+                    const bool after_cursor = node > sync.recovery_node_cursor_;
+                    const bool other_after = other_node > sync.recovery_node_cursor_;
+                    if (after_cursor != other_after) return after_cursor;
+                    if (node != other_node) return node < other_node;
+                    return batch_before(event, other);
+                };
+                if (!state.recovery_candidate || before(*state.recovery_candidate))
+                    state.recovery_candidate = event;
             }
             return true;
         }
         ++state.sync->selection_diagnostics_.eligible;
+        // During an established recovery generation, preserve a chance for a
+        // recent ordinary arrival when accelerated work competes with backlog.
+        if (state.sync->recovery_generation_ != 0 &&
+            !state.sync->event_retries_.empty() &&
+            state.now_ms >= state.sync->promotion_after_ms_ &&
+            !state.sync->delivery_interrupted_ && !state.sync->recovery_fenced_ &&
+            retry == state.sync->event_retries_.end() && event.kind != EventKind::CallFamily &&
+            (!state.fresh_candidate || event.occurred_at > state.fresh_candidate->occurred_at))
+            state.fresh_candidate = event;
 
         auto& selected = *state.batch;
         const auto position = std::find_if(selected.begin(), selected.end(),
@@ -452,6 +538,37 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
         selection_diagnostics_.reason = CloudSelectionReason::StorageFault;
         return {};
     }
+    if (context.recovery_candidate) {
+        const bool probe = delivery_interrupted_;
+        const auto& candidate = *context.recovery_candidate;
+        // A probe is only available when the ordinary selector has no work.
+        // A promotion can use a free slot or replace the last nonurgent slot;
+        // always leave ordinary capacity when the batch limit permits it.
+        const bool has_room = batch.size() < limit;
+        const bool replace = limit > 1 && !batch.empty() &&
+            (batch.back().kind != EventKind::CallFamily || candidate.kind == EventKind::CallFamily);
+        if ((probe && batch.empty()) || (!probe && (has_room || replace))) {
+            if (!has_room) batch.pop_back();
+            if (!probe && context.fresh_candidate && batch.size() > 1 &&
+                batch.back().kind != EventKind::CallFamily &&
+                std::none_of(batch.begin(), batch.end(), [&](const DomainEvent& item) {
+                    return item.key.str() == context.fresh_candidate->key.str();
+                })) {
+                batch.back() = std::move(*context.fresh_candidate);
+            }
+            const auto position = std::find_if(batch.begin(), batch.end(),
+                [&](const DomainEvent& item) { return batch_before(candidate, item); });
+            batch.insert(position, candidate);
+            auto& retry = event_retries_.at(candidate.key.str());
+            retry.expedited = true;
+            recovery_node_cursor_ = candidate.key.physical_device_id;
+            promotion_after_ms_ = deadline_after(now_ms, kRecoveryPromotionIntervalMs);
+            if (probe) probe_after_ms_ = deadline_after(now_ms, kRecoveryProbeIntervalMs);
+            selection_diagnostics_.reason = probe ? CloudSelectionReason::RecoveryProbe
+                : CloudSelectionReason::AcceleratedRetry;
+            return batch;
+        }
+    }
     if (!batch.empty())
         selection_diagnostics_.reason = CloudSelectionReason::EligibleBatch;
     else if (selection_diagnostics_.retry_deferred != 0)
@@ -464,13 +581,13 @@ std::vector<DomainEvent> CloudSync::next_batch(Milliseconds now_ms, std::size_t 
 }
 
 std::size_t CloudSync::retry_failure_count(const EventKey& key) const {
-    const auto found = event_failures_.find(key.str());
-    return found == event_failures_.end() ? 0 : found->second;
+    const auto found = event_retries_.find(key.str());
+    return found == event_retries_.end() ? 0 : found->second.failures;
 }
 
 Milliseconds CloudSync::retry_deadline(const EventKey& key) const {
-    const auto found = event_retry_after_.find(key.str());
-    return found == event_retry_after_.end() ? 0 : found->second;
+    const auto found = event_retries_.find(key.str());
+    return found == event_retries_.end() ? 0 : found->second.deadline;
 }
 
 std::optional<BackendCommitRequest> CloudSync::request_for(const std::string& home_id,
@@ -491,14 +608,19 @@ std::optional<BackendCommitRequest> CloudSync::request_for(const std::string& ho
 }
 
 void CloudSync::make_retry_room(const std::string& id) {
-    if (event_failures_.count(id) || permanent_errors_.count(id)) return;
+    if (event_retries_.count(id) || permanent_errors_.count(id)) return;
     if (retry_entries() < kMaximumRetryEntries) return;
     // Eviction only forgets a scheduling hint. Durable pending/completion state
     // remains authoritative; retrying an evicted conflict is backend-idempotent.
-    if (!event_failures_.empty()) {
-        event_retry_after_.erase(event_failures_.begin()->first);
-        event_failures_.erase(event_failures_.begin());
-    } else permanent_errors_.erase(permanent_errors_.begin());
+    if (!event_retries_.empty()) {
+        event_retries_.erase(event_retries_.begin());
+    } else {
+        // Once a conflict hint is evicted we cannot distinguish that key from
+        // an unseen key. Disable new early eligibility for previously unknown
+        // keys until restart; existing durable normal retries remain available.
+        permanent_errors_.erase(permanent_errors_.begin());
+        conflict_hint_evicted_ = true;
+    }
 }
 
 BackendReceiptResult CloudSync::handle_backend_reply(const EventKey& requested,
@@ -511,27 +633,53 @@ BackendReceiptResult CloudSync::handle_backend_reply(const EventKey& requested,
     if (reply.authenticated_backend && reply.key.str() == id &&
         reply.status == BackendReplyStatus::Committed) {
         if (!journal_.acknowledge_cloud(requested)) return BackendReceiptResult::StorageFault;
-        event_failures_.erase(id);
-        event_retry_after_.erase(id);
+        event_retries_.erase(id);
         permanent_errors_.erase(id);
         return BackendReceiptResult::Completed;
     }
     if (reply.authenticated_backend && reply.key.str() == id &&
         reply.status == BackendReplyStatus::Conflict) {
-        event_failures_.erase(id);
-        event_retry_after_.erase(id);
+        event_retries_.erase(id);
         make_retry_room(id);
         permanent_errors_.insert(id);
         return BackendReceiptResult::PermanentError;
     }
     if (permanent_errors_.count(id)) return BackendReceiptResult::PermanentError;
     make_retry_room(id);
-    auto& failures = event_failures_[id];
-    const auto delay = backoff(failures);
-    failures = std::min(failures + 1, std::size_t{4});
-    event_retry_after_[id] = now_ms > std::numeric_limits<Milliseconds>::max() - delay
-        ? std::numeric_limits<Milliseconds>::max() : now_ms + delay;
+    const bool known = event_retries_.count(id) != 0;
+    auto& retry = event_retries_[id];
+    const auto delay = backoff(retry.failures);
+    // An expedited failure cannot be expedited again until an ordinary due
+    // attempt has occurred, even if another delivery proves a new generation.
+    if (now_ms >= retry.deadline) retry.expedited = false;
+    retry.failures = std::min(retry.failures + 1, std::size_t{4});
+    retry.deadline = deadline_after(now_ms, delay);
+    retry.failure_generation = recovery_generation_;
+    const bool temporary = reply.status == BackendReplyStatus::NetworkFailure ||
+                           reply.status == BackendReplyStatus::TransientFailure;
+    retry.transient = temporary && (!conflict_hint_evicted_ || (known && retry.transient));
+    if (recovery_enabled_) {
+        if (temporary) {
+            delivery_interrupted_ = true;
+            probe_after_ms_ = deadline_after(now_ms, kRecoveryProbeIntervalMs);
+        } else {
+            fence_recovery();
+        }
+    }
     return BackendReceiptResult::RetryScheduled;
+}
+
+void CloudSync::fence_recovery() {
+    recovery_fenced_ = true;
+}
+
+void CloudSync::verified_completion() {
+    recovery_fenced_ = false;
+    if (!delivery_interrupted_) return;
+    delivery_interrupted_ = false;
+    // Saturate instead of wrapping and making old metadata appear new.
+    if (recovery_generation_ != std::numeric_limits<std::uint32_t>::max())
+        ++recovery_generation_;
 }
 
 std::size_t CloudSync::drive_batch(CloudBackendTransport& transport, const std::string& home_id,
@@ -540,8 +688,7 @@ std::size_t CloudSync::drive_batch(CloudBackendTransport& transport, const std::
     for (const auto& event : next_batch(now_ms, limit)) {
         const auto request = request_for(home_id, event);
         if (!request) {
-            event_failures_.erase(event.key.str());
-            event_retry_after_.erase(event.key.str());
+            event_retries_.erase(event.key.str());
             make_retry_room(event.key.str());
             permanent_errors_.insert(event.key.str());
             continue;
@@ -567,7 +714,9 @@ CloudSyncWorker::CloudSyncWorker(HubJournal& journal, HubRuntime& runtime,
                                  CloudAuthoritySource& authority,
                                  CloudBackendTransport& transport)
     : journal_(journal), runtime_(runtime), sync_(journal, runtime), authority_(authority),
-      transport_(transport) {}
+      transport_(transport) {
+    sync_.recovery_enabled_ = true;
+}
 
 bool CloudSyncWorker::same_authority(const CloudAuthorityBinding& expected) {
     CloudAuthorityBinding current;
@@ -609,63 +758,106 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
     if (!pinned_) pinned_ = binding;
     sync_.set_connected(true, now_ms);
     result.state = CloudWorkerState::Ready;
+    result.recovery_generation = sync_.recovery_generation();
+    result.delivery_interrupted = sync_.delivery_interrupted();
     using Clock = std::chrono::steady_clock;
     const auto selection_started = Clock::now();
     const auto batch = sync_.next_batch(now_ms, limit);
     result.selection_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         Clock::now() - selection_started).count();
-    const auto selection = sync_.selection_diagnostics();
+    const auto& selection = sync_.selection_diagnostics();
     result.selection_reason = selection.reason;
     result.pending_examined = selection.pending_examined;
     result.eligible = selection.eligible;
     result.retry_deferred = selection.retry_deferred;
     result.permanent_conflict_hints = selection.permanent_conflict_hints;
-    if (selection.representative_deferred &&
-        result.event_diagnostic_count < result.event_diagnostics.size()) {
-        auto diagnostic = *selection.representative_deferred;
+    if (selection.reason == CloudSelectionReason::StorageFault) {
+        sync_.fence_recovery();
+        result.state = CloudWorkerState::StorageFault;
+        return result;
+    }
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+    if (selection.representative_deferred) {
+        auto& diagnostic = result.event_diagnostics[result.event_diagnostic_count++];
+        diagnostic = *selection.representative_deferred;
         diagnostic.selection_ms = result.selection_ms;
-        result.event_diagnostics[result.event_diagnostic_count++] = std::move(diagnostic);
     }
     if (selection.representative_permanent_conflict &&
         result.event_diagnostic_count < result.event_diagnostics.size()) {
-        auto diagnostic = *selection.representative_permanent_conflict;
-        diagnostic.selection_ms = result.selection_ms;
-        result.event_diagnostics[result.event_diagnostic_count++] = std::move(diagnostic);
-    }
-    for (const auto& event : batch) {
-        if (result.event_diagnostic_count >= result.event_diagnostics.size()) break;
         auto& diagnostic = result.event_diagnostics[result.event_diagnostic_count++];
-        diagnostic.key = event.key;
-        diagnostic.event_monotonic_ms = event.monotonic_ms;
+        diagnostic = *selection.representative_permanent_conflict;
         diagnostic.selection_ms = result.selection_ms;
+    }
+#endif
+    std::size_t batch_index = 0;
+    for (const auto& event : batch) {
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        CloudEventDiagnostic* diagnostic = nullptr;
+        if (sync_.capture_diagnostics_ && batch_index == 0 && result.event_diagnostic_count < result.event_diagnostics.size() &&
+            diagnostic_key_within_bounds(event.key)) {
+            diagnostic = &result.event_diagnostics[result.event_diagnostic_count++];
+            diagnostic->key.assign(event.key);
+            diagnostic->event_monotonic_ms = event.monotonic_ms;
+            diagnostic->selection_ms = result.selection_ms;
+        }
+#endif
+        ++batch_index;
+        const bool expedited = sync_.retry_deadline(event.key) > now_ms;
+        // A failure earlier in the same batch invalidates a promotion. Leave
+        // its durable obligation and original deadline intact.
+        if (expedited && selection.reason == CloudSelectionReason::AcceleratedRetry &&
+            (sync_.delivery_interrupted() || sync_.recovery_fenced_)) continue;
         if (!same_authority(binding)) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
-            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (diagnostic) diagnostic->reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#endif
             break;
         }
         if (!authority_.original_event_owned(event, binding)) {
             ++result.refused_original;
-            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
-            diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
-            diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
-            diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
-                ? diagnostic.retry_deadline_ms - now_ms : 0;
+            sync_.fence_recovery();
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (diagnostic) {
+                diagnostic->reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+                diagnostic->retry_failure_count = sync_.retry_failure_count(event.key);
+                diagnostic->retry_deadline_ms = sync_.retry_deadline(event.key);
+                diagnostic->retry_remaining_ms = diagnostic->retry_deadline_ms > now_ms
+                    ? diagnostic->retry_deadline_ms - now_ms : 0;
+            }
+#endif
             continue;
         }
-        diagnostic.ownership_validated = true;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        if (diagnostic) diagnostic->ownership_validated = true;
+#endif
         const auto request = sync_.request_for(binding.home_id, event);
         if (!request || request->cloudsync_version != 2 ||
             request->node_enrollment_generation == 0) {
             ++result.refused_original;
-            diagnostic.reason = CloudEventDiagnosticReason::RequestConstructionRejected;
-            diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
-            diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
-            diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
-                ? diagnostic.retry_deadline_ms - now_ms : 0;
+            sync_.fence_recovery();
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (diagnostic) {
+                diagnostic->reason = CloudEventDiagnosticReason::RequestConstructionRejected;
+                diagnostic->retry_failure_count = sync_.retry_failure_count(event.key);
+                diagnostic->retry_deadline_ms = sync_.retry_deadline(event.key);
+                diagnostic->retry_remaining_ms = diagnostic->retry_deadline_ms > now_ms
+                    ? diagnostic->retry_deadline_ms - now_ms : 0;
+            }
+#endif
             continue;
         }
-        diagnostic.enrollment_validated = true;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        if (diagnostic) diagnostic->enrollment_validated = true;
+#endif
         // Recheck immediately before I/O. Backend current-epoch policy is the
         // final authority if ownership changes after this snapshot.
         const bool authority_matches = same_authority(binding);
@@ -674,15 +866,28 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
         if (!original_owner_matches) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
-            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (diagnostic) diagnostic->reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#endif
             break;
+        }
+        if (expedited) {
+            if (selection.reason == CloudSelectionReason::RecoveryProbe) ++result.recovery_probes;
+            else ++result.accelerated_attempts;
         }
         const auto submission_started = Clock::now();
         const auto reply = transport_.submit(*request);
-        diagnostic.submission_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        const auto submission_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
             Clock::now() - submission_started).count();
-        result.submission_ms += diagnostic.submission_ms;
-        diagnostic.submission_attempted = true;
+        result.submission_ms += submission_elapsed_ms;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        if (diagnostic) {
+            diagnostic->submission_ms = submission_elapsed_ms;
+            diagnostic->submission_attempted = true;
+        }
+#endif
         ++result.submitted;
         // A response arriving after transfer/revocation cannot close the old
         // Hub's local obligation even when the server committed it earlier.
@@ -690,35 +895,54 @@ CloudWorkerResult CloudSyncWorker::run_once(bool network_ready, Milliseconds now
             !authority_.original_event_owned(event, binding)) {
             sync_.set_connected(false, now_ms);
             result.state = CloudWorkerState::AuthorityUnavailable;
-            diagnostic.reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (diagnostic) diagnostic->reason = CloudEventDiagnosticReason::OriginalOwnershipRejected;
+#endif
             break;
         }
         const auto outcome = sync_.handle_backend_reply(event.key, reply, now_ms);
-        diagnostic.authenticated_receipt = reply.authenticated_backend &&
+#if !defined(ESP_PLATFORM) || \
+    (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        if (diagnostic) {
+        diagnostic->authenticated_receipt = reply.authenticated_backend &&
             reply.key.str() == event.key.str();
         if (outcome == BackendReceiptResult::StorageFault) {
-            diagnostic.reason = CloudEventDiagnosticReason::DurableCompletionFailure;
+            diagnostic->reason = CloudEventDiagnosticReason::DurableCompletionFailure;
         } else if (outcome == BackendReceiptResult::Completed) {
-            diagnostic.reason = CloudEventDiagnosticReason::AuthenticatedCompletion;
+            diagnostic->reason = CloudEventDiagnosticReason::AuthenticatedCompletion;
         } else if (reply.status == BackendReplyStatus::NetworkFailure) {
-            diagnostic.reason = CloudEventDiagnosticReason::NetworkOrTransportFailure;
+            diagnostic->reason = CloudEventDiagnosticReason::NetworkOrTransportFailure;
         } else if (reply.status == BackendReplyStatus::AuthenticationFailure) {
-            diagnostic.reason = CloudEventDiagnosticReason::AuthenticationFailure;
+            diagnostic->reason = CloudEventDiagnosticReason::AuthenticationFailure;
         } else if (reply.status == BackendReplyStatus::TransientFailure) {
-            diagnostic.reason = CloudEventDiagnosticReason::BackendTransientFailure;
-        } else if (!diagnostic.authenticated_receipt ||
+            diagnostic->reason = CloudEventDiagnosticReason::BackendTransientFailure;
+        } else if (!diagnostic->authenticated_receipt ||
                    (reply.status != BackendReplyStatus::Conflict &&
                     reply.status != BackendReplyStatus::Committed)) {
-            diagnostic.reason = CloudEventDiagnosticReason::InvalidOrMismatchedReceipt;
+            diagnostic->reason = CloudEventDiagnosticReason::InvalidOrMismatchedReceipt;
         } else {
-            diagnostic.reason = CloudEventDiagnosticReason::PermanentConflictHint;
+            diagnostic->reason = CloudEventDiagnosticReason::PermanentConflictHint;
         }
-        diagnostic.retry_failure_count = sync_.retry_failure_count(event.key);
-        diagnostic.retry_deadline_ms = sync_.retry_deadline(event.key);
-        diagnostic.retry_remaining_ms = diagnostic.retry_deadline_ms > now_ms
-            ? diagnostic.retry_deadline_ms - now_ms : 0;
-        if (outcome == BackendReceiptResult::Completed) ++result.completed;
+        diagnostic->retry_failure_count = sync_.retry_failure_count(event.key);
+        diagnostic->retry_deadline_ms = sync_.retry_deadline(event.key);
+        diagnostic->retry_remaining_ms = diagnostic->retry_deadline_ms > now_ms
+            ? diagnostic->retry_deadline_ms - now_ms : 0;
+        }
+#endif
+        if (outcome == BackendReceiptResult::Completed) {
+            ++result.completed;
+            if (reply.status == BackendReplyStatus::Committed && reply.authenticated_backend &&
+                reply.key.str() == event.key.str()) {
+                const auto generation = sync_.recovery_generation();
+                sync_.verified_completion();
+                result.verified_recovery = sync_.recovery_generation() != generation || result.verified_recovery;
+            }
+        }
+        result.recovery_generation = sync_.recovery_generation();
+        result.delivery_interrupted = sync_.delivery_interrupted();
         if (outcome == BackendReceiptResult::StorageFault) {
+            sync_.fence_recovery();
             result.state = CloudWorkerState::StorageFault;
             break;
         }
@@ -754,9 +978,9 @@ bool CloudSyncWorker::refresh_node_health_snapshot(Milliseconds now_ms) {
     return authority_.refresh_node_health(binding, runtime_, now_ms);
 }
 
-CloudWorkerResult CloudSyncWorker::run_node_health_once(bool network_ready,
-                                                         Milliseconds now_ms) {
-    CloudWorkerResult result;
+CloudWorkerSideChannelResult CloudSyncWorker::run_node_health_once(bool network_ready,
+                                                                    Milliseconds now_ms) {
+    CloudWorkerSideChannelResult result;
     if (!network_ready) {
         result.state = CloudWorkerState::Offline;
         return result;
@@ -849,9 +1073,9 @@ bool CloudSyncWorker::refresh_hub_rule_decision_snapshot() {
     return true;
 }
 
-CloudWorkerResult CloudSyncWorker::run_hub_rule_decision_once(
+CloudWorkerSideChannelResult CloudSyncWorker::run_hub_rule_decision_once(
         bool network_ready, Milliseconds now_ms, std::size_t limit) {
-    CloudWorkerResult result;
+    CloudWorkerSideChannelResult result;
     if (!network_ready) {
         result.state = CloudWorkerState::Offline;
         return result;

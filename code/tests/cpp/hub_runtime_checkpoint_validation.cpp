@@ -390,8 +390,10 @@ gs::DomainEvent event(std::uint64_t sequence) {
     e.occurred_at=100+sequence;e.received_at=e.occurred_at;e.monotonic_ms=sequence*1000;
     return e;
 }
-static_assert(sizeof(gs::hub::CloudWorkerResult) <= 4096U,
-              "bounded CloudSync diagnostics must fit the worker stack budget");
+static_assert(sizeof(gs::hub::CloudWorkerResult) <= 1536U,
+              "three bounded CloudSync diagnostics must fit the worker result budget");
+static_assert(sizeof(gs::hub::CloudWorkerSideChannelResult) <= 64U,
+              "NodeHealth and rule decision results must stay compact");
 void checkpoint_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -1716,7 +1718,7 @@ void cloudsync_worker_authority_test() {
     std::cout << "GS148-CLOUD-WORKER-001 PASS\n";
 }
 
-void cloudsync_retry_deadline_baseline_characterization_test() {
+void cloudsync_recovery_retry_deadline_test() {
     using namespace gs::hub;
     using namespace gs::hub::storage;
     struct Slots final : JournalSlotStore {
@@ -1753,14 +1755,34 @@ void cloudsync_retry_deadline_baseline_characterization_test() {
     } authority;
     struct Transport final : CloudBackendTransport {
         std::size_t event_a_failures{0};
+        bool outage{false};
+        std::map<std::string, BackendReplyStatus> overrides;
+        std::set<std::string> committed_keys;
+        std::map<std::string, std::string> original_bodies;
         std::vector<gs::EventKey> submitted_keys;
         BackendCommitReply submit(const BackendCommitRequest& request) override {
             submitted_keys.push_back(request.event.key);
+            const auto id = request.event.key.str();
+            const auto body = request.json_body();
+            const auto prior = original_bodies.emplace(id, body);
+            require(prior.second || prior.first->second == body, "immutable original body on retry");
+            if (outage) return {BackendReplyStatus::NetworkFailure, request.event.key, false, false};
+            const auto scripted = overrides.find(id);
+            if (scripted != overrides.end()) {
+                if (scripted->second == BackendReplyStatus::Committed) {
+                    auto wrong = request.event.key;
+                    ++wrong.sequence;
+                    return {BackendReplyStatus::Committed, wrong, true, false};
+                }
+                return {scripted->second, request.event.key,
+                        scripted->second == BackendReplyStatus::Conflict, false};
+            }
             if (request.event.key.sequence == 1 && event_a_failures < 5) {
                 ++event_a_failures;
                 return {BackendReplyStatus::NetworkFailure, request.event.key, false, false};
             }
-            return {BackendReplyStatus::Committed, request.event.key, true, false};
+            const bool duplicate = !committed_keys.insert(id).second;
+            return {BackendReplyStatus::Committed, request.event.key, true, duplicate};
         }
     } transport;
 
@@ -1833,6 +1855,7 @@ void cloudsync_retry_deadline_baseline_characterization_test() {
     const auto event_b_delivery = worker.run_once(true, 159000, 4, false);
     require(event_b_delivery.state == CloudWorkerState::Ready &&
             event_b_delivery.submitted == 1 && event_b_delivery.completed == 1 &&
+            event_b_delivery.verified_recovery && event_b_delivery.recovery_generation == 1 &&
             event_b_delivery.event_diagnostic_count == 2 &&
             event_b_delivery.event_diagnostics[0].key.str() == event_a.key.str() &&
             event_b_delivery.event_diagnostics[0].reason ==
@@ -1843,30 +1866,205 @@ void cloudsync_retry_deadline_baseline_characterization_test() {
             event_b_delivery.event_diagnostics[1].authenticated_receipt &&
             journal.cloud_completed(event_b.key) && !journal.cloud_completed(event_a.key) &&
             slots.completion_writes == 1,
-            "verified Event B delivery does not advance Event A retry eligibility");
+            "Event B verifies recovery while Event A remains durable");
     require(event_b_delivery.event_diagnostics[0].retry_deadline_ms == 456000 &&
             transport.submitted_keys.back().str() == event_b.key.str(),
             "the successful request and deferred diagnostic retain exact original keys");
 
-    const auto before_deadline = worker.run_once(true, 455999, 4, false);
-    require(before_deadline.submitted == 0 && !journal.cloud_completed(event_a.key),
-            "Event A remains deferred one millisecond before its original deadline");
-    const auto recovered = worker.run_once(true, 456000, 4, false);
+    const auto recovered = worker.run_once(true, 164000, 4, false);
     require(recovered.submitted == 1 && recovered.completed == 1 &&
-            recovered.event_diagnostic_count == 1 &&
-            recovered.event_diagnostics[0].key.str() == event_a.key.str() &&
-            recovered.event_diagnostics[0].reason ==
+            recovered.accelerated_attempts == 1 && recovered.recovery_generation == 1 &&
+            !recovered.verified_recovery &&
+            recovered.event_diagnostics[recovered.event_diagnostic_count - 1].key.str() == event_a.key.str() &&
+            recovered.event_diagnostics[recovered.event_diagnostic_count - 1].reason ==
                 CloudEventDiagnosticReason::AuthenticatedCompletion &&
-            recovered.event_diagnostics[0].authenticated_receipt &&
+            recovered.event_diagnostics[recovered.event_diagnostic_count - 1].authenticated_receipt &&
             journal.cloud_completed(event_a.key) && slots.completion_writes == 2,
-            "Event A completes on its ordinary deadline with one durable completion");
-    const auto after_completion = worker.run_once(true, 456001, 4, false);
+            "Event A completes through bounded promotion with one durable completion");
+    const auto after_completion = worker.run_once(true, 164001, 4, false);
     require(after_completion.submitted == 0 &&
             after_completion.selection_reason == CloudSelectionReason::NoEligiblePendingEvent &&
             slots.completion_writes == 2 && transport.submitted_keys.size() == 7,
             "completed EventKeys cause no duplicate submission or completion write");
-    std::cout << "BASELINE DEFECT CHARACTERIZATION PASS: retry_deadline=456000ms "
-                 "Event_B_verified_at=159000ms Event_A_remained_deferred\n";
+    std::cout << "RECOVERY CORRECTION PASS: original_deadline=456000ms "
+                 "Event_B_verified_at=159000ms Event_A_completed_at=164000ms\n";
+
+    // Six independently identified Nodes, a busy node with seven events and
+    // five quiet nodes. The route stays available during the backend outage.
+    std::vector<gs::DomainEvent> backlog;
+    std::uint64_t ordinal = 2;
+    const auto admit = [&](std::size_t node, bool urgent = false) {
+        auto item = event(++ordinal);
+        item.key.source_id = "room" + std::to_string(node + 1);
+        item.key.physical_device_id = "device-room" + std::to_string(node + 1);
+        if (urgent) item.kind = gs::EventKind::CallFamily;
+        auto node_owner = owner;
+        node_owner.enrollment_slot = static_cast<std::uint16_t>(node + 2);
+        node_owner.binding_digest[0] = static_cast<std::uint8_t>(0x73 + node);
+        require(state.prepare_identity(item, ordinal, {}, &node_owner) &&
+                state.confirm_event_publication(ordinal) &&
+                state.save_checkpoint(gs::security::Bytes{0x03}, ordinal) &&
+                journal.commit(item) == CommitResult::Stored, "six-node durable admission");
+        authority.owned_keys.insert(item.key.str());
+        return item;
+    };
+    for (std::size_t node = 0; node < 6; ++node)
+        for (std::size_t i = 0; i < (node == 0 ? 7U : 1U); ++i)
+            backlog.push_back(admit(node, node == 5));
+    transport.outage = true;
+    for (auto time : failure_times) {
+        const auto pass = worker.run_once(true, 200000 + time, 16, false);
+        require(pass.submitted == backlog.size() && pass.completed == 0 &&
+                pass.delivery_interrupted && pass.recovery_generation == 1,
+                "backend failure while Wi-Fi remains available");
+    }
+    require(journal.pending_cloud(16).size() == backlog.size(), "all six-node events retained");
+    require(worker.run_once(true, 385999, 4, false).submitted == 0,
+            "probe cannot bypass pacing");
+    const auto failed_probe = worker.run_once(true, 386000, 4, false);
+    require(failed_probe.recovery_probes == 1 && failed_probe.submitted == 1 &&
+            failed_probe.completed == 0 && failed_probe.recovery_generation == 1,
+            "bounded failed probe cannot establish recovery");
+    const auto failed_key = transport.submitted_keys.back().str();
+    require(worker.run_once(false, 386001, 4, false).state == CloudWorkerState::Offline &&
+            worker.run_once(true, 386002, 4, false).submitted == 0 &&
+            worker.run_once(true, 415999, 4, false).submitted == 0,
+            "route flapping cannot reset the probe budget");
+    transport.outage = false;
+    const auto probe = worker.run_once(true, 416000, 4, false);
+    require(probe.recovery_probes == 1 && probe.completed == 1 && probe.verified_recovery &&
+            probe.recovery_generation == 2 && transport.submitted_keys.back().str() != failed_key,
+            "all-deferred probe rotates and establishes verified recovery");
+    std::size_t promoted = 0;
+    std::set<std::string> recovered_nodes{transport.submitted_keys.back().physical_device_id};
+    for (std::size_t i = 0; i < backlog.size() - 2; ++i) {
+        const auto fresh = admit(0);
+        const auto time = 421000 + static_cast<gs::Milliseconds>(i) * 5000;
+        const auto pass = worker.run_once(true, time, 4, false);
+        require(pass.accelerated_attempts == 1 && pass.recovery_generation == 2 &&
+                !pass.verified_recovery && journal.cloud_completed(fresh.key),
+                "one promotion per paced pass while fresh traffic progresses");
+        ++promoted;
+        for (const auto& item : backlog)
+            if (journal.cloud_completed(item.key)) recovered_nodes.insert(item.key.physical_device_id);
+        require(worker.run_once(true, time + 1, 4, false).accelerated_attempts == 0,
+                "notifications cannot multiply promotion rate");
+    }
+    require(promoted == 10 && journal.pending_cloud(16).size() == 1 &&
+            recovered_nodes.size() >= 5, "positive net drain with six-node uneven backlog");
+    require(worker.run_once(true, 686000, 4, false).completed == 1 &&
+            journal.pending_cloud(16).empty(), "failed probe key completes at normal deadline");
+    require(slots.completion_writes == ordinal && transport.committed_keys.size() == ordinal,
+            "all six-node events have exactly one durable backend and local completion");
+    std::cout << "GS117 SIX NODE RECOVERY PASS backlog=12 fresh=10 probes=2 promotions=10 "
+                 "ordinary_failed_probe_deadline=686000ms\n";
+
+    const auto transient = admit(0);
+    const auto auth = admit(1);
+    const auto invalid = admit(2);
+    const auto conflict = admit(3);
+    transport.overrides[transient.key.str()] = BackendReplyStatus::TransientFailure;
+    transport.overrides[auth.key.str()] = BackendReplyStatus::AuthenticationFailure;
+    transport.overrides[invalid.key.str()] = BackendReplyStatus::Committed;
+    transport.overrides[conflict.key.str()] = BackendReplyStatus::Conflict;
+    const auto categorised = worker.run_once(true, 700000, 4, false);
+    require(categorised.submitted == 4 && categorised.completed == 0 &&
+            categorised.recovery_generation == 2 && categorised.delivery_interrupted,
+            "authentication, mismatched COMMITTED and conflict cannot establish recovery");
+    const auto witness = admit(4);
+    const auto verified = worker.run_once(true, 700100, 4, false);
+    require(verified.completed == 1 && verified.verified_recovery &&
+            verified.recovery_generation == 3 && journal.cloud_completed(witness.key),
+            "fresh authenticated exact receipt establishes a new recovery generation");
+    transport.overrides.clear();
+    const auto category_promotion = worker.run_once(true, 700200, 4, false);
+    require(category_promotion.accelerated_attempts == 1 && category_promotion.completed == 1 &&
+            journal.cloud_completed(transient.key) && !journal.cloud_completed(auth.key) &&
+            !journal.cloud_completed(invalid.key) && !journal.cloud_completed(conflict.key),
+            "only positive transient metadata authorizes promotion");
+    const auto due = worker.run_once(true, 701000, 4, false);
+    require(due.completed == 2 && due.accelerated_attempts == 0 &&
+            due.recovery_generation == 3 && journal.cloud_completed(auth.key) &&
+            journal.cloud_completed(invalid.key) && !journal.cloud_completed(conflict.key),
+            "ordinary deadlines and permanent conflict hint remain intact");
+    require(slots.completion_writes == ordinal - 1 &&
+            transport.committed_keys.size() == ordinal - 1,
+            "exactly one local and backend completion except durable permanent conflict");
+    worker.set_diagnostic_capture(false);
+    const auto no_detail = worker.run_once(true, 701001, 4, false);
+    require(no_detail.event_diagnostic_count == 0 && no_detail.permanent_conflict_hints == 1 &&
+            no_detail.submitted == 0, "disabled detail preserves selector behavior");
+    std::cout << "GS117 RECOVERY CATEGORY FENCES PASS\n";
+    // Repeat with the same worker, journal and retry cache. The permanent
+    // conflict remains pending throughout. Successful ordinary deliveries
+    // establish exactly one generation after each explicit interruption.
+    gs::Milliseconds selection_total = 0, submission_total = 0;
+    for (std::size_t cycle = 0; cycle < 12; ++cycle) {
+        const auto retry = admit(cycle % 6);
+        const auto time = 800000 + static_cast<gs::Milliseconds>(cycle) * 60000;
+        transport.outage = true;
+        const auto failed = worker.run_once(true, time, 4, false);
+        require(failed.submitted == 1 && failed.delivery_interrupted &&
+                failed.recovery_generation == cycle + 3, "repeated interruption maintains generation");
+        transport.outage = false;
+        const auto fresh = admit((cycle + 1) % 6);
+        const auto witness_result = worker.run_once(true, time + 100, 4, false);
+        const auto promoted_result = worker.run_once(true, time + 200, 4, false);
+        require(witness_result.verified_recovery && witness_result.recovery_generation == cycle + 4 &&
+                promoted_result.accelerated_attempts == 1 && !promoted_result.verified_recovery &&
+                promoted_result.recovery_generation == cycle + 4 &&
+                journal.cloud_completed(retry.key) && journal.cloud_completed(fresh.key) &&
+                journal.pending_cloud(16).size() == 1 && slots.completion_writes == ordinal - 1,
+                "repeated recovery preserves completion and permanent pending obligation");
+        selection_total += failed.selection_ms + witness_result.selection_ms + promoted_result.selection_ms;
+        submission_total += failed.submission_ms + witness_result.submission_ms + promoted_result.submission_ms;
+    }
+    std::cout << "GS117 REPEATED RECOVERY PASS cycles=12 selection_total_ms=" << selection_total
+              << " scripted_submission_total_ms=" << submission_total << '\n';
+
+    // Fill the bounded conflict hint cache and force eviction. A new transient
+    // failure cannot authorize early eligibility once conflict history was lost.
+    transport.overrides[conflict.key.str()] = BackendReplyStatus::Conflict;
+    std::vector<gs::DomainEvent> conflicts{conflict};
+    for (std::size_t i = 0; i < CloudSync::kMaximumRetryEntries; ++i) {
+        const auto item = admit(i % 6);
+        conflicts.push_back(item);
+        transport.overrides[item.key.str()] = BackendReplyStatus::Conflict;
+    }
+    const gs::Milliseconds eviction_time = 1600000;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto pass = worker.run_once(true, eviction_time + i, 16, false);
+        require(pass.submitted == 16 && pass.completed == 0,
+                "bounded permanent conflict hints filled with original durable events");
+    }
+    const auto unknown = admit(4);
+    transport.overrides[unknown.key.str()] = BackendReplyStatus::NetworkFailure;
+    const auto unknown_failure = worker.run_once(true, eviction_time + 10, 16, false);
+    require(unknown_failure.delivery_interrupted && !journal.cloud_completed(unknown.key),
+            "positive temporary failure after conflict hint eviction remains durable");
+    const auto new_witness = admit(5);
+    const auto eviction_recovery = worker.run_once(true, eviction_time + 100, 16, false);
+    require(eviction_recovery.verified_recovery && journal.cloud_completed(new_witness.key),
+            "normal exact completion still proves recovery after cache eviction");
+    const auto no_unsafe_promotion = worker.run_once(true, eviction_time + 200, 16, false);
+    require(no_unsafe_promotion.accelerated_attempts == 0 &&
+            !journal.cloud_completed(unknown.key), "evicted permanent hint cannot authorize early retry");
+    transport.overrides.erase(unknown.key.str());
+    // Existing bounded hints may be evicted by another normal conflict retry.
+    // Even then the worker must never count unknown metadata as acceleration.
+    const auto ordinary_retry = worker.run_once(true, eviction_time + 300210, 16, false);
+    require(ordinary_retry.completed == 1 && journal.cloud_completed(unknown.key) &&
+            std::all_of(conflicts.begin(), conflicts.end(), [&](const gs::DomainEvent& item) {
+                return !journal.cloud_completed(item.key);
+            }), "ordinary transient deadline proceeds while all conflicts stay durable");
+    require(slots.completion_writes == ordinal - conflicts.size() &&
+            transport.committed_keys.size() == ordinal - conflicts.size(),
+            "conflict cache eviction creates no duplicate or lost completion");
+    std::cout << "GS117 CONFLICT CACHE EVICTION PASS conflicts=" << conflicts.size() << '\n';
+
+
+
+
 }
 #endif
 
@@ -3544,7 +3742,7 @@ int main(int argc, char** argv) {
         }
         if (argc == 2 && std::string(argv[1]) == "--cloud-worker") {
             cloudsync_worker_authority_test();
-            cloudsync_retry_deadline_baseline_characterization_test();
+            cloudsync_recovery_retry_deadline_test();
             return 0;
         }
 #endif
@@ -3583,7 +3781,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         concurrent_identity_publication_test();
 #ifndef GS148_OLD_READER
         cloudsync_worker_authority_test();
-        cloudsync_retry_deadline_baseline_characterization_test();
+        cloudsync_recovery_retry_deadline_test();
 #endif
         runtime_identity_compaction_and_replay_test();
         identity_generation_filesystem_test();

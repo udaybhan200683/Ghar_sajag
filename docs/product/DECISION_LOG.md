@@ -2146,3 +2146,17 @@ milestone does not authorize that scheduling correction. No numerical
 outage-recovery or backlog-drain target is approved; those targets require
 separate measurement and owner approval. The connected installed-APK limit
 remains strictly below ten seconds.
+
+### 2026-12-18 — GS-117 Phase 2 resource-first recovery (APPROVED #12532, #12534)
+
+Owner-approved recovery requires an established event delivery interruption and
+matching authenticated COMMITTED receipt under unchanged Home, Hub, ownership
+and enrollment with successful durable local completion. Bounded transient
+probe/promotion, fairness, flapping protection, urgency, preservation of retry
+counters and permanent conflict fences are part of the approved scope. Static
+ESP32-S3 frame analysis is a prerequisite to introducing the new execution
+path. Live stack/heap/PSRAM and FD-08 longitudinal measurements remain separate
+qualification obligations. No change to the strict connected APK latency
+requirement is approved. Numerical WAN recovery and drain targets remain open
+for measurement and owner approval. See the Phase 2 evidence for implementation
+bounds and verified software results.

@@ -2698,3 +2698,21 @@ remain pending. GS-117 Highest/In Progress.
   longitudinal resource qualification and physical TC-001 remain pending.
 - This checkpoint is NOT final FD-06 acceptance.
 - GS-117 remains Highest / In Progress.
+
+### 2026-12-18 — GS-117 CloudSync Phase 2 software checkpoint
+
+Canonical branch `feature/r1-commercial-baseline`; start local and independently
+verified remote HEAD `357caec5100f2d1964d274e80842f5280ebf13d6`. The original
+Phase 1 evidence remains intact. The resource-first correction and recovery-aware
+worker implementation are documented in [Phase 2 evidence](../GS117_CLOUDSYNC_PHASE2_20261218.md),
+including actual target frame and object sizes, build identities, host tests,
+security and leak-enabled sanitizers. Jira #12535 records interim verified progress.
+
+The software uses the existing 8192-byte CloudSync task, durable journal and
+authenticated same-authority exact-key completion. No hardware was accessed.
+Preserve original historical EventKey 850/135 evidence and TC-001 FAIL. Next
+authorized product work requires separately supervised target resource
+watermark and FD-08 longitudinal qualification followed by the existing
+physical installed APK acceptance campaign. Recovery latency and backlog
+acceptance proposals require measurement and owner approval. GS-117 remains
+Highest / In Progress, without a parallel task or worktree.

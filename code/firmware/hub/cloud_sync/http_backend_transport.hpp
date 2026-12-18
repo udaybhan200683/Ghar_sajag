@@ -14,6 +14,8 @@ struct BackendHttpResponse {
     // True once the channel starts opening the remote request. Diagnostics use
     // this to distinguish a local fail-closed preflight from a network failure.
     bool network_attempted{false};
+    // Positive transport failure evidence, excluding TLS identity and receipt errors.
+    bool temporary_transport_failure{false};
 };
 class BackendHttpChannel {
 public:

@@ -38,7 +38,10 @@ void protocol_and_bounds() {
         require(journal.commit(e) == gs::hub::CommitResult::Stored, "no 128 lifetime limit");
     }
     gs::hub::CloudSync cloud(journal); cloud.set_connected(true, 0);
+    const auto selection_start = std::chrono::steady_clock::now();
     auto batch = cloud.next_batch(0, 1000000);
+    const auto selection_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - selection_start).count();
     require(batch.size() == 16 && batch.capacity() == 16, "bounded batch staging");
     const auto request = cloud.request_for("home-1", batch.front());
     require(request.has_value(), "immutable request");
@@ -90,12 +93,39 @@ void protocol_and_bounds() {
         require(cloud.handle_backend_reply(request->event.key, reply, mode) != gs::hub::BackendReceiptResult::Completed &&
                 !journal.cloud_completed(request->event.key), "invalid receipt preserves pending state");
     }
+    // Only positive transport evidence or an authenticated complete 5xx can
+    // classify an interruption as transient. Invalid receipts remain distinct.
+    using gs::hub::BackendReplyStatus;
+    using gs::hub::HttpBackendTransport;
+    require(HttpBackendTransport::decode(*request, {0, false, false, {}, true, true}).status ==
+                BackendReplyStatus::NetworkFailure,
+            "explicit temporary transport failure is classified");
+    require(HttpBackendTransport::decode(*request, {0, false, false, {}, true, false}).status ==
+                BackendReplyStatus::InvalidResponse,
+            "ambiguous TLS open failure stays unclassified");
+    require(HttpBackendTransport::decode(*request, {503, true, true, {}}).status ==
+                BackendReplyStatus::TransientFailure,
+            "authenticated backend outage is classified");
+    for (unsigned status : {401U, 403U})
+        require(HttpBackendTransport::decode(*request, {status, true, true, {}}).status ==
+                    BackendReplyStatus::AuthenticationFailure,
+                "authentication rejection never becomes transient");
+    require(HttpBackendTransport::decode(*request, {201, true, false, {}, true, true}).status ==
+                BackendReplyStatus::InvalidResponse,
+            "incomplete HTTP 201 never authorizes transient acceleration");
     for (unsigned i = 1; i <= 200; ++i) {
         gs::EventKey pending("room1", 42, i, "device-room1");
         cloud.handle_backend_reply(pending, {}, 0);
         require(cloud.retry_entries() <= 64, "failing backlog has bounded retry memory");
     }
     require(journal.cloud_completed_count() == 0 && journal.size() == 200, "all failing events retained");
+    const auto retry_scan_start = std::chrono::steady_clock::now();
+    const auto retry_batch = cloud.next_batch(0, 16);
+    const auto retry_scan_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - retry_scan_start).count();
+    require(retry_batch.size() <= 16, "saturated retry cache retains bounded staging");
+    std::cout << "p2d_selector_us pending=200 empty_retry_cache=" << selection_us
+              << " saturated_retry_cache=" << retry_scan_us << '\n';
     for (unsigned i = 1; i <= 200; ++i) {
         gs::EventKey pending("room1", 42, i, "device-room1");
         cloud.handle_backend_reply(pending, {gs::hub::BackendReplyStatus::Conflict, pending, true, false}, 0);

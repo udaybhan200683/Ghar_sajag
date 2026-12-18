@@ -5,6 +5,7 @@
 #include <string_view>
 #if defined(ESP_PLATFORM)
 #include "esp_log.h"
+#include "esp_tls_errors.h"
 #include "psa/crypto.h"
 #include <sys/time.h>
 #include <time.h>
@@ -297,10 +298,26 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         (cloud_identity_ == nullptr && signed_identity_ == nullptr &&
          esp_http_client_set_header(client, "Authorization", authorization_.c_str()) != ESP_OK)) return result;
     result.network_attempted = true;
-    if (esp_http_client_open(client, get_request ? 0 : static_cast<int>(body.size())) != ESP_OK) return result;
+    if (esp_http_client_open(client, get_request ? 0 : static_cast<int>(body.size())) != ESP_OK) {
+#ifdef ESP_PLATFORM
+        int tls_code = 0, tls_flags = 0;
+        const auto error = esp_http_client_get_and_clear_last_tls_error(client, &tls_code, &tls_flags);
+        // A generic connection failure can be certificate or credential related.
+        // Only explicit DNS/TCP errors with no TLS verification error qualify.
+        result.temporary_transport_failure = tls_code == 0 && tls_flags == 0 &&
+            (error == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME ||
+             error == ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST ||
+             error == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT);
+#endif
+        return result;
+    }
+    result.server_authenticated = true;
     std::size_t sent = 0;
     while (sent < body.size()) {
-        if (esp_timer_get_time() >= deadline) return result;
+        if (esp_timer_get_time() >= deadline) {
+            result.temporary_transport_failure = true;
+            return result;
+        }
         const int written = esp_http_client_write(client, body.data() + sent,
                                                   static_cast<int>(body.size() - sent));
         if (written <= 0 || static_cast<std::size_t>(written) > body.size() - sent) return result;
@@ -312,7 +329,13 @@ BackendHttpResponse HttpsBackendChannel::request(const std::string& path,
         ((test_configuration_path || test_configuration_ack_path ||
           (signed_identity_ && home_route(path, get_request ? "/config/desired" : "/config/applied")))
             ? kMaximumConfigurationResponseBytes : HttpBackendTransport::kMaximumResponseBytes);
-    if (length < 0 || length > static_cast<std::int64_t>(response_limit)) return result;
+    if (length < 0) {
+        // Header timeout after authenticated TLS and request write is a lost
+        // response, with no usable HTTP status or receipt.
+        result.temporary_transport_failure = esp_timer_get_time() >= deadline;
+        return result;
+    }
+    if (length > static_cast<std::int64_t>(response_limit)) return result;
     result.status = static_cast<unsigned>(esp_http_client_get_status_code(client));
     // open completed SSL handshake with required CA and hostname verification.
     // A later framing/read error still cannot make this a usable receipt.

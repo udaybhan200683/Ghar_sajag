@@ -20,7 +20,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
     if(GS40_TEST_ONLY_CLOUDSYNC AND CONFIG_ESP_TLS_USE_DS_PERIPHERAL)
         message(FATAL_ERROR "GS-40 TEST_ONLY software-key profile requires CONFIG_ESP_TLS_USE_DS_PERIPHERAL=n")
     endif()
-    list(APPEND GS_TARGET_STORAGE_REQUIRES s3_storage esp_http_client)
+    list(APPEND GS_TARGET_STORAGE_REQUIRES s3_storage esp_http_client esp-tls)
     list(APPEND GS_HUB_SRCS
         "${GS_ROOT}/firmware/hub/cloud_sync/cloud_sync.cpp"
         "${GS_ROOT}/firmware/hub/cloud_sync/http_backend_transport.cpp"

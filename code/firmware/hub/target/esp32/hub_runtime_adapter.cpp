@@ -509,6 +509,7 @@ bool cloud_route_available() {
         address.ip.addr != 0 && address.gw.addr != 0;
 }
 
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
 const char* cloud_selection_reason_name(gs::hub::CloudSelectionReason reason) {
     using gs::hub::CloudSelectionReason;
     switch (reason) {
@@ -520,6 +521,8 @@ const char* cloud_selection_reason_name(gs::hub::CloudSelectionReason reason) {
         case CloudSelectionReason::Disconnected: return "disconnected";
         case CloudSelectionReason::GlobalRetryBackoff: return "global_retry_backoff";
         case CloudSelectionReason::StorageFault: return "storage_fault";
+        case CloudSelectionReason::RecoveryProbe: return "recovery_probe";
+        case CloudSelectionReason::AcceleratedRetry: return "accelerated_retry";
     }
     return "unknown";
 }
@@ -552,21 +555,30 @@ const char* cloud_event_reason_name(gs::hub::CloudEventDiagnosticReason reason) 
     }
     return "unknown";
 }
+#endif
 
 void run_cloud_node_health(CloudSyncTaskContext& context) {
     if (context.worker == nullptr) return;
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
     bool emitted_cloud_event_diagnostic = false;
     Milliseconds last_cloud_event_diagnostic_ms = 0;
     std::size_t cloud_event_diagnostic_cursor = 0;
+#endif
     while(!context.stop.requested.load(std::memory_order_acquire)) {
         const auto now_ms = static_cast<Milliseconds>(esp_timer_get_time() / 1000);
         const bool route_available = cloud_route_available();
         // Durable Node events retain first priority. Current-state health and
         // Hub-owned derived decisions use their existing bounded channels
         // after the durable event batch has had its turn.
+        {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        context.worker->set_diagnostic_capture(!emitted_cloud_event_diagnostic ||
+            (now_ms >= last_cloud_event_diagnostic_ms &&
+             now_ms - last_cloud_event_diagnostic_ms >= 30000));
+#endif
         const auto events = context.worker->run_once(route_available, now_ms, 4, false);
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
-        ESP_LOGI(kTag, "TEST_ONLY CloudSync state=%s select=%s pending_examined=%u eligible=%u deferred=%u conflict_hint=%u submitted=%u completed=%u refused_original=%u selection_ms=%lld submission_ms=%lld elapsed_ms=%lld",
+        ESP_LOGI(kTag, "TEST_ONLY CloudSync state=%s select=%s pending_examined=%u eligible=%u deferred=%u conflict_hint=%u submitted=%u completed=%u refused_original=%u selection_ms=%lld submission_ms=%lld elapsed_ms=%lld recovery_generation=%u interrupted=%u verified_recovery=%u probes=%u accelerated=%u",
                  cloud_worker_state_name(events.state),
                  cloud_selection_reason_name(events.selection_reason),
                  static_cast<unsigned>(events.pending_examined),
@@ -577,7 +589,12 @@ void run_cloud_node_health(CloudSyncTaskContext& context) {
                  static_cast<unsigned>(events.completed), static_cast<unsigned>(events.refused_original),
                  static_cast<long long>(events.selection_ms),
                  static_cast<long long>(events.submission_ms),
-                 static_cast<long long>(esp_timer_get_time() / 1000 - now_ms));
+                 static_cast<long long>(esp_timer_get_time() / 1000 - now_ms),
+                 static_cast<unsigned>(events.recovery_generation),
+                 static_cast<unsigned>(events.delivery_interrupted),
+                 static_cast<unsigned>(events.verified_recovery),
+                 static_cast<unsigned>(events.recovery_probes),
+                 static_cast<unsigned>(events.accelerated_attempts));
         if (events.event_diagnostic_count != 0 &&
             (!emitted_cloud_event_diagnostic ||
              (now_ms >= last_cloud_event_diagnostic_ms &&
@@ -589,8 +606,8 @@ void run_cloud_node_health(CloudSyncTaskContext& context) {
                      static_cast<unsigned>(g_gs117_diagnostic_boot_id),
                      esp_app_get_description()->version,
                      cloud_event_reason_name(diagnostic.reason),
-                     diagnostic.key.physical_device_id.c_str(),
-                     diagnostic.key.source_id.c_str(),
+                     diagnostic.key.physical_device_id.data(),
+                     diagnostic.key.source_id.data(),
                      static_cast<unsigned long long>(diagnostic.key.session_id),
                      static_cast<unsigned long long>(diagnostic.key.sequence),
                      static_cast<long long>(diagnostic.event_monotonic_ms),
@@ -611,18 +628,23 @@ void run_cloud_node_health(CloudSyncTaskContext& context) {
 #endif
         if (events.state == CloudWorkerState::AuthorityChanged)
             ESP_LOGE(kTag, "Cloud event worker stopped after Hub/Home/epoch authority change");
+        }
         // A new durable event may arrive while the previous event batch is
         // in HTTPS. Give that work priority over the optional side channels.
         if (context.stop.requested.load(std::memory_order_acquire)) break;
         if (ulTaskNotifyTake(pdTRUE, 0) != 0) continue;
-        const auto result = context.worker->run_node_health_once(route_available, now_ms);
-        if (result.state == CloudWorkerState::AuthorityChanged)
-            ESP_LOGE(kTag, "Cloud NodeHealth stopped after Hub/Home/epoch authority change");
+        {
+            const auto result = context.worker->run_node_health_once(route_available, now_ms);
+            if (result.state == CloudWorkerState::AuthorityChanged)
+                ESP_LOGE(kTag, "Cloud NodeHealth stopped after Hub/Home/epoch authority change");
+        }
         if(context.stop.requested.load(std::memory_order_acquire))break;
-        const auto decisions = context.worker->run_hub_rule_decision_once(
-            route_available, now_ms, 2);
-        if (decisions.state == CloudWorkerState::AuthorityChanged)
-            ESP_LOGE(kTag, "Hub rule publication stopped after authority change");
+        {
+            const auto decisions = context.worker->run_hub_rule_decision_once(
+                route_available, now_ms, 2);
+            if (decisions.state == CloudWorkerState::AuthorityChanged)
+                ESP_LOGE(kTag, "Hub rule publication stopped after authority change");
+        }
         // A notification stays pending even if admission occurs during HTTPS I/O.
         owner_worker_wait(context.stop,kCloudSyncWorkerDelayMs);
     }

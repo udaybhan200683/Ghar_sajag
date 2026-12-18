@@ -788,6 +788,38 @@ backlog-drain targets require separate measured approval. The existing
 connected-event limit remains strictly below ten seconds from C3 NodeRuntime
 creation to automatic installed Android display.
 
+### 2026-12-18 — GS-117 CloudSync Phase 2 software design
+
+The single CloudSync worker distinguishes local route and authority readiness
+from an established event-delivery interruption. Positive transient transport
+or authenticated backend failures establish interruption. Exact authenticated
+COMMITTED delivery, unchanged authority and successful local durable completion
+are required to advance the recovery generation. The generation saturates at
+its integer limit. A success without a preceding interruption leaves it unchanged.
+
+The existing bounded retry metadata stores count, original deadline, failure
+generation, transient classification and whether early eligibility was consumed.
+The original retry deadlines and counters remain authoritative outside the
+controlled early path. A probe may select one deferred transient event only when
+ordinary selection is empty and the existing 30-second backoff tier permits it.
+After verified recovery, one eligible transient event may be promoted per pass,
+with at least five seconds between early selections, matching the existing
+worker cadence. Failed early attempts wait for normal eligibility before another
+early attempt. A physical-node cursor distributes recovery selections, with Call
+Family priority and ordinary batch capacity retained. Fresh ordinary arrivals
+have a reserved opportunity when promoted work competes with a full batch.
+Unclassified failures, authentication and receipt errors fence early eligibility.
+Evicted metadata cannot itself authorize early selection. If a permanent hint
+is evicted, new unknown keys are conservatively excluded from early eligibility
+until restart. Normal durable retries and backend idempotency still apply.
+
+These are implementation pacing bounds, subject to resource and product
+qualification. The separate outage latency and drain acceptance targets remain
+proposed pending measurements and owner approval. The original APK connected
+event contract and FD-04/FD-08 capacity, reserve and qualification obligations
+continue to apply. Exact-event diagnostics use bounded fixed identifiers and
+sampled Engineering construction. The Release worker excludes verbose records.
+
 ### FD-07 — Immutable semantic events and battery-first processing (GS-147/GS-148)
 
 Persist original EventKey, immutable payload/approved semantic summary, time and
