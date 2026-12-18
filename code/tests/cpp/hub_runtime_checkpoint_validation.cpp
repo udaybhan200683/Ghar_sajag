@@ -2066,6 +2066,105 @@ void cloudsync_recovery_retry_deadline_test() {
 
 
 }
+
+void cloudsync_worker_batch_head_of_line_characterization_test() {
+    using namespace gs::hub;
+    using namespace gs::hub::storage;
+    struct Slots final : JournalSlotStore {
+        std::array<Bytes, 128> events{}, completions{};
+        bool read(std::size_t index, Bytes& blob, bool& found) override {
+            blob = events.at(index); found = !blob.empty(); return true;
+        }
+        bool write(std::size_t index, const Bytes& blob) override {
+            if (!events.at(index).empty()) return false;
+            events[index] = blob; return true;
+        }
+        bool read_completion(std::size_t index, Bytes& blob, bool& found) override {
+            blob = completions.at(index); found = !blob.empty(); return true;
+        }
+        bool write_completion(std::size_t index, const Bytes& blob) override {
+            if (!completions.at(index).empty()) return false;
+            completions[index] = blob; return true;
+        }
+    } slots;
+    struct Authority final : CloudAuthoritySource {
+        CloudAuthorityBinding binding{"home-1", "hub-1", 3};
+        std::set<std::string> owned;
+        bool current_binding(CloudAuthorityBinding& output) override {
+            output = binding; return true;
+        }
+        bool original_event_owned(const gs::DomainEvent& item,
+                                  const CloudAuthorityBinding& expected) override {
+            return expected == binding && owned.count(item.key.str()) != 0;
+        }
+    } authority;
+
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    StateFiles files;
+    RuntimeStateStore state(files, crypto, key);
+    require(state.recover(0), "batch characterization owner ledger starts clean");
+    IdentityOwnerEvidence owner;
+    owner.enrollment_slot = 2;
+    owner.enrollment_generation = 9;
+    owner.binding_digest[0] = 0x73;
+
+    HubJournal journal(128);
+    require(journal.attach_persistence(crypto, slots, key),
+            "batch characterization uses the durable journal fixture");
+    std::array<gs::DomainEvent, 5> admitted{};
+    for (std::size_t index = 0; index < admitted.size(); ++index) {
+        admitted[index] = event(index + 1);
+        const auto generation = static_cast<std::uint64_t>(index + 1);
+        require(state.prepare_identity(admitted[index], generation, {}, &owner) &&
+                state.confirm_event_publication(generation) &&
+                state.save_checkpoint(gs::security::Bytes{0x31}, generation),
+                "batch event retains authenticated original-owner evidence");
+        authority.owned.insert(admitted[index].key.str());
+        if (index < 4)
+            require(journal.commit(admitted[index]) == CommitResult::Stored,
+                    "four original events are durably pending before worker pass");
+    }
+
+    struct Transport final : CloudBackendTransport {
+        HubJournal& journal;
+        const gs::DomainEvent& late_event;
+        bool inject_during_first_submit{true};
+        std::vector<gs::EventKey> submitted;
+        Transport(HubJournal& owner_journal, const gs::DomainEvent& late)
+            : journal(owner_journal), late_event(late) {}
+        BackendCommitReply submit(const BackendCommitRequest& request) override {
+            submitted.push_back(request.event.key);
+            // Admit a fresh event synchronously during transport I/O, so the
+            // test exercises the worker's real preselected-batch lifetime
+            // without depending on wall-clock scheduling.
+            if (inject_during_first_submit) {
+                inject_during_first_submit = false;
+                require(journal.commit(late_event) == CommitResult::Stored,
+                        "late event is admitted during the first transport call");
+            }
+            return {BackendReplyStatus::NetworkFailure, request.event.key, false, false};
+        }
+    } transport(journal, admitted[4]);
+
+    HubRuntime runtime;
+    runtime.bind_runtime_state(state);
+    CloudSyncWorker worker(journal, runtime, authority, transport);
+    const auto result = worker.run_once(true, 0, 4, false);
+    require(result.submitted == 4 && result.delivery_interrupted &&
+            result.pending_examined == 4 && result.eligible == 4 &&
+            transport.submitted.size() == 4 &&
+            std::none_of(transport.submitted.begin(), transport.submitted.end(),
+                [&](const gs::EventKey& submitted) {
+                    return submitted.str() == admitted[4].key.str();
+                }) && journal.pending_cloud(16).size() == 5 &&
+            !journal.cloud_completed(admitted[4].key),
+            "preselected failed batch finishes before a newly admitted exact key can be selected");
+    std::cout << "GS117 BASELINE WORKER BATCH CHARACTERIZATION PASS selected=4 "
+                 "transient_failures=4 late_event_admitted_during_submit=YES "
+                 "late_event_submitted_in_same_pass=NO selection_ms="
+              << result.selection_ms << " submission_ms=" << result.submission_ms << '\n';
+}
 #endif
 
 void runtime_identity_compaction_and_replay_test() {
@@ -3743,6 +3842,7 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::string(argv[1]) == "--cloud-worker") {
             cloudsync_worker_authority_test();
             cloudsync_recovery_retry_deadline_test();
+            cloudsync_worker_batch_head_of_line_characterization_test();
             return 0;
         }
 #endif
@@ -3782,6 +3882,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
 #ifndef GS148_OLD_READER
         cloudsync_worker_authority_test();
         cloudsync_recovery_retry_deadline_test();
+        cloudsync_worker_batch_head_of_line_characterization_test();
 #endif
         runtime_identity_compaction_and_replay_test();
         identity_generation_filesystem_test();

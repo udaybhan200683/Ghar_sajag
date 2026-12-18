@@ -186,3 +186,33 @@ not alter historical EventKey 850/135 attribution or convert its original
 TC-001 FAIL to PASS. The baseline/event campaign, connected-event latency,
 physical outage/recovery, six-node capacity, FD-08 longitudinal resources,
 and final product disposition remain open.
+
+## Follow-up — saved delivery latency and worker profile (2026-12-18)
+
+Five saved `C3_HIL_INJECTED` reports (EventKeys 850/143 and 850/230–233)
+were analyzed without generating events or opening a device interface. Their
+post-ACK host observation-to-API-observation intervals are 29.211–71.913 s;
+the five-report mean is 49.550 s. C3 monotonic NodeRuntime-to-authenticated
+application-ACK log deltas are 1.170–1.630 s. Portal stage timestamps are
+written after the serial helper observes ACK, so its interim interval is not
+NodeRuntime-to-API latency. Backend `committed_at` reflects request dispatch
+time at integer-second resolution, not transaction completion. Exact-key
+lookups found one durable row and one caregiver API match for each key.
+Detailed timing semantics and per-event values are in
+[`GS117_PHASE3_LATENCY_PROFILE_20261218.md`](GS117_PHASE3_LATENCY_PROFILE_20261218.md).
+
+The current source preselects up to four events and submits sequentially on
+the single worker; new durable admissions during a failed submission wait
+until that batch ends. A maintained-worker host characterization and the
+checkpoint suite passed normally and under leak-enabled ASan/UBSan. This is a
+source-supported scheduling mechanism, not causal proof for these saved
+events. No product scheduling change was made. The minimal candidate change
+alters scheduling behavior and remains subject to owner approval.
+
+No live S3 identity, boot, CloudSync diagnostic, outbox state or resource
+watermark was available. The guarded passive-observation check reported
+`standing_policy_inactive_expired_or_scope_mismatch`; no physical interface
+was opened. Phase 2 physical recovery effectiveness remains NOT_VERIFIED.
+Android was not inspected, consistent with the owner restriction for this
+checkpoint. Historical EventKey 850/135 remains an original TC-001 FAIL with
+unproven cause.

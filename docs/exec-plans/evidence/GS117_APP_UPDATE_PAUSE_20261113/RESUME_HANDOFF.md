@@ -2742,3 +2742,29 @@ running image/boot, CloudSync, queue/outbox and live memory/task measurements
 without changing storage. A new event requires the retained obligation to be
 safely retired and a fresh single-event authorization. GS-117 remains Highest /
 In Progress.
+
+### 2026-12-18 — saved latency profile and Phase 3 baseline
+
+Current local and remote HEAD before the task-owned evidence/test commit was
+`828f36f54b090c9030da1df1bc7ef546020e3970` on
+`feature/r1-commercial-baseline`. Existing unrelated working-tree changes and
+untracked evidence were preserved. Five saved EventKeys 850/143 and 850/230–233
+have exact-key backend/API cardinality 1/1. Portal intervals of 29.211–71.913 s
+are post-ACK-observation to API-observation; they are not device delivery
+latencies. C3 same-run monotonic creation-to-ACK log deltas are 1.170–1.630 s.
+The local database's integer-second `committed_at` is set from request dispatch,
+not transaction completion. Full analysis and caveats:
+[`GS117_PHASE3_LATENCY_PROFILE_20261218.md`](../GS117_PHASE3_LATENCY_PROFILE_20261218.md).
+
+Added and passed a maintained CloudSyncWorker batch characterization showing
+that a late durable admission waits while the worker finishes its preselected
+four-event batch. The focused host test and ASan/UBSan with leak detection
+passed. This does not prove the five reports' cause. No firmware or product
+behavior was changed. A bounded same-worker yield is a proposed scheduling
+change and awaits owner approval. The passive COM10 policy check is
+inactive/expired/scope-mismatched; no S3 interface or Android was accessed,
+and no event was generated. Physical S3 running-image, recovery and live
+resource evidence remain NOT_VERIFIED. Next: obtain applicable supervised
+S3-only observation authorization; separately approve or reject the proposed
+scheduling correction before implementation. GS-117 stays Highest / In
+Progress.
