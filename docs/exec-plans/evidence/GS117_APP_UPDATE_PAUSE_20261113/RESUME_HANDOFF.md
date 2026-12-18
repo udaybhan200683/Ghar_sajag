@@ -2716,3 +2716,29 @@ watermark and FD-08 longitudinal qualification followed by the existing
 physical installed APK acceptance campaign. Recovery latency and backlog
 acceptance proposals require measurement and owner approval. GS-117 remains
 Highest / In Progress, without a parallel task or worktree.
+
+### 2026-12-18 — guarded physical readiness follow-up
+
+No C3 target binary was needed for the S3 review; no target was rebuilt or
+deployed. The one authorized Portal event run
+`TC001-USB-ONE-EVENT-20261218T111358Z-dbb6f08e` stopped before motion
+injection because C3 readiness reported one retained event awaiting durable
+ACK (`retained=1`, `pending_inject=0`, `in_flight=0`). No EventKey was created
+by this run; its one-use scope was consumed. The registered C3 readiness serial
+path accepted reset risk, but no boot-generation comparison was captured. S3
+UART stayed closed.
+
+Subsequent read-only exact lookups confirmed existing keys
+`c3-146393c5d158/bedroom/850/208` and `/207` each with one durable PostgreSQL
+row and one caregiver API match under Hub `hub-e072a1d38d34`, epoch/enrollment
+1. Their backend event times are 11:14:59Z and 11:15:05Z respectively; neither
+is attributed to the blocked run, and C3-origin chronology is NOT_VERIFIED.
+The API still reports STALE source freshness and UNKNOWN monitoring. Per owner
+direction, no Android status was checked.
+
+Preserve the retained C3 event. Next physical action requires the current
+supervised S3-only COM10 read authorization, which is not present; capture
+running image/boot, CloudSync, queue/outbox and live memory/task measurements
+without changing storage. A new event requires the retained obligation to be
+safely retired and a fresh single-event authorization. GS-117 remains Highest /
+In Progress.
