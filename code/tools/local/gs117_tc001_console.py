@@ -3375,8 +3375,7 @@ el('val-export').addEventListener('click',()=>{if(!latest)return;const blob=new 
 <script>let csrf='',current=null;const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const localTime=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',fractionalSecondDigits:3,hourCycle:'h23'});
 const localDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric'});
-const zone=new Intl.DateTimeFormat('en-GB',{timeZoneName:'shortOffset'});
-function formatTime(value,full=false){const d=new Date(value||'');return Number.isNaN(d.getTime())?'':(full?localDate.format(d)+', ':'')+localTime.format(d)+(full?' '+zone.formatToParts(d).find(p=>p.type==='timeZoneName')?.value:'')}
+function formatTime(value,full=false){const d=new Date(value||'');return Number.isNaN(d.getTime())?'':(full?localDate.format(d)+', ':'')+localTime.format(d)}
 const esc=escape;
 const byId=id=>document.getElementById(id);
 const stagesOrder={environment:'Environment readiness',c3_identity:'C3 identity',s3_identity:'S3 identity',c3_injection:'Motion injection',node_event_key:'NodeRuntime EventKey',s3_admission:'S3 durable admission',hub_cloudsync:'Hub CloudSync',backend_commit:'Backend commit',postgres_exactly_once:'PostgreSQL exactly-once',caregiver_api:'Caregiver API',android_apk:'Android APK'};
@@ -3384,6 +3383,31 @@ const badge=value=>{const v=value||'NOT_VERIFIED', style=v==='PASS'?'pass':v==='
 const keyLabel=x=>x?.event_key?x.event_key.origin_session_id+'/'+x.event_key.event_sequence:'Not observed';
 const stageStatus=(x,k)=>x?.stages?.[k]?.status;
 const duration=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3)+' s':'Not measured';
+// Preserve sub-millisecond receipt precision until calculating the interval.
+function receiptTimeMs(value){
+ if(typeof value!=='string')return NaN;
+ const m=/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:[.]([0-9]{1,6}))?(Z|[+-][0-9]{2}:[0-9]{2})$/.exec(value);
+ return m?Date.parse(m[1]+m[3])+Number('0.'+(m[2]||'0'))*1000:NaN;
+}
+function caregiverApiIntervalMs(x){
+ if(stageStatus(x,'c3_injection')!=='PASS'||stageStatus(x,'caregiver_api')!=='PASS')return NaN;
+ const start=receiptTimeMs(x.stages.c3_injection.at),end=receiptTimeMs(x.stages.caregiver_api.at);
+ return Number.isFinite(start)&&Number.isFinite(end)&&end>=start?end-start:NaN;
+}
+function sameEvent(a,b){
+ return !!(a?.event_key&&b?.event_key)&&['physical_device_id','logical_node_id','origin_session_id','event_sequence'].every(k=>a.event_key[k]===b.event_key[k]);
+}
+function previousEventIntervalMs(x,reports){
+ const start=receiptTimeMs(x?.started_at);
+ if(!Number.isFinite(start)||!Array.isArray(reports))return NaN;
+ const previous=reports.filter(r=>r?.execution_kind==='SINGLE_EVENT'&&r.run_id&&r.run_id!==x.run_id&&r.event_key&&
+  !sameEvent(r,x)&&Number.isFinite(receiptTimeMs(r.completed_at))&&receiptTimeMs(r.started_at)<start)
+  .sort((a,b)=>receiptTimeMs(b.started_at)-receiptTimeMs(a.started_at))[0];
+ return caregiverApiIntervalMs(previous);
+}
+function eventLatencySummary(x,reports){
+ return '<p title="Recorded Motion injection stage to Caregiver API verification; includes polling, excludes earlier serial processing. Not physical or APK latency."><b>Current event latency:</b> '+esc(duration(caregiverApiIntervalMs(x)))+'<br><b>Previous event latency:</b> '+esc(duration(previousEventIntervalMs(x,reports)))+'</p>';
+}
 const clickLabel=x=>formatTime(x?.interaction?.client_button_pressed_at,true)||'Not recorded';
 const stageList=x=>'<div class="pipeline">'+Object.entries(stagesOrder).filter(([k])=>x.stages?.[k]).map(([k,label])=>{
  const v=x.stages[k],at=v.reason==='not reached'?'':formatTime(v.at);
@@ -3396,7 +3420,7 @@ function update(id,html){
  el.innerHTML=html;el.lastMarkup=html;
  for(const d of el.querySelectorAll('details[data-detail]'))d.open=expanded.has(d.dataset.detail);
 }
-function oneRun(x){
+function oneRun(x,reports=history){
  if(!x)return 'No execution yet.';
  const eligible=typeof x.run_id==='string'&&/^TC001-USB-ONE-EVENT-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$/.test(x.run_id)&&x.execution_kind==='SINGLE_EVENT'&&['backend_commit','postgres_exactly_once','caregiver_api'].every(k=>stageStatus(x,k)==='PASS')&&stageStatus(x,'android_apk')!=='PASS';
  const passed=Object.keys(stagesOrder).filter(k=>stageStatus(x,k)==='PASS').length;
@@ -3404,7 +3428,7 @@ function oneRun(x){
  const screenshot=x.apk_evidence?.screenshot_file;
  const image=typeof screenshot==='string'&&/^TC001-[A-Za-z0-9_-]+-android\\.png$/.test(screenshot)?'<a href="/evidence/'+esc(screenshot)+'">APK screenshot</a>':'';
  return '<div class="metrics">'+badge(x.overall)+' <b>Event '+esc(keyLabel(x))+'</b> <span>'+passed+' / '+Object.keys(stagesOrder).length+' stages passed</span><span>Duplicate rows · '+esc(x.duplicate_count??'Not verified')+'</span></div>'+
- '<p><b>Test button pressed:</b> '+esc(clickLabel(x))+'</p><p class="muted">Request received · '+esc(formatTime(x.interaction?.server_request_received_at,true)||'Not recorded')+'<br>Run started · '+esc(formatTime(x.started_at,true)||'Not recorded')+'<br>Completed · '+esc(formatTime(x.completed_at,true)||'Pending')+'</p>'+
+ eventLatencySummary(x,reports)+
  (first?'<p>'+badge(stageStatus(x,first))+' '+esc(stagesOrder[first]+' · '+x.stages[first].reason)+'</p>':'')+
  (eligible?'<p><b>Android verification pending</b> '+esc(x.stages?.android_apk?.reason||'')+' <button data-verify-run="'+esc(x.run_id)+'">Verify event '+esc(keyLabel(x))+' in APK</button></p>':'')+
  (x.android_interaction?'<p>APK verification button pressed · '+esc(clickLabel({interaction:x.android_interaction}))+' · '+esc(duration(x.android_verification_duration_ms))+'</p>':'')+
@@ -3424,6 +3448,7 @@ async function refresh(){if(refreshing)return;refreshing=true;try{let r=await fe
 update('readiness-summary',Object.entries({'Backend':d.backend?.LOCAL_BACKEND_READY,'Caregiver Home':d.caregiver_home?.caregiver_home_ready?'PASS':'BLOCKED','C3 USB identity':d.physical_boards?.c3,'S3 USB identity':d.physical_boards?.s3,'Ingress listener':d.hub_ingress?.status,'Motion authorization':d.motion_event_once_authorization?.status,'Android APK':d.android_apk?.status}).map(([label,value])=>'<div class="readiness-row">'+label+badge(value)+'</div>').join(''));document.getElementById('power-mode').textContent='C3 power/HIL mode: '+(current&&current.active_run&&current.active_run.c3_power_mode||'HIL_AWAKE_TEST_ONLY profile receipt only; runtime checked before injection');const baseReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.physical_boards&&d.physical_boards.c3==='PASS'&&d.fixture&&d.fixture.status==='PASS'&&d.physical_enrollment&&d.physical_enrollment.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS';const singleReady=baseReady&&d.motion_event_once_authorization&&d.motion_event_once_authorization.status==='PASS';const campaignReady=baseReady&&d.android_apk&&d.android_apk.status==='PASS'&&d.physical_boards.s3==='PASS'&&d.campaign_approval&&d.campaign_approval.status==='PASS';document.getElementById('single-event').disabled=submitting||!!d.running||!singleReady;document.getElementById('backlog-event').disabled=submitting||!!d.running||!singleReady;document.getElementById('run').disabled=submitting||!!d.running||!campaignReady;document.getElementById('blocked').textContent=singleReady?(d.android_apk&&d.android_apk.status==='PASS'?'One authorized USB event is ready; actual C3/S3/backend and Android evidence must pass.':'Physical/backend event execution is ready; Android is a separate exact-EventKey verification stage and will not block this run.'):(d.motion_event_once_authorization&&d.motion_event_once_authorization.reason)||(d.campaign_approval&&d.campaign_approval.reason)||'Physical/backend readiness gates are not all PASS.';renderProgress(d);history=d.previous||[];renderHistory();const mr=d.morning_readiness||{},policy=mr.applied_policy||{},display=policy.display_config||policy.applied_config||policy.desired_config||{},steps=display.activity_rules&&display.activity_rules.morning_steps;document.getElementById('morning-version').textContent=String(policy.desired_version??'Unavailable')+' / '+String(policy.applied_version??'Unavailable');document.getElementById('morning-included').textContent=roomNames(steps,'all');document.getElementById('morning-required').textContent=roomNames(steps,'required');document.getElementById('morning-optional').textContent=roomNames(steps,'optional');document.getElementById('morning-policy').textContent='Desired / applied household configuration: '+(policy.status||'BLOCKED')+' — '+(policy.reason||'unavailable');document.getElementById('morning-blocked').textContent='Caregiver LAN HTTPS: '+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY)||'NOT_VERIFIED')+((d.backend&&d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON)?' ('+d.backend.LAPTOP_LAN_ENDPOINT_TLS_READY_REASON+')':'')+'; '+(mr.room_fixtures&&mr.room_fixtures.reason||'Room fixture status unavailable')+'; '+(mr.hardware_authorization&&mr.hardware_authorization.reason||'hardware authorization unavailable')+'; '+(mr.physical_ingress&&mr.physical_ingress.reason||'physical ingress unavailable');const morningReady=d.backend&&d.backend.POSTGRES_READY==='PASS'&&d.backend.CAREGIVER_HTTPS_READY==='PASS'&&d.backend.DEVELOPMENT_ENDPOINT_READY==='PASS'&&d.caregiver_home&&d.caregiver_home.caregiver_home_ready===true&&d.android_apk&&d.android_apk.status==='PASS'&&d.hub_ingress&&d.hub_ingress.status==='PASS'&&mr.applied_policy&&mr.applied_policy.status==='PASS'&&mr.room_fixtures&&mr.room_fixtures.status==='PASS'&&mr.hardware_authorization&&mr.hardware_authorization.status==='PASS'&&mr.physical_ingress&&mr.physical_ingress.status==='PASS';document.getElementById('morning-run').disabled=submitting||!!d.running||!morningReady;update('morning-current',morningStages(d.morning_routine));document.getElementById('morning-history').innerHTML=(d.morning_history||[]).map(x=>'<details><summary>'+esc(x.run_id)+' — '+esc(x.overall)+'</summary>'+morningStages(x)+'</details>').join('')||'No saved attempts.';}finally{refreshing=false;}}
 let submitting=false, polling=false;
 function renderProgress(data){
+ if(Array.isArray(data.previous))history=data.previous;
  const run=data.current;
  if(!run)return;
  document.getElementById('run-clock').textContent=formatTime(run.started_at,true);
@@ -3690,7 +3715,7 @@ async function listS3Artifacts(){
  if(!Array.isArray(data.images))throw new Error('Invalid build inventory');
  return data.images;
 }
-const artifactDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'});
+const artifactDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function artifactRevision(item){
  return item.verification==='VERIFIED_BUILD'&&typeof item.revision==='string'&&/^[0-9a-f]{40}$/.test(item.revision)?item.revision:'';
 }
