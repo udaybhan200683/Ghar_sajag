@@ -1634,6 +1634,12 @@ void owner_task(void*) {
 #endif
         }
         auto sensed = pir.sample(raw_pir, now);
+#if GS_HIL_CONTROL && !GS_HIL_BUILD
+        // Diagnostic timestamp at the sensing boundary, not at the later
+        // log write, durable ACK, or portal stage update.
+        const bool physical_motion_sampled = sensed && *sensed == EventKind::Motion;
+        Milliseconds motion_accepted_ms = physical_motion_sampled ? monotonic_ms() : 0;
+#endif
         if (pir_noise.observe(raw_pir, sensed.has_value(), now)) {
             const auto& noise = pir_noise.snapshot();
             ESP_LOGW(kTag, "PIR diagnostic rapid_edges=%u noisy_windows=%u stuck_high=%d",
@@ -1660,6 +1666,9 @@ void owner_task(void*) {
 #endif
             if (eligible) {
                 sensed = EventKind::Motion;
+#if !GS_HIL_BUILD
+                if (!physical_motion_sampled) motion_accepted_ms = monotonic_ms();
+#endif
                 ESP_LOGI(kTag, "HIL_MOTION outcome=consumed");
             } else {
                 pending = 0;
@@ -1736,6 +1745,22 @@ void owner_task(void*) {
                                                     runtime.outage_profile());
 #endif
 #if GS_HIL_CONTROL
+#if !GS_HIL_BUILD
+                    // Report only a successfully persisted standalone motion.
+                    // Do not claim a real PIR origin when both sources were
+                    // consumed in the same owner iteration. No wire change.
+                    if (*sensed == EventKind::Motion) {
+                        const char* origin = pending != 0U
+                            ? (physical_motion_sampled ? "AMBIGUOUS" : "HIL_INJECTED")
+                            : "PHYSICAL_PIR";
+                        ESP_LOGI(kTag, "GS117_DEV_MOTION_ACCEPTED boot_id=%08x physical_device_id=%s logical_node_id=%s origin_session_id=%llu event_sequence=%llu source=%s accepted_ms=%lld",
+                                 static_cast<unsigned>(g_hil_diagnostic_boot_id.load(std::memory_order_acquire)),
+                                 security_link.binding()->device_id.c_str(), key->source_id.c_str(),
+                                 static_cast<unsigned long long>(key->session_id),
+                                 static_cast<unsigned long long>(key->sequence), origin,
+                                 static_cast<long long>(motion_accepted_ms));
+                    }
+#endif
                     if (pending != 0U)
                         ESP_LOGI(kTag, "HIL_MOTION outcome=standalone session=%llu seq=%llu",
                                  static_cast<unsigned long long>(key->session_id),

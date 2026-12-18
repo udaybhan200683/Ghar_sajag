@@ -231,7 +231,7 @@ def collect(stream, pending: str, lines: list[str], *, capture=None,
     complete_lines = fragments[:-1] if len(fragments) > 1 else []
     for line in complete_lines:
         safe = "".join(c for c in line if 32 <= ord(c) < 127).strip()
-        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE|MOTION)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX|PROGRESS)|GS40T/1|HIL synthetic sensing boundary accepted|PIR -> NodeRuntime|NodeMessage sent|MAC result|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
+        if re.search(r"HIL_(?:READY|STATE|OK|ERROR|FIXTURE|MOTION)|GS117_TEST_ONLY|GS117_DEV_(?:REJOIN|TX|CALLBACK|RADIO|RX|PROGRESS|RUNTIME|MOTION_ACCEPTED)|GS40T/1|HIL synthetic sensing boundary accepted|PIR -> NodeRuntime|NodeMessage sent|MAC result|Application ACK|authenticated|durable|CloudSync|gs_https: TEST_ONLY request|COMMITTED|HubRuntime|HubSecurity|gs_hub_product|gs_hub_runtime|gs_hub_security|signed-time bootstrap unavailable|authority bootstrap unavailable|ESP-NOW|outbox|storage|mount|Wi-Fi|STA_START|firmware|image|boot:|ESP-ROM|rst:|panic|abort\(\)|Backtrace|app_init:|SPI\s+Flash(?:\s+Size)?\s*[:=]|esp_psram|octal_psram|spiram|assert failed:|Guru Meditation Error|Stack canary|stack overflow|\btask_wdt\b|Task watchdog|Tasks currently running|CPU\s+[0-9]+:|Power counters|BAT_SLEEP_(?:DECISION|ENTER|WAKE|RESTORE)|Light sleep stayed awake|^\s*(?:0x[0-9a-f]+[: ]+){2,}", safe, re.I):
             # Keep challenge nonce/public-key parsing compatible with bootstrap.
             # The existing bootstrap-evidence redactor removes those fields before persistence.
             safe = re.sub(r"(?i)(\b(?:credential|secret|private[_. -]?key|session[_. -]?key|installer[_. -]?code|wifi_psk|psk|password|token|authorization|ssid|certificate|payload|authentication|encrypted[_ -]?(?:envelope|config))\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|\S+)",
@@ -1476,12 +1476,14 @@ def run(config: dict, *, monotonic=None) -> dict:
             c3_tail = collect(c3_stream, c3_tail, c3_lines, clock=clock)
         c3_lines = []
         c3_tail = ""
+        event_capture = capture_state()
         c3_stream.write(b"INJECT_MOTION\n")
         c3_stream.flush()
         command_sent_at = clock()
         deadline = clock() + 35
         while clock() < deadline:
-            c3_tail = collect(c3_stream, c3_tail, c3_lines, clock=clock)
+            c3_tail = collect(c3_stream, c3_tail, c3_lines,
+                              capture=event_capture, clock=clock)
             pair = node_event_pair(c3_lines)
             if motion_outcome(c3_lines) in {"AGGREGATED", "REJECTED", "AMBIGUOUS"}:
                 break
@@ -1490,7 +1492,9 @@ def run(config: dict, *, monotonic=None) -> dict:
         pair = node_event_pair(c3_lines)
         if backlog and motion_outcome(c3_lines) != "STANDALONE":
             pair = None
-        return {"backlog_mode": backlog, "c3": c3_lines, "s3": [], "s3_serial_opened": False,
+        event_capture["unterminated_tail_chars"] = (
+            0 if c3_tail == _DISCARD_PARTIAL else len(c3_tail))
+        return {"event_capture": event_capture, "backlog_mode": backlog, "c3": c3_lines, "s3": [], "s3_serial_opened": False,
                 "c3_serial_opened": True, "c3_power_mode": "HIL_AWAKE_TEST_ONLY",
                 "c3_state": c3_state, "runtime_live": runtime_value,
                 "sensing_live": sensing_value,

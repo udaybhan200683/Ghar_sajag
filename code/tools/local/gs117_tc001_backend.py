@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import http.cookiejar
+import time
 import urllib.error
 import json
 import os
@@ -204,6 +205,7 @@ def run(request: dict) -> dict:
                          if action == "readiness" else None)
         status, overview = call(f"/lite/v1/homes/{HOME}/overview")
         api_snapshot_read_at = datetime.now(timezone.utc).isoformat()
+        api_snapshot_monotonic_ns = str(time.monotonic_ns())
     finally:
         call("/lite/v1/auth/logout", "POST", {})
     if status != 200 or overview.get("source") != "AUTHENTICATED_GS148_TEST_ONLY":
@@ -214,7 +216,9 @@ def run(request: dict) -> dict:
                 "source_freshness": overview.get("source_freshness"),
                 "monitoring": overview.get("monitoring"),
                 "configuration": configuration,
-                "motion_snapshot": project_recent_motion(overview, api_snapshot_read_at)}
+                "motion_snapshot": {**project_recent_motion(overview, api_snapshot_read_at),
+                                    "api_snapshot_monotonic_ns": api_snapshot_monotonic_ns,
+                                    "api_clock_basis": "WSL_MONOTONIC_UNCORRELATED"}}
     if action == "morning_decision":
         return project_morning_decision(rows, overview, request["decision_id"])
 
@@ -230,6 +234,8 @@ def run(request: dict) -> dict:
             "received_at": matches[0].get("received_at") if matches else None,
             "event_id": rows[0][0], "committed_at": rows[0][1],
             "api_snapshot_read_at": api_snapshot_read_at,
+            "api_snapshot_monotonic_ns": api_snapshot_monotonic_ns,
+            "api_clock_basis": "WSL_MONOTONIC_UNCORRELATED",
             "committing_hub_id": rows[0][2], "ownership_epoch": rows[0][3],
             "node_enrollment_generation": rows[0][4],
             "source_freshness": overview.get("source_freshness"),

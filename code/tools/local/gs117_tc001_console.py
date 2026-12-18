@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "code" / "backend"))
+from gs117_motion_acceptance import capture_motion_acceptance, matching_motion_acceptance
 from ghar_sajag.identity_namespaces import (
     is_gs179_test_hub_id,
     is_gs179_test_hub_home,
@@ -1347,12 +1348,28 @@ class Controller:
                 if (fixture_status["status"] == "PASS" and enrollment_status["status"] == "PASS"
                         and isinstance(fixture, dict) and isinstance(snapshot, dict)
                         and isinstance(snapshot.get("events"), list)):
+                    # Join only saved, identity-matched observation evidence to
+                    # the existing authenticated snapshot. No new serial open.
+                    observation = latest_maintenance_record(STATE.glob("OBSERVE-*.json"))
+                    traces = observation.get("motion_acceptance_observations", [])
+                    devices = observation.get("devices") or {}
+                    stages = observation.get("stages") or {}
+                    observed_c3 = devices.get("c3") if isinstance(devices, dict) else None
+                    if (observation.get("operation") != "READ_ONLY_SERIAL_OBSERVATION"
+                            or not isinstance(stages, dict) or stages.get("identity") != "PASS"
+                            or not isinstance(observed_c3, dict)
+                            or observed_c3.get("serial_number") != fixture["c3"]["serial_number"]):
+                        traces = []
+                    events = [e for e in snapshot["events"] if isinstance(e, dict)
+                              and isinstance(e.get("event_key"), dict)
+                              and e["event_key"].get("physical_device_id") == fixture.get("physical_device_id")
+                              and e["event_key"].get("logical_node_id") == "bedroom"][:10]
                     home["motion_snapshot"] = {
                         "observed_at": snapshot.get("observed_at"),
-                        "events": [e for e in snapshot["events"] if isinstance(e, dict)
-                                   and isinstance(e.get("event_key"), dict)
-                                   and e["event_key"].get("physical_device_id") == fixture.get("physical_device_id")
-                                   and e["event_key"].get("logical_node_id") == "bedroom"][:10],
+                        "api_snapshot_monotonic_ns": snapshot.get("api_snapshot_monotonic_ns"),
+                        "api_clock_basis": snapshot.get("api_clock_basis"),
+                        "events": [{**e, "local_c3_acceptance": matching_motion_acceptance(
+                            traces, e["event_key"])} for e in events],
                     }
             self._readiness = {"backend": observed, "caregiver_home": home,
                                "readiness_phase_ms": phase_ms,
@@ -2046,6 +2063,11 @@ class Controller:
                           "s3_status_banner_observed"):
                 if isinstance(observed, dict) and field in observed:
                     report[field] = observed[field]
+            if not s3_only and "failure" not in report and isinstance(observed, dict):
+                captures = observed.get("serial_capture") or {}
+                report["motion_acceptance_observations"] = capture_motion_acceptance(
+                    c3, captures.get("c3") if isinstance(captures, dict) else None,
+                    MAINTENANCE_DEVICES["c3"]["device_id"], "bedroom")
             c3_state = next((line for line in c3 if "HIL_STATE role=c3" in line), "")
             c3_ack = any("HIL_OK command=GET_STATE" in line for line in c3)
             s3_status = next((line for line in s3 if "HIL_FIXTURE_STATUS" in line), "")
@@ -2634,7 +2656,7 @@ class Controller:
             report["serial_evidence"] = {
                 "c3": [line for line in c3 if any(marker in line for marker in
                        ("HIL_OK command=INJECT_MOTION", "HIL_MOTION", "HIL synthetic sensing boundary accepted", "PIR -> NodeRuntime", "NodeMessage sent", "MAC result", "Application ACK",
-                        "Authenticated Hub contact expired", "ACK retirement commit failed"))][:40],
+                        "Authenticated Hub contact expired", "ACK retirement commit failed", "GS117_DEV_MOTION_ACCEPTED"))][:40],
                 "s3_uart_opened": False,
                 "s3_admission_source": serial.get("s3_admission_source"),
             }
@@ -2679,6 +2701,9 @@ class Controller:
                                    ("physical_device_id", "logical_node_id",
                                     "origin_session_id", "event_sequence")}
             report["event_source"] = "C3_HIL_INJECTED"
+            acceptance = capture_motion_acceptance(c3, serial.get("event_capture"),
+                                                   fixture["physical_device_id"], "bedroom")
+            report["motion_acceptance"] = matching_motion_acceptance(acceptance, report["event_key"])
             self.mark(report, "node_event_key", "PASS", "fresh C3 NodeRuntime event after injection")
             if c3_application_durable_ack(c3, *pair):
                 self.mark(report, "s3_admission", "PASS", "C3 observed matching authenticated class-0 application ACK; S3 serial was not opened")
@@ -2769,7 +2794,8 @@ class Controller:
             report["backend_evidence"] = {key: outcome.get(key) for key in
                                           ("durable_count", "caregiver_count", "event_id",
                                            "caregiver_event_id",
-                                           "committed_at", "api_snapshot_read_at", "event_kind", "event_location",
+                                           "committed_at", "api_snapshot_read_at", "api_snapshot_monotonic_ns",
+                                           "api_clock_basis", "event_kind", "event_location",
                                            "occurred_at", "received_at", "committing_hub_id",
                                            "ownership_epoch", "node_enrollment_generation")}
             if (outcome.get("caregiver_count") != 1 or outcome.get("event_kind") != "MOTION" or
@@ -3492,10 +3518,38 @@ const badge=value=>{const v=value||'NOT_VERIFIED', style=v==='PASS'?'pass':v==='
 const keyLabel=x=>x?.event_key?x.event_key.origin_session_id+'/'+x.event_key.event_sequence:'Not observed';
 const stageStatus=(x,k)=>x?.stages?.[k]?.status;
 const duration=ms=>Number.isFinite(ms)?(ms/1000).toFixed(3)+' s':'Not measured';
-// Legacy report stage timestamps are host verification writes, not C3 acceptance.
-// Do not turn an uncorrelated clock or an API snapshot into a latency sample.
+// Interim latency is a host-stage verification interval, not a device-clock
+// measurement. Keep it useful without treating uncorrelated C3 uptime as UTC.
+function receiptTimeMs(value){
+ if(typeof value!=='string')return NaN;
+ const m=/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:[.]([0-9]{1,6}))?(Z|[+-][0-9]{2}:[0-9]{2})$/.exec(value);
+ if(!m)return NaN;
+ const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]);
+ const leap=year%4===0&&(year%100!==0||year%400===0);
+ const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(month<1||month>12||day<1||day>days[month-1]||Number(m[4])>23||Number(m[5])>59||Number(m[6])>59)return NaN;
+ const whole=Date.parse(m.slice(1,4).join('-')+'T'+m.slice(4,7).join(':')+m[8]);
+ return whole+Number('0.'+(m[7]||'0'))*1000;
+}
+function caregiverApiIntervalMs(x){
+ if(!eventKeyIdentity(x?.event_key)||stageStatus(x,'c3_injection')!=='PASS'||stageStatus(x,'caregiver_api')!=='PASS')return NaN;
+ const start=receiptTimeMs(x.stages.c3_injection.at),end=receiptTimeMs(x.stages.caregiver_api.at);
+ return Number.isFinite(start)&&Number.isFinite(end)&&end>=start?end-start:NaN;
+}
+function previousEventIntervalMs(x,reports){
+ const start=receiptTimeMs(x?.started_at),key=eventKeyIdentity(x?.event_key);
+ if(!key||!Number.isFinite(start)||!Array.isArray(reports))return NaN;
+ const previous=reports.filter(r=>{
+  const id=eventKeyIdentity(r?.event_key),began=receiptTimeMs(r?.started_at),finished=receiptTimeMs(r?.completed_at);
+  return r?.execution_kind==='SINGLE_EVENT'&&r.run_id&&r.run_id!==x.run_id&&id&&id!==key&&
+   Number.isFinite(began)&&Number.isFinite(finished)&&finished>=began&&finished<=start&&began<start;
+ }).sort((a,b)=>receiptTimeMs(b.started_at)-receiptTimeMs(a.started_at))[0];
+ // Do not silently skip an unsuccessful previous event to show an older success.
+ return caregiverApiIntervalMs(previous);
+}
 function eventLatencySummary(x,reports){
- return '<p title="C3 acceptance and Caregiver API clocks are not correlated by the current telemetry. Historical stage-write intervals are not delivery latency."><b>Current event latency:</b> Not measured<br><b>Previous event latency:</b> Not measured</p>';
+ const explanation='Interim observed interval: portal C3 Motion Input Accepted PASS to Caregiver API PASS. Excludes setup and APK verification; includes backend polling and excludes earlier serial work. Not exact C3-to-API latency; clocks are not yet correlated.';
+ return '<p title="'+esc(explanation)+'">Current event latency: <b>'+esc(duration(caregiverApiIntervalMs(x)))+'</b><br>Previous event latency: <b>'+esc(duration(previousEventIntervalMs(x,reports)))+'</b></p>';
 }
 function eventKeyIdentity(key){
  if(!key||typeof key.physical_device_id!=='string'||!key.physical_device_id||typeof key.logical_node_id!=='string'||!key.logical_node_id)return null;
@@ -3511,11 +3565,24 @@ function liveMotionMarkup(snapshot,reports,paused=false){
   const key=eventKeyIdentity(run?.event_key);
   return run?.event_source==='C3_HIL_INJECTED'&&key?[key]:[];
  }));
+ const traces=(Array.isArray(reports)?reports:[]).flatMap(r=>{
+  const run=r?.active_run||r;
+  return run?.motion_acceptance?[run.motion_acceptance]:[];
+ });
  const rows=snapshot.events.slice(0,10).filter(e=>eventKeyIdentity(e?.event_key)).map(e=>{
-  const key=e.event_key,source=known.has(eventKeyIdentity(key))?'Portal injection':'Source not verified';
-  return '<tr><td>'+esc(key.logical_node_id)+'</td><td>'+esc(key.origin_session_id+'/'+key.event_sequence)+'</td><td>'+source+'</td><td>'+esc(e.api_appearances===1?'Visible':'Duplicate projection')+'</td><td>Not measured</td></tr>';
+  const key=e.event_key,id=eventKeyIdentity(key);
+  const matches=[e.local_c3_acceptance,...traces].filter(t=>t&&eventKeyIdentity(t.event_key)===id);
+  const valid=matches.filter(t=>['PHYSICAL_PIR','HIL_INJECTED','AMBIGUOUS'].includes(t.source)&&
+   t.clock_basis==='C3_BOOT_MONOTONIC_UNCORRELATED'&&typeof t.accepted_uptime_ms==='string'&&/^[0-9]{1,19}$/.test(t.accepted_uptime_ms)&&
+   typeof t.boot_id==='string'&&/^[0-9a-f]{8}$/.test(t.boot_id)&&t.boot_id!=='00000000');
+  const signatures=new Set(valid.map(t=>JSON.stringify([t.source,t.boot_id,t.accepted_uptime_ms])));
+  const trace=matches.length===valid.length&&signatures.size===1?valid[0]:null;
+  const conflict=matches.length>0&&(!trace||(known.has(id)&&trace.source==='PHYSICAL_PIR'));
+  const source=conflict?'Source not verified':trace?({PHYSICAL_PIR:'Real PIR (C3 trace)',HIL_INJECTED:'Portal injection (C3 trace)',AMBIGUOUS:'Source ambiguous'})[trace.source]:known.has(id)?'Portal injection':'Source not verified';
+  const accepted=trace&&!conflict&&trace.source!=='AMBIGUOUS'?trace.accepted_uptime_ms+' ms':'Not observed';
+  return '<tr><td>'+esc(key.logical_node_id)+'</td><td>'+esc(key.origin_session_id+'/'+key.event_sequence)+'</td><td>'+esc(source)+'</td><td>'+esc(e.api_appearances===1?'Visible':'Duplicate projection')+'</td><td>'+esc(accepted)+'</td><td>Not measured</td></tr>';
  }).join('');
- return '<p class="muted">Last authenticated API snapshot: '+esc(formatTime(snapshot.observed_at,true))+' · API visibility only; physical source and C3 clock not established.</p>'+(rows?'<table><thead><tr><th>Node</th><th>Event</th><th>Source</th><th>API</th><th>Latency</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>No registered motion events in this snapshot.</p>');
+ return '<p class="muted">Last authenticated API snapshot: '+esc(formatTime(snapshot.observed_at,true))+' · Source is local C3 diagnostic evidence where captured. C3 uptime is not correlated to API time.</p>'+(rows?'<table><thead><tr><th>Node</th><th>Event</th><th>Source</th><th>API</th><th>C3 acceptance (uptime)</th><th>Latency</th></tr></thead><tbody>'+rows+'</tbody></table>':'<p>No registered motion events in this snapshot.</p>');
 }
 const clickLabel=x=>formatTime(x?.interaction?.client_button_pressed_at,true)||'Not recorded';
 const stageList=x=>'<div class="pipeline">'+Object.entries(stagesOrder).filter(([k])=>x.stages?.[k]).map(([k,label])=>{
