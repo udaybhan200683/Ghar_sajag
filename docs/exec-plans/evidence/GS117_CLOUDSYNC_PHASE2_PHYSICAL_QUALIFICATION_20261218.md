@@ -235,3 +235,15 @@ S3 trace. No firmware behavior changed. The previously failing supplementary
 Portal recovery-selection and radio diagnostic host regressions now pass 6/6
 and 5/5 respectively after test-fixture expectation and extraction-anchor
 corrections. Phase 2 live resource/recovery qualification remains NOT_VERIFIED.
+
+## Owner-approved COM10 logs — authorization gate remains closed
+
+At the owner's explicit approval to collect live S3 logs from COM10, the
+maintained read-only observer was rechecked. `--hil-policy-status` remains
+`standing_policy_inactive_expired_or_scope_mismatch`; the one-use
+`read-only-observe-approval.json` is absent and its private state contains 18
+consumed receipts. No USB enumeration or COM10 open was attempted. The
+observer requires a fresh S3-only receipt and records that one passive serial
+open can reset the board. Exact gate results and the existing `ObserveS3`
+procedure are in
+[`GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md`](GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).

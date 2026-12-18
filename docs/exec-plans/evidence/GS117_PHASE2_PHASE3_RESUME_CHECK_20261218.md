@@ -44,3 +44,36 @@ The first radio-suite recheck reproduced a stale harness failure: the receive fr
 ## Disposition
 
 Phase 2 physical recovery and runtime-resource qualification remain NOT_VERIFIED. Historical EventKey 850/135 remains an original TC-001 FAIL with unproven cause. The connected-event requirement and all Phase 4 APK/product acceptance obligations remain unchanged. GS-117 remains Highest / In Progress. Next executable step: have the supervising operator resolve the precise S3-only observation authorization/procedure-fingerprint prerequisite through the existing reviewed workflow, then capture same-boot S3 identity, CloudSync, outbox, stack watermark, heap, task/connection and queue evidence. Meanwhile, preserve the current source profile and do not implement the deferred scheduling correction.
+
+## Owner-approved COM10 capture recheck — 2026-12-18 14:23 UTC
+
+The owner explicitly approved collecting live S3 logs from COM10. The canonical
+branch still starts this recheck at local/remote HEAD
+`9514bec9d7e36d6cd5934a85d4eff9b81d5c958c`.
+
+The maintained read-only observer remains blocked before device enumeration:
+
+- `--hil-policy-status` returns `standing_policy_inactive_expired_or_scope_mismatch`.
+- `~/.config/ghar-sajag/gs117-tc001/read-only-observe-approval.json` is absent; the owner-only state directory has 18 consumed receipts.
+- The observer accepts only its existing reviewed S3 passive-observation references. This new approval is not represented by an active receipt, and no in-repository command issues a new receipt.
+
+The existing `ObserveS3` path would enumerate the exact COM10 USB identity,
+consume a one-use S3-only receipt, then passively capture for up to 60 seconds
+with DTR/RTS low and issue no serial command. Its receipt must explicitly
+record serial-open reset risk accepted, reset-safe UART not verified, and
+motion injection unauthorized. The operation can reset a board despite the
+passive read procedure. The one-use receipt mechanism must not be bypassed or
+populated with a stale approval reference. No USB enumeration or COM10 open
+was attempted; no device or product state changed. Adult supervision for this
+physical operation is not independently verified.
+
+The user approval is recorded, but it cannot satisfy the missing machine
+receipt by itself. The next executable physical step is for the responsible
+adult owner/operator to provision a fresh, current S3-only receipt through the
+existing owner-managed process, with the above reset-risk scope. If that
+process cannot issue a receipt for the current approval without changing the
+protected authorization allowlist, that allowlist change requires independent
+review and is outside this logging operation. Once the active receipt is
+visible, rerun the maintained read-only `--observe-once` path and preserve its
+exact session output. Do not issue events, reset, flash, clear storage, or
+inspect Android event status.

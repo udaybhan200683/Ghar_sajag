@@ -14870,3 +14870,9 @@ remain pending. GS-117 Highest/In Progress.
 - Verified Phase 2 S3 candidate: SHA-256 `01a1c197788aa18688291e4c363d72543e8d5534e91efd8a06a06f9f156009d9`, 2,344,688 bytes. Running image and boot generation remain NOT_VERIFIED.
 - Maintained supplementary tests now pass: Portal recovery selection 6/6; diagnostic radio probe 5/5 and 194 internal checks, including ASan/UBSan. Changes are limited to test infrastructure. Detailed route caveat and source profiling: [GS-117 resume check](../exec-plans/evidence/GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
 - Starting local/remote HEAD was `243aa251642139f9450d8bbff331de2c50c56a9a`; unrelated dirty/untracked work was preserved. Physical qualification remains open pending a supervised, currently authorized S3-only COM10 observation. GS-117 remains Highest / In Progress.
+
+### 2026-12-18 — Owner-approved S3 log capture blocked at receipt gate
+
+- The owner approved live S3 log collection from COM10. The maintained observer's current one-use receipt file is absent; 18 receipts are recorded as consumed. HIL standing-policy status remains inactive/expired/scope-mismatched. No USB enumeration or serial open occurred.
+- The observer requires a current owner-managed S3-only passive receipt before `ObserveS3`; its one serial open has a reset-risk acceptance field and sends no command. The current chat approval is not represented by an active accepted receipt. Details: [COM10 recheck](../exec-plans/evidence/GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+- Next: provision the current operation-specific S3-only receipt through the existing owner-managed process, then rerun the maintained one-use observer. No event injection or Android event-status check.

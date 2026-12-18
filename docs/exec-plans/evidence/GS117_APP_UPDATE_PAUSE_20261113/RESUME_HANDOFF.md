@@ -2792,3 +2792,20 @@ current procedure fingerprints. Until then, continue independent source/test
 profiling;
 do not implement the deferred scheduling correction. GS-117 remains Highest /
 In Progress.
+
+### 2026-12-18 — Owner-approved COM10 capture / receipt blocker
+
+The owner approved live S3 log collection from COM10. Rechecking the
+maintained observer found no active one-use receipt at
+`~/.config/ghar-sajag/gs117-tc001/read-only-observe-approval.json`; 18 prior
+receipts are consumed, and HIL standing policy remains
+`standing_policy_inactive_expired_or_scope_mismatch`. No USB enumeration or
+serial open occurred. The existing passive `ObserveS3` path has a one-open
+reset-risk acceptance field and sends no serial command. See
+[resume evidence](../GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+
+Next exact step: provision a current owner-managed one-use S3-only receipt for
+this scope, then run the existing observer. Do not reuse an old reference,
+modify the authorization allowlist, inject events, or inspect Android event
+status. Physical evidence remains pending; the scheduling correction remains
+deferred until live trace.
