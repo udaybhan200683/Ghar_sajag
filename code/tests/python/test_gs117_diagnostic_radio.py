@@ -24,9 +24,15 @@ class RadioTests(unittest.TestCase):
             "CALLBACK": between(node, "#if ESP_IDF_VERSION_MAJOR >= 6\nvoid send_callback", "esp_err_t initialize_gpio"),
             "SECURITY_SEND": between(node, "bool send_security_message(", "bool send_rejoin_message("),
             "REJOIN": between(node, "bool send_rejoin_message(", "\n#endif\n\nvoid owner_task"),
-            "HUB_RECEIVE": between(hub, "#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD\nconst char* gs117_receive_stage_name", "\nvoid secure_owner_task"),
+            "HUB_RECEIVE": between(
+                hub,
+                "#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD\nconst char* gs117_receive_stage_name",
+                "\n#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD\nvoid trace_owner_stage"),
             "PEER": between(hub, "esp_err_t add_runtime_peer(", "bool send_security_message("),
-            "OWNER_LOOP": between(hub, "    for (const auto& mac : security_link.enrolled_macs())", "    // Recover the durable owner"),
+            "OWNER_LOOP": between(
+                hub,
+                "    for (const auto& mac : security_link.enrolled_macs()) {\n        if (add_runtime_peer(mac) != ESP_OK) {",
+                "    return true;"),
         }
         for key, value in fragments.items():
             cls.source = cls.source.replace("@" + key + "@", value)
@@ -59,7 +65,7 @@ class RadioTests(unittest.TestCase):
         self.assertIn("HIL_FIXTURE_READY protocol=1 commands=FIXTURE_STATUS", status)
         self.assertIn('std::memcmp(line.data(), "FIXTURE_STATUS", 14U)', status)
         self.assertIn("HIL_OK command=FIXTURE_STATUS", status)
-        self.assertIn("HIL_FIXTURE_ERROR reason=owner_snapshot_timeout", status)
+        self.assertIn("HIL_FIXTURE_ERROR reason=owner_snapshot_unavailable", status)
         state = between(hub, '"HIL_STATE role=hub status=on_demand', 'const auto console_task')
         for field in ("wifi_associated", "wifi_channel", "radio_channel", "esp_now_ready",
                       "security_queue", "outbox_records", "filesystem_total_bytes",

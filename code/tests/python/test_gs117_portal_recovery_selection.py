@@ -31,8 +31,11 @@ class RecoverySelectionPortalTests(unittest.TestCase):
             self.assertTrue(self.controller.maintenance_lock.locked())
             self.assertIsNone(self.controller.start_maintenance({"operation": "observe"}))
             worker.call_args.kwargs["target"]()
-            updater.assert_called_once_with(Path(self.path), serial_helper.S3_RECOVERY_SHA256,
-                                            selector_only=True)
+            updater.assert_called_once()
+            args, kwargs = updater.call_args
+            self.assertEqual(args, (Path(self.path), serial_helper.S3_RECOVERY_SHA256))
+            self.assertIs(kwargs["observation"], self.controller._maintenance_flash_observation[1])
+            self.assertTrue(kwargs["selector_only"])
         result = self.controller.maintenance_current
         self.assertEqual(result["status"], "RECOVERY_SELECTED_VERIFIED")
         self.assertEqual(result["update_receipt"]["application_write"], "NOT_PERFORMED_SELECTOR_ONLY")
@@ -87,7 +90,11 @@ class RecoverySelectionPortalTests(unittest.TestCase):
                 tc, "s3_application_update_once", return_value={"status": "WRITTEN_READBACK_VERIFIED_SELECTED", "session_id": "b" * 32}) as updater:
             self.controller.start_maintenance(request)
             worker.call_args.kwargs["target"]()
-            updater.assert_called_once_with(Path(request["image"]), request["sha256"])
+            updater.assert_called_once()
+            args, kwargs = updater.call_args
+            self.assertEqual(args, (Path(request["image"]), request["sha256"]))
+            self.assertIs(kwargs["observation"], self.controller._maintenance_flash_observation[1])
+            self.assertNotIn("selector_only", kwargs)
         self.assertEqual(self.controller.maintenance_current["status"], "WRITTEN_READBACK_VERIFIED_SELECTED")
 
 

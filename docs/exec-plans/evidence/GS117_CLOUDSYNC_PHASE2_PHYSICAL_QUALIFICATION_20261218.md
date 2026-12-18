@@ -216,3 +216,22 @@ was opened. Phase 2 physical recovery effectiveness remains NOT_VERIFIED.
 Android was not inspected, consistent with the owner restriction for this
 checkpoint. Historical EventKey 850/135 remains an original TC-001 FAIL with
 unproven cause.
+
+## Resume check — 2026-12-18 14:02 UTC
+
+The Portal service is currently available: `/` and `/api/progress` returned
+HTTP 200, progress was idle, and the served Portal source hash matched the
+local console script. This supersedes the earlier transient connection-refused
+observation; no process restart occurred. The maintained authorization checks
+still block S3 observation: HIL policy status is
+`standing_policy_inactive_expired_or_scope_mismatch`, and development policy
+status is `development_reviewed_procedure_changed`. No device interface was
+opened. The verified Phase 2 binary hash is only candidate provenance, not
+running-image evidence. Details, including the read-only route caveat, are in
+[`GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md`](GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+
+The owner deferred the proposed batch scheduling behavior change until live
+S3 trace. No firmware behavior changed. The previously failing supplementary
+Portal recovery-selection and radio diagnostic host regressions now pass 6/6
+and 5/5 respectively after test-fixture expectation and extraction-anchor
+corrections. Phase 2 live resource/recovery qualification remains NOT_VERIFIED.

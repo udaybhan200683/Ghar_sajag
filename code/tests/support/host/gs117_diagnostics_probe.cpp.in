@@ -182,8 +182,9 @@ int esp_now_send(const std::uint8_t* peer,const std::uint8_t*,std::size_t) {
 @REJOIN@
 @PEER@
 @HUB_RECEIVE@
-void restore_owner_peers(){
+bool restore_owner_peers(){
 @OWNER_LOOP@
+    return true;
 }
 
 void reset() {
@@ -375,9 +376,9 @@ int main(){try{
     check(receive_diagnostic_queue.empty()&&logs.empty(),
           "production_profile_has_no_gs117_receive_telemetry");
 #endif
-    reset();restore_owner_peers();check(deleted==0&&adds==0,"owner_existing_peer");
-    reset();peer_exists=false;restore_owner_peers();check(deleted==0&&adds==1,"owner_new_peer");
-    reset();peer_exists=false;peer_result=ESP_FAIL;restore_owner_peers();check(deleted==1,"owner_failed_peer");
+    reset();check(restore_owner_peers()&&deleted==0&&adds==0,"owner_existing_peer");
+    reset();peer_exists=false;check(restore_owner_peers()&&deleted==0&&adds==1,"owner_new_peer");
+    reset();peer_exists=false;peer_result=ESP_FAIL;check(!restore_owner_peers()&&deleted==0&&adds==1,"owner_failed_peer");
     for(const auto& line:logs)check(line.find("TOP_SECRET_AUTH_PAYLOAD")==std::string::npos,"no_auth_payload_log");
     std::cout<<"GS117 RADIO DIAGNOSTICS checks="<<checks<<" PASS\n";
     return 0;

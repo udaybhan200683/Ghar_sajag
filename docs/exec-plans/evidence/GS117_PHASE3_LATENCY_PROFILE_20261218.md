@@ -199,3 +199,33 @@ from original C3 NodeRuntime event creation to automatic appearance in the
 installed caregiver APK. Caregiver API evidence is an intermediate milestone.
 Separate recovery and backlog-drain targets still require measurement and
 owner approval. GS-117 remains Highest / In Progress.
+
+## Resume profiling update — 2026-12-18 14:02 UTC
+
+The owner selected **DEFER THE PROPOSED BATCH SCHEDULING CORRECTION UNTIL LIVE
+S3 TRACE**. This supersedes the prior open approval question for that specific
+correction; it does not pause profiling. No scheduling or retry behavior was
+changed.
+
+Source review shows durable admission calls `xTaskNotifyGive()` for the
+existing worker. Its nominal five-second idle wait is notification-interruptible;
+after an active `run_once()` the worker checks for a pending notification and
+starts the next durable-event pass before NodeHealth and rule side channels.
+An event arriving during synchronous submission can therefore wait for the
+remaining selected batch, but the saved physical reports contain no exact S3
+batch or submission trace to confirm that condition.
+
+The HTTPS channel initializes and cleans up an HTTP client for each request.
+TEST_ONLY logging reports total request elapsed time, with no DNS/TCP/TLS
+stage split. Its software-identity profile uses a 15-second HTTP client
+timeout and 30-second total request deadline. This is a source-level transport
+profile, not measured attribution. Live transport, backend transaction,
+CloudSync and resource measurements remain NOT_VERIFIED. The Portal service
+is now responding to the root and idle-progress reads; authorization remains
+blocked as recorded in the Phase 2 resume check.
+
+The previously failing supplementary regressions are repaired as
+TEST_INFRA_ONLY: Portal recovery selection 6/6 and the target-extracted radio
+diagnostic probe 5/5, 194 internal checks. Full details and the read-only
+Portal status-route caveat are in
+[`GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md`](GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).

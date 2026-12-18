@@ -2768,3 +2768,27 @@ resource evidence remain NOT_VERIFIED. Next: obtain applicable supervised
 S3-only observation authorization; separately approve or reject the proposed
 scheduling correction before implementation. GS-117 stays Highest / In
 Progress.
+
+### 2026-12-18 — Phase 2/3 resume checkpoint
+
+Owner decision: defer the proposed batch scheduling correction until live S3
+trace; continue independent profiling. No product scheduling change was made.
+Portal root and idle progress endpoints currently return HTTP 200 and the
+served Portal source hash matches the local source. The HIL read-only policy
+check remains blocked by `standing_policy_inactive_expired_or_scope_mismatch`;
+the development policy check reports `development_reviewed_procedure_changed`.
+No device was opened, no event was generated, and the Phase 2 candidate hash
+does not prove the running image. Exact results and route caveat:
+[resume evidence](../GS117_PHASE2_PHASE3_RESUME_CHECK_20261218.md).
+
+Supplementary test infrastructure was corrected and validated: Portal
+recovery selection 6/6; diagnostic radio host probe 5/5 with 194 checks,
+including its ASan/UBSan case. No product source changed. Current branch
+`feature/r1-commercial-baseline` started at local/remote
+`243aa251642139f9450d8bbff331de2c50c56a9a`; unrelated dirty and untracked
+files remain preserved. Next physical action, once current authorization is
+issued, is a supervised S3-only passive COM10 observation with reviewed
+current procedure fingerprints. Until then, continue independent source/test
+profiling;
+do not implement the deferred scheduling correction. GS-117 remains Highest /
+In Progress.
