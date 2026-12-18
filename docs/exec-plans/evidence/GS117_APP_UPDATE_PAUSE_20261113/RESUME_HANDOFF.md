@@ -2830,3 +2830,19 @@ the S3-only workflow, followed by its validated implementation if required
 and supervised passive observation. Preserve all Phase 2 recovery and Phase 4
 acceptance obligations; Phase 3 scheduling is deferred until live trace.
 GS-117 remains Highest / In Progress.
+
+### 2026-12-18 — Conditional owner authorization #12548
+
+#12548 records the owner's conditional authorization of the exact protected
+workflow proposal. Current Jira resource discovery reports read-write access;
+independent owner control and review disposition remain unverified through
+the established process. No new consent request. Review packet updated with
+current baseline and test preparation. The #12287 paired capture is already
+60 seconds; strengthened mocked identity, one-use and no-motion assertions,
+and isolated standing capture state. Four focused tests PASS after repairing
+the temporary fixture parent. No protected implementation or activation.
+See [review packet](../GS117_STANDING_ADMISSION_REVIEW.md). Started at
+local/remote `c7a2123b2b73077fd2be663e729796f51b7ea092`. Next external
+prerequisite is independent review and verifiable owner control, followed by
+reviewed implementation and supervised qualification. Phase 2 physical,
+Phase 3 deferred scheduling and Phase 4 acceptance remain open.

@@ -104,3 +104,49 @@ The reviewer must verify the trusted owner activation mechanism; a status
 report or implementation-created record cannot confer authority. Validate
 repeat admission under a valid grant and all rejection cases before any live
 qualification. See the [source-backed workflow review](GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md).
+
+### 2026-12-18 — Conditional owner decision #12548 and review readiness
+
+Jira GS-117 #12548 authorizes the proposed exact S3-only standing scope,
+owner-controlled activation/revocation, fixed-pair receipt issuance and the
+#12287 bounded paired observation correction, subject to prior independent
+protected-change review and owner verification outside agent control. The
+existing paired, destructive, production, readback, motion and update
+boundaries remain. No renewed bootstrap authority is included. This is
+conditional recorded consent, not independent review or activation evidence.
+
+Review baseline `c7a2123b2b73077fd2be663e729796f51b7ea092`. The established
+owner-separation process is documented in
+[GS-117 trust-source availability and solo-developer reconciliation](GS117_ONE_EVENT_USB_ANDROID_READINESS_20261106.md).
+Current authenticated connector resource discovery still reports Jira
+read-write access. No independently controlled review/write channel or
+qualified owner-verification evidence has been established for #12548.
+The owner can act as reviewer under #11938 if the applicable review
+independence and owner-control conditions are met. The next external
+prerequisite is evidence of the established owner-controlled review process
+with separated review/write and authenticated read authority, plus the
+actual independent disposition of this exact proposal. No repeat consent
+is requested. The implementation agent cannot supply this disposition.
+
+Existing source already binds #12287 to the 60-second paired capture; the
+existing consolidated-approval test reproduced that behavior. Strengthened
+the existing mocked paired tests to verify both exact identities, duration,
+only enumeration and observation calls, consumption and no motion authority.
+Isolated the standing observer test's private capture and evidence directories
+under its temporary fixture. The initial isolation test exposed a missing
+fixture directory; after creating the temporary parent the four focused tests
+passed (two paired tests, standing paired test and existing synthetic owner
+signature test). The synthetic signature fixture establishes only its host
+contract, not an enrolled owner identity. No protected source, grant, receipt
+or fingerprint was changed.
+
+Before review disposition, assess exact S3-only scope and supervision,
+owner provenance and revocation, existing shared exclusion and audit,
+bounded capture, stale capability rejection, and legacy/Production isolation.
+Existing host tests cover prior operation rejection cases; the future protected
+implementation must cover repeated standing operations and explicit denial of
+wrong device, Production, drift, revocation, concurrency, forged/replayed
+claim, out-of-range read, stale capability and motion. Verify selector-derived
+OTA bounds and exact allowed partition through applicable reviewed evidence
+before live qualification; no readback or reset was attempted. Phase 2
+physical qualification and Phase 3 live trace remain outstanding.

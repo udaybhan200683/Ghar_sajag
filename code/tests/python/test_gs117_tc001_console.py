@@ -4656,12 +4656,17 @@ class TC001Test(unittest.TestCase):
         visible = [{**auth.IDENTITY[role], "usb_hwid":
                     "USB VID:PID=303A:1001 SER=" + auth.IDENTITY[role]["serial_number"]}
                    for role in ("c3", "s3")]
-        with tempfile.TemporaryDirectory() as directory, \
-                patch.object(auth, "engineering_functional_session", session), \
-                patch.object(tc, "read_only_observe_approval") as receipt, \
-                patch.object(tc, "powershell", side_effect=[visible, {}]) as hardware:
-            report = tc.Controller().observe_once(
-                standing=True, evidence_path=Path(directory) / "report.json")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / ".local/state/ghar-sajag/gs117-tc001"
+            state.mkdir(parents=True, mode=0o700)
+            with patch.object(Path, "home", return_value=root), \
+                    patch.object(tc, "STATE", state), \
+                    patch.object(auth, "engineering_functional_session", session), \
+                    patch.object(tc, "read_only_observe_approval") as receipt, \
+                    patch.object(tc, "powershell", side_effect=[visible, {}]) as hardware:
+                report = tc.Controller().observe_once(
+                    standing=True, evidence_path=root / "report.json")
         receipt.assert_not_called()
         action, config = hardware.call_args.args
         self.assertEqual(action, "Observe")
@@ -4682,16 +4687,24 @@ class TC001Test(unittest.TestCase):
                 {"port": "COM10", "serial_number": "E0:72:A1:D3:8D:34",
                  "usb_hwid": "USB VID:PID=303A:1001 SER=E0:72:A1:D3:8D:34 LOCATION=1-2"},
             ]
-            with patch.object(tc, "powershell", side_effect=[visible, {"c3": [], "s3": []}]) as hardware:
+            with patch.object(tc, "STATE", Path(directory) / "state"), \
+                    patch.object(tc, "powershell", side_effect=[visible, {"c3": [], "s3": []}]) as hardware:
                 report = tc.Controller().observe_once(
                     approval_path=receipt, evidence_path=Path(directory) / "report.json")
             self.assertEqual(report["approval_ref"], approval_ref)
-            self.assertEqual(hardware.call_args.args[0], "Observe")
+            self.assertEqual([call.args[0] for call in hardware.call_args_list], ["List", "Observe"])
+            payload = hardware.call_args.args[1]
+            self.assertEqual(payload["observation_seconds"], 60)
+            for role, board in zip(("c3", "s3"), visible):
+                self.assertEqual(payload[role], board)
+            self.assertTrue(report["approval_receipt_consumed"])
+            self.assertEqual(report["motion_injection"], "NOT_AUTHORIZED")
+            self.assertFalse(receipt.exists())
+            self.assertEqual(len(list(receipt.parent.glob("approval.consumed.*.json"))), 1)
             receipt.write_text(json.dumps(approval))
             receipt.chmod(0o600)
             with self.assertRaisesRegex(ValueError, "approval_already_consumed"):
                 tc.read_only_observe_approval(receipt)
-            self.assertEqual(hardware.call_args.args[1].get("observation_seconds", 10), 60)
 
     def test_current_consolidated_jira_approval_accepts_only_read_only_receipt_scope(self):
         with tempfile.TemporaryDirectory() as directory:
