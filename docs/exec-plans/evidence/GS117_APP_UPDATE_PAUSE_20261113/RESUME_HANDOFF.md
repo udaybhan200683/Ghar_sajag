@@ -3161,3 +3161,23 @@ the target for installation.
 No installation, reset, erase, selector operation, metadata rewrite, event
 clearance or authorization change occurred. GS-117 remains Highest/In Progress. F01/F09 remain the next P0/P1 target qualification blockers; all
 TC-001, Phase 2/4 and 15-finding requirements remain unchanged.
+
+## F09 #12575 compatibility handoff — 2026-12-19
+
+Started at verified local/remote `754649f8588f0254feff2cb7ea1201bb7ef94a7f`.
+Existing owner changes preserved. The 819/818 regression now tests rejection
+of ineligible v4 compaction and legacy completion reclamation, eligible legacy
+pending reset across two cuts, exact retained obligations and v5 root-only
+publication cost. Pinned Phase 2/current 16 expected-result checks, including
+eligible v4 success and both selected-v5 and pre-publication rollback failures.
+Compatible 94d/current pair 76/76 across 38 writer/state combinations; original
+28/28 evidence retained. Full normal and ASan/UBSan outbox PASS. No runtime
+source or target artifact changed; current source remains `3da1f5b`.
+
+Retain existing v5. Next software/target qualification uses the bidirectional
+reader matrix as a signed-pair requirement; the existing Phase 2 starting state
+cannot be claimed compatible with normal v5 updates. A reviewed staged legacy
+transition, independently verified signed compatible pair, and F01 sanitized
+live evidence through the independently reviewed observer are still required.
+No hardware, signing, activation or authorization operation occurred. The
+physical 819-record state and all GS-117 acceptance and deferrals are retained.

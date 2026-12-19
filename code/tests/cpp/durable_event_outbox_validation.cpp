@@ -66,6 +66,7 @@ public:
             return false;
         }
         files_[segment].insert(files_[segment].end(), data, data + length);
+        body_write_bytes += length;
         return true;
     }
     bool sync(std::uint16_t segment) override {
@@ -98,9 +99,12 @@ public:
         if (lifecycle_failure_after_write) {
             lifecycle_failure_after_write = false;
             lifecycle_root_ = marker; lifecycle_root_found_ = true;
+            root_write_bytes += marker.size();
             return false;
         }
-        lifecycle_root_ = marker; lifecycle_root_found_ = true; return true;
+        lifecycle_root_ = marker; lifecycle_root_found_ = true;
+        root_write_bytes += marker.size();
+        return true;
     }
     bool remove_segment(std::uint16_t segment) override {
         if (segment >= files_.size()) return false;
@@ -128,6 +132,7 @@ public:
             return false;
         }
         completion_.insert(completion_.end(), data, data + length);
+        receipt_write_bytes += length;
         completion_found_ = true;
         return true;
     }
@@ -154,6 +159,11 @@ public:
         }
         completion_publication_ = marker;
         completion_publication_found_ = true;
+        completion_head_write_bytes += marker.size();
+        if (completion_publication_failure_after_write) {
+            completion_publication_failure_after_write = false;
+            return false;
+        }
         return true;
     }
     void corrupt(std::uint16_t segment, std::size_t offset) {
@@ -177,12 +187,15 @@ public:
     bool publication_failure_once{false};
     bool completion_append_failure_once{false};
     bool completion_publication_failure_once{false};
+    bool completion_publication_failure_after_write{false};
     bool completion_publication_read_failure_once{false};
     bool lifecycle_failure_before_write{false}, lifecycle_failure_after_write{false};
     std::uint64_t segment_stat_calls{0}, segment_read_calls{0}, completion_read_calls{0};
     std::uint64_t cached_read_boundaries{0}, segment_read_bytes{0}, completion_read_bytes{0};
     std::uint64_t fail_segment_read_at{0}, short_segment_read_at{0};
     std::uint64_t fail_completion_read_at{0}, short_completion_read_at{0};
+    std::uint64_t body_write_bytes{0}, root_write_bytes{0}, receipt_write_bytes{0},
+                  completion_head_write_bytes{0};
 
 private:
     std::uint64_t capacity_;
@@ -664,14 +677,87 @@ void completion_publication_recovery_characterization(
     authorization.authenticated_report_generation = reference.generation;
     authorization.authenticated_report_digest = reference.digest;
     authorization.node_retired = [](void*, std::uint64_t, const std::string&, const Bytes&) { return true; };
+    for (bool after_write : {false, true}) {
+        MemorySegments interrupted = flash;
+        DurableEventOutbox transition(interrupted, crypto, key);
+        require(transition.recover() == OutboxRecovery::Ready, "F09 eligible legacy reset source");
+        interrupted.completion_publication_failure_once = !after_write;
+        interrupted.completion_publication_failure_after_write = after_write;
+        require(transition.reclaim_completion_metadata(authorization) == ReclaimResult::RestartRequired &&
+                !transition.healthy(), "F09 interrupted legacy reset closes mutation");
+        DurableEventOutbox recovered(interrupted, crypto, key);
+        require(recovered.recover() == OutboxRecovery::Ready && recovered.record_count() == 818 &&
+                recovered.backend_completed_count() == 1 && recovered.completion_bytes() == 0 &&
+                recovered.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
+                "F09 authenticated pending legacy reset resumes exact obligations");
+        DurableEventOutbox reopened(interrupted, crypto, key);
+        require(reopened.recover() == OutboxRecovery::Ready && reopened.record_count() == 819 &&
+                reopened.backend_completed_count() == 1, "F09 legacy reset repeated restart");
+        for (std::uint64_t sequence = 1; sequence <= 819; ++sequence) {
+            std::string event_key;
+            Bytes payload;
+            bool retained = false, completed = false;
+            require(make_event(sequence, event_key, payload) &&
+                    reopened.contains(event_key, retained, &payload) == IdentityLookup::Found && retained &&
+                    reopened.backend_completed(event_key, completed) && completed == (sequence == 1),
+                    "F09 legacy reset preserves every retained identity and obligation");
+        }
+    }
+    const auto before_reset = flash;
     require(writer.reclaim_completion_metadata(authorization) == ReclaimResult::Reclaimed,
             "writer publishes authenticated completion snapshot");
+    std::cout << "GS117 F09 legacy reset eligibility control PASS cuts=2 root_bytes="
+              << flash.root_write_bytes - before_reset.root_write_bytes
+              << " completion_head_bytes=" << flash.completion_head_write_bytes - before_reset.completion_head_write_bytes
+              << " body_bytes=" << flash.body_write_bytes - before_reset.body_write_bytes << '\n';
     require(writer.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
             "append after snapshot");
     {
         DurableEventOutbox reopened(flash, crypto, key);
         require(reopened.recover() == OutboxRecovery::Ready && reopened.record_count() == 819 &&
                 reopened.backend_completed_count() == 1, "819/818 valid snapshot control");
+    }
+    // F09: ordinary fence publication must work even when neither existing
+    // reclamation transaction is eligible. Exercise the real writer APIs on
+    // copies of the healthy legacy snapshot; never manufacture retirement.
+    {
+        MemorySegments candidate = flash;
+        DurableEventOutbox legacy(candidate, crypto, key);
+        require(legacy.recover() == OutboxRecovery::Ready, "F09 legacy recovery");
+        BodyCompactionStats stats;
+        require(legacy.compact_event_bodies(authorization, stats) == ReclaimResult::DisabledByRetentionGate &&
+                candidate.same_persisted_bytes(flash), "F09 v4 cannot require body retirement activation");
+        require(legacy.reclaim_completion_metadata(authorization) == ReclaimResult::NoRecords &&
+                candidate.same_persisted_bytes(flash), "F09 empty receipt stream cannot be reclaimed");
+        require(legacy.mark_backend_completed(last_key), "F09 new receipt obligation");
+        const MemorySegments with_receipt = candidate;
+        require(legacy.reclaim_completion_metadata(authorization) == ReclaimResult::CheckpointBehind &&
+                candidate.same_persisted_bytes(with_receipt), "F09 legacy reset cannot cross checkpoint");
+
+        // Synthetic eligible-policy controls distinguish the checkpoint, proof
+        // and workspace constraints from the disabled product default.
+        OutboxLimits eligible_limits;
+        eligible_limits.body_retirement_enabled = true;
+        auto eligible = authorization;
+        eligible.post_sync_retention_satisfied = true;
+        eligible.authority_current = [](void*) { return true; };
+        DurableEventOutbox eligible_writer(candidate, crypto, key, eligible_limits);
+        require(eligible_writer.recover() == OutboxRecovery::Ready, "F09 eligible policy control");
+        require(eligible_writer.compact_event_bodies(eligible, stats) == ReclaimResult::CheckpointBehind &&
+                candidate.same_persisted_bytes(with_receipt), "F09 v4 cannot cross checkpoint");
+        eligible.checkpoint_boundary = 819;
+        eligible.node_retired = [](void*, std::uint64_t, const std::string&, const Bytes&) { return false; };
+        require(eligible_writer.compact_event_bodies(eligible, stats) == ReclaimResult::NoRecords &&
+                candidate.same_persisted_bytes(with_receipt), "F09 v4 cannot force retirement");
+        require(eligible_writer.reclaim_completion_metadata(eligible) == ReclaimResult::MissingNodeRetirementProof &&
+                candidate.same_persisted_bytes(with_receipt), "F09 legacy reset cannot substitute unproved receipts");
+        eligible.node_retired = authorization.node_retired;
+        require(eligible_writer.compact_event_bodies(eligible, stats) == ReclaimResult::InsufficientWorkspace &&
+                stats.temporary_required_bytes > stats.retained_body_bytes &&
+                candidate.same_persisted_bytes(with_receipt), "F09 v4 needs verified copy workspace");
+        std::cout << "GS117 F09 reclamation eligibility PASS records=819 checkpoint=818"
+                  << " v4_copy_workspace_bytes=" << stats.temporary_required_bytes
+                  << " v4_retained_body_bytes=" << stats.retained_body_bytes << '\n';
     }
     reference.bank = 1;
     reference.generation = 2;
@@ -701,12 +787,20 @@ void completion_publication_recovery_characterization(
         require(recovered.recover() == OutboxRecovery::Ready && recovered.backend_completed_count() == 2,
                 "nonempty stream retained across fence migration");
     }
+    const auto before_fence = flash;
     require(writer.publish_replay_fence(7, reference, 818),
             "later checkpoint reference advances lifecycle root");
     {
         Bytes root;
         require(flash.read_lifecycle_root(root, found) && found && root.size() > 4 && root[4] == 5,
                 "independent completion generation is selected in authenticated v5 root");
+        require(flash.root_write_bytes - before_fence.root_write_bytes == root.size() &&
+                flash.body_write_bytes == before_fence.body_write_bytes &&
+                flash.receipt_write_bytes == before_fence.receipt_write_bytes &&
+                flash.completion_head_write_bytes == before_fence.completion_head_write_bytes,
+                "F09 v5 fence needs only the authenticated root write");
+        std::cout << "GS117 F09 fence publication PASS root_bytes=" << root.size()
+                  << " body_bytes=0 receipt_bytes=0 completion_head_bytes=0\n";
         MemorySegments corrupt_root = flash;
         root.back() ^= 1U;
         require(corrupt_root.publish_lifecycle_root(root), "test fixture corrupts v5 root authentication");

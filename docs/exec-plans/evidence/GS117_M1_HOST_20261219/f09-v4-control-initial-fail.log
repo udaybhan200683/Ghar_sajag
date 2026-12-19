@@ -1,0 +1,2 @@
+reader fixture FAIL: F09 v4 exact retained inventory
+The fixture incorrectly expected record_count() to equal the retained body count. The API returns the published ordinal. The corrected test separately verifies all retained identities and completion classifications.

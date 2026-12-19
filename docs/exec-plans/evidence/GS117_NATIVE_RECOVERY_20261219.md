@@ -722,3 +722,97 @@ independently issued disposition. The historical review baseline alone does
 not identify the exact currently rejected fingerprint. No approval, scope
 change, hardware access or new live recovery evidence occurred. F01 remains
 open pending the sanitized evidence listed above.
+
+### F09 — #12575 existing-format feasibility and bidirectional host qualification
+
+Baseline `754649f8588f0254feff2cb7ea1201bb7ef94a7f`, application source unchanged
+from `3da1f5b`. Jira #12575 prioritizes existing authenticated formats and
+requires actual pinned-reader and interrupted-transaction tests. The selected
+software decision is to retain v5. The existing v4 compaction and legacy
+completion-reset transactions are useful within their original eligibility
+contracts but neither is a general replacement for a normal replay-fence
+advance. The following host results establish that distinction.
+
+| Candidate / fixture | Actual result and scope |
+| --- | --- |
+| Existing v4 body compaction, healthy legacy 819/818 with a later receipt | Default retention gate refuses, even with synthetic eligible-policy inputs the lagging checkpoint refuses, absence of retirement proof yields `NoRecords`, and unavailable workspace accounting yields `InsufficientWorkspace`. All refused operations preserve the selected bytes. The eligible copy plan would retain 137,556 body bytes and require 155,648 temporary bytes. These are host plan quantities, not physical LittleFS allocation or wear. |
+| Existing v4 eligible positive control | An explicitly eligible synthetic case retires one of four bodies through the maintained writer, then advances two fences around another completion. Actual Phase 2 and current outbox readers recover the exact three retained identities and two completed obligations on both boots. Published ordinal remains four. This is raw outbox format qualification, not validation of production retirement authority. |
+| Legacy completion reset | An eligible 818/818 case resumes correctly on either side of completion-head publication, then retains all 819 exact identities and their original completion classification over repeated boots. Its ordinary eligible transaction writes 590 root bytes and 88 completion-head bytes, then truncates the receipt stream. At 819/818 it refuses a later receipt with checkpoint behind. With a caught-up synthetic checkpoint but no independent Node proof it refuses substitution. An empty receipt stream is ineligible for reclamation. |
+| Existing v5 normal fence | At 819/818 the healthy snapshot advances by writing one 303-byte authenticated root, with zero body, receipt or completion-head bytes written. Both empty and nonempty streams, repeated fences, subsequent completion and the existing reset/corruption checks remain covered. |
+
+These costs have different eligibility/workload scopes. They establish why
+forcing compaction or reclamation to advance every fence is unsuitable. No
+physical flash write-amplification claim is made. An in-place v4 manifest
+writer would be a new body-lifecycle publication transaction even if it copied
+no bodies. It would have to establish the authenticated selected prefix, exact
+snapshot position mapping, report/checkpoint consistency and the meaning of the
+body boundary as absence/retirement authority for both existing readers. The
+existing v4 writer establishes those invariants through the qualified compaction
+transaction. No such additional general writer is qualified here. Rebinding a
+legacy nonempty completion head independently of root selection is also not
+an existing atomic compatible transaction. The legacy pending reset is valid
+only with its original proof, full published checkpoint and crash protocol.
+
+The maintained `gs148_reader_compatibility.py` now includes the eligible v4
+control, v5 migration with empty and nonempty streams, repeated fence/completion
+and interruption immediately before/after lifecycle-root selection. Its
+`--bidirectional` compatible-reader campaign exercises both the current and
+reference binaries as writers, with both readers rebooting twice per snapshot.
+Original fourteen-state/28-check evidence remains preserved as a subset.
+
+- Pinned Phase 2 `de8b33c6400377361271bf4c4c215e66c7df4cc3` versus current:
+  8 states, 16 expected-result checks PASS. Phase 2 rejects the selected v5
+  states, while an interruption before root selection also fails its two-boot
+  readiness-idempotence assertion. That failed probe is preserved separately
+  as `FAIL_NON_IDEMPOTENT_REBOOT`; its direction is not inferred from the
+  assertion. This is a distinct rollback-availability failure, not a stable
+  fail-closed pass. The current reader succeeds on these valid interrupted
+  states. Phase 2's eligible v4 raw-outbox and healthy pre-v5 controls pass.
+- Compatible reference `94d621211fdd80b9dcd0291cccbcd90da7e5eac3` versus current:
+  19 states per writer, 38 writer/state combinations, 76/76 expected-result
+  checks PASS. Both real compiled writer/reader pairings pass the valid-state
+  exact obligation assertions and retain expected invalid-state rejection.
+- Full outbox normal and combined ASan/UBSan with leak detection PASS, with
+  6,556 records and 5,472 completion records. Existing F02/F03 tests passed
+  within the normal and sanitized runs. The separately linked current reader
+  also passed all five new v4/v5 write/probe fixtures with ASan/UBSan and leak
+  detection, including both root publication cuts. Timing samples were taken during host
+  compilation and are not a quiet performance baseline. Runtime owner and
+  F11 policy tests executed in both compatibility campaigns PASS.
+
+The initial v4 probe assertion was corrected because `record_count()` reports
+published ordinal, not the number of retained bodies. The test now verifies
+the retained identities directly, without relaxing the inventory obligation.
+All current C++ source hashes in both saved comparison reports match the
+reviewed checkout; the later Python report change records the Phase 2 cut
+failure without changing compatible-pair expectations. Evidence is under
+`GS117_M1_HOST_20261219/f09-*` (normal and sanitized logs, reader JSON reports,
+initial failed probe logs). No production source or activation control changed.
+
+#### Signed transition architecture, software and remaining qualification
+
+For the commercial R1 baseline the minimum-cost architecture is the existing
+v5-capable paired-reader format contract, with both supported signed images
+qualified against the same writer/reader matrix before use. This avoids an
+additional normal-operation format conversion or receipt reset. Every future
+signed application pair must satisfy GS-D029 and GS-D033 across all reachable
+persisted states and interruption boundaries. The expanded host harness is a
+repeatable software qualification input for this pair, with signed target
+provenance and physical rollback remaining separate.
+
+For the existing Phase 2 starting image, direct upgrade into ordinary v5
+writing is unqualified even at the pre-publication interruption boundary.
+A supervised transition must first establish a compatible signed recovery
+pair and preserve the authenticated source state throughout the transition.
+If an intermediate recovery-only image is required, its read-only behavior
+must be specified and proven before any ordinary durable mutation, including
+startup reconciliation, cleanup or pending transaction completion. It must
+preserve the older reader's valid persisted state until the compatible pair
+is established, then qualify automatic rollback, restarts, interrupted
+transition and exact obligations using the reviewed procedure. This is a
+concrete qualification requirement for a staged transition, not an implemented
+or activated intermediate image. No signed target pair, bridge or field
+installation is established by the host tests. Physical F01 may still prevent
+any healthy migration from the actual existing state. The observer remains
+independently gated. All 819 physical records, product acceptance conditions,
+P0/P1 priorities and deferrals remain protected.

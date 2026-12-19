@@ -796,3 +796,32 @@ coverage. The existing two Engineering images and 28/28 host comparison do
 not establish a signed transition pair. No new writer mode or activation is
 qualified. F01 remains dependent on independently reviewed reset-safe observer
 access and sanitized live evidence. Existing findings and priorities remain.
+
+### F09 #12575 — existing-format candidate regressions and paired-reader decision
+
+The synthetic 819/818 regression confirms that ordinary fence advancement
+cannot depend on existing v4 compaction or legacy completion reclamation. The
+maintained v4 transaction refuses when retention, checkpoint, retirement proof
+or verified workspace is unavailable. The legacy reset refuses an empty
+receipt stream, lagging checkpoint or missing Node proof. The eligible v4
+positive control recovers three retained identities and two completions on
+both actual readers; eligible legacy reset survives two completion-head
+publication cuts. V5 is retained: one 303-byte root publication, zero body,
+receipt or completion-head write bytes. No new format or production change.
+
+Host results: Phase 2/current 16 expected checks across 8 states, including
+stable unsupported-v5 rejection and the distinct `FAIL_NON_IDEMPOTENT_REBOOT`
+pre-publication cut. Commercial Phase 2 rollback availability remains failed.
+Reference/current bidirectional comparison 76/76 across 38 writer/state
+combinations, two reboots per reader. Normal and ASan/UBSan outbox PASS, 6556
+records/5472 completion records. ASan/UBSan current reader PASS all five new
+ v4/v5 fixture write/probe cases. See GS117_NATIVE_RECOVERY_20261219.md and
+GS117_M1_HOST_20261219/f09-* for proof scope and cost measurements.
+
+F02 remains host-validated, F09 has expanded host-pair qualification and
+retains the signed target-pair and supervised legacy transition obligations.
+F01 remains evidence-blocked on independent observer qualification. The
+existing compatible-format pair is the preferred commercial software design;
+no v4 conversion, bridge activation or legacy metadata repair is qualified.
+All 15 findings, 48–72-hour preference/acceptance, P0/P1 priorities, Candidate C
+and Phase 3 deferrals and original TC-001/Phase 2/4 acceptance remain.

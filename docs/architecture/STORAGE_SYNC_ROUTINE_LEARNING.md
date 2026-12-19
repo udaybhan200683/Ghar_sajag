@@ -974,3 +974,24 @@ unchanged. 819-record host workload physical reads reduced 2047→546 body,
 818→41 receipt, 2278 logical cache hits, exact 2865 total logical boundaries.
 Actual target recovery timing, heap/stack/PSRAM and idle/watchdog qualification
 remain owner responsibilities. See existing F03 register and host evidence.
+
+### GS-117 F09 existing-format qualification after #12575
+
+The normal replay-fence update must preserve independent authenticated
+completion-stream generation even with a lagging checkpoint, pending delivery
+obligations and the body-retirement gate closed. Host tests of the existing v4
+and legacy completion-reset writer APIs confirm that their eligibility and
+workspace/proof conditions cannot be required for every ordinary fence.
+V4 remains valid for eligible body compaction and legacy pending reset remains
+valid within its proven transaction. V5 remains the selected general fence
+correction. Its healthy 819/818 synthetic fence writes only the 303-byte root.
+
+The minimum-cost commercial format contract uses two signed v5-capable
+application readers with correct first-event recovery. The expanded actual
+reference/current host comparison has 76/76 expected checks, including both
+writers and interrupted publication. Phase 2 rejects selected v5 and fails
+readiness idempotence after the pre-publication cut. A legacy transition is a
+separate supervised qualification obligation; no intermediate image or signed
+target pair has been qualified. See GS117_NATIVE_RECOVERY_20261219.md and the
+existing implementation register. Preserve GS-D029/D033, existing authenticated
+retirement semantics, GS-D025 and all physical acceptance requirements.

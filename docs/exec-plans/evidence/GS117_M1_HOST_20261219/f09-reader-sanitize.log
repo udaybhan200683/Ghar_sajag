@@ -1,0 +1,47 @@
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/shared/src/rules.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/shared/src/logging.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/tests/support/host/logging/file_log_sink.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/transport/data_plane_codec.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/transport/node_retirement_protocol.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/transport/session_id.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/sensing/sensing.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/communication/radio/node_radio.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/power/power.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/lifecycle/lifecycle.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/storage/node_store.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/lifecycle/fota/fota_receiver.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/node/runtime/node_runtime.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/event_processing/ingest/ingest.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/commissioning/registry/node_registry.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/journal.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_transition.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/node_retirement_snapshot.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/hub_durability_owner.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_journal_slot_store.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/time/clock.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/event_processing/coverage/coverage.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/routines/routine_service.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/ui/resident_ui.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/lifecycle/configuration/config_service.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/cloud_sync/cloud_sync.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/hub_runtime.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/hub_checkpoint_codec.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/runtime_state_store.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/common/security/security.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_event_outbox.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/firmware/hub/storage/outbox_journal_backend.o' is up to date.
+make: 'build/obj/base/0f2bbb445f82b203/tests/support/host/security/openssl_commissioning_crypto.o' is up to date.
+GS148 READER fd06-v4-eligible READY retained=3 completed=2 boots=2
+FD06 archive_preserved=1 obligations=EXACT
+GS148 READER fd06-v5-empty READY public=4 identities=4 boots=2
+FD06 archive_preserved=1 obligations=EXACT
+GS148 READER fd06-v5-repeat READY public=4 identities=4 boots=2
+FD06 archive_preserved=1 obligations=EXACT
+GS148 READER fd06-v5-cut-before READY public=4 identities=4 boots=2
+FD06 archive_preserved=1 obligations=EXACT
+GS148 READER fd06-v5-cut-after READY public=4 identities=4 boots=2
+GS117 F09 reader sanitizer PASS states=5
+
+Sanitized host-only link (from maintained make plan, separate output):
+g++ -B/usr/bin -std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -DGS_ENABLE_TRACE=0 -Ibuild/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security build/obj/base/0f2bbb445f82b203/firmware/common/shared/src/rules.o build/obj/base/0f2bbb445f82b203/firmware/common/shared/src/logging.o build/obj/base/0f2bbb445f82b203/tests/support/host/logging/file_log_sink.o build/obj/base/0f2bbb445f82b203/firmware/common/transport/data_plane_codec.o build/obj/base/0f2bbb445f82b203/firmware/common/transport/node_retirement_protocol.o build/obj/base/0f2bbb445f82b203/firmware/common/transport/session_id.o build/obj/base/0f2bbb445f82b203/firmware/node/sensing/sensing.o build/obj/base/0f2bbb445f82b203/firmware/node/communication/radio/node_radio.o build/obj/base/0f2bbb445f82b203/firmware/node/power/power.o build/obj/base/0f2bbb445f82b203/firmware/node/lifecycle/lifecycle.o build/obj/base/0f2bbb445f82b203/firmware/node/storage/node_store.o build/obj/base/0f2bbb445f82b203/firmware/node/lifecycle/fota/fota_receiver.o build/obj/base/0f2bbb445f82b203/firmware/node/runtime/node_runtime.o build/obj/base/0f2bbb445f82b203/firmware/hub/event_processing/ingest/ingest.o build/obj/base/0f2bbb445f82b203/firmware/hub/commissioning/registry/node_registry.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/journal.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_transition.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/node_retirement_snapshot.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/hub_durability_owner.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_journal_slot_store.o build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/time/clock.o build/obj/base/0f2bbb445f82b203/firmware/hub/event_processing/coverage/coverage.o build/obj/base/0f2bbb445f82b203/firmware/hub/routines/routine_service.o build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/ui/resident_ui.o build/obj/base/0f2bbb445f82b203/firmware/hub/lifecycle/configuration/config_service.o build/obj/base/0f2bbb445f82b203/firmware/hub/cloud_sync/cloud_sync.o build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/hub_runtime.o build/obj/base/0f2bbb445f82b203/firmware/hub/runtime/hub_checkpoint_codec.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/runtime_state_store.o build/obj/base/0f2bbb445f82b203/firmware/common/security/security.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/durable_event_outbox.o build/obj/base/0f2bbb445f82b203/firmware/hub/storage/outbox_journal_backend.o build/obj/base/0f2bbb445f82b203/firmware/hub/target/esp32/nvs_durable_key_codec.o build/obj/base/0f2bbb445f82b203/firmware/hub/commissioning/registry/registry_persistence.o build/obj/base/0f2bbb445f82b203/firmware/common/security/runtime_frame_security.o build/obj/base/0f2bbb445f82b203/firmware/common/security/rejoin_protocol.o build/obj/base/0f2bbb445f82b203/firmware/node/storage/node_recovery_persistence.o build/obj/base/0f2bbb445f82b203/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o build/gs148_fixed_reader_f09_sanitized
+binary_sha256=3f8a86729b888da69674905611a64d355d981de494d6a462bb9bd2969975569d

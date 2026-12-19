@@ -1,0 +1,16 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -DGS_ENABLE_TRACE=0 -Ibuild/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security build/obj/base/461f49fc8b2da40a/firmware/hub/storage/durable_event_outbox.o build/obj/base/461f49fc8b2da40a/firmware/hub/storage/journal.o build/obj/base/461f49fc8b2da40a/firmware/common/shared/src/logging.o build/obj/base/461f49fc8b2da40a/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/durable_event_outbox_validation.cpp -lcrypto -o build/durable_event_outbox_validation
+./build/durable_event_outbox_validation
+GS117 F09 legacy reset eligibility control PASS cuts=2 root_bytes=590 completion_head_bytes=88 body_bytes=0
+GS117 F09 reclamation eligibility PASS records=819 checkpoint=818 v4_copy_workspace_bytes=155648 v4_retained_body_bytes=137556
+GS117 F09 fence publication PASS root_bytes=303 body_bytes=0 receipt_bytes=0 completion_head_bytes=0
+GS117 completion publication 819/818 and generation contract PASS
+GS117 F03 WINDOW recovery faults PASS variants=4 boots=2 records=48
+GS117 F03 WINDOW pacing PASS
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=1 completion_reads=0 cached_boundaries=1 segment_bytes_read=164 completion_bytes_read=0 elapsed_us=51
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=67 completion_reads=5 cached_boundaries=278 segment_bytes_read=25292 completion_bytes_read=5037 elapsed_us=21490
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=349 completion_reads=27 cached_boundaries=1453 segment_bytes_read=132527 completion_bytes_read=26719 elapsed_us=86406
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=546 completion_reads=41 cached_boundaries=2278 segment_bytes_read=207603 completion_bytes_read=41815 elapsed_us=111454
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=683 completion_reads=52 cached_boundaries=2849 segment_bytes_read=259720 completion_bytes_read=52416 elapsed_us=134971
+durable_event_outbox_validation=PASS records=6556 frame_bytes=1110125 completion_records=5472 completion_bytes=524205 scenarios=6
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

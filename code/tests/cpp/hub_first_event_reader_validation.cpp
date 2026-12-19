@@ -10,6 +10,10 @@
 #include "firmware/node/storage/node_recovery_persistence.hpp"
 #include "firmware/node/runtime/node_runtime.hpp"
 namespace {
+bool v5_state(const std::string& name) { return name.rfind("fd06-v5-", 0) == 0; }
+bool later_receipt_state(const std::string& name) {
+    return name != "fd06-repaired" && name != "fd06-v5-empty";
+}
 void blob_out(std::ofstream& file,const Bytes& bytes) {
     const std::uint32_t size=bytes.size();file.write(reinterpret_cast<const char*>(&size),sizeof(size));
     file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
@@ -366,36 +370,92 @@ void owner_overlap_tests() {
     }
     std::cout<<"GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1\n";
 }
+gs::hub::durable::ReportSnapshotReference select_next_report(FirstFixture& f) {
+    using namespace gs::hub::durable;
+    RecoveryState selected;
+    require(f.owner->durable_store()->recover(selected) && selected.checkpoint.report_snapshot,
+            "F09 selected checkpoint");
+    RetirementSnapshot report;
+    require(f.owner->retirement_repository()->load(*selected.checkpoint.report_snapshot, report),
+            "F09 selected retirement report");
+    ++report.generation;
+    RetirementSnapshotReference reference;
+    require(f.owner->retirement_repository()->prepare_bank(report, selected.recovery_report_bank_mask, reference),
+            "F09 next report bank");
+    auto checkpoint=selected.checkpoint;
+    ++checkpoint.generation;
+    checkpoint.report_snapshot=reference;
+    require(f.owner->durable_store()->checkpoint(checkpoint), "F09 checkpoint selection");
+    return reference;
+}
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
-    if (name=="fd06-repaired" || name=="fd06-repaired-later" || name=="fd06-v5-fence") {
+    if (name=="fd06-v4-eligible") {
+        using namespace gs::hub::storage;
+        seed_overlap(f,false,0);
+        require(f.boot(false,true), "F09 v4 healthy source");
+        const auto selected=f.owner->recovery_state();
+        require(selected && selected->checkpoint.report_snapshot, "F09 v4 selected report");
+        RetirementAuthorization authorization;
+        authorization.checkpoint_boundary=4;
+        authorization.authenticated_report_generation=selected->checkpoint.report_snapshot->generation;
+        authorization.authenticated_report_digest=selected->checkpoint.report_snapshot->digest;
+        // This is an explicitly eligible synthetic control, with only event 1
+        // retired. The ordinary product retention configuration is unchanged.
+        authorization.post_sync_retention_satisfied=true;
+        authorization.authority_current=[](void*) { return true; };
+        authorization.node_retired=[](void*,std::uint64_t ordinal,const std::string& key,const Bytes&) {
+            return ordinal==1 && key==first_event(1).key.str();
+        };
+        OutboxLimits limits;
+        limits.body_retirement_enabled=true;
+        DurableEventOutbox writer(f.files,f.crypto,f.key,limits);
+        require(writer.recover()==OutboxRecovery::Ready, "F09 v4 eligible recovery");
+        BodyCompactionStats stats;
+        require(writer.compact_event_bodies(authorization,stats)==ReclaimResult::Reclaimed &&
+                stats.retired_records==1 && stats.retained_records==3,
+                "F09 v4 existing compaction publishes exact eligible inventory");
+        require(writer.publish_replay_fence(1,select_next_report(f),4) &&
+                writer.mark_backend_completed(first_event(2).key.str()) &&
+                writer.publish_replay_fence(1,select_next_report(f),4),
+                "F09 v4 ordinary fences and completion update");
+        Bytes root;bool found=false;
+        require(f.files.read_lifecycle_root(root,found) && found && root.size()>4 && root[4]==4,
+                "F09 v4 actual selected format");
+        snapshot(f,path,false);return;
+    }
+    if (name=="fd06-repaired" || name=="fd06-repaired-later" || v5_state(name)) {
         seed_overlap(f,false,0);
         require(f.boot(false,true),"FD06 repaired snapshot writer");
-        const bool later=name!="fd06-repaired";
-        if (later) require(f.outbox->mark_backend_completed(first_event(2).key.str()) &&
+        const bool later=later_receipt_state(name);
+        if (later && name!="fd06-v5-repeat") require(f.outbox->mark_backend_completed(first_event(2).key.str()) &&
                            f.boot(false,true),"FD06 later receipt snapshot writer");
-        if (name=="fd06-v5-fence") {
-            using namespace gs::hub::durable;
-            RecoveryState selected;
-            require(f.owner->durable_store()->recover(selected) && selected.checkpoint.report_snapshot,
-                    "v5 compatibility selected checkpoint");
-            RetirementSnapshot report;
-            require(f.owner->retirement_repository()->load(*selected.checkpoint.report_snapshot, report),
-                    "v5 compatibility selected retirement report");
-            ++report.generation;
-            RetirementSnapshotReference reference;
-            require(f.owner->retirement_repository()->prepare_bank(report, selected.recovery_report_bank_mask, reference),
-                    "v5 compatibility next report bank");
-            auto checkpoint=selected.checkpoint;
-            ++checkpoint.generation;
-            checkpoint.report_snapshot=reference;
-            require(f.owner->durable_store()->checkpoint(checkpoint) &&
-                    f.outbox->publish_replay_fence(1,reference,4),
-                    "v5 compatibility fence migration through maintained writer");
-            Bytes root; bool found=false;
-            require(f.files.read_lifecycle_root(root,found) && found && root.size()>4 && root[4]==5,
-                    "v5 compatibility actual selected root format");
+        if (v5_state(name)) {
+            const auto advance = [&](const std::string& cut) {
+                const auto reference=select_next_report(f);
+                if (!cut.empty()) { f.files.target="lifecycle"; f.files.phase=cut; }
+                const bool published=f.outbox->publish_replay_fence(1,reference,4);
+                require(published==cut.empty(), "v5 compatibility fence migration through maintained writer");
+                if (!cut.empty()) {
+                    require(!f.outbox->healthy() && f.files.halted, "v5 interrupted writer fails closed");
+                    f.files.reset();
+                }
+                Bytes root; bool found=false;
+                require(f.files.read_lifecycle_root(root,found) && found && root.size()>4 &&
+                        root[4]==(cut=="before-rename" ? 3 : 5),
+                        "v5 compatibility actual selected root format");
+            };
+            if (name=="fd06-v5-cut-before" || name=="fd06-v5-cut-after") {
+                advance(name=="fd06-v5-cut-before" ? "before-rename" : "after-rename");
+                snapshot(f,path,false);return;
+            }
+            advance("");
             require(f.boot(false),"v5 compatibility current native owner reboot");
+            if (name=="fd06-v5-repeat") {
+                require(f.outbox->mark_backend_completed(first_event(2).key.str()), "v5 completion after migration");
+                advance("");
+                require(f.boot(false), "v5 repeated fence reboot");
+            }
         }
         verify_overlap_sets(f,later);snapshot(f,path,false);return;
     }
@@ -439,11 +499,33 @@ int main(int argc,char** argv) {
 #endif
         require(std::string(argv[1])=="probe","reader mode");FirstFixture f;load_snapshot(f,argv[3]);
         const std::string name=argv[2];
-        const bool repaired=name=="fd06-repaired" || name=="fd06-repaired-later" || name=="fd06-v5-fence";
+        if(name=="fd06-v4-eligible") {
+            // Qualify the persisted outbox format directly. The fixture's
+            // synthetic retirement proof is not a product owner qualification.
+            for(unsigned boot=0;boot<2;++boot) {
+                DurableEventOutbox reader(f.files,f.crypto,f.key);
+                // record_count() is the published ordinal, including retired
+                // ordinals. Verify the three retained identities separately.
+                require(reader.recover()==OutboxRecovery::Ready && reader.record_count()==4 &&
+                        reader.backend_completed_count()==2, "F09 v4 exact retained inventory");
+                for(unsigned n=1;n<=4;++n) {
+                    bool retained=false,done=false;
+                    const auto key=first_event(n).key.str();
+                    const auto lookup=reader.contains(key,retained);
+                    require(lookup==(n==1 ? gs::hub::storage::IdentityLookup::Missing : gs::hub::storage::IdentityLookup::Found) &&
+                            retained==(n!=1), "F09 v4 exact retained identity");
+                    if(retained) require(reader.backend_completed(key,done) && done==(n==2 || n==3),
+                                         "F09 v4 exact completion obligation");
+                }
+            }
+            std::cout<<"GS148 READER "<<name<<" READY retained=3 completed=2 boots=2\n";
+            return 0;
+        }
+        const bool repaired=name=="fd06-repaired" || name=="fd06-repaired-later" || v5_state(name);
         const auto source_state=f.files.state.files;
         Bytes selected_root, selected_head;
         bool root_found=false, head_found=false;
-        if(name=="fd06-v5-fence")
+        if(v5_state(name))
             require(f.files.read_lifecycle_root(selected_root,root_found) && root_found &&
                     f.files.read_completion_publication(selected_head,head_found) && head_found,
                     "v5 source roots captured before reader boot");
@@ -463,12 +545,12 @@ int main(int argc,char** argv) {
                 for (unsigned n=1;n<=4;++n) {
                     bool done=false;
                     require(f.outbox->backend_completed(first_event(n).key.str(),done) &&
-                            done==(n==1 || n==3 || (name!="fd06-repaired" && n==2)),
+                            done==(n==1 || n==3 || (later_receipt_state(name) && n==2)),
                             "FD06 historical reader exact completion set");
                 }
             } else {
                 require(!f.runtime || !f.runtime->durable_admission_open(),"FD06 historical reader fails closed");
-                if(name=="fd06-v5-fence") {
+                if(v5_state(name)) {
                     Bytes observed;bool found=false;
                     require(f.files.read_lifecycle_root(observed,found) && found && observed==selected_root &&
                             f.files.read_completion_publication(observed,found) && found && observed==selected_head,

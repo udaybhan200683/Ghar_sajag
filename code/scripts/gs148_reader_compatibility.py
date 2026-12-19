@@ -22,7 +22,11 @@ def main():
                         help='compare the actual pre-v5 Phase 2 reader against snapshot migration')
     readers.add_argument('--compatible-reader', metavar='COMMIT',
                          help='qualify a committed v5-capable recovery reader against all current byte states')
+    parser.add_argument('--bidirectional', action='store_true',
+                        help='also exercise snapshots written by the compatible reference binary')
     args=parser.parse_args()
+    if args.bidirectional and not args.compatible_reader:
+        parser.error('--bidirectional requires --compatible-reader')
     if args.compatible_reader:
         baseline=subprocess.check_output(['git','rev-parse','--verify','--end-of-options',
             args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
@@ -63,6 +67,7 @@ def main():
     reader_inputs+=['tests/cpp/hub_first_event_reader_validation.cpp',
         'tests/cpp/hub_first_event_recovery_cases.inc','tests/cpp/hub_runtime_checkpoint_validation.cpp',
         'tests/cpp/hub_segmented_outbox_runtime_validation.cpp','Makefile',
+        'scripts/gs148_reader_compatibility.py',
         'build/gs40_generated/gs/node_health_config.hpp']
     fixed_source_hashes={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
                          for name in reader_inputs}
@@ -102,38 +107,67 @@ def main():
         cases={key:cases[key] for key in ('fd06-repaired','fd06-repaired-later','fd06-v5-fence')}
         cases['fd06-repaired']=(True,True,4,4)
         cases['fd06-repaired-later']=(True,True,4,4)
+        for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-after'):
+            cases[name]=(False,True,4,4)
+        # The pinned Phase 2 reader fails the existing two-boot invariant
+        # when the checkpoint has advanced but the root publication was cut.
+        # Retain that failed probe distinctly from stable fail-closed rejection.
+        cases['fd06-v5-cut-before']=('NON_IDEMPOTENT',True,4,4)
+        cases['fd06-v4-eligible']=(True,True,3,2)
     elif args.compatible_reader:
         # A supported recovery reader must meet the current reader's contract,
         # including exact inventory and fail-closed invalid-state controls.
         cases={name:(ready,ready,public,identities)
                for name,(_,ready,public,identities) in cases.items()}
+        for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-before','fd06-v5-cut-after'):
+            cases[name]=(True,True,4,4)
+        cases['fd06-v4-eligible']=(True,True,3,2)
     records=[];fixed=ROOT/'build/gs148_fixed_reader'
     native=run([str(fixed),'fd06-owner','unused','unused'])
     (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
     if native.returncode or 'GS117 FD06 NATIVE_OWNER PASS' not in native.stdout:
         raise RuntimeError(native.stdout+native.stderr)
     print(native.stdout.strip())
-    for name,(old_ready,fixed_ready,public,identities) in cases.items():
-        snapshot=work/(name+'.bin');writer=run([str(fixed),'write',name,str(snapshot)])
-        if writer.returncode: raise RuntimeError(writer.stderr)
-        digest=hashlib.sha256(snapshot.read_bytes()).hexdigest()
-        record={'state':name,'snapshot_sha256':digest,'readers':{}}
-        for label,executable,ready in [('OLD',old,old_ready),('FIX',fixed,fixed_ready)]:
-            result=run([str(executable),'probe',name,str(snapshot)])
-            expected_ready=ready
-            if ready is None: ready=result.returncode==0
-            expected=0 if ready else 2
-            status='READY' if ready else 'FAIL_CLOSED'
-            valid=result.returncode==expected and f'{name} {status}' in result.stdout and 'boots=2' in result.stdout
-            if ready: valid=valid and f'public={public} identities={identities}' in result.stdout
-            if name.startswith('fd06-'):
-                valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
-            record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':result.returncode==0,'passed':valid,
-                'stdout':result.stdout,'stderr':result.stderr}
-            if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
-                raise RuntimeError('reader mutated shared input snapshot')
-            if not valid: raise RuntimeError(json.dumps(record,indent=2))
-        records.append(record)
+    # Keep the current-writer suite intact and add the reference-writer suite
+    # as an independent transition qualification. No device or update policy
+    # participates in these synthetic persisted-state comparisons.
+    writers=[('FIX',fixed)]
+    if args.bidirectional: writers.append(('OLD',old))
+    for writer_label,writer_executable in writers:
+        for name,(old_ready,fixed_ready,public,identities) in cases.items():
+            snapshot=work/(writer_label+'-'+name+'.bin')
+            writer=run([str(writer_executable),'write',name,str(snapshot)])
+            if writer.returncode: raise RuntimeError(writer_label+' '+name+' '+writer.stderr)
+            digest=hashlib.sha256(snapshot.read_bytes()).hexdigest()
+            record={'state':name,'writer':writer_label,'snapshot_sha256':digest,'readers':{}}
+            for label,executable,ready in [('OLD',old,old_ready),('FIX',fixed,fixed_ready)]:
+                result=run([str(executable),'probe',name,str(snapshot)])
+                if ready=='NON_IDEMPOTENT':
+                    valid=(result.returncode==1 and
+                           'reader fixture FAIL: reader reboot classification idempotent' in result.stderr)
+                    record['readers'][label]={'exit':result.returncode,'expected_ready':None,
+                        'actual_ready':None,'outcome':'FAIL_NON_IDEMPOTENT_REBOOT','passed':valid,
+                        'stdout':result.stdout,'stderr':result.stderr}
+                    if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
+                        raise RuntimeError('reader mutated shared input snapshot')
+                    if not valid: raise RuntimeError(json.dumps(record,indent=2))
+                    continue
+                expected_ready=ready
+                if ready is None: ready=result.returncode==0
+                expected=0 if ready else 2
+                status='READY' if ready else 'FAIL_CLOSED'
+                valid=result.returncode==expected and f'{name} {status}' in result.stdout and 'boots=2' in result.stdout
+                if name=='fd06-v4-eligible':
+                    valid=valid and f'retained={public} completed={identities}' in result.stdout
+                elif ready: valid=valid and f'public={public} identities={identities}' in result.stdout
+                if name.startswith('fd06-') and name!='fd06-v4-eligible':
+                    valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
+                record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':result.returncode==0,'passed':valid,
+                    'stdout':result.stdout,'stderr':result.stderr}
+                if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
+                    raise RuntimeError('reader mutated shared input snapshot')
+                if not valid: raise RuntimeError(json.dumps(record,indent=2))
+            records.append(record)
     report={'baseline':baseline,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
@@ -145,13 +179,17 @@ def main():
         'reader_binary_sha256':{label:hashlib.sha256(executable.read_bytes()).hexdigest()
                                 for label,executable in [('OLD',old),('FIX',fixed)]},
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
+        'phase2_prepublication_cut_availability':('FAIL_NON_IDEMPOTENT_REBOOT' if args.phase2_reader
+                                                else 'NOT_APPLICABLE'),
         'old_reader_supported_availability':('PASS_HOST_COVERED_STATES' if args.compatible_reader
                                              else 'FAIL_V5_FORMAT_NOT_SUPPORTED' if args.phase2_reader
                                              else 'FAIL_KNOWN_FIRST_EVENT_LIMITATION'),
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}
     (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
-    print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2')
+    print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2 writers={len(writers)}')
     print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY='+report['old_reader_supported_availability'])
+    if args.phase2_reader:
+        print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
     print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))
     return 0
 

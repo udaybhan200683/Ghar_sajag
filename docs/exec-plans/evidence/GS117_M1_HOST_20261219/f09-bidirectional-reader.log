@@ -1,0 +1,5 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148-ARCH-049 PASS actual_readers=2 byte_states=38 reboot_per_reader=2 writers=2
+OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY=PASS_HOST_COVERED_STATES
+GS148_READER_REPORT=build/gs148_reader_compatibility/reader-o962dqx3/report.json

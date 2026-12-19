@@ -2265,3 +2265,17 @@ capacity guarantee, approved workload volumes, or permission to lose critical
 evidence or weaken durability, authentication, replay or retirement rules.
 Supported workload and critical saturation remain open. GS-D026 and all
 GS-117 event-durability and acceptance requirements are unchanged.
+
+### 2026-12-19 — GS-117 #12575 F09 candidate disposition
+
+Existing authenticated v4 compaction and legacy completion reset are qualified
+only within their original proof, checkpoint, retention and capacity gates.
+The 819/818 synthetic tests show why those operations cannot be required for
+all ordinary fence publications. Retain the validated v5 format independently
+of reclamation. Actual Phase 2/current comparison confirms eligible v4
+readability but selected-v5 rejection and pre-publication cut reboot
+non-idempotence. Actual compatible reference/current bidirectional comparison
+76/76 PASS for covered states. This is an engineering implementation decision
+within existing GS-D029/D033, not a new commercial acceptance requirement.
+The signed v5-compatible pair and supervised legacy transition remain to be
+qualified. GS-D025, the physical state and all other GS-117 obligations remain.

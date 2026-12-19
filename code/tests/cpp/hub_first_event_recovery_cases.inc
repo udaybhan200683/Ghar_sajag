@@ -163,7 +163,10 @@ public:
         return result && !cut("publication","after-rename");
     }
     bool read_lifecycle_root(Bytes& b,bool& f) override {return !halted && segments.read_lifecycle_root(b,f);}
-    bool publish_lifecycle_root(const Bytes& b) override {return !halted && segments.publish_lifecycle_root(b);}
+    bool publish_lifecycle_root(const Bytes& b) override {
+        if (halted || cut("lifecycle","before-rename")) return false;
+        return segments.publish_lifecycle_root(b) && !cut("lifecycle","after-rename");
+    }
     bool remove_segment(std::uint16_t n) override {return !halted && segments.remove_segment(n);}
     bool completion_size(bool& f,std::uint32_t& size) override {return !halted && segments.completion_size(f,size);}
     bool read_completion(std::uint32_t o,std::uint8_t* p,std::size_t s,std::size_t& a) override {return !halted && segments.read_completion(o,p,s,a);}

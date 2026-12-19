@@ -15154,3 +15154,18 @@ verified reference Engineering artifact, but no signed target pair or
 target automatic rollback/interrupted-transition qualification. Preserve 72h preferred / 48h
 acceptable on measured tradeoffs, all 15 findings and original TC-001/Phase 2/4
 acceptance. GS-117 remains Highest/In Progress; not installed and not accepted.
+
+### GS-117 #12575 — F09 software compatibility checkpoint
+
+Validated synthetic v4 and legacy reset eligibility and rejection boundaries at
+819/818. Existing v5 retained; no runtime format or authorization change.
+The ordinary v5 fence wrote one 303-byte root and no body/receipt bytes.
+Normal and combined ASan/UBSan outbox PASS (6556 records/5472 completions).
+Pinned Phase 2/current 16 expected checks, with selected-v5 rejection and
+non-idempotent pre-publication rollback failure. Pinned compatible 94d/current
+bidirectional host pair 76/76 across 38 writer/state combinations. Current
+runtime source remains 3da1f5b; only host tests and documents changed.
+See native recovery investigation and F09 evidence logs. GS-117 Highest /
+In Progress; F01 independent observer evidence and F09 signed target pair /
+legacy transition qualification remain open. All 15 findings, GS-D025,
+Candidate C/Phase 3 gates and original product acceptance remain.
