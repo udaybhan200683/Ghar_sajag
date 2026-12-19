@@ -1,0 +1,5 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make: *** [Makefile:75: build/obj/base/77ecafc5b35c5ea0/firmware/hub/storage/durable_journal_slot_store.o] Terminated
+make: *** [Makefile:75: build/obj/base/77ecafc5b35c5ea0/firmware/hub/runtime/time/clock.o] Terminated
+make: *** [Makefile:75: build/obj/base/77ecafc5b35c5ea0/firmware/hub/storage/hub_durability_owner.o] Terminated
+make: *** [Makefile:75: build/obj/base/77ecafc5b35c5ea0/firmware/hub/storage/durable_transition.o] Terminated

@@ -476,3 +476,39 @@ workload and physical integration, F12 actual target resources and F04/F06/F07
 explicitly deferred scope are described above. No independent P2/P3 work
 advanced ahead of higher-priority obligations. No target binary generation,
 physical operations, or authorization changes. GS-117 Highest/In Progress.
+
+## 2026-12-19 — F03 metadata reduction, owner pause
+
+Resumed from 7159945fa7b6147287d429ae5196df19ef72a45a (local and actual remote
+matched). Jira #12562–12565 reconciled. F01 actual sanitized decoder predicate,
+running image and authenticated selected lifecycle/obligation proof remain
+missing; F09 signed compatible target pair remains unqualified. No repeat of
+completed F02/F11 investigations. Independent F03 source change in
+`durable_event_outbox.cpp`: retain validated segment lengths in a bounded
+32-entry (128-byte) local array during serialized recovery, eliminating the
+second inventory stat per existing segment for supported counts; larger legacy
+counts retain prior stat behavior. Final append-position stat remains. No
+frame validation, generation, receipt, watchdog or pacing policy changes.
+New regression in `durable_event_outbox_validation.cpp` requires at most 17
+stat operations for the default fixture. Baseline fails with `recovery reuses
+validated segment inventory`; full outbox after change PASS 6556 records,
+5472 completion records, six scenarios. Seven-sample 1–4096 workload exit 0;
+819 stat 18→17, body reads 2047 and completion reads 818 unchanged. Median
+30284 us under concurrent compilation; previous quiet median 26695 us. Peak
+host RSS 11312 KiB. No elapsed time improvement or target speedup established.
+Larger workload stat counts recorded in saved log. No target build/device access.
+
+Owner requested pause. Storage-correctness ASan/UBSan and segmented-runtime/
+backend-commit host builds started, then terminated on pause before results;
+NOT_VERIFIED. Preserve two source/test WIP files uncommitted pending remaining
+validation. Logs `GS117_M1_HOST_20261219/f03-{before,after,workload,san,integration}.log`.
+Next exact steps: inspect interrupted build output; rerun `make -C code -j4
+hub-storage-correctness-sanitize` and `make -C code -j4
+hub-segmented-outbox-runtime-host-test hub-backend-commit-host-test`; run
+current compatible reader comparison and quiet repeated workload once builds
+finish. Then qualify/commit/push source and continue F03 bounded sequential
+read design and fault/resource coverage, without weakening frame validation or
+changing watchdog/pacing. Existing F01/F09 evidence dependencies, F11/F10/F14/
+F12 target obligations and Candidate C/Phase 3 deferrals remain. All 15 findings
+tracked; GS-117 Highest/In Progress, original TC-001 FAIL and all acceptance
+obligations preserved. This is a user-requested pause, not a technical blocker.

@@ -1,0 +1,8 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make hub-storage-correctness-host-test GS148_CASE=all GS148_BINARY=build/hub_storage_correctness_sanitized CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: *** [Makefile:75: build/obj/base/d2705638ed8aaa80/firmware/hub/storage/hub_durability_owner.o] Terminated
+make[1]: *** [Makefile:75: build/obj/base/d2705638ed8aaa80/firmware/hub/storage/durable_transition.o] Terminated
+make: *** [Makefile:597: hub-storage-correctness-sanitize] Terminated
+make[1]: *** [Makefile:75: build/obj/base/d2705638ed8aaa80/firmware/hub/storage/durable_journal_slot_store.o] Terminated
+make[1]: *** [Makefile:75: build/obj/base/d2705638ed8aaa80/firmware/hub/event_processing/coverage/coverage.o] Terminated
