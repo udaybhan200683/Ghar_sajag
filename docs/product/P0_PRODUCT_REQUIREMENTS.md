@@ -48,7 +48,7 @@ The shared event model names motion, door-open/closed, resident OK, Call Family,
 ## Device offline and battery health
 
 - No motion is not evidence that a Node is offline. Device liveness/coverage derives from authenticated health/event contact separately from resident activity. Unknown coverage suppresses time-based “no activity” conclusions. **LOCKED safety rule;** exact target clock/coverage integration has limitations documented in the [device health guide](../features/DEVICE_HEALTH_LIVENESS_AND_OFFLINE_DETECTION.md).
-- During Hub/backend outage, local sensing and Node retry/retention continue; PWA/backend freshness must be shown as stale/offline where connectivity is unavailable. **LOCKED architecture behavior.** GS-D025 locks a 72-hour internet-only outage design target with powered, locally connected Hub/Nodes; supported volume, critical saturation and unconditional backlog/capacity guarantee remain **OPEN/unqualified**.
+- During Hub/backend outage, local sensing and Node retry/retention continue; PWA/backend freshness must be shown as stale/offline where connectivity is unavailable. **LOCKED architecture behavior.** GS-D025 prefers a 72-hour internet-only outage-resilience target with powered, locally connected Hub/Nodes; 48 hours is acceptable when measured reliability, resource and capacity tradeoffs justify it. Supported volume, critical saturation and unconditional backlog/capacity guarantee remain **OPEN/unqualified**.
 - Node health diagnostics expose runtime/contact and queue information, not a qualified battery gauge. Battery voltage/SOC, remaining-life claims and a commercial battery-life number are **OPEN/unqualified** unless supported by calibrated hardware evidence. See [battery/power guide](../features/BATTERY_LOW_POWER_AND_POWER_MANAGEMENT.md).
 - Production-critical BAT-C8 power behavior is an **R1-required feature with physical qualification pending** (GS-D020). Qualification must prove intended production sleep entry, required GPIO/timer wake, bounded wake/resume, sensing/runtime restoration, required radio restoration, safe fail-awake behavior, and no required event-processing regression. Final battery-life optimization and long-duration endurance are not R1 blockers without an explicit R1 battery-life claim. Test details are in the BAT-C8 plan; P1–P10 are test-case identifiers.
 
@@ -98,11 +98,14 @@ now lock the specified product directions without qualifying their implementatio
 
 ## Approved offline, aggregation and Node requirements — GS-D025–028
 
-- **GS-D025, LOCKED target:** 72 elapsed hours of internet-only outage resilience
-  assumes powered Hub/Nodes and local connectivity. Monitoring and routine learning
-  continue; essential safety evidence and observation coverage remain durable.
-  Synchronize pending information when backend returns. Supported volume and
-  critical saturation remain OPEN; no unconditional capacity guarantee is claimed.
+- **GS-D025, LOCKED direction (owner clarification #12569):** Prefer 72 elapsed
+  hours of internet-only outage resilience with powered Hub/Nodes and local
+  connectivity; 48 hours is acceptable when measured reliability, resource and
+  capacity tradeoffs justify it. Monitoring and routine learning continue;
+  essential safety evidence and observation coverage remain durable. Synchronize
+  pending information when backend returns. Neither duration expires pending
+  events or guarantees capacity. Supported volume and critical saturation remain
+  OPEN; no unconditional capacity guarantee is claimed.
 - **GS-D026, LOCKED direction:** eligible ordinary motion may be grouped or
   summarized to avoid unnecessary repeated PIR history. Preserve required routine,
   inactivity and timely safety information, exact important door transitions,
@@ -149,7 +152,7 @@ closed. Do not erase accepted evidence or report stale state to manufacture reco
 Application rollback is distinct from deliberate stored-data rollback.
 
 GS-D029 approves no new security hardware or partitions; GS-D030 separately selects the S3 Hub. Gate C
-protected NVS capacity/progress and the 72-hour volume/capacity guarantee remain
+protected NVS capacity/progress and the supported outage-volume/capacity guarantee remain
 OPEN; BAT-C8 and existing hardware/qualification scope are unchanged. Product approval
 is not new implementation or physical qualification. Authority: [Decision Log](DECISION_LOG.md)
 and [storage contract](../architecture/STORAGE_SYNC_ROUTINE_LEARNING.md).

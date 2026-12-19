@@ -54,7 +54,7 @@ Retain the historical review wording and track F14 at P1 in this register.
 | F07 | P1 M4 | cloud_sync.cpp worker/selector, adapter worker cadence | Six-node fairness, urgent/fresh/history and max age qualification; existing tests retained | Six-node worker and repeated recovery host PASS; actual target service-time/fairness and scheduling prerequisites open. |
 | F08 | P2 M4 | cloud_sync.cpp retry deadline and reply timing | Compare real completion time vs selection time and bounded retry hint semantics before change | Source timing concern; independent P2 deferred behind P0/P1. |
 | F09 | P1 M1 | durable_event_outbox.cpp lifecycle v1–v5; durable_transition.cpp; reader harness | Added actual v5 writer fixture, historical/pre-v5 reader matrix and no-root-mutation assertions; file changes below | Historical and Phase 2 expected rejection comparisons PASS; older commercial rollback availability FAIL. Independently compiled v5 reference/current pair 28/28 host checks PASS again after F03 window; signed target pair outstanding. |
-| F10 | P1 M3 | durable_event_outbox.cpp capacity/reclaim/compact; adapter partition budget | Retain reserves and existing reclaim guards; plan six-node 72h workload, restart and exhaustion/reclaim pressure | Capacity refusal, incremental reclamation, restart and mixed-body host PASS (84 interruption cuts, 3232 mixed admissions, 1440 six-node admissions). Supported 72h workload and actual margins open. |
+| F10 | P1 M3 | durable_event_outbox.cpp capacity/reclaim/compact; adapter partition budget | Retain reserves and existing reclaim guards; plan six-node outage workload (72h preferred, 48h acceptable on measured tradeoffs), restart and exhaustion/reclaim pressure | Capacity refusal, incremental reclamation, restart and mixed-body host PASS (84 interruption cuts, 3232 mixed admissions, 1440 six-node admissions). Supported event volumes, critical saturation and actual margins open. |
 | F11 | P1 M2 | native_recovery_policy.hpp marker/revalidation state | Finite marker history and transient resolution tests retained; inspect new dependency recovery without accepting failed persistent state | Independent 17th-episode failure reproduced; episode reset direct host and sanitizer PASS at 32 cycles; maintained FD06 supervisor/native owner PASS. Target progress and unresolved-episode saturation outstanding. |
 | F12 | P1 M5 | adapter task stack; CloudSync result/selection; native recovery allocations | Keep Phase 2 frame reduction, prepare actual stack/heap/PSRAM and repeated-failure profiles | Host worker/benchmark RSS and affected recovery sanitizers PASS; new one-window bound 1024 bytes, direct fallback on allocation failure. Target stack/heap/PSRAM, watchdog and Release exclusions open. |
 | F13 | P2 M3 | durable_event_outbox.cpp append/completion/reclaim; hub_runtime.cpp checkpoint; littlefs adapter | Measure actual bytes/operations; retain sync/readback and authenticated selection | Source write costs identified; independent P2 deferred behind capacity/receipt P1. |
@@ -650,7 +650,8 @@ owner qualification. F01 exact sanitized physical predicate and authenticated
 root/head/receipt/checkpoint/ownership consistency indispensable; no repair
 writer justified. F09 signed previous/current target artifacts and interrupted
 upgrade/automatic rollback remain owner-only. F10 requires approved supported
-72h workload volumes/critical saturation and physical reserve measurements;
+outage workload volumes/critical saturation (72h preferred; 48h acceptable
+when measured tradeoffs justify it) and physical reserve measurements;
 GS144 proposed profiles remain unapproved. F14 actual integrated receipt,
 retirement and caregiver delivery; F12 actual target resource and watchdog
 measurements remain. F11 no new justified progress trigger for a saturated
@@ -660,3 +661,68 @@ independent eligible defect established by these host checks. Preserve all
 15 findings and original 850/135 TC-001 FAIL, <10s automatic installed APK,
 >=10 baseline/>=30 final events, zero loss/duplicates and Phase 2/4 obligations.
 No target binary generation, physical-device or authorization operations.
+
+### 2026-12-19 — Owner clarification #12569 and S3 installation preflight
+
+GS-D025 now means 72 hours is preferred; 48 hours is acceptable when measured
+reliability, resource and capacity tradeoffs justify it. Neither period is an
+automatic pending-event expiry or capacity guarantee. Supported event volumes
+and critical saturation remain open. GS-D026 and safety/durability requirements
+are unchanged. Canonical requirement, decision, release, architecture and work
+state text is synchronized while the original October decision is retained.
+
+Read-only Engineering Portal artifact verification found receipt
+`/home/udaybhan/.local/state/ghar-sajag/gs117-tc001/firmware-builds/job-20261219T141612901025Z-bfc1d06dfedb/report.json`:
+status PASS, profile `engineering`, revision
+`3da1f5b7e72256427aa88eff397462223f3c9084`, version
+`gs180-3da1f5b7e722-engineering`, image 2,354,352 bytes, SHA-256
+`1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb`.
+Recomputed image digest and ESP32-S3 image validation hash matched. The
+partition verifier reports `partitions.s3-outbox-candidate.csv`, SHA-256
+`bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a`, with
+OTA slots at `0x20000/0x400000`, `0x420000/0x400000`, outbox
+`0x820000/0x400000`, and state `0xC20000/0x40000`. The bundled C3 asset hash
+is `589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7`.
+The recorded toolchain is ESP-IDF 6.0.3; profile options include
+`GS40_TEST_ONLY_CLOUDSYNC=ON`, `GS117_SIGNED_REQUESTS=ON`, HIL/commissioning/
+signed-FOTA test flags OFF, bootloader app rollback enabled, USB Serial/JTAG
+console and UART console disabled. The 2.35 MB app fits the 4 MiB OTA slot.
+The Portal-staged recovery source files match commit 3da1f5b. The auxiliary
+CMake git-data HEAD identifies the ESP-IDF checkout, not the app source; it is
+not used as the product revision. No build was run in this checkpoint.
+
+Installation preflight FAIL / NOT INSTALLED. The compatible 94d6212/current
+v5 reader pair is host-only; the Phase 2 rollback reader cannot read v5, and
+no signed, qualified v5-capable target recovery/rollback image pair is
+available. Automatic application rollback and storage compatibility are
+mandatory under GS-D029. Current running S3 firmware/boot identity and current
+partition/selector readback are unverified. The saved 819-indexed / 818-checkpoint
+observation does not establish current root version, authenticated lifecycle
+consistency, exact pending/completed obligations or the physical decoder's
+rejection predicate. The current execution environment exposes no
+`/dev/serial/by-id`, `/dev/ttyUSB*` or `/dev/ttyACM*`; `lsusb` is unavailable.
+No hardware interface was opened, no update was attempted, and the physical
+819-record state remains untouched. The build PASS and host reader comparison
+do not qualify a target rollback or prove the image is running. Source profile
+sets `GS_HIL_SIGNED_FOTA=OFF`; the artifact inspection did not establish a
+signed rollback artifact.
+
+Before any app-only installation, the remaining required evidence is: a
+qualified signed current/previous target pair where both readers support the
+persisted formats; read-only current target/boot/partition/selector identity;
+sanitized authenticated root, generation, completion-head, checkpoint,
+retirement and exact obligation consistency; and supervision through the
+existing application-only updater with non-app partitions and the 819 records
+preserved. F01/F09 remain open; installation is not qualified by host PASS.
+
+The existing registered app-only updater is the ESP-IDF `OtatoolTarget` path
+bound to the S3 image, live target identity and partition contract. Its guard
+writes only the inactive app partition and preserves OTA1 recovery; it rejects
+an update if that would overwrite the retained recovery image. The last saved
+readiness result (2026-12-16, not current live state) was rejected before write
+as `s3_update_retained_ota1_recovery_would_be_overwritten` and required a
+guarded recovery selection. The current AGENTS.md prohibits selector changes;
+the updater's successful app update also selects the new boot slot. Do not
+invoke it while that prohibition applies. The exact policy interaction remains
+an explicit owner decision in addition to the missing signed target pair and
+device readback.

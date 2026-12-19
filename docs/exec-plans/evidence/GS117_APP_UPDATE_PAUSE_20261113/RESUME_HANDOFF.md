@@ -3036,3 +3036,48 @@ trustworthy progress trigger, F04/F06/F07 existing deferrals intact. All
 15 findings tracked, P2/P3 independent work behind P0/P1. GS-117 Highest/
 In Progress, original 850/135 TC-001 failure, strict <10s automatic APK,
 10 baseline/30 final events, zero loss/duplicates and Phase 2/4 preserved.
+
+## 2026-12-19 — S3 Engineering Portal artifact preflight and owner clarification
+
+Current local/remote source checkpoint: `3da1f5b7e72256427aa88eff397462223f3c9084`
+on `feature/r1-commercial-baseline`. The Engineering Portal receipt reports
+PASS for revision 3da1f5b7e72256427aa88eff397462223f3c9084, image
+`1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb`
+(2,354,352 bytes), and the expected outbox partition-table hash. Its source
+snapshot’s recovery files match the requested commit. This establishes artifact
+build provenance within the receipt/source checks, not an installed or running
+image, nor signed rollback availability.
+
+Installation was not attempted. Preflight remains blocked because no signed,
+qualified v5-capable recovery/rollback target image pair is available; the
+older Phase 2 reader rejects v5 under the current persistent-format contract.
+Current S3 running identity, boot, partition/selector, authenticated root and
+exact pending/completed event obligations are not available through this shell.
+There are no exposed serial devices, and no hardware interface was opened.
+The established guarded ESP-IDF `OtatoolTarget` app-only path selects the
+inactive slot and activates it after the verified write. The last saved
+2026-12-16 readiness result rejected before writing because the proposed target
+would overwrite retained OTA1 recovery; that is historical, not current slot
+evidence. Current AGENTS.md prohibits selector changes, so invoking an updater
+that selects the new boot slot would violate the current instruction. No
+updater or selector operation was run. Preserve the saved physical 819-record
+state. Do not infer recovery from the
+819/818 counters or the 28/28 host reader comparison. Obtain the signed
+compatible target pair and read-only sanitized state/identity evidence before
+repeating the install preflight using the established application-only updater.
+
+Jira #12569 clarifies GS-D025: 72h is preferred and 48h is acceptable when
+measured reliability/resource/capacity tradeoffs justify it. Neither duration
+expires pending events or guarantees arbitrary capacity; supported volume and
+critical saturation remain open. Requirements, Decision Log, release contract,
+storage architecture, implementation register and work state are synchronized;
+the original October decision remains as history. F01/F09 remain P0/P1; F03
+host work is delivered, while F03 target timing and F12 target resources remain
+unqualified. Candidate C/Phase 3 deferrals and P2/P3 ordering remain intact.
+
+No S3/C3 firmware was generated in this checkpoint. No install, reset, erase,
+selector change, metadata rewrite, retained-event clearance or authorization
+change occurred. The 819-record physical state is untouched. Continue with
+target compatibility and sanitized read-only evidence when the established
+target path is available, then qualify native recovery; preserve GS-117 Highest/
+In Progress and all original TC-001 and Phase 2/4 acceptance criteria.

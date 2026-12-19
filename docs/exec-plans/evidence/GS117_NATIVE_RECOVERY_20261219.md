@@ -522,3 +522,71 @@ image/boot identity and independently authenticated selected lifecycle/
 receipt/checkpoint exact obligations. No physical recovery action or
 production firmware build. Next owner-qualified target comparison and
 successful startup attribution use the already prepared canonical builds.
+
+### 2026-12-19 — S3 Portal artifact and native-recovery installation preflight
+
+Separate owner clarification GS-117 #12569: GS-D025 prefers 72 hours and
+accepts 48 hours when measured reliability, resource and capacity tradeoffs
+justify it. Neither duration expires pending events or guarantees arbitrary
+capacity; supported volume and critical saturation remain open. GS-D026,
+durability, authentication, replay/retirement rules and all acceptance criteria
+are unchanged.
+
+The existing Engineering Portal report for commit
+`3da1f5b7e72256427aa88eff397462223f3c9084` reports PASS, target profile
+`engineering`, firmware version `gs180-3da1f5b7e722-engineering`, binary
+2,354,352 bytes and SHA-256
+`1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb`.
+The digest was independently recomputed and the image header/check hash passed
+`esptool image-info`. The Portal partition receipt passed for
+`partitions.s3-outbox-candidate.csv` with table SHA-256
+`bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a`; entries
+include `ota_0=0x20000/0x400000`, `ota_1=0x420000/0x400000`,
+`gs_outbox=0x820000/0x400000`, `gs_state=0xC20000/0x40000`. The paired C3
+asset matches recorded hash `589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7`.
+The recorded toolchain is ESP-IDF 6.0.3; profile options include
+`GS40_TEST_ONLY_CLOUDSYNC=ON`, `GS117_SIGNED_REQUESTS=ON`, HIL/commissioning/
+signed-FOTA test flags OFF, bootloader app rollback enabled, USB Serial/JTAG
+console and UART console disabled. The 2.35 MB app fits the 4 MiB OTA slot.
+The build report and project version identify 3da1f5b, and the Portal staged
+outbox/recovery sources match that commit. ESP-IDF auxiliary `git-data/HEAD`
+references the IDF checkout, not a conflicting app revision. `GS_HIL_SIGNED_FOTA`
+is OFF in this profile; no signed target rollback artifact or signature-based
+rollback qualification is evidenced by this image receipt.
+
+Preflight disposition: DO NOT INSTALL / NOT INSTALLED. Current running S3/boot
+identity, current partition/selector, and present persistent root are not
+readable from this session (`/dev/serial/by-id`, `/dev/ttyUSB*` and
+`/dev/ttyACM*` are absent; `lsusb` is unavailable). No interface was opened.
+The last saved state remains 819 indexed records and checkpoint boundary 818;
+this is not an authenticated readback of current roots or pending/completed
+obligations. The exact decoder predicate remains unknown. Host compatibility
+94d6212/current PASS 28/28 proves only covered synthetic host states; the
+Phase 2 reader remains v5-incompatible and no signed v5-capable previous target
+image is qualified. GS-D029 requires application rollback to recover compatible
+state or fail closed; this dependency is unresolved. No reset, erase, selector
+change, metadata rewrite, event clearance, or physical operation occurred.
+
+For recovery, the next eligible target evidence must include a qualified signed
+v5-compatible current/previous application pair and an authorized non-mutating
+capture of device/boot/partition identity plus sanitized authenticated root,
+completion-generation/head, checkpoint, retirement and exact pending/completed
+obligation results. Only after the current image, target state, rollback pair,
+and existing application-only updater are independently compatible can
+supervised recovery attribution run. Preserve original 819 records and fail
+closed behavior. Actual successful target recovery, F01 predicate, F03
+physical timing/read/pause counts, F11 progress and F12 resource/watchdog
+behavior remain unqualified.
+
+The established guarded application-only path is ESP-IDF `OtatoolTarget`.
+The maintained guard binds the exact candidate hash, registered device identity,
+baseline bootloader/partition contract and inactive app slot, and refuses to
+overwrite retained OTA1 recovery. The last saved readiness result (2026-12-16,
+historical rather than current live readiness) rejected before writing with
+`s3_update_retained_ota1_recovery_would_be_overwritten`; selecting the protected
+recovery slot was the documented prerequisite. Current `AGENTS.md` prohibits
+OTA selector changes, while a successful app-only update necessarily activates
+the new slot. I did not invoke the updater. This is an explicit instruction
+boundary; do not reinterpret the app-only authorization as permission to alter
+the selector. Installation remains blocked even apart from unavailable current
+device readback and the unqualified signed v5 rollback pair.

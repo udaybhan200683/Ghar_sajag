@@ -152,8 +152,10 @@ The [R1 Hub storage/data-lifecycle ExecPlan](../exec-plans/active/R1_HUB_STORAGE
 contains the 2026-10-07 source audit, derived workload scenarios, candidate byte
 budgets/layouts and implementation STOP gates. It is a **proposal**, not an
 approved retention, guaranteed outage capacity, priority or partition requirement.
-GS-D025 separately locks the 72-hour design target; GS-D026–028 lock aggregation,
-Node and sensor boundaries without approving these proposed mechanisms. Its current-image,
+GS-D025 prefers the 72-hour design duration and accepts 48 hours when measured
+reliability, resource and capacity tradeoffs justify it (#12569); GS-D026–028 lock
+aggregation, Node and sensor boundaries without approving these proposed
+mechanisms. Its current-image,
 protocol-progress, backend-contract, rollback and crash/wear limits remain
 explicit. This canonical contract and LOCKED decisions retain authority.
 
@@ -165,7 +167,7 @@ durability, backend-first sync and independent lifecycle requirements remain.
 
 Before final storage implementation, calculate and approve:
 - worst-case six-Node semantic event rate;
-- supported volume and critical saturation behavior against the approved 72-hour internet-only outage design target;
+- supported volume and critical saturation behavior against the preferred 72-hour / acceptable 48-hour internet-only outage duration;
 - outbox/event record encoding and size;
 - exact flash budget;
 - active durability bound;
@@ -180,7 +182,15 @@ Before final storage implementation, calculate and approve:
 
 GS-D021 requires the mandatory correctness/durability/security/recovery/stability/scalability/UX gate before optimization. Then prioritize useful information per flash byte, deterministic retrieval, bounded RAM and flash lifetime; CPU optimization is secondary. Preserve one immutable event body shared by lifecycle owners where safe. Larger records require measured realtime justification, not a host microbenchmark advantage.
 
-GS-D022/023 require bounded current-day and daily routine state, coverage/confidence and recovery through Node/Hub/radio/cloud failures, reboot/rejoin, lost ACK, delayed events, midnight, multi-day backlog and pressure. NO_ACTIVITY requires adequate observation; NO_OBSERVATION, sensor/Hub unavailability and untrusted time must remain distinguishable locally and in backend/PWA effects. Missing observation cannot train an inactive baseline. Stable daily identity and durable finalization must prevent double baseline application and duplicate backend days. Exact coverage sufficiency, late revision policy, guaranteed offline capacity and overflow semantics remain OPEN; GS-D025 locks the 72-hour design target only. The ExecPlan contains proposed formats and proof obligations, not additional locked numerical policy.
+GS-D022/023 require bounded current-day and daily routine state, coverage/confidence and recovery through Node/Hub/radio/cloud failures, reboot/rejoin, lost ACK, delayed events, midnight, multi-day backlog and pressure. NO_ACTIVITY requires adequate observation; NO_OBSERVATION, sensor/Hub unavailability and untrusted time must remain distinguishable locally and in backend/PWA effects. Missing observation cannot train an inactive baseline. Stable daily identity and durable finalization must prevent double baseline application and duplicate backend days. Exact coverage sufficiency, late revision policy, guaranteed offline capacity and overflow semantics remain OPEN; GS-D025 prefers the 72-hour design duration and accepts 48 hours where measured tradeoffs justify it. The ExecPlan contains proposed formats and proof obligations, not additional locked numerical policy.
+
+**Owner clarification GS-117 #12569 (2026-12-19):** interpret GS-D025's 72-hour
+duration as preferred, with 48 hours acceptable when measured reliability,
+resource and capacity tradeoffs justify it. This clarification does not expire
+pending events, guarantee an arbitrary event volume, or weaken safety evidence,
+durability, authentication, replay or retirement rules. Supported workload and
+critical saturation remain open; see the Decision Log amendment. The original
+2026-10-08 decision remains preserved as historical context.
 
 ## Information-density principle — GS-D024
 
@@ -201,11 +211,13 @@ NO_ACTIVITY distinct from NO_OBSERVATION under GS-D021/022/023.
 
 ## Approved outage and sensor-processing requirements — GS-D025–028
 
-**LOCKED design target (GS-D025):** R1 targets 72 hours of internet-only outage
-resilience with Hub and Nodes powered and locally connected. Local monitoring
-and routine learning continue without internet. Essential safety evidence and
-observation coverage remain durable; pending information is synchronized when
-the backend becomes available. This is not an unconditional capacity guarantee
+**GS-D025, clarified by owner #12569:** Prefer 72 hours of internet-only outage
+resilience with Hub and Nodes powered and locally connected; 48 hours is
+acceptable when measured reliability, resource and capacity tradeoffs justify
+it. Local monitoring and routine learning continue without internet. Essential
+safety evidence and observation coverage remain durable; pending information
+is synchronized when the backend becomes available. Neither duration is an
+unconditional capacity guarantee
 or a promise covering power loss or local radio failure. Supported event volume
 and critical saturation behavior require separate closure.
 

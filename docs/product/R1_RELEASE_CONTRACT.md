@@ -167,10 +167,12 @@ state correctly or fail closed, without silent erase/reset or stale-state succes
 Application rollback is separate from stored-data rollback and is not waived.
 
 GS-D029 itself approves no new security hardware or partitions; GS-D030 separately
-selects the S3 Hub. Gate C
-protected NVS capacity/progress and the 72-hour event-volume/capacity guarantee
-remain unresolved. This decision does not establish production integration or
-physical firmware/storage qualification.
+selects the S3 Hub. Gate C protected NVS capacity/progress and supported
+outage-volume/capacity remain unresolved. Per owner clarification GS-117 #12569,
+72 hours is preferred and 48 hours is acceptable when measured reliability,
+resource and capacity tradeoffs justify it. This is neither an automatic event
+expiry nor a capacity guarantee. This decision does not establish production
+integration or physical firmware/storage qualification.
 
 ## Hardware scope — GS-D030
 
@@ -251,12 +253,14 @@ Current P0 behavior and implementation boundaries are summarized in `docs/produc
 
 ## Approved storage and Node design direction — GS-D025–028
 
-R1 targets 72 hours of internet-only outage resilience with powered Hub/Nodes
-and functional local connectivity. Local monitoring and routine learning continue,
-essential safety evidence and observation coverage stay durable, and pending
-information synchronizes when the backend returns. This design target is not an
-unconditional qualified capacity guarantee; supported volume and critical
-saturation remain OPEN.
+R1 prefers 72 hours of internet-only outage resilience with powered Hub/Nodes
+and functional local connectivity; 48 hours is acceptable when measured
+reliability, resource and capacity tradeoffs justify it (owner clarification
+GS-117 #12569). Local monitoring and routine learning continue, essential safety
+evidence and observation coverage stay durable, and pending information
+synchronizes when the backend returns. Neither duration is an automatic event
+expiry or unconditional qualified capacity guarantee; supported volume and
+critical saturation remain OPEN.
 
 Eligible ordinary PIR history may be grouped without losing required routine,
 inactivity or timely safety evidence. Important door transitions, user actions

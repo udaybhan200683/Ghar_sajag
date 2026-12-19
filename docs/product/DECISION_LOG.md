@@ -2243,3 +2243,15 @@ storage/outbox/incremental sanitizer suites PASS, compatible v5 reference/
 current pair 28/28 PASS. Quiet physical host read operations 2865→587 for
 819 records; elapsed median variable, no target speedup claim. Target timing,
 resource, signed rollback and actual F01 recovery evidence remain outstanding.
+
+### 2026-12-19 — GS-117 #12569 clarification to GS-D025 duration
+
+Owner clarification: GS-D025 retains 72 hours as the preferred internet-only
+outage-resilience duration; 48 hours is acceptable when measured reliability,
+resource and capacity tradeoffs justify it. This supersedes a hard-72-hour
+interpretation without rewriting the original 2026-10-08 decision. Neither
+duration means automatic expiration of pending events, an unconditional
+capacity guarantee, approved workload volumes, or permission to lose critical
+evidence or weaken durability, authentication, replay or retirement rules.
+Supported workload and critical saturation remain open. GS-D026 and all
+GS-117 event-durability and acceptance requirements are unchanged.

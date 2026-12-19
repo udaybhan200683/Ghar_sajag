@@ -15046,3 +15046,38 @@ F04/F06/F07 Candidate C/Phase 3 deferrals and all lower-priority ordering
 retained. GS-117 Highest/In Progress; original TC-001/Phase 2/4 open.
 No target binaries, device access or authorization changes. Task source
 and validation evidence delivered together; unrelated WIP preserved.
+
+### 2026-12-19 — GS-117 #12569 and S3 Engineering installation preflight
+
+Synchronized the owner-approved GS-D025 clarification: 72 hours is preferred;
+48 hours is acceptable when measured reliability, resource and capacity
+tradeoffs justify it. Pending events do not expire at either duration; this is
+not a capacity guarantee. Supported workload and critical saturation remain
+open. Durability, authenticated receipts, replay/retirement protection, GS-D026
+and all TC-001/Phase 2/4 criteria are unchanged.
+
+Read-only Portal verification found the S3 Engineering artifact receipt PASS
+for source revision 3da1f5b7e72256427aa88eff397462223f3c9084, profile
+engineering, firmware version gs180-3da1f5b7e722-engineering, 2,354,352 bytes,
+SHA-256 1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb.
+Its outbox partition profile and table hash match the Portal report. Host
+reader compatibility is not signed target rollback qualification.
+
+Installation preflight FAIL / NOT INSTALLED: there is no qualified signed
+v5-capable previous target image paired with the current reader, the Phase 2
+reader rejects v5, current running firmware/boot/selector and persisted root
+are not available for readback in this execution environment, and exact
+authenticated pending/completed obligations remain unknown. The shell has no
+serial device nodes and `lsusb` is not installed. No device interface was
+opened; existing 819 records remain untouched. Next action is obtain a
+qualified signed compatible current/previous image pair and non-mutating
+current-device plus sanitized authenticated-state evidence through the
+established supervised application-only process, then repeat the installation
+preflight. The guarded ESP-IDF `OtatoolTarget` updater selects the inactive app
+slot and activates it after a verified write. The last saved 2026-12-16
+readiness check was rejected before writing because the proposed target would
+overwrite retained OTA1 recovery; that is historical, not current slot
+evidence. Current AGENTS.md prohibits selector changes, which conflicts with
+the updater's required boot-slot selection. No updater or selector operation
+was invoked. Original 850/135 failure and all event-count, zero-loss/duplicate,
+under-10-second APK, and Phase 2/4 obligations remain open.
