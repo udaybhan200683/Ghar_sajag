@@ -1,0 +1,4 @@
+GS117 F09 legacy reset eligibility control PASS cuts=2 root_bytes=590 completion_head_bytes=88 body_bytes=0
+GS117 F09 reclamation eligibility PASS records=819 checkpoint=818 v4_copy_workspace_bytes=155648 v4_retained_body_bytes=137556
+GS117 F09 fence publication PASS root_bytes=303 body_bytes=0 receipt_bytes=0 completion_head_bytes=0
+GS117 completion generation contract PASS

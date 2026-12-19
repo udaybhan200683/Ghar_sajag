@@ -15181,3 +15181,30 @@ is a partial implementation. Updater history, interrupted slot replacement and
 signed rollback qualification remain open. The target build was interrupted
 on owner request. See the dated GS117_APP_UPDATE_PAUSE_20261113 resume handoff
 for exact evidence, caveats and next executable work. GS-117 Highest / In Progress.
+
+### 2026-12-19 — GS-117 F01/F09 host transition checkpoint
+
+Completed P0 synthetic F01 and P1 F09 host gate/reader work. The same
+product transition profile verifies the actual two-slot image pair before
+product startup, supports exact twin images and a pinned compatible
+successor, and preserves authenticated application-store bytes while held.
+88/88 compatible-reader expected outcomes (76 replayed gated checks and
+12 new 819/818 checks), six Phase 2 expected results, 44/44 current
+ASan/UBSan transition probes, 300 policy combinations, actual app_main
+shim (64 starts per profile) and 20/20 updater integration checks passed.
+The independent Engineering S3 transition artifact passed canonical
+partition/target verification. F02/F03/F11 and existing evidence preserved.
+
+The maintained registered updater permits the first bounded application
+update and refuses the second because the OTA1 recovery image remains
+protected. A verified compatible retained reader or a qualified compatible
+recovery replacement procedure is required for the positive target
+transition. F01 live source predicate and F09 signed target qualification
+remain open. See GS117_M1_HOST_20261219/F09_LEGACY_TRANSITION_HOST_QUALIFICATION.md
+and the latest resume handoff. GS-117 Highest / In Progress. All 15
+findings, P0/P1 priority, original product acceptance requirements, and
+existing deferrals and retention target retained. Physical 819 state untouched.
+
+The matched ordinary Engineering image also passed canonical verification.
+The measured transition image overhead is 5,920 bytes (0.252%); the
+application storage layout and paired C3 artifact are byte-identical.

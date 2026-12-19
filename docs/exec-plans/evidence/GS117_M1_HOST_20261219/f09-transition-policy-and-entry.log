@@ -1,0 +1,5 @@
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -Ibuild/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security tests/cpp/legacy_transition_validation.cpp -o build/legacy_transition_validation
+./build/legacy_transition_validation
+GS117 legacy transition boot policy PASS combinations=300
+F09 actual app_main host shim PASS scenarios=32 boots=64
+F09 actual app_main host shim PASS scenarios=32 boots=64

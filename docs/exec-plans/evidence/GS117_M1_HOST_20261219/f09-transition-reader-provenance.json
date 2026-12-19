@@ -1,0 +1,42 @@
+{
+  "pinned_object_reuse": [
+    {
+      "reader": "reference",
+      "commit": "94d621211fdd80b9dcd0291cccbcd90da7e5eac3",
+      "extracted_source_files_verified": 190,
+      "original_binary_sha256_verified": true,
+      "updated_host_harness_binary_sha256": "d999fce22c0d0e78c1f624cd6b7e18fb574e41c616d304e7baa659aec217fca4",
+      "object_count": 38
+    },
+    {
+      "reader": "phase2",
+      "commit": "de8b33c6400377361271bf4c4c215e66c7df4cc3",
+      "extracted_source_files_verified": 190,
+      "original_binary_sha256_verified": true,
+      "updated_host_harness_binary_sha256": "7add0decf8cff2dd69a3d3ee7d5874c7ffe71d370e10bdab2599fc49f1a13f8d",
+      "object_count": 37
+    }
+  ],
+  "current_readers": {
+    "normal": "dfbe2c64ab00ae19c2a6e797c72da3c5edb857d123c8260e4c6579949521b44a",
+    "sanitize": "467c2a1eaafa8868aaaea948bab3abb83b27ddd2d52535e445061ab3035a614a"
+  },
+  "source_sha256": {
+    "code/firmware/hub/storage/legacy_transition.hpp": "595c67b1b891b55d182a01a82d4943a0d26370f7d28a050ee86c1ff45988d225",
+    "code/firmware/hub/target/esp32/idf/main/app_main.cpp": "0b4eca7ad53add4183bf852ecffbdaa8c11831373342de051bc5c023bb44bcbf",
+    "code/tests/cpp/hub_first_event_reader_validation.cpp": "7e8c27b8827223a1c5cc97a24663e686aee8d93cdf472f0450cfdee39d99e7ed",
+    "code/tests/cpp/durable_event_outbox_validation.cpp": "3c518baf6804ac10ca8913fc71b95145c477489acbfb3a67f7fb78c791124cc6",
+    "code/tests/cpp/legacy_transition_validation.cpp": "e64cb33e979138fe4276e088553f3c103f2abc61e0b0722aa661a8023e002188",
+    "code/tests/cpp/legacy_transition_entry_validation.cpp": "65cc20bdf2463a6a78f3e2b71d8ca80a467044aadd8407aea0f73ccbe9d4d2f1",
+    "code/scripts/gs148_reader_compatibility.py": "1a26cc22cc3fcdb9b9a5100e7fcdfc830c90c46c27e35dcfb82eccc6b983e3b5"
+  },
+  "comparison": "The 38 previously generated authenticated snapshots per reader were reused only after verification against their saved bidirectional report. Current runtime storage translation units remain unchanged from 3da1f5b. Affected test harness and gate were rebuilt. The newly generated 819 fixture is checked with current/reference/Phase 2 reader binaries.",
+  "final_raw_probe_source_sha256": "acf1835a7b20ee90813d046f0629dddf58ef249e43d6f3185d3722e02e19e691",
+  "final_raw_probe_reader_sha256": {
+    "current": "4e102f2cc73209137ea7761ac918bd6ebc7e6e099810c0bc4e9cdf985177adef",
+    "reference": "1a4006b5b942533a5d37314bf0f7847eea77c13d3eae086751516a30fba06313",
+    "phase2": "c9a901e5d5593da083f8c81f3fa06d5f097d4b4f13cf1b10995b7da4bf3d6bb3"
+  },
+  "test_only_followup": "Added explicit same-classification assertion to raw 819 probe after initial normal and sanitizer compatibility runs. Relinked current/reference/Phase 2 fixture and verified all 18 raw probes at the final source.",
+  "updater_regression_source_sha256": "fc0eba76a44af5e6d9473aa097d3d426ad2c1cf15f58d0b81cfc964b17882ef6"
+}

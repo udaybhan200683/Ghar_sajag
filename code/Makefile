@@ -82,7 +82,7 @@ $(CPP_OBJECT_DIR)/%.o: %.cpp
 	  trap - EXIT
 
 .PHONY: all verify cpp-test hub-recovery-scheduling-host-test hub-fresh-install-host-test hub-durable-storage-host-test hub-durable-provider-host-test hub-journal-migration-host-test hub-retirement-snapshot-host-test battery-c8-host-test master-validation master-validation-self-test fota-host-test hub-fota-guard-host-test secure-fota-adapter-host-test multinode-host-test registry-host-test registry-persistence-host-test hub-journal-persistence-host-test hub-backend-commit-host-test commissioning-crypto-host-test rejoin-host-test association-host-test node-recovery-host-test node-recovery-persistence-host-test node-retirement-protocol-host-test simulator simulate-matrix python-test app-test contracts clean validation-fast release-gate release-gate-browser manual-test-plan functional-test dummy-sensor-test coverage-test performance-profile performance-test stress-test concurrency-test endurance-test hw-validation-fast hw-pair-build hw-release-gate validation-nightly validation-coverage hil-setup hil-preflight hil-smoke hil-regression hil-qualify hil-checkpoint-smoke hil-checkpoint-fota hil-secure-signed-fota hil-checkpoint-secure-signed-fota hil-fota hil-supervisor-test hil-tooling-test hil-host-check hil-target-build-check s3-fixture-commissioning-test gs114-s3-rpf-diagnostic-build gs114-s3-c8-p8-build gs114-s3-c8-p9-build physical-hil-catalogue-test validation-p0-e2e validation-board-hil validation-motion-hil gs130-hil-runner-test gs68-cloudsync-diagnostic-build validation-cloudsync-hil
-.PHONY: s3-durable-outbox-host-test hub-segmented-outbox-runtime-host-test
+.PHONY: s3-durable-outbox-host-test hub-segmented-outbox-runtime-host-test legacy-transition-host-test
 .PHONY: c8-ack-drop-gate-host-test
 .PHONY: c8-ack-hold-gate-host-test
 .PHONY: gs114-c3-s3-c8-p9-build
@@ -270,9 +270,20 @@ hub-backend-commit-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_H
 hub-ownership-lifecycle-host-test:
 	PYTHONPATH=backend:. python3 -m unittest tests.python.test_hub_ownership_registry -v
 
+legacy-transition-host-test: build
+	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) tests/cpp/legacy_transition_validation.cpp -o build/legacy_transition_validation
+	./build/legacy_transition_validation
+	@set -e; for engineering in 0 1; do \
+	    $(HOST_CXX) $(CXXFLAGS) -Itests/cpp/legacy_transition_idf_fake $(INCLUDES) \
+	      -DGS_HIL_CONTROL=1 -DGS_HIL_COMMISSIONING=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=$$engineering \
+	      '-DGS_F09_ROLLBACK_IMAGE_SHA256="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"' \
+	      tests/cpp/legacy_transition_entry_validation.cpp -o build/legacy_transition_entry_validation_$$engineering; \
+	    ./build/legacy_transition_entry_validation_$$engineering; \
+	done
+
 GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/journal.cpp firmware/common/shared/src/logging.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES))
-s3-durable-outbox-host-test: build $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES))
+s3-durable-outbox-host-test: build legacy-transition-host-test $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES)) tests/cpp/durable_event_outbox_validation.cpp -lcrypto -o build/durable_event_outbox_validation
 	./build/durable_event_outbox_validation
 
@@ -584,7 +595,7 @@ hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS
 
 # Historical source snapshots are build inputs, never a development worktree.
 .PHONY: hub-first-event-reader-host-test hub-first-event-projection-host-test
-build/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp
+build/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp firmware/hub/storage/legacy_transition.hpp
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o $@
 hub-first-event-reader-host-test: build/gs148_fixed_reader
 	python3 scripts/gs148_reader_compatibility.py

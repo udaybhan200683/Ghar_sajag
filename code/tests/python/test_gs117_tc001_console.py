@@ -5473,6 +5473,109 @@ class S3ApplicationUpdateIntegrationTest(unittest.TestCase):
         self.assertEqual(self.driver.writes, ["prepared_existing_image", "selector_update"])
         self.assertGreaterEqual(checks, 2)
 
+    def test_f09_legacy_transition_preserves_registered_recovery_slot(self):
+        # This host fixture uses the actual maintained technical guard.
+        # The twin-reader software transition requires two compatible slots.
+        # A registered retained recovery slot is still outside the current
+        # Engineering replacement procedure.
+        target = tc_serial.S3_UPDATE_TARGET
+        baseline = {
+            **target,
+            "bootloader_sha256": "a" * 64,
+            "partition_table_sha256": "b" * 64,
+            "ota_contract": "IDF6.0.3_ENGINEERING_APP_ONLY",
+        }
+        candidate = self.image
+        digest = hashlib.sha256(candidate).hexdigest()
+        plan = tc_serial.validate_s3_application_update(
+            candidate, digest, baseline, dict(baseline, active_slot=1),
+            tc_serial.S3_UPDATE_LAYOUT)
+        self.assertEqual(plan["target_slot"], 0)
+        self.assertEqual(plan["application_sha256"], digest)
+        # The supervised sequence binds the same transition artifact on both
+        # steps. An ordinary image substituted for that bound artifact fails
+        # the existing digest check.
+        substituted = candidate[:-1] + bytes([candidate[-1] ^ 1])
+        with self.assertRaisesRegex(ValueError, "s3_update_application_image_incompatible"):
+            tc_serial.validate_s3_application_update(
+                substituted, digest, baseline, dict(baseline, active_slot=1),
+                tc_serial.S3_UPDATE_LAYOUT)
+        # A candidate in OTA0 does not establish a compatible recovery pair
+        # or change the registered OTA1 preservation requirement.
+        with self.assertRaisesRegex(
+                ValueError, "s3_update_retained_ota1_recovery_would_be_overwritten"):
+            tc_serial.validate_s3_application_update(
+                candidate, digest, baseline, dict(baseline, active_slot=0),
+                tc_serial.S3_UPDATE_LAYOUT)
+
+    def test_f09_registered_transition_writer_keeps_source_and_retained_reader(self):
+        # Run the maintained writer with a memory-only driver. No SDK,
+        # device, selector sector or real authorization operation is used.
+        original_slots = [b"legacy application zero", b"retained legacy application"]
+        slots = list(original_slots)
+        protected = bytearray(b"synthetic authenticated event stores")
+        protected_before = bytes(protected)
+        active = 1
+        writes = []
+        test = self
+
+        class MemoryDriver(self.Driver):
+            def inspect(self, target):
+                result = super().inspect(target)
+                result["observed"]["active_slot"] = active
+                result["active_selector"] = dict(result["active_selector"], slot=active)
+                self.recovery = slots[active]
+                return result
+
+            def write_application(self, plan, snapshot, plan_sha256, original_otadata):
+                test.assertEqual(plan["target_slot"], 1 - active)
+                slots[plan["target_slot"]] = snapshot.read_bytes()
+                writes.append("application")
+
+            def verify_application(self, plan, image):
+                test.assertEqual(slots[plan["target_slot"]], image)
+                return hashlib.sha256(image).hexdigest()
+
+            def verify_protected(self):
+                test.assertEqual(slots[active], self.recovery)
+                test.assertEqual(bytes(protected), protected_before)
+                return {"synthetic_state": hashlib.sha256(protected).hexdigest()}
+
+            def select(self, target_slot, plan_sha256):
+                nonlocal active
+                active = target_slot
+                writes.append("selection")
+                return {"slot": active, "valid": True}
+
+        def run_stage(session_id):
+            target = tc_serial.S3_UPDATE_TARGET
+            evidence, _, _ = tc_serial.bind_s3_update_artifact(
+                self.artifact, self.image_sha, self.dev_state, session_id, target)
+            config = {
+                "session_id": session_id, "expected_sha256": self.image_sha,
+                "binding_dir": str(evidence), "evidence_dir": str(evidence),
+                "binding_sha256": hashlib.sha256(
+                    (evidence / "artifact-binding.json").read_bytes()).hexdigest(),
+                "idf_components": str(self.idf / "components"), "target": target,
+                "writer_sha256": hashlib.sha256(Path(tc_serial.__file__).read_bytes()).hexdigest(),
+            }
+            return tc_serial.run_s3_application_update(
+                config, lambda *_: None, driver=MemoryDriver(self))
+
+        result = run_stage("a" * 32)
+        self.assertEqual(result["status"], "WRITTEN_READBACK_VERIFIED_SELECTED")
+        self.assertTrue(result["protected_regions_unchanged"])
+        self.assertEqual(slots, [self.image, original_slots[1]])
+        self.assertEqual(active, 0)
+        self.assertEqual(writes, ["application", "selection"])
+        with self.assertRaisesRegex(
+                ValueError, "s3_update_retained_ota1_recovery_would_be_overwritten"):
+            run_stage("b" * 32)
+        self.assertEqual(slots, [self.image, original_slots[1]])
+        self.assertEqual(active, 0)
+        self.assertEqual(writes, ["application", "selection"])
+        self.assertEqual(bytes(protected), protected_before)
+
     def test_parent_invokes_bound_writer_under_both_live_locks(self):
         report, lock_checks = self.invoke()
         self.assertEqual(report["status"], "WRITTEN_READBACK_VERIFIED_SELECTED")

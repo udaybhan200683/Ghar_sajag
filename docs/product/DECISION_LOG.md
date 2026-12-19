@@ -2279,3 +2279,26 @@ non-idempotence. Actual compatible reference/current bidirectional comparison
 within existing GS-D029/D033, not a new commercial acceptance requirement.
 The signed v5-compatible pair and supervised legacy transition remain to be
 qualified. GS-D025, the physical state and all other GS-117 obligations remain.
+
+### 2026-12-19 — GS-117 F09 host transition composition decision
+
+Reuse the existing v5-capable product firmware in a supervised transitional
+build profile. The application entry gate verifies both canonical OTA images
+and their SDK state before opening the product composition. It recognizes an
+exact verified copy of itself or the exact pinned qualified successor. The
+same-artifact initial pair avoids circular image-digest dependencies, new
+persistent transition markers and a separate bridge codebase. The external
+Engineering updater's undefined state is profile-specific evidence and
+does not establish signed confirmation. Unknown or incompatible slot
+evidence keeps application stores unopened. Once the compatible pair is
+established, existing authenticated recovery and F02 v5 semantics govern
+storage.
+
+The registered OTA1 recovery-preservation restriction was reproduced in the
+maintained updater and remains in effect. The verified first stage is
+insufficient on its own to establish the physical compatible pair. The
+exact live retained reader and compatible recovery procedure must be
+established under the existing update/recovery contract. Preserve
+GS-D029/D033 and scope the composition gate to the supervised legacy
+transition profile. See the F09 host transition qualification evidence
+in GS117_M1_HOST_20261219 for test results and measured resource costs.

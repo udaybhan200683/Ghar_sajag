@@ -24,7 +24,11 @@ def main():
                          help='qualify a committed v5-capable recovery reader against all current byte states')
     parser.add_argument('--bidirectional', action='store_true',
                         help='also exercise snapshots written by the compatible reference binary')
+    parser.add_argument('--transition', action='store_true',
+                        help='exercise recovery-only startup and paired 819/818 snapshots')
     args=parser.parse_args()
+    if args.transition and not (args.phase2_reader or args.compatible_reader):
+        parser.error('--transition requires a pinned Phase 2 or compatible reader')
     if args.bidirectional and not args.compatible_reader:
         parser.error('--bidirectional requires --compatible-reader')
     if args.compatible_reader:
@@ -122,6 +126,12 @@ def main():
         for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-before','fd06-v5-cut-after'):
             cases[name]=(True,True,4,4)
         cases['fd06-v4-eligible']=(True,True,3,2)
+    if args.transition:
+        cases.update({
+            'legacy-819': (True, True, 819, 819),
+            'legacy-819-bad-head': (False, False, 0, 0),
+            'legacy-819-v5': (not args.phase2_reader, True, 819, 819),
+        })
     records=[];fixed=ROOT/'build/gs148_fixed_reader'
     native=run([str(fixed),'fd06-owner','unused','unused'])
     (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
@@ -141,7 +151,9 @@ def main():
             digest=hashlib.sha256(snapshot.read_bytes()).hexdigest()
             record={'state':name,'writer':writer_label,'snapshot_sha256':digest,'readers':{}}
             for label,executable,ready in [('OLD',old,old_ready),('FIX',fixed,fixed_ready)]:
-                result=run([str(executable),'probe',name,str(snapshot)])
+                transition_probe = args.transition and (label == 'FIX' or args.compatible_reader)
+                mode = 'transition-probe' if transition_probe else 'probe'
+                result=run([str(executable),mode,name,str(snapshot)])
                 if ready=='NON_IDEMPOTENT':
                     valid=(result.returncode==1 and
                            'reader fixture FAIL: reader reboot classification idempotent' in result.stderr)
@@ -160,6 +172,8 @@ def main():
                 if name=='fd06-v4-eligible':
                     valid=valid and f'retained={public} completed={identities}' in result.stdout
                 elif ready: valid=valid and f'public={public} identities={identities}' in result.stdout
+                if transition_probe:
+                    valid=valid and result.stdout.count('F09 transition held_boots=4 byte_preservation=PASS startup=1')==2
                 if name.startswith('fd06-') and name!='fd06-v4-eligible':
                     valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
                 record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':result.returncode==0,'passed':valid,
@@ -168,7 +182,7 @@ def main():
                     raise RuntimeError('reader mutated shared input snapshot')
                 if not valid: raise RuntimeError(json.dumps(record,indent=2))
             records.append(record)
-    report={'baseline':baseline,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
+    report={'baseline':baseline,'transition_startup':args.transition,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
             'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later'))

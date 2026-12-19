@@ -837,3 +837,31 @@ is a partial implementation. Updater history, interrupted slot replacement and
 signed rollback qualification remain open. The target build was interrupted
 on owner request. See the dated GS117_APP_UPDATE_PAUSE_20261113 resume handoff
 for exact evidence, caveats and next executable work. GS-117 Highest / In Progress.
+
+### 2026-12-19 — F01/F09 resumed host and build qualification
+
+F01 independently executable host cases pass, including stable malformed
+and stale state rejection, closed mutation attempts, temporary unavailable
+head recovery, byte equality and exact 819-record identity/payload and
+completion obligations. The physical observer and live rejection predicate
+remain outstanding.
+
+F09 now has a same-firmware opt-in legacy transition entry gate using actual
+verified running/peer image digests and SDK state. Startup and runtime
+mutation paths are downstream of that gate. It admits an identical
+verified pair or the exact qualified successor, and preserves application
+stores in recovery-only mode. Normal compatible reader replay: 76 existing
+writer/state checks plus 12 new qualified 819/818 checks, 88/88 PASS.
+Phase 2 six additional expected outcomes preserve the previously established
+commercial rollback failure. Current 44 transition probes under ASan/UBSan
+PASS. 300 policy combinations, actual composition entry-point shim in both
+profiles and 20 updater integration checks PASS. Engineering transition
+artifact and canonical partition verification PASS.
+
+The registered updater rejects inactive OTA1 replacement while preserving
+the existing recovery image. Full legacy transition and signed target
+rollback remain open. The host qualification report captures exact
+scope, provenance, update-order test, image costs and next target
+qualification prerequisites. Preserve all 15 findings, P0/P1 sequencing,
+GS-D025 flexible 48–72-hour target, Candidate C/Phase 3 deferrals and
+original TC-001/Phase 2/4 acceptance. GS-117 Highest / In Progress.

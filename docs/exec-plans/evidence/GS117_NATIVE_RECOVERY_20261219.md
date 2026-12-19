@@ -828,3 +828,21 @@ is a partial implementation. Updater history, interrupted slot replacement and
 signed rollback qualification remain open. The target build was interrupted
 on owner request. See the dated GS117_APP_UPDATE_PAUSE_20261113 resume handoff
 for exact evidence, caveats and next executable work. GS-117 Highest / In Progress.
+
+### 2026-12-19 — F09 resumed native recovery qualification
+
+The new composition gate holds startup before all product-owned storage
+paths when a compatible verified pair is unavailable. Replaying the 38
+existing writer/state snapshots on both compatible readers passed 76/76
+with byte-exact held starts. The new legacy, malformed-head and selected-v5
+819/818 raw fixtures passed 12 compatible-reader and six Phase 2 expected
+checks, including explicit repeated-boot classification. Current combined
+ASan/UBSan transition probes passed 44/44. F01 transient head and malformed/
+stale rejection tests pass. The existing physical rejection predicate and
+exact live obligations still require independent source evidence.
+
+The existing updater's OTA1 preservation guard rejects the second
+application replacement, as reproduced by host orchestration tests.
+The transition artifact passed canonical Engineering verification.
+See GS117_M1_HOST_20261219/F09_LEGACY_TRANSITION_HOST_QUALIFICATION.md for
+the measured cost and remaining compatible recovery-pair procedure.

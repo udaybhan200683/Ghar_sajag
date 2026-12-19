@@ -266,6 +266,7 @@ fi
 cmake_args+=( -D "PROJECT_VER=$project_version" )
 
 echo "S3_BUILD_PROFILE=$profile"
+echo "S3_F09_ROLLBACK_IMAGE_SHA256=${GS_F09_ROLLBACK_IMAGE_SHA256:-none}"
 echo "S3_CONTROL_TRANSPORT=$control_transport"
 echo "S3_BUILD_ROOT=$build_root"
 echo "S3_CONFIG_ROOT_DER=${config_root/NONE/not-used}"

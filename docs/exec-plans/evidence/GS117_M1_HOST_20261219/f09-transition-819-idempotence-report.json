@@ -1,0 +1,208 @@
+{
+  "scope": "Same 819/818 raw snapshots, final reader harness explicitly asserts equal recovery classification across both starts",
+  "reader_sha256": {
+    "current": "4e102f2cc73209137ea7761ac918bd6ebc7e6e099810c0bc4e9cdf985177adef",
+    "reference": "1a4006b5b942533a5d37314bf0f7847eea77c13d3eae086751516a30fba06313",
+    "phase2": "c9a901e5d5593da083f8c81f3fa06d5f097d4b4f13cf1b10995b7da4bf3d6bb3"
+  },
+  "results": [
+    {
+      "writer": "current",
+      "reader": "current",
+      "state": "legacy-819",
+      "snapshot_sha256": "214d4d333a33ae385d96632c7f939fd48402d5ac555959b5aade2988308b35d7",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "reference",
+      "state": "legacy-819",
+      "snapshot_sha256": "214d4d333a33ae385d96632c7f939fd48402d5ac555959b5aade2988308b35d7",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "phase2",
+      "state": "legacy-819",
+      "snapshot_sha256": "214d4d333a33ae385d96632c7f939fd48402d5ac555959b5aade2988308b35d7",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "current",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "75834d161cb05c8239b10fbe90928429f731c0c4c351301720bdb5177a096f5b",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "reference",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "75834d161cb05c8239b10fbe90928429f731c0c4c351301720bdb5177a096f5b",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "phase2",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "75834d161cb05c8239b10fbe90928429f731c0c4c351301720bdb5177a096f5b",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "current",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "4379510644bb7a48772e77f8edff9f3b7439f1f977376c6ab32302b6e72f92fb",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-v5 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "reference",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "4379510644bb7a48772e77f8edff9f3b7439f1f977376c6ab32302b6e72f92fb",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-v5 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "current",
+      "reader": "phase2",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "4379510644bb7a48772e77f8edff9f3b7439f1f977376c6ab32302b6e72f92fb",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819-v5 FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "current",
+      "state": "legacy-819",
+      "snapshot_sha256": "10adce17323169ee641fedb8008644193d0c32638b306bd0ce8f06e45082e196",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "reference",
+      "state": "legacy-819",
+      "snapshot_sha256": "10adce17323169ee641fedb8008644193d0c32638b306bd0ce8f06e45082e196",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "phase2",
+      "state": "legacy-819",
+      "snapshot_sha256": "10adce17323169ee641fedb8008644193d0c32638b306bd0ce8f06e45082e196",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "current",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "a6b4d95c088b0475b25044bf5791d6c9da5cf025e86394a7e6e6487d65aefa4e",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "reference",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "a6b4d95c088b0475b25044bf5791d6c9da5cf025e86394a7e6e6487d65aefa4e",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "phase2",
+      "state": "legacy-819-bad-head",
+      "snapshot_sha256": "a6b4d95c088b0475b25044bf5791d6c9da5cf025e86394a7e6e6487d65aefa4e",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819-bad-head FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "current",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "0a276785fdedcc83b73d1aa20c9a33e26dec165af66e318356f3e2763de34420",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-v5 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "reference",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "0a276785fdedcc83b73d1aa20c9a33e26dec165af66e318356f3e2763de34420",
+      "exit": 0,
+      "expected": 0,
+      "passed": true,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER legacy-819-v5 READY public=819 identities=819 boots=2\n",
+      "stderr": ""
+    },
+    {
+      "writer": "reference",
+      "reader": "phase2",
+      "state": "legacy-819-v5",
+      "snapshot_sha256": "0a276785fdedcc83b73d1aa20c9a33e26dec165af66e318356f3e2763de34420",
+      "exit": 2,
+      "expected": 2,
+      "passed": true,
+      "stdout": "GS148 READER legacy-819-v5 FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    }
+  ]
+}

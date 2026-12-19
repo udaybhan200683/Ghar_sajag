@@ -995,3 +995,57 @@ separate supervised qualification obligation; no intermediate image or signed
 target pair has been qualified. See GS117_NATIVE_RECOVERY_20261219.md and the
 existing implementation register. Preserve GS-D029/D033, existing authenticated
 retirement semantics, GS-D025 and all physical acceptance requirements.
+
+### GS-117 F09 — legacy transition boot composition (2026-12-19)
+
+Retain the v5 independent authenticated completion-generation format and the
+existing R1 reader-pair qualification. The legacy transition profile reuses
+the product firmware and its normal storage owners. It holds the product
+composition before any runtime, FOTA or fixture task starts when an
+application slot cannot be verified as a compatible reader.
+
+The boot decision uses verified actual image bytes and observed SDK state
+for both canonical OTA slots. A peer can be an exact copy of the running
+transition image or the exact qualified successor digest compiled into that
+image. This avoids two different builds having to pin each other's hash.
+Unknown, different, or incomplete image evidence holds admission closed
+even when a selector state appears valid. The supported signed trial
+case requires a confirmed peer. After rollback a confirmed surviving reader
+may recover with a verified compatible failed peer. The external Engineering
+app-only updater's undefined state is explicitly recognized in its
+TEST_ONLY build profile only, and establishes no signed trial confirmation.
+No persistent transition flag, storage reset, receipt rebinding, or extra
+body-copy workspace is introduced.
+
+The supervised software transition uses the same transition artifact until
+both slots contain compatible readers. Both copies can boot into normal
+recovery after the verified pair exists. The separate exact successor
+identity permits transition to an independently qualified normal image
+with a compatible surviving reader. A distinct normal image is eligible
+for that step only after compatible recovery is established in the
+supervised sequence. Subsequent normal-compatible updates follow the
+existing GS-D029/D033 pair contract. The transition profile is specific to
+legacy migration, and ordinary product builds retain the normal
+entry path.
+
+A held transition starts no product storage owner. This covers startup
+reconciliation, pending completion, journal recovery, cleanup, compaction,
+fence publication and runtime admission because they are all downstream
+of that composition boundary. Re-evaluate actual slot evidence on every
+restart. An incomplete peer replacement remains held. A complete verified
+pair permits existing authenticated recovery, which independently rejects
+malformed persistent state. The F02 legacy-reader startup defect remains
+evidence against using an already-divergent or pre-publication source as
+a legacy rollback baseline.
+
+The registered Engineering updater currently preserves the independently
+retained OTA1 recovery image. Its confirmed technical guard rejects the
+second inactive application replacement with
+`s3_update_retained_ota1_recovery_would_be_overwritten`. This restricts the
+registered fixture operation. Host software tests use synthetic slot
+evidence and actual pinned storage readers. The existing app-only update
+contract would need a qualified replacement of the retained recovery
+baseline with a compatible image before that physical transition could
+proceed. No existing protected update authorization or physical state
+was changed. See the F09 transition qualification evidence and current
+resume handoff for measured costs and limitations.

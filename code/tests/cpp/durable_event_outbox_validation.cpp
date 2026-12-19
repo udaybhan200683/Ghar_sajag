@@ -615,24 +615,47 @@ void completion_publication_recovery_characterization(
     {
         constexpr char qualified[]="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         MemorySegments persisted = control;
-        std::array<std::uint8_t,32> peer{};
+        TransitionImage running{TransitionImageState::EngineeringSelected, true, {}};
+        running.digest.fill(0xbb);
+        TransitionImage peer;
         unsigned starts=0;
         const auto startup=[&] {
             ++starts;
             DurableEventOutbox reopened(persisted,crypto,key);
             require(reopened.recover()==OutboxRecovery::Ready && reopened.record_count()==819 &&
                     reopened.backend_completed_count()==1,"qualified pair opens the original 819/818 store");
+            for (std::uint64_t sequence=1; sequence<=819; ++sequence) {
+                std::string identity;
+                Bytes payload;
+                bool found=false, completed=false;
+                require(make_event(sequence,identity,payload) &&
+                        reopened.contains(identity,found,&payload)==IdentityLookup::Found && found &&
+                        reopened.backend_completed(identity,completed) && completed==(sequence==1),
+                        "qualified pair preserves each exact obligation");
+            }
         };
-        for(unsigned boot=0;boot<4;++boot) {
-            const auto mode=start_after_legacy_transition(qualified,boot%2 ? &peer : nullptr,startup);
-            require(mode==LegacyTransitionBoot::RecoveryOnly && starts==0 &&
-                    persisted.same_persisted_bytes(control),"legacy or partial peer leaves source byte exact");
-        }
-        peer.fill(0xaa);
-        for(unsigned boot=0;boot<2;++boot)
-            require(start_after_legacy_transition(qualified,&peer,startup)==LegacyTransitionBoot::CompatiblePair,
-                    "compatible peer survives repeated restart");
-        require(starts==2 && persisted.same_persisted_bytes(control),"clean transition preserves source bytes");
+        const auto held=[&] {
+            require(start_after_legacy_transition(qualified,running,peer,startup)==
+                    LegacyTransitionBoot::RecoveryOnly && starts==0 &&
+                    persisted.same_persisted_bytes(control),"held boot preserves every byte");
+        };
+        held();
+        peer={TransitionImageState::Confirmed,true,{}};
+        held(); // intact but incompatible legacy reader
+        peer.verified=false;
+        peer.digest=running.digest;
+        held(); // incomplete peer write with stale selector state
+        held(); // repeated restart
+        peer.verified=true;
+        peer.state=TransitionImageState::EngineeringSelected;
+        for (unsigned boot=0; boot<2; ++boot)
+            require(start_after_legacy_transition(qualified,running,peer,startup)==
+                    LegacyTransitionBoot::CompatiblePair,"verified same-image pair");
+        peer.digest.fill(0xaa);
+        peer.state=TransitionImageState::Failed;
+        require(start_after_legacy_transition(qualified,running,peer,startup)==
+                LegacyTransitionBoot::CompatiblePair,"qualified successor rollback");
+        require(starts==3 && persisted.same_persisted_bytes(control),"clean transition preserves source bytes");
     }
     Bytes marker;
     bool found = false;

@@ -11,30 +11,48 @@
 namespace {
 constexpr char kTag[] = "gs_hub_product";
 #ifdef GS_F09_ROLLBACK_IMAGE_SHA256
-// The canonical outbox partition table has exactly two application slots.
-// Use verified image identity and bootloader state on every boot. Nothing
-// from the event stores can authorize transition into ordinary operation.
-bool read_rollback_digest(std::array<std::uint8_t,32>& digest) {
-    const auto* running = esp_ota_get_running_partition();
-    if (!running || (running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_0 &&
-                     running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1)) return false;
-    auto other = running->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0
-        ? ESP_PARTITION_SUBTYPE_APP_OTA_1 : ESP_PARTITION_SUBTYPE_APP_OTA_0;
-    const auto* peer = esp_partition_find_first(ESP_PARTITION_TYPE_APP, other, nullptr);
+using gs::hub::storage::TransitionImage;
+using gs::hub::storage::TransitionImageState;
+
+TransitionImageState transition_image_state(const esp_partition_t* partition) {
     esp_ota_img_states_t state{};
-    if (!peer || esp_ota_get_state_partition(peer, &state) != ESP_OK) return false;
-    if (state != ESP_OTA_IMG_VALID) {
-        // After automatic rollback the failed qualified peer is ineligible.
-        // Resume only from the validated surviving slot, still verifying the
-        // failed peer's exact image identity below.
-        if (state != ESP_OTA_IMG_INVALID && state != ESP_OTA_IMG_ABORTED) return false;
-        if (esp_ota_get_state_partition(running, &state) != ESP_OK ||
-            state != ESP_OTA_IMG_VALID) return false;
+    if (esp_ota_get_state_partition(partition, &state) != ESP_OK)
+        return TransitionImageState::Unknown;
+    switch (state) {
+        case ESP_OTA_IMG_VALID: return TransitionImageState::Confirmed;
+        case ESP_OTA_IMG_NEW:
+        case ESP_OTA_IMG_PENDING_VERIFY: return TransitionImageState::Trial;
+        case ESP_OTA_IMG_INVALID:
+        case ESP_OTA_IMG_ABORTED: return TransitionImageState::Failed;
+#if GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        // The existing official external Engineering updater uses the
+        // SDK's undefined state. It is not signed trial confirmation.
+        case ESP_OTA_IMG_UNDEFINED: return TransitionImageState::EngineeringSelected;
+#endif
+        default: return TransitionImageState::Unknown;
     }
-    esp_partition_pos_t position{peer->address, peer->size};
+}
+
+TransitionImage observe_transition_image(const esp_partition_t* partition) {
+    TransitionImage observed;
+    if (!partition) return observed;
+    observed.state = transition_image_state(partition);
+    if (observed.state == TransitionImageState::Unknown) return observed;
+    esp_partition_pos_t position{partition->address, partition->size};
     esp_image_metadata_t metadata{};
-    if (esp_image_verify(ESP_IMAGE_VERIFY, &position, &metadata) != ESP_OK) return false;
-    return esp_partition_get_sha256(peer, digest.data()) == ESP_OK;
+    observed.verified = esp_image_verify(ESP_IMAGE_VERIFY, &position, &metadata) == ESP_OK &&
+        esp_partition_get_sha256(partition, observed.digest.data()) == ESP_OK;
+    return observed;
+}
+
+// The canonical outbox partition table has exactly two application slots.
+// Observe both actual images before any product owner opens its stores.
+const esp_partition_t* transition_peer(const esp_partition_t* running) {
+    if (!running || (running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_0 &&
+                     running->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_1)) return nullptr;
+    const auto other = running->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0
+        ? ESP_PARTITION_SUBTYPE_APP_OTA_1 : ESP_PARTITION_SUBTYPE_APP_OTA_0;
+    return esp_partition_find_first(ESP_PARTITION_TYPE_APP, other, nullptr);
 }
 #endif
 }
@@ -59,9 +77,10 @@ static void start_product() {
 
 extern "C" void app_main() {
 #ifdef GS_F09_ROLLBACK_IMAGE_SHA256
-    std::array<std::uint8_t,32> digest{};
+    const auto* running = esp_ota_get_running_partition();
     const auto mode = gs::hub::storage::start_after_legacy_transition(
-        GS_F09_ROLLBACK_IMAGE_SHA256, read_rollback_digest(digest) ? &digest : nullptr, start_product);
+        GS_F09_ROLLBACK_IMAGE_SHA256, observe_transition_image(running),
+        observe_transition_image(transition_peer(running)), start_product);
     if (mode == gs::hub::storage::LegacyTransitionBoot::RecoveryOnly)
         ESP_LOGW(kTag, "Legacy transition recovery-only: event stores unopened");
 #else

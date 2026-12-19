@@ -6,26 +6,61 @@
 
 namespace gs::hub::storage {
 
-// The slot observer supplies the verified ESP application digest only when
-// the other canonical OTA image is eligible or is the verified failed peer on rollback. Missing evidence keeps stores closed.
+using TransitionImageDigest = std::array<std::uint8_t, 32>;
+
+enum class TransitionImageState {
+    Unknown,
+    Trial,
+    Confirmed,
+    EngineeringSelected,
+    Failed
+};
+
+struct TransitionImage {
+    TransitionImageState state{TransitionImageState::Unknown};
+    bool verified{false};
+    TransitionImageDigest digest{};
+};
+
 enum class LegacyTransitionBoot { RecoveryOnly, CompatiblePair };
 
-inline LegacyTransitionBoot legacy_transition_boot(
-        const char (&qualified)[65], const std::array<std::uint8_t,32>* verified_peer) {
-    if (!verified_peer) return LegacyTransitionBoot::RecoveryOnly;
+inline bool matches_transition_successor(const char (&qualified)[65],
+                                         const TransitionImageDigest& digest) {
     constexpr char hex[] = "0123456789abcdef";
-    for (std::size_t i=0; i<verified_peer->size(); ++i) {
-        const auto byte=(*verified_peer)[i];
-        if (qualified[2*i]!=hex[byte >> 4] || qualified[2*i+1]!=hex[byte & 15])
-            return LegacyTransitionBoot::RecoveryOnly;
+    for (std::size_t i = 0; i < digest.size(); ++i) {
+        if (qualified[2 * i] != hex[digest[i] >> 4] ||
+            qualified[2 * i + 1] != hex[digest[i] & 15]) return false;
     }
-    return LegacyTransitionBoot::CompatiblePair;
+    return true;
+}
+
+// This decision concerns compatibility of the actual application bytes in
+// the two slots. Selector state by itself cannot identify the installed
+// reader. A copy of the running transition image avoids mutual hash pins.
+inline LegacyTransitionBoot legacy_transition_boot(const char (&qualified)[65],
+        const TransitionImage& running, const TransitionImage& peer) {
+    if (!running.verified || !peer.verified ||
+        (running.digest != peer.digest && !matches_transition_successor(qualified, peer.digest)))
+        return LegacyTransitionBoot::RecoveryOnly;
+
+    const bool running_selected = running.state == TransitionImageState::Confirmed ||
+                                  running.state == TransitionImageState::EngineeringSelected;
+    const bool peer_selected = peer.state == TransitionImageState::Confirmed ||
+                               peer.state == TransitionImageState::EngineeringSelected;
+    if (peer_selected && (running_selected || running.state == TransitionImageState::Trial))
+        return LegacyTransitionBoot::CompatiblePair;
+    // Following rollback, the surviving image can recover the common format.
+    // Failed peer bytes must still identify a qualified reader. This path
+    // does not assert that another automatic rollback is available.
+    if (running_selected && peer.state == TransitionImageState::Failed)
+        return LegacyTransitionBoot::CompatiblePair;
+    return LegacyTransitionBoot::RecoveryOnly;
 }
 
 template<class Start>
-LegacyTransitionBoot start_after_legacy_transition(
-        const char (&qualified)[65], const std::array<std::uint8_t,32>* verified_peer, Start start) {
-    const auto mode = legacy_transition_boot(qualified, verified_peer);
+LegacyTransitionBoot start_after_legacy_transition(const char (&qualified)[65],
+        const TransitionImage& running, const TransitionImage& peer, Start start) {
+    const auto mode = legacy_transition_boot(qualified, running, peer);
     if (mode == LegacyTransitionBoot::CompatiblePair) start();
     return mode;
 }

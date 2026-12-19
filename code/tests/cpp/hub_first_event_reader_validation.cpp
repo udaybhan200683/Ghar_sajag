@@ -6,15 +6,17 @@
 #include "hub_first_event_recovery_cases.inc"
 #ifndef GS148_OLD_READER
 #include "firmware/hub/storage/native_recovery_policy.hpp"
+#include "firmware/hub/storage/legacy_transition.hpp"
 #endif
 #include "firmware/node/storage/node_recovery_persistence.hpp"
 #include "firmware/node/runtime/node_runtime.hpp"
+#include <sstream>
 namespace {
 bool v5_state(const std::string& name) { return name.rfind("fd06-v5-", 0) == 0; }
 bool later_receipt_state(const std::string& name) {
     return name != "fd06-repaired" && name != "fd06-v5-empty";
 }
-void blob_out(std::ofstream& file,const Bytes& bytes) {
+void blob_out(std::ostream& file,const Bytes& bytes) {
     const std::uint32_t size=bytes.size();file.write(reinterpret_cast<const char*>(&size),sizeof(size));
     file.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());
 }
@@ -24,8 +26,7 @@ Bytes blob_in(std::ifstream& file) {
     Bytes bytes(size);file.read(reinterpret_cast<char*>(bytes.data()),bytes.size());
     require(file.good(),"complete host snapshot read");return bytes;
 }
-[[maybe_unused]] void snapshot(FirstFixture& f,const std::string& path,bool absent_head) {
-    std::ofstream file(path,std::ios::binary);require(file.good(),"host snapshot output");
+void snapshot_bytes(FirstFixture& f,std::ostream& file,bool absent_head) {
     blob_out(file,Bytes(f.binding.hub_public_key.begin(),f.binding.hub_public_key.end()));
     blob_out(file,Bytes(f.binding.device_public_key.begin(),f.binding.device_public_key.end()));
     blob_out(file,f.registry_blob.bytes);
@@ -54,6 +55,47 @@ Bytes blob_in(std::ifstream& file) {
     }
     require(file.good(),"complete snapshot serialization");
 }
+[[maybe_unused]] void snapshot(FirstFixture& f,const std::string& path,bool absent_head) {
+    std::ofstream file(path,std::ios::binary);require(file.good(),"host snapshot output");
+    snapshot_bytes(f,file,absent_head);
+}
+std::string persisted_bytes(FirstFixture& f) {
+    std::ostringstream output(std::ios::binary);
+    snapshot_bytes(f,output,false);
+    return output.str();
+}
+#ifndef GS148_OLD_READER
+template<class Recover>
+bool transition_recover(FirstFixture& f, Recover recover) {
+    using namespace gs::hub::storage;
+    constexpr char qualified[]="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const auto before=persisted_bytes(f);
+    TransitionImage running{TransitionImageState::Confirmed,true,{}};
+    running.digest.fill(0xbb);
+    TransitionImage peer{TransitionImageState::Confirmed,true,{}};
+    unsigned calls=0;
+    bool ready=false;
+    const auto startup=[&] { ++calls; ready=recover(); };
+    const auto held=[&] {
+        require(start_after_legacy_transition(qualified,running,peer,startup)==
+                LegacyTransitionBoot::RecoveryOnly && calls==0 &&
+                persisted_bytes(f)==before,"held transition preserves every persisted fixture byte");
+    };
+    held();
+    peer.state=TransitionImageState::Failed;
+    held();
+    peer.digest=running.digest;
+    peer.verified=false;
+    held();
+    held();
+    peer.verified=true;
+    peer.state=TransitionImageState::Confirmed;
+    require(start_after_legacy_transition(qualified,running,peer,startup)==
+            LegacyTransitionBoot::CompatiblePair && calls==1,"verified paired reader runs startup");
+    std::cout<<"F09 transition held_boots=4 byte_preservation=PASS startup=1\n";
+    return ready;
+}
+#endif
 void load_snapshot(FirstFixture& f,const std::string& path) {
     std::ifstream file(path,std::ios::binary);require(file.good(),"host snapshot input");
     const auto hub=blob_in(file),node=blob_in(file);
@@ -390,6 +432,51 @@ gs::hub::durable::ReportSnapshotReference select_next_report(FirstFixture& f) {
 }
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
+    if (name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
+        using namespace gs::hub::storage;
+        DurableEventOutbox writer(f.files,f.crypto,f.key);
+        require(writer.recover()==OutboxRecovery::Empty,"F09 819 fixture empty");
+        gs::hub::durable::ReportSnapshotReference reference;
+        reference.bank=0;reference.generation=1;reference.digest.fill(0x31);
+        for (unsigned n=1;n<=819;++n) {
+            const auto event=first_event(n);
+            Bytes payload;
+            require(gs::hub::HubJournal::encode_event_payload(event,payload) &&
+                    writer.append(event.key.str(),payload,AdmissionClass::Protected)==
+                        OutboxAdmission::Committed,"F09 exact synthetic event append");
+            if(n==818) {
+                require(writer.publish_replay_fence(7,reference,818) &&
+                        writer.mark_backend_completed(first_event(1).key.str()),
+                        "F09 legacy 818 checkpoint and one receipt");
+                if(name=="legacy-819-v5") {
+                    RetirementAuthorization authorization;
+                    authorization.checkpoint_boundary=818;
+                    authorization.authenticated_report_generation=reference.generation;
+                    authorization.authenticated_report_digest=reference.digest;
+                    authorization.node_retired=[](void*,std::uint64_t,const std::string&,const Bytes&) {
+                        return true;
+                    };
+                    require(writer.reclaim_completion_metadata(authorization)==ReclaimResult::Reclaimed,
+                            "F09 819 eligible legacy receipt snapshot");
+                }
+            }
+        }
+        if(name=="legacy-819-v5") {
+            ++reference.generation;reference.bank=1;reference.digest.fill(0x32);
+            require(writer.publish_replay_fence(7,reference,818),"F09 819 successor fence");
+            Bytes root;bool found=false;
+            require(f.files.read_lifecycle_root(root,found) && found && root.size()>4 && root[4]==5,
+                    "F09 actual selected v5");
+        }
+        if(name=="legacy-819-bad-head") {
+            Bytes head;bool found=false;
+            require(f.files.read_completion_publication(head,found) && found,
+                    "F09 invalid synthetic head source");
+            head.back()^=1U;
+            require(f.files.segments.publish_completion_publication(head),"F09 invalid head");
+        }
+        snapshot(f,path,false);return;
+    }
     if (name=="fd06-v4-eligible") {
         using namespace gs::hub::storage;
         seed_overlap(f,false,0);
@@ -504,8 +591,52 @@ int main(int argc,char** argv) {
         if(std::string(argv[1])=="write") {write_state(argv[2],argv[3]);return 0;}
         if(std::string(argv[1])=="fd06-owner") {owner_overlap_tests();return 0;}
 #endif
-        require(std::string(argv[1])=="probe","reader mode");FirstFixture f;load_snapshot(f,argv[3]);
+        const bool transition=std::string(argv[1])=="transition-probe";
+        require(std::string(argv[1])=="probe" || transition,"reader mode");
+        FirstFixture f;load_snapshot(f,argv[3]);
         const std::string name=argv[2];
+        const auto boot=[&] {
+#ifndef GS148_OLD_READER
+            if(transition) return transition_recover(f,[&] {return f.boot(false);});
+#endif
+            return f.boot(false);
+        };
+        if(name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
+            using namespace gs::hub::storage;
+            bool ready=false;
+            const auto before=persisted_bytes(f);
+            const auto recover=[&] {
+                DurableEventOutbox reader(f.files,f.crypto,f.key);
+                ready=reader.recover()==OutboxRecovery::Ready;
+                require(persisted_bytes(f)==before,"F09 stable raw 819 snapshot preserves bytes");
+                if (!ready) return false;
+                require(reader.record_count()==819 && reader.backend_completed_count()==1,
+                        "F09 exact 819 count");
+                for(unsigned n=1;n<=819;++n) {
+                    const auto event=first_event(n);
+                    Bytes payload;
+                    bool found=false,completed=false;
+                    require(gs::hub::HubJournal::encode_event_payload(event,payload) &&
+                            reader.contains(event.key.str(),found,&payload)==IdentityLookup::Found && found &&
+                            reader.backend_completed(event.key.str(),completed) && completed==(n==1),
+                            "F09 819 exact identity, payload and completion obligation");
+                }
+                return true;
+            };
+            bool first_ready=false;
+            for(unsigned i=0;i<2;++i) {
+#ifndef GS148_OLD_READER
+                if(transition) (void)transition_recover(f,recover);
+                else
+#endif
+                    (void)recover();
+                if(i==0) first_ready=ready;
+                else require(first_ready==ready,"F09 raw 819 reboot classification idempotent");
+            }
+            std::cout<<"GS148 READER "<<name<<" "<<(ready?"READY":"FAIL_CLOSED")
+                <<" public="<<(ready?819:0)<<" identities="<<(ready?819:0)<<" boots=2\n";
+            return ready?0:2;
+        }
         if(name=="fd06-v4-eligible") {
             // Qualify the persisted outbox format directly. The fixture's
             // synthetic retirement proof is not a product owner qualification.
@@ -513,7 +644,14 @@ int main(int argc,char** argv) {
                 DurableEventOutbox reader(f.files,f.crypto,f.key);
                 // record_count() is the published ordinal, including retired
                 // ordinals. Verify the three retained identities separately.
-                require(reader.recover()==OutboxRecovery::Ready && reader.record_count()==4 &&
+                const auto recover=[&]{return reader.recover()==OutboxRecovery::Ready;};
+                bool ready;
+#ifndef GS148_OLD_READER
+                if(transition) ready=transition_recover(f,recover);
+                else
+#endif
+                    ready=recover();
+                require(ready && reader.record_count()==4 &&
                         reader.backend_completed_count()==2, "F09 v4 exact retained inventory");
                 for(unsigned n=1;n<=4;++n) {
                     bool retained=false,done=false;
@@ -536,7 +674,7 @@ int main(int argc,char** argv) {
             require(f.files.read_lifecycle_root(selected_root,root_found) && root_found &&
                     f.files.read_completion_publication(selected_head,head_found) && head_found,
                     "v5 source roots captured before reader boot");
-        const bool first=f.boot(false);
+        const bool first=boot();
         if (name=="fd06-v5-cut-before") {
             Bytes root,head; bool has_root=false,has_head=false;
             require(f.files.read_lifecycle_root(root,has_root) && f.files.read_completion_publication(head,has_head),"first boot roots");
@@ -568,7 +706,7 @@ int main(int argc,char** argv) {
                 if (!source_state.count(entry.first))
                     std::cerr<<"first boot created "<<entry.first<<"\n";
         }
-        const bool second=f.boot(false);
+        const bool second=boot();
         if (first!=second)
             std::cerr<<"recovery readiness first="<<first<<" second="<<second<<"\n";
         require(first==second,"reader reboot classification idempotent");
