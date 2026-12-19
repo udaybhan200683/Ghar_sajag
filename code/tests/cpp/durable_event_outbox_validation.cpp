@@ -621,14 +621,31 @@ void completion_publication_recovery_characterization(
     }
     {
         MemorySegments unavailable = control;
-        unavailable.completion_publication_read_failure_once = true;
-        DurableEventOutbox failed(unavailable, crypto, key);
-        require(failed.recover() == OutboxRecovery::StorageFailure && !failed.healthy() &&
-                unavailable.same_persisted_bytes(control), "unavailable head closes admission without changes");
+        // Keep the dependency unavailable across multiple fresh owner attempts.
+        for (unsigned attempt = 0; attempt < 3; ++attempt) {
+            unavailable.completion_publication_read_failure_once = true;
+            DurableEventOutbox failed(unavailable, crypto, key);
+            require(failed.recover() == OutboxRecovery::StorageFailure && !failed.healthy() &&
+                    unavailable.same_persisted_bytes(control), "unavailable head closes admission without changes");
+            require(failed.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::RestartRequired &&
+                    !failed.mark_backend_completed(first_key) && unavailable.same_persisted_bytes(control),
+                    "persistent unavailable head prevents mutation");
+        }
         DurableEventOutbox retried(unavailable, crypto, key);
         require(retried.recover() == OutboxRecovery::Ready && retried.record_count() == 819 &&
                 retried.backend_completed_count() == 1 && unavailable.same_persisted_bytes(control),
                 "restored dependency recovers exact obligations");
+        for (std::uint64_t sequence = 1; sequence <= 819; ++sequence) {
+            std::string recovered_key;
+            Bytes recovered_payload;
+            bool found = false;
+            bool completed = false;
+            require(make_event(sequence, recovered_key, recovered_payload) &&
+                    retried.contains(recovered_key, found, &recovered_payload) == IdentityLookup::Found && found &&
+                    retried.backend_completed(recovered_key, completed) && completed == (sequence == 1),
+                    "restored dependency preserves each original identity and completion obligation");
+        }
+        require(unavailable.same_persisted_bytes(control), "inventory validation is read only");
     }
 
     RetirementAuthorization authorization;

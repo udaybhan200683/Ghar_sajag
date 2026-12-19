@@ -584,7 +584,7 @@ hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS
 
 # Historical source snapshots are build inputs, never a development worktree.
 .PHONY: hub-first-event-reader-host-test hub-first-event-projection-host-test
-build/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp
+build/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o $@
 hub-first-event-reader-host-test: build/gs148_fixed_reader
 	python3 scripts/gs148_reader_compatibility.py

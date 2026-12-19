@@ -2200,3 +2200,21 @@ Selected v5 root requires a compatible previous application; target signed
 pair remains unqualified. Existing rejected legacy stream remains closed
 pending evidence sufficient to establish its lifecycle binding and exact
 obligations. No permission, selector or stored-state changes.
+
+### 2026-12-19 — GS-117 F11 recovery episode lifetime
+
+Host reproduction confirmed exhaustion of the provisional 16-marker history
+on independent resolved episode 17 despite successful full validation between
+failures. The episode history is released only when the existing owner path
+reports successful full validation and admission. Unresolved episode history,
+unchanged/stale marker suppression, one-attempt classified transient resolution,
+first-failure record and fail-closed exhaustion remain. No change to authority,
+writer lease, authenticated storage checks, observation cadence or target
+watchdog safeguards. Treat this as an availability correction under #12562,
+subject to host and later target qualification. F01 rejected field state and
+F09 signed recovery-image availability remain independent outstanding evidence.
+
+Host qualification result for the above F11 correction: maintained FD06
+supervisor/native owner PASS, direct sanitized episode reproduction PASS;
+qualified host compatible v5 committed reference/current reader pair PASS
+28/28 covered states independently of physical rollback, which remains open.

@@ -45,21 +45,21 @@ Retain the historical review wording and track F14 at P1 in this register.
 
 | ID | Severity / milestone | Source / established gap | Decision / changes and prepared tests | Actual status / dependency |
 |---|---|---|---|---|
-| F01 | P0 M1 | durable_event_outbox.cpp recover_impl; native lifecycle | Prior early rejection and stable diagnostics retained. Synthetic 819/818 fixture and native recovery, exact completion tests; field evidence design below | Host fixtures prior PASS in stated scope; physical predicate/recovery open |
-| F02 | P0 M1 | durable_event_outbox.cpp encode/decode completion/lifecycle root, publish_replay_fence, completion reset | Prior v5 correction preserved. Added authenticated-root corruption negative fixture in durable_event_outbox_validation.cpp and cross-reader tests below | Original defect host-verified by owner; broader manual validation outstanding |
-| F03 | P1 M2 | littlefs_segment_store.cpp read/stat/open; native_recovery_policy.hpp | Prior early reject, manifest frame reuse, read/pause metrics retained. Workload tests and host baseline preserved; next measure bounded sequential read candidate | Prior workload host results reported above; no target measurements, M1 gate for dependent change |
-| F04 | P1 M4 | durable_event_outbox.cpp for_each_pending; cloud_sync.cpp next_batch | Prior controlled traversal lock test retained. Prepare comparison of actual admission progress and bounded selection when eligible | Historical controlled host contention PASS; M4 deferred |
-| F05 | P2 M2 | durable_event_outbox.cpp insert_index/find_index/for_each_pending | Sorted insertion moves entries; bulk authenticated index design requires duplicate/ordinal, memory and interruption regressions. No speculative index replacement | Source complexity verified; workload attribution open, M1 gate |
-| F06 | P1 M4 | cloud_sync.cpp promotion selection/run_once | Prior selected-but-unsubmitted characterization retained. Actual-attempt reservation correction deferred pending existing direction | Historical host reproduction; no correction activated |
-| F07 | P1 M4 | cloud_sync.cpp worker/selector, adapter worker cadence | Six-node fairness, urgent/fresh/history and max age qualification; existing tests retained | Physical service-time bounds unknown; M4 deferred |
-| F08 | P2 M4 | cloud_sync.cpp retry deadline and reply timing | Compare real completion time vs selection time and bounded retry hint semantics before change | Source concern, availability impact unverified; M4 deferred |
-| F09 | P1 M1 | durable_event_outbox.cpp lifecycle v1–v5; durable_transition.cpp; reader harness | Added actual v5 writer fixture, historical/pre-v5 reader matrix and no-root-mutation assertions; file changes below | New checks NOT_VERIFIED; prior reader limitations and rollback gate remain |
-| F10 | P1 M3 | durable_event_outbox.cpp capacity/reclaim/compact; adapter partition budget | Retain reserves and existing reclaim guards; plan six-node 72h workload, restart and exhaustion/reclaim pressure | Field endurance/capacity unknown; M1/M2 dependent |
-| F11 | P1 M2 | native_recovery_policy.hpp marker/revalidation state | Finite marker history and transient resolution tests retained; inspect new dependency recovery without accepting failed persistent state | Source finite policy, field saturation unproven; M1 gate |
-| F12 | P1 M5 | adapter task stack; CloudSync result/selection; native recovery allocations | Keep Phase 2 frame reduction, prepare actual stack/heap/PSRAM and repeated-failure profiles | Historical static measurements only; target qualification open |
-| F13 | P2 M3 | durable_event_outbox.cpp append/completion/reclaim; hub_runtime.cpp checkpoint; littlefs adapter | Measure actual bytes/operations; retain sync/readback and authenticated selection | Source costs identified, endurance attribution unknown |
-| F14 | P1 M3 | http_backend_transport.cpp receipt; cloud_sync.cpp completion; hub_runtime.cpp ACK/retirement | Source contract verified as design; prepare lost reply, local completion publication cut, reboot, exact retirement integration | Existing host cases, full product integration and physical validation open |
-| F15 | P3 M5 | durable_event_outbox.cpp decoder traces; adapter native timings; littlefs adapter counts | Prior bounded Engineering-only traces retained, compile/profile and same-boot attribution checks required | Source changes prepared, target/Release verification outstanding |
+| F01 | P0 M1 | durable_event_outbox.cpp recover_impl; native lifecycle | Prior early rejection and stable diagnostics retained. Synthetic 819/818 fixture and native recovery, exact completion tests; field evidence design below | Host negative/repeated I/O failure and exact 819-key recovery PASS. Field predicate/running identity and authenticated stream proof outstanding. |
+| F02 | P0 M1 | durable_event_outbox.cpp encode/decode completion/lifecycle root, publish_replay_fence, completion reset | Prior v5 correction preserved. Added authenticated-root corruption negative fixture in durable_event_outbox_validation.cpp and cross-reader tests below | Host generation contract and full outbox PASS; storage/checkpoint sanitizers PASS. Target qualification outstanding. |
+| F03 | P1 M2 | littlefs_segment_store.cpp read/stat/open; native_recovery_policy.hpp | Prior early reject, manifest frame reuse, read/pause metrics retained. Workload tests and host baseline preserved; next measure bounded sequential read candidate | Host 7-sample workloads 1–4096 verified; early rejection and authenticated manifest reuse preserved. Successful target read/pause/auth/index attribution and further bounded pacing design open. |
+| F04 | P1 M4 | durable_event_outbox.cpp for_each_pending; cloud_sync.cpp next_batch | Prior controlled traversal lock test retained. Prepare comparison of actual admission progress and bounded selection when eligible | Controlled contention host PASS (1/8/24 pending); Candidate C and Phase 3 deferred. |
+| F05 | P2 M2 | durable_event_outbox.cpp insert_index/find_index/for_each_pending | Sorted insertion moves entries; bulk authenticated index design requires duplicate/ordinal, memory and interruption regressions. No speculative index replacement | Source complexity verified; independent P2 work queued after P0/P1. |
+| F06 | P1 M4 | cloud_sync.cpp promotion selection/run_once | Prior selected-but-unsubmitted characterization retained. Actual-attempt reservation correction deferred pending existing direction | Current selected-but-unsubmitted characterization PASS; actual-attempt correction remains tied to deferred Candidate C/Phase 3 scope. |
+| F07 | P1 M4 | cloud_sync.cpp worker/selector, adapter worker cadence | Six-node fairness, urgent/fresh/history and max age qualification; existing tests retained | Six-node worker and repeated recovery host PASS; actual target service-time/fairness and scheduling prerequisites open. |
+| F08 | P2 M4 | cloud_sync.cpp retry deadline and reply timing | Compare real completion time vs selection time and bounded retry hint semantics before change | Source timing concern; independent P2 deferred behind P0/P1. |
+| F09 | P1 M1 | durable_event_outbox.cpp lifecycle v1–v5; durable_transition.cpp; reader harness | Added actual v5 writer fixture, historical/pre-v5 reader matrix and no-root-mutation assertions; file changes below | Historical and Phase 2 expected rejection comparisons PASS; older commercial rollback availability FAIL. Independently compiled v5 reference/current pair 28/28 host checks PASS; signed target pair outstanding. |
+| F10 | P1 M3 | durable_event_outbox.cpp capacity/reclaim/compact; adapter partition budget | Retain reserves and existing reclaim guards; plan six-node 72h workload, restart and exhaustion/reclaim pressure | Capacity refusal, incremental reclamation, restart and mixed-body host PASS (84 interruption cuts, 3232 mixed admissions, 1440 six-node admissions). Supported 72h workload and actual margins open. |
+| F11 | P1 M2 | native_recovery_policy.hpp marker/revalidation state | Finite marker history and transient resolution tests retained; inspect new dependency recovery without accepting failed persistent state | Independent 17th-episode failure reproduced; episode reset direct host and sanitizer PASS at 32 cycles; maintained FD06 supervisor/native owner PASS. Target progress and unresolved-episode saturation outstanding. |
+| F12 | P1 M5 | adapter task stack; CloudSync result/selection; native recovery allocations | Keep Phase 2 frame reduction, prepare actual stack/heap/PSRAM and repeated-failure profiles | Host worker/benchmark RSS and checkpoint/storage ASan/UBSan PASS; target stack/heap/PSRAM and Release exclusions open. |
+| F13 | P2 M3 | durable_event_outbox.cpp append/completion/reclaim; hub_runtime.cpp checkpoint; littlefs adapter | Measure actual bytes/operations; retain sync/readback and authenticated selection | Source write costs identified; independent P2 deferred behind capacity/receipt P1. |
+| F14 | P1 M3 | http_backend_transport.cpp receipt; cloud_sync.cpp completion; hub_runtime.cpp ACK/retirement | Source contract verified as design; prepare lost reply, local completion publication cut, reboot, exact retirement integration | Backend commit, retirement, exact completion and persistence cuts, incremental host tests PASS; physical end-to-end receipt/retirement acceptance open. |
+| F15 | P3 M5 | durable_event_outbox.cpp decoder traces; adapter native timings; littlefs adapter counts | Prior bounded Engineering-only traces retained, compile/profile and same-boot attribution checks required | Necessary F01 diagnostic source prepared; host timing/rejection checks PASS; target correlation and Release exclusion outstanding. Independent P3 deferred. |
 
 ## M1 remaining compatibility qualification prepared
 
@@ -333,3 +333,146 @@ index insertion PASS. Logs `/tmp/gs117-m1-incremental-completion.log` and
 `/tmp/gs117-m1-completion-insertion.log`. This advances F10/F14 software
 qualification; 72-hour supported workload and target reserve/capacity remain
 open under GS-D025 and FD-04.
+
+## M1 source checkpoint delivery and continued host work
+
+Commit `94d621211fdd80b9dcd0291cccbcd90da7e5eac3` pushed to canonical branch;
+actual queried remote HEAD matched. Jira #12564 records actual host checkpoint.
+Unrelated WIP excluded from staging. All original owner evidence retained.
+`hub-storage-correctness-sanitize` and the complete runtime checkpoint with
+`-fsanitize=address,undefined -fno-omit-frame-pointer`, leak detection and
+UBSan halt-on-error both exited 0. No sanitizer report. Logs
+`/tmp/gs117-m1-sanitize.log` and `/tmp/gs117-m1-checkpoint-sanitize.log`.
+Current historical reader rerun exit 0, 14 byte states, expected commercial
+availability FAIL_KNOWN_FIRST_EVENT_LIMITATION, report
+`code/build/gs148_reader_compatibility/reader-imia__5y/report.json`.
+
+F01 added three consecutive unavailable-head attempts and mutation refusal
+with byte preservation at each failure, followed by restored exact-key/body
+and individual completed/pending inventory across all 819 synthetic records.
+Full outbox and explicit generation-contract PASS after this change. Actual
+physical persistence remains untouched, field recovery still requires the
+missing authenticated evidence described above.
+
+F09 initial compatible-reader run failed on `empty-interrupted` with exit 2
+from the independently compiled reader. Source inspection showed the new mode
+incorrectly enabled GS148_OLD_READER, which deliberately uses historical
+first-event startup wiring even when modern production source is compiled.
+The compatible mode now uses corrected current reader wiring and includes the
+current Node recovery persistence compile input; historical and Phase 2 modes
+retain their old-reader flags. Also corrected failed-comparison attribution to
+report actual readiness from the process exit, not the expected value. The
+initial failed result is preserved in `GS117_M1_HOST_20261219/compatible-reader-initial-fail.log`.
+Rerun against pinned v5 checkpoint and current source in progress.
+
+### F11 — Distinct validated recovery episodes
+
+Independent host reproducer on the M1 production policy observed `independent
+episode blocked at 17 saturated=1`: a sequence of fully validated successful
+recovery episodes consumed the 16-marker inventory across an otherwise
+healthy boot. Corrected the lifecycle to clear retry and marker history only
+on full successful owner validation. The 16-marker bound remains across an
+unresolved episode; a repeated unchanged deterministic failure stays closed,
+a transient gets only one explicitly resolved attempt per marker within that
+episode, and exhaustion remains fail closed. Boot-lifetime first failure is
+retained. No writer lease, authentication, evidence verification, admission
+validation, observation interval or watchdog change. A new episode starts
+only after actual successful validation. A timer or fingerprint cannot grant
+admission. Direct host repro after change PASS (32 distinct independent
+successful episodes). Added maintained FD06 policy tests for repeated
+successful episodes, a new transient at the same marker after genuine
+recovery, unchanged repeated rejection and preserved first-failure history.
+The maintained reader comparison is running; target degraded-state traces,
+watchdog and longitudinal resource qualification remain outstanding. A single
+unresolved episode with exhausted marker history still needs an independently
+trustworthy progress trigger; no arbitrary eviction or timer-based recovery.
+
+Current rebuilt FD06 supervisor and native owner fixture PASS including the
+32-episode regression and same-marker resolved recovery after full validation.
+Direct F11 standalone repro with ASan/UBSan also PASS. Full outbox
+ASan/UBSan/leak-enabled regression PASS (6556 records, 5472 completion records,
+819/818 and generation contract) with the new repeated-read-failure/exact
+inventory assertions. No sanitizer reports across the three instrumented
+host suites. Current mixed-body compaction host suite PASS, 42 mutation
+boundaries/84 interruption cuts, reserve boundaries and unchanged files, 32
+mixed windows/3232 cumulative admissions, 12 six-node windows/1440 admissions,
+6 subsequent admission cuts, preserved stale-generation rejection, process
+peak RSS 10700 KiB. Logs and reports preserved in the M1 host evidence directory.
+This extends F10/F14 and F12 host coverage. The supported 72-hour volume and
+critical saturation remain open under GS-D025. Longitudinal target heap,
+stack, PSRAM, CPU, queue, filesystem write and watchdog measurements remain
+required for F12. Independent lower-priority work remains deferred.
+
+### Exact remaining P1 dependencies and next owner qualification
+
+F01 exact selected legacy failure predicate and authenticated lifecycle and
+obligation proof are unavailable; existing fail-closed state preserved.
+F09 actual signed compatible previous/current application pair, target
+interruption and automatic rollback require owner qualification. For F03,
+existing 819-state field observation is a failed pre-correction scan and
+cannot characterize a successful recovery with the current authenticated
+reader. Obtain same-image/boot successful recovery evidence with existing
+stat/open/overall/pause timing and resource diagnostics, then evaluate a
+bounded sequential ciphertext read window against measured I/O and compute
+cost; preserve all frame, receipt, checkpoint and generation verification.
+Before changing pacing, derive maximum work between real idle-task execution
+from the verified target profile. Host read counts and distributions establish
+repeatability of this fixture, not a target time or watchdog margin. F11
+successful owner recovery now releases episode history, while saturation in
+an unresolved integrity episode requires trustworthy new evidence; no
+arbitrary token eviction, timer-only retry or field reset. F10/F14 actual
+storage reserve, supported 72-hour workload, receipt/restart/retirement
+integration and original caregiver identity remain target/product obligations.
+F12 measure current target resource budgets; review existing
+`python3 -m unittest tests.test_hub_runtime_stack.CloudSyncTargetStackBudget -v`
+from code directory with the owner-produced matching target artifacts, plus
+Engineering/Release detail exclusion checks. F04/F06/F07 stay within the
+existing Candidate C and Phase 3 deferrals until their documented prerequisites.
+F05/F08/F13/F15 independent work remains behind the unresolved P0/P1 findings.
+
+### Final host comparison, projection and quiet benchmark results
+
+Compatible-reader corrected rerun exit 0, 28/28 checks across 14 persisted
+byte states with two actual readers and two reboots each. Pinned source
+94d621211fdd80b9dcd0291cccbcd90da7e5eac3; current source includes F11 episode
+history correction. Both readers READY_EXACT on selected v5, four identities,
+exact completion inventory and archive preservation; both reject invalid
+controls as expected. `PASS_HOST_COVERED_STATES` is limited to host availability
+of this tested pair, not signed or physical qualification. Report
+`code/build/gs148_reader_compatibility/reader-_azd8jxw/report.json`, preserved as
+`GS117_M1_HOST_20261219/compatible-reader-report.json`, SHA-256
+`df1affb6b8ed0bbdcccb6925dca43fe3d9d4734fb1681794c58b46e9d89a8361`.
+Current reader binary matches recorded SHA-256. Verified report current-source
+fingerprints against working files; the sole difference is a subsequent
+Makefile prerequisite-only amendment explicitly listing native_recovery_policy.hpp
+for the fixed-reader target. Dry-run confirmed the unchanged compile command;
+no source/flag difference or untested reader semantics from that amendment.
+Historical modes retain historical wiring and availability failures.
+
+Current first-event synthetic projection through existing local API fixture
+PASS (GS148-ARCH-007/009/051, lost ACK, two commits, recovered and fresh caregiver
+effects and two retries). Production CloudSync / actual APK / physical remain
+unqualified. Full normal outbox rebuilt after instrumented test to restore the
+same optimized host profile; PASS. Quiet workload rerun, no concurrent test
+compilation, exit 0, max host RSS 11312 KiB. Seven samples on each fixture:
+
+| Records | Min us | Median us | Max us |
+|---:|---:|---:|---:|
+|1|20|20|35|
+|100|2516|2663|3422|
+|523|13525|14563|15521|
+|819|22126|26695|31040|
+|1024|30847|35438|50130|
+|2048|66618|82474|136863|
+|4096|130801|158426|201592|
+
+Counts identical to earlier repeated run; variation reinforces need for
+comparable measurements. Logs copied to M1 host evidence directory. Software M1
+qualification is complete for the executed host scope; F01 field proof and
+F09 signed-image/physical pair remain open. F11 host independent-episode
+correction qualified. Independent P1 host capacity, receipt and resource
+qualification advanced. Remaining F03 target attribution, F10/F14 supported
+workload and physical integration, F12 actual target resources and F04/F06/F07
+explicitly deferred scope are described above. No independent P2/P3 work
+advanced ahead of higher-priority obligations. No target binary generation,
+physical operations, or authorization changes. GS-117 Highest/In Progress.

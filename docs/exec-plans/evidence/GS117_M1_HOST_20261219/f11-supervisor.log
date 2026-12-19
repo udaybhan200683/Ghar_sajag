@@ -1,0 +1,2 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1

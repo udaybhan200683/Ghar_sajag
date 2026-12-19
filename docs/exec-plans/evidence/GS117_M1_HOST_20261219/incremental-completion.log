@@ -1,0 +1,12 @@
+PASS: source-preserving overlap publication, eight interruption/resource cases and subsequent receipt
+PASS: bounded overlap candidate, exact independent obligations, source binding and closed admission
+PASS: published overlap with later receipt and missing suffix remain preserved
+PASS: duplicate completion stream and snapshot overlap rejected
+PASS: concurrent completion waits for snapshot replacement and replays exactly once
+PASS: event insertion cannot shift the completion writer's index entry
+PASS: 100 repeated valid ACKs before and after restart, unchanged receipts, later event delivered
+incremental_window=0 cumulative_completions=5589 completion_bytes_before=524262 completion_bytes_after=0 lifecycle_root_bytes=883 retained_body_bytes=926999 retained_identity_bytes=831952
+incremental_window=1 cumulative_completions=6089 completion_bytes_before=47000 completion_bytes_after=0 lifecycle_root_bytes=946 retained_body_bytes=1009833 retained_identity_bytes=906303
+incremental_window=2 cumulative_completions=6556 completion_bytes_before=43898 completion_bytes_after=0 lifecycle_root_bytes=1004 retained_body_bytes=1087355 retained_identity_bytes=975886
+incremental_crash_cuts=6 wrong_key_and_owner=PASS missing_proof=PASS
+PASS: incremental completion reclamation, mixed replay and crash recovery

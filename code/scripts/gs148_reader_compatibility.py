@@ -53,6 +53,8 @@ def main():
         'firmware/hub/commissioning/registry/registry_persistence.cpp',
         'firmware/common/security/runtime_frame_security.cpp','firmware/common/security/rejoin_protocol.cpp',
         'tests/support/host/security/openssl_commissioning_crypto.cpp']
+    if args.compatible_reader:
+        sources.append('firmware/node/storage/node_recovery_persistence.cpp')
     sources=list(dict.fromkeys(sources))
     current_names=subprocess.check_output(['git','ls-files','--','code/firmware',
         'code/tests/support'],cwd=REPO,text=True).splitlines()
@@ -65,10 +67,14 @@ def main():
     fixed_source_hashes={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
                          for name in reader_inputs}
     flags=['-B/usr/bin','-std=c++17','-O2','-Wall','-Wextra','-Werror','-pedantic',
-        '-DGS_PRODUCT_AI=0','-DGS_ENABLE_TRACE=0','-DGS148_OLD_READER',
+        '-DGS_PRODUCT_AI=0','-DGS_ENABLE_TRACE=0',
         '-I'+str(source),'-I'+str(source/'firmware/common/shared/include'),
         '-I'+str(source/'firmware/node'),'-I'+str(source/'firmware/hub'),
         '-I'+str(source/'firmware/common/security'),'-I'+str(ROOT/'build/gs40_generated'),'-I'+str(ROOT)]
+    # Historical wiring deliberately reproduces the first-event limitation.
+    # A compatible revision must instead exercise its corrected startup path.
+    if not args.compatible_reader:
+        flags.append('-DGS148_OLD_READER')
     compiler=os.environ.get('CXX','g++')
     def compile_one(name):
         obj=work/'objects'/(name+'.o');obj.parent.mkdir(parents=True,exist_ok=True)
@@ -122,7 +128,7 @@ def main():
             if ready: valid=valid and f'public={public} identities={identities}' in result.stdout
             if name.startswith('fd06-'):
                 valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
-            record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':ready,'passed':valid,
+            record['readers'][label]={'exit':result.returncode,'expected_ready':expected_ready,'actual_ready':result.returncode==0,'passed':valid,
                 'stdout':result.stdout,'stderr':result.stderr}
             if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
                 raise RuntimeError('reader mutated shared input snapshot')

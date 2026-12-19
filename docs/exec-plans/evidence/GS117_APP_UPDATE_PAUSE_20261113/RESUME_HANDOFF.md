@@ -2933,3 +2933,40 @@ physical operations/target builds. Record in M1 implementation register and
 native recovery evidence. Continue F03/F11, F10/F14, F12 and F04/F06/F07 by
 applicable dependencies ahead of independent P2/P3. Candidate C/Phase 3 remain
 deferred, Phase 2 physical and Phase 4 acceptance outstanding. GS-117 Highest/In Progress.
+
+### 2026-12-19 — Delivered M1 source checkpoint and F11 host correction
+
+Local and actual remote HEAD 94d621211fdd80b9dcd0291cccbcd90da7e5eac3 at first
+checkpoint delivery; Jira #12564. Current storage correctness and runtime
+checkpoint ASan/UBSan/leak-enabled suites PASS. Repeated unavailable-head
+failure remains closed, restores exact individual 819-event obligations when
+read dependency returns. Actual historical comparison PASS; current
+compatible-reader comparison initial wiring failure retained and corrected.
+F11 independent resolved recovery episode 17 previously blocked by marker
+history saturation. Direct host repro and sanitizer PASS after releasing
+history only on successful full validation, retaining failed-episode bound
+and first-failure record. Current maintained FD06 and candidate pair host
+qualification running. Exact pending physical F01 evidence, signed target
+F09 pair, F03 physical read/pause profile, capacity/resource qualification and
+Candidate C/Phase 3 dependencies remain. No target binaries or hardware
+operations. GS-117 Highest/In Progress; original TC-001 and Phase 4 remain.
+
+### 2026-12-19 — Host M1 and independent eligible P1 qualification
+
+Current compatible source pair 94d6212/current F11 PASS 28/28 checks across
+14 states; actual selected v5 READY_EXACT both readers, two boots each, host
+availability only. Initial compatibility wiring failure retained and fixed.
+Storage/checkpoint/outbox ASan/UBSan/leak-enabled PASS. Maintained FD06 policy
+and owner overlap PASS including independent episode correction; mixed-body
+84 cuts and six-node host qualification PASS; local caregiver projection
+PASS two exact commits from recovered/fresh events. Quiet 7-sample workload
+1–4096 PASS. Software execution and evidence in M1 register and native
+investigation. Remaining F01 actual authenticated selected state and image
+identity, F09 signed-image rollback and target migration, F03 successful
+physical startup cost and pacing, F10/F14 supported 72h and actual integrated
+retirement, F12 target stack/heap/PSRAM qualification. Candidate C and Phase 3
+remain deferred, independent P2/P3 behind P0/P1. Exact next owner build commands
+and verified production asset path in GS117_NATIVE_RECOVERY_20261219.md. No
+S3/C3 binary generation or physical operation. Original 850/135 failure,
+strict <10s automatic APK, 10 baseline/30 final qualifying events, no loss/
+duplication preserved. GS-117 remains Highest/In Progress.

@@ -1,0 +1,3 @@
+GS148-ARCH-007/009/051 PASS production_c3_s3_recovery=1 lost_ack=1 committed_events=2
+GS148-ARCH-051 PASS recovered_caregiver_effects=1 fresh_effects=1 exact_commits=2 retries=2
+PRODUCTION_CLOUDSYNC=PENDING PRODUCT_P0=PARTIAL PHYSICAL=NOT_RUN

@@ -924,3 +924,17 @@ closed admission until exact authenticated lifecycle and obligation evidence
 supports recovery. See GS117_NATIVE_RECOVERY_20261219.md and the 15-finding
 implementation register for current results, decision matrix, ordered
 qualification and target prerequisites. Physical 819-record state preserved.
+
+### 2026-12-19 — F11 bounded recovery history lifetime correction
+
+The provisional marker inventory must bound an unresolved degraded recovery
+episode. A fully successful authenticated validation and replay ends that
+episode; release scheduling history while retaining the boot-lifetime first
+failure. Synthetic host reproduction exhausted the previous per-boot
+implementation on the seventeenth independent resolved transient. Keep
+unchanged deterministic failed markers and repeated transient attempts
+suppressed within an unresolved episode, with admission closed if history
+exhausts. Existing exclusive writer, full validation and protected storage
+contracts remain in force. No new runtime authority or timer-based admission.
+The target longitudinal stability and dependency-resolution coverage remain
+subject to FD-08 qualification.

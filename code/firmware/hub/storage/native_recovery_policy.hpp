@@ -58,9 +58,9 @@ private: std::atomic<bool> active_{false},mutated_{false};
 
 class NativeRecoveryLifecycle {
 public:
-    // Fixed per-boot rejected-marker inventory; exhaustion stays closed rather
-    // than evicting an old failed token and admitting a repeated expensive scan.
-    // Provisional engineering bound, not approved lifetime availability limit.
+    // Fixed rejected-marker inventory for an unresolved recovery episode.
+    // Exhaustion stays closed rather than evicting failed evidence. Only full
+    // owner validation ends the episode and releases its retry history.
     static constexpr std::size_t marker_capacity=16;
     static constexpr std::uint64_t observation_interval_ms=30000;
     NativePhase phase() const { return phase_.load(std::memory_order_acquire); }
@@ -114,6 +114,14 @@ public:
     bool validated(bool admission) {
         const auto p=phase();
         if(!admission || (p!=NativePhase::Startup && p!=NativePhase::Revalidating)) return false;
+        // A successfully validated state ends the failed episode. Without
+        // this reset, unrelated, resolved failures exhaust the provisional
+        // marker capacity across the device's otherwise healthy lifetime.
+        count_=0;
+        transient_used_.fill(false);
+        baseline_known_=false;
+        saturated_=false;
+        transient_eligible_=false;
         current_.store(NativeFailure::None,std::memory_order_release);
         phase_.store(NativePhase::Running,std::memory_order_release); return true;
     }

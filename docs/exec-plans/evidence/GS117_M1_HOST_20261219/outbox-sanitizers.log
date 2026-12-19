@@ -1,0 +1,11 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -DGS_ENABLE_TRACE=0 -Ibuild/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security build/obj/base/557c32e2e5618ef5/firmware/hub/storage/durable_event_outbox.o build/obj/base/557c32e2e5618ef5/firmware/hub/storage/journal.o build/obj/base/557c32e2e5618ef5/firmware/common/shared/src/logging.o build/obj/base/557c32e2e5618ef5/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/durable_event_outbox_validation.cpp -lcrypto -o build/durable_event_outbox_validation
+./build/durable_event_outbox_validation
+GS117 completion publication 819/818 and generation contract PASS
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=18 segment_reads=2 completion_reads=0 elapsed_us=683
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=18 segment_reads=250 completion_reads=100 elapsed_us=71498
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=18 segment_reads=1307 completion_reads=522 elapsed_us=569604
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=18 segment_reads=2047 completion_reads=818 elapsed_us=1204228
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=18 segment_reads=2560 completion_reads=1024 elapsed_us=1650928
+durable_event_outbox_validation=PASS records=6556 frame_bytes=1110125 completion_records=5472 completion_bytes=524205 scenarios=6
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

@@ -272,6 +272,25 @@ void native_lifecycle_policy_tests() {
     }
     auto overflow=a;overflow[0]=static_cast<std::uint8_t>(NativeRecoveryLifecycle::marker_capacity+1);
     require(!limited.schedule(true,overflow) && limited.saturated() && limited.degraded(),"DG history exhaustion fail closed");
+    // Successfully resolved failures must not consume the entire boot's
+    // recovery capacity. The history still bounds each unresolved episode.
+    NativeRecoveryLifecycle recurrent;
+    require(recurrent.validated(true),"DG recurrent initial validation");
+    for(unsigned i=1;i<=2*NativeRecoveryLifecycle::marker_capacity;++i) {
+        RecoveryMarker token{};token[0]=static_cast<std::uint8_t>(i);
+        recurrent.finish_failed(NativeFailure::Native,true,token,i,true);
+        require(!recurrent.schedule(true,token) && recurrent.schedule(true,token,true) &&
+                !recurrent.validated(false) && recurrent.validated(true) && !recurrent.saturated(),
+                "DG independent resolved episode preserves recovery progress");
+    }
+    recurrent.finish_failed(NativeFailure::Native,true,d,100,true);
+    require(recurrent.schedule(true,d,true) && recurrent.validated(true),
+            "DG same marker resolved after healthy operation");
+    recurrent.finish_failed(NativeFailure::Native,true,d,101,true);
+    require(recurrent.schedule(true,d,true),"DG successful validation restores transient budget");
+    recurrent.finish_failed(NativeFailure::Native,true,d,102,true);
+    require(!recurrent.schedule(true,d,true) && !recurrent.validated(true) && recurrent.degraded() &&
+            recurrent.first_failure()==NativeFailure::Native,"DG unresolved transient remains bounded and closed");
     IndependentHealthSequence health;
     require(health.accept(4,1,100) && !health.accept(4,1,101) && !health.accept(3,5,102) &&
             !health.accept(4,2,99) && health.accept(4,2,103) && health.accept(5,1,104) &&

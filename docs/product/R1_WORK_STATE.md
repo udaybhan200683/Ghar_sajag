@@ -14959,3 +14959,41 @@ F03/F11, F10/F14, F12, F04/F06/F07 follow applicable M1 qualification before
 independent F05/F08/F13/F15. See GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md.
 Original 850/135 TC-001 FAIL, <10s automatic installed APK, >=10 baseline and
 >=30 final events and zero loss/duplication remain. GS-117 Highest/In Progress.
+
+### 2026-12-19 — GS-117 M1 checkpoint delivered; F11 independent progress
+
+Commit 94d621211fdd80b9dcd0291cccbcd90da7e5eac3 pushed and actual remote
+matched, Jira #12564. Storage correctness ASan/UBSan and full runtime
+checkpoint ASan/UBSan PASS with leak detection. Current legacy comparisons
+PASS with expected older commercial rollback failures. Newly repeated
+unavailable-head test followed by per-key exact 819-record recovery PASS.
+First compatible-reader mode incorrectly used historical startup wiring,
+causing empty-interrupted FAIL; corrected compatible-mode startup and actual
+readiness attribution while preserving historical flags. F11 host reproducer
+confirmed lifetime consumption at independent episode 17; corrected history
+reset only after successful full owner validation, direct 32-episode host
+and sanitizer reproduction PASS. Maintained compatibility/supervisor regression
+and additional host qualification running. No target builds or physical
+operations. Full F01 authenticated state, F09 signed pair, F03 measured target
+pacing and dependent target qualifications remain open. See implementation
+register for actual test evidence and prerequisites. All 15 findings tracked;
+GS-117 remains Highest/In Progress with original TC-001 failure preserved.
+
+### 2026-12-19 — GS-117 M1 executed software qualification and P1 dependencies
+
+Compatible source reader pair 94d6212/current corrected F11 PASS 28/28
+covered states, exact v5 inventory and repeated boots. Both historical and
+pre-v5 Phase 2 availability failures remain. Three ASan/UBSan/leak-enabled
+storage/checkpoint/outbox suites PASS. Maintained FD06 supervisor/native
+owner PASS after F11 independent-episode correction. Mixed-body host
+qualification PASS (84 cuts, 3232 mixed and 1440 six-node admissions), first
+recovered/fresh caregiver local projection PASS (two exact commits). Quiet
+seven-sample host workloads through 4096 records PASS, no physical speedup
+inferred. Host M1 scope qualified. F01 sanitized physical rejection and exact
+lifecycle evidence, F09 signed-image/automatic target rollback pair, F03
+actual successful target pacing/attribution, F10/F14 supported 72h workload
+and real receipt/retirement integration, F12 target resource checks remain.
+Candidate C/Phase 3 deferrals bind F04/F06/F07. P2/P3 independently deferred
+behind unresolved P0/P1. Prepared owner exact canonical Engineering/Release
+build commands in native recovery evidence; verified existing Release pair
+asset report/hash. No target builds/device access. GS-117 Highest/In Progress.

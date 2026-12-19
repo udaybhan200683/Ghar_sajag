@@ -443,3 +443,38 @@ script requires an asset in an `assets` directory, matching `report.json`,
 production profile with TEST_ONLY/HIL controls disabled. Engineering resolves
 its registered matching C3 asset and reviewed native USB/UART control config.
 Neither command was executed.
+
+### 2026-12-19 — Executed host qualification and exact owner build inputs
+
+Current host storage, checkpoint and outbox ASan/UBSan with leak detection
+all PASS. Repeated read dependency failures preserve bytes, refuse mutation,
+and recover exact original 819-key/body and completion inventory after the
+dependency returns. Compatible pinned v5 reader 94d6212 and current reader
+comparison PASS_HOST_COVERED_STATES (28/28, 14 states, two reboots per reader),
+including exact v5 archive and obligations. The initial compatible-mode
+historical wiring failure is preserved; corrected mode uses the pinned reader's
+modern startup contract. Historical/pre-v5 readers retain explicit commercial
+availability failures. Actual signed target pair remains NOT_SELECTED_NOT_QUALIFIED.
+F11 current maintained supervisor and native owner tests PASS after releasing
+retry history only on full successful validation; unresolved episodes retain
+the finite bound. Full mixed-body, incremental, checkpoint and first-event
+local projection host coverage PASS; physical state unchanged.
+
+The existing Release pair report and C3 asset from the Phase 2 qualification
+were located on disk. The actual asset SHA-256 matches the report and prior
+record `73a99963e1be619fe1a2de5afea24e2a42c3c38e1f3148969d979c00bf486105`,
+production GS40/HIL flags OFF and `VERIFIED_DISABLED`. Owner exact CLI:
+
+```bash
+cd /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf
+./build-outbox.sh engineering
+GS_NODE_FIRMWARE_ASSET=/home/udaybhan/projects/Ghar_sajag_r1/code/build/validation_targets/gs116-amozi0kz/assets/node_firmware.bin ./build-outbox.sh release
+```
+
+No build invoked. For actual recovery-image qualification, build the pinned
+compatible reference and current committed source via the established
+committed-source artifact procedure with their reviewed profiles and paired
+asset, verify exact partition/slot compatibility and signed-image identity.
+The current owner must qualify selected-root migration, restart, automatic
+rollback and existing-state recovery through the established physical process.
+Existing field evidence cannot support a repair writer or opening admission.
