@@ -2970,3 +2970,14 @@ and verified production asset path in GS117_NATIVE_RECOVERY_20261219.md. No
 S3/C3 binary generation or physical operation. Original 850/135 failure,
 strict <10s automatic APK, 10 baseline/30 final qualifying events, no loss/
 duplication preserved. GS-117 remains Highest/In Progress.
+
+Delivery checkpoint: validated source commit `e3d6c38ed6972ed042dba72d5d694316bb4b3379`
+was pushed and direct remote HEAD matched on `feature/r1-commercial-baseline`
+in `/home/udaybhan/projects/Ghar_sajag_r1`. Jira #12564 and #12565 record the
+validated results and remaining target/physical dependencies. Prior unrelated
+tracked changes (AGENTS, prototype deletions, validation registry/traceability,
+older decision/work-state/handoff and engineering-principles edits) and all
+pre-existing untracked evidence remain in the canonical worktree. Task-owned
+source/test changes committed. Exact next priority is owner qualification of
+F01 retained authenticated state and F09 compatible signed target reader pair,
+then measured successful F03 recovery and target-dependent P1 work per register.
