@@ -1,0 +1,79 @@
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=37
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=22
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=20
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=20
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=19
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=20
+GS117 NATIVE HOST READ WORKLOAD records=1 segment_stat=17 segment_reads=2 completion_reads=0 elapsed_us=19
+GS117 NATIVE HOST DISTRIBUTION records=1 samples=7 min_us=19 median_us=20 max_us=37
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=2920
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=2960
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=3981
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=2643
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=2713
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=3520
+GS117 NATIVE HOST READ WORKLOAD records=100 segment_stat=17 segment_reads=250 completion_reads=100 elapsed_us=3594
+GS117 NATIVE HOST DISTRIBUTION records=100 samples=7 min_us=2643 median_us=2960 max_us=3981
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=14227
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=16709
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=15157
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=15389
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=14635
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=14556
+GS117 NATIVE HOST READ WORKLOAD records=523 segment_stat=17 segment_reads=1307 completion_reads=522 elapsed_us=14120
+GS117 NATIVE HOST DISTRIBUTION records=523 samples=7 min_us=14120 median_us=14635 max_us=16709
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=22004
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=22985
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=22824
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=21710
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=28614
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=23888
+GS117 NATIVE HOST READ WORKLOAD records=819 segment_stat=17 segment_reads=2047 completion_reads=818 elapsed_us=24290
+GS117 NATIVE HOST DISTRIBUTION records=819 samples=7 min_us=21710 median_us=22985 max_us=28614
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=27943
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=28455
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=30402
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=30224
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=27330
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=28999
+GS117 NATIVE HOST READ WORKLOAD records=1024 segment_stat=17 segment_reads=2560 completion_reads=1024 elapsed_us=31719
+GS117 NATIVE HOST DISTRIBUTION records=1024 samples=7 min_us=27330 median_us=28999 max_us=31719
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=62568
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=60022
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=59630
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=63491
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=61225
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=81668
+GS117 NATIVE HOST READ WORKLOAD records=2048 segment_stat=17 segment_reads=5120 completion_reads=2048 elapsed_us=73294
+GS117 NATIVE HOST DISTRIBUTION records=2048 samples=7 min_us=59630 median_us=62568 max_us=81668
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=140924
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=132250
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=134928
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=128894
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=130604
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=134833
+GS117 NATIVE HOST READ WORKLOAD records=4096 segment_stat=17 segment_reads=10240 completion_reads=4096 elapsed_us=134553
+GS117 NATIVE HOST DISTRIBUTION records=4096 samples=7 min_us=128894 median_us=134553 max_us=140924
+	Command being timed: "code/build/durable_event_outbox_validation --native-recovery-workload"
+	User time (seconds): 2.55
+	System time (seconds): 0.02
+	Percent of CPU this job got: 99%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:02.58
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 11296
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1430
+	Voluntary context switches: 0
+	Involuntary context switches: 13
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

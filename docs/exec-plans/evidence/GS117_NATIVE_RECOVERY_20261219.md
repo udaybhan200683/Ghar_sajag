@@ -478,3 +478,14 @@ asset, verify exact partition/slot compatibility and signed-image identity.
 The current owner must qualify selected-root migration, restart, automatic
 rollback and existing-state recovery through the established physical process.
 Existing field evidence cannot support a repair writer or opening admission.
+
+### 2026-12-19 — F03 metadata checkpoint host qualification resumed
+
+The paused 128-byte segment-length reuse change passes the interrupted
+storage ASan/UBSan, segmented runtime and backend-commit suites, compatible
+reader 28/28 and quiet 1–4096 host workloads. 819-record counts remain 17
+stats, 2047 body reads, 818 receipt reads. Median 22985 us, host RSS peak
+11296 KiB. See F03 resume register/evidence for exact commands and reports.
+Next independent F03 work targets repeated sequential frame reads while
+preserving all validation and logical cooperative boundaries. F01 exact
+field rejection and F09 signed target pair still open; no physical action.

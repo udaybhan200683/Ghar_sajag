@@ -938,3 +938,12 @@ exhausts. Existing exclusive writer, full validation and protected storage
 contracts remain in force. No new runtime authority or timer-based admission.
 The target longitudinal stability and dependency-resolution coverage remain
 subject to FD-08 qualification.
+
+### 2026-12-19 — F03 bounded recovery inventory reuse
+
+Host-qualified bounded 32-entry segment-length reuse under the serialized
+recovery owner. Retain final append-position stat and existing fallback for
+larger legacy segment counts. Storage sanitizer, segmented runtime, backend
+commit, compatible reader and exact workload regressions passed; 819-record
+stat count 18→17, frame/receipt reads unchanged. No authentication or pacing
+change. Further sequential ciphertext reads are the independent F03 work.

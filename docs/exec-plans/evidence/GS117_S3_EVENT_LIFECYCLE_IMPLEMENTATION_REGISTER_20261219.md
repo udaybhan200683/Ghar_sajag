@@ -512,3 +512,22 @@ changing watchdog/pacing. Existing F01/F09 evidence dependencies, F11/F10/F14/
 F12 target obligations and Candidate C/Phase 3 deferrals remain. All 15 findings
 tracked; GS-117 Highest/In Progress, original TC-001 FAIL and all acceptance
 obligations preserved. This is a user-requested pause, not a technical blocker.
+
+## 2026-12-19 — F03 metadata checkpoint resumed and host-qualified
+
+Starting local/actual remote HEAD 71291712b8fae615f2d536a131ac60b3f8a5496a,
+canonical branch feature/r1-commercial-baseline. Jira #12566 and prior
+validated scope reconciled. Preserved the two existing task source/test edits.
+Interrupted commands rerun: `make -C code -j4 hub-storage-correctness-sanitize`
+PASS (ASan/UBSan/leak detection, all storage cases); `make -C code -j4
+hub-segmented-outbox-runtime-host-test hub-backend-commit-host-test` PASS.
+Compatible reader `--compatible-reader 94d621211fdd80b9dcd0291cccbcd90da7e5eac3`
+PASS 28/28, 14 states, two reboots each; signed target pair remains open.
+Report SHA-256 ea4a1ac5cef5fdbafd23e265291c92534d626e2362f69e0736a0a41caeab4eae.
+Quiet optimized host workload PASS, 7 samples each at 1–4096 records; 819
+stats 17, body reads 2047, completion reads 818, median 22985 us and peak host
+RSS 11296 KiB. Medians 20/2960/14635/22985/28999/62568/134553 us. Prior timing
+and failure logs retained. All new evidence in GS117_M1_HOST_20261219/
+(f03-resume-*). No target timing or speedup inference. Metadata correction
+host-qualified; deliver before separately testing the bounded ciphertext
+window. F01/F09 target dependencies and other finding priorities unchanged.

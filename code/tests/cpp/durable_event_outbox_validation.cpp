@@ -782,6 +782,7 @@ void native_recovery_read_workload(gs::host::security::OpenSslCommissioningCrypt
                     recovered.backend_completed_count() == count / 2, "read workload exact recovery");
             const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - started).count();
+            require(flash.segment_stat_calls <= 17, "recovery reuses validated segment inventory");
             require(flash.same_persisted_bytes(persisted), "healthy recovery preserves workload bytes");
             samples.push_back(elapsed);
             std::cout << "GS117 NATIVE HOST READ WORKLOAD records=" << count

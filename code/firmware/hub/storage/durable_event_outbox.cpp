@@ -1213,6 +1213,11 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     std::int32_t last_existing = -1;
     bool gap = false;
     std::uint64_t physical_file_bytes = 0;
+    // Recovery owns the serialized store throughout this inventory and scan.
+    // Keep the validated lengths for the supported body-bank segment count;
+    // larger legacy configurations retain their existing stat path.
+    std::array<std::uint32_t, kMaximumBodySegments> recovery_sizes{};
+    const bool cache_sizes = limits_.segment_count <= recovery_sizes.size();
     for (std::uint16_t segment = 0; segment < limits_.segment_count; ++segment) {
         bool exists = false;
         std::uint32_t bytes = 0;
@@ -1225,6 +1230,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
             return integrity_failure(__LINE__);
         last_existing = segment;
         physical_file_bytes += bytes;
+        if (cache_sizes) recovery_sizes[segment] = bytes;
     }
 
     security::Key32 recovered_snapshot_binding{};
@@ -1241,8 +1247,11 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
         const auto segment = static_cast<std::uint16_t>(segment_i);
         bool exists = false;
         std::uint32_t bytes = 0;
-        if (!storage_.segment_size(physical_segment(segment), exists, bytes) || !exists)
+        if (cache_sizes) {
+            bytes = recovery_sizes[segment];
+        } else if (!storage_.segment_size(physical_segment(segment), exists, bytes) || !exists) {
             return fail(OutboxRecovery::StorageFailure);
+        }
         std::uint32_t offset = 0;
         while (offset < bytes) {
             const auto remaining = bytes - offset;
