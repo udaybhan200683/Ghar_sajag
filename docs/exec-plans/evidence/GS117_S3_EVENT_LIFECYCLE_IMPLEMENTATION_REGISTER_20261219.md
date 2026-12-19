@@ -726,3 +726,60 @@ the updater's successful app update also selects the new boot slot. Do not
 invoke it while that prohibition applies. The exact policy interaction remains
 an explicit owner decision in addition to the missing signed target pair and
 device readback.
+
+### 2026-12-19 follow-up — GS-117 #12570/#12571 installation preflight
+
+The selector interpretation above is superseded by current AGENTS.md Section
+9: normal app-update boot-slot activation is explicitly distinguished from
+direct protected selector metadata modification. The official guarded
+OtatoolTarget.switch_ota_partition() is the ordinary application-update
+activation path; source rejects whole-otadata erase and updates one inactive
+4 KiB selector sector only after the application is verified, with readback and
+original-copy recovery. The focused S3ApplicationUpdateIntegrationTest passed
+18/18. No additional selector-policy decision is required for the established
+path; arbitrary direct selector writes remain outside it.
+
+Safe read-only Windows inventory matched registered C3 COM4 and S3 COM10 by
+USB serial descriptors, but it did not open either COM port and provides no
+running-image or flash-state evidence. WSL has no serial device nodes. The
+maintained Engineering status command currently fails at
+development_reviewed_procedure_changed; the most recent saved S3 observer
+report is partial, reset-safe opening is unverified, and no S3 status command
+was sent. The live readback gap is therefore a procedure/grant/reset-safety
+gap, not USB device absence. See the detailed sanitized evidence and minimum
+readback list in GS117_NATIVE_RECOVERY_20261219.md.
+
+The OTA1 rejection s3_update_retained_ota1_recovery_would_be_overwritten
+comes from the saved 2026-12-16 pre-write readiness check only. It establishes
+neither today's OTA1 image nor current slot selection. No install occurred.
+
+F09 artifact scope: the current 3da1f5b Engineering image remains verified at
+2,354,352 bytes / SHA-256 1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb.
+The official build-only Portal produced the separate 94d6212 Engineering
+reference image (job job-20261219T170608858601Z-bd0332101119), 2,351,040 bytes /
+SHA-256 d9a0d6b2b741207d84ad5525b894d1e129699fea55be45e2826abc57c7a9ff2f.
+Artifact inventory rehashed both; both report the same verified partition table
+SHA-256 bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a.
+Esptool image-info confirms the reference is a valid ESP32-S3 image. These
+Engineering build receipts do not attest the signed FOTA package/manifest chain
+or target rollback; the signed pair remains unqualified. The 28/28 compatible
+reader test remains host-only. GS-D029/D033 require signed target provenance,
+v5 support and the corrected first-event path on both images, plus automatic
+app rollback and interrupted migration/restart qualification with exact state
+and obligation preservation. For a Phase 2 starting reader, order must prevent
+v5 writes while Phase 2 remains the automatic rollback target; the current
+inventory has no qualified bridge image or target transition receipt. F01 and
+F09 remain open.
+
+Installation disposition: NOT INSTALLED. Required next target evidence is a
+current S3-specific reviewed read-only capture that proves safe port opening,
+current boot/app/slot/partition, authenticated lifecycle and completion
+generations, checkpoint/retirement and exact pending/completed obligations,
+plus sanitized decoder category and current F03/F11/F12 measurements. Then
+qualify the signed compatible pair and the supervised official updater against
+preservation of all existing data. No raw markers, keys, credentials or event
+payloads belong in Jira or reports. No hardware interface, flash, selector,
+reset, erase, event state, or authorization was changed. Preserve all 15
+findings, F01/F09 P0/P1 priority, Candidate C/Phase 3 deferrals, flexible
+72-hour-preferred/48-hour-acceptable storage target, and TC-001/Phase 2/4
+acceptance unchanged.

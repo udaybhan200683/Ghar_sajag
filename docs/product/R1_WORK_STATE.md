@@ -15113,3 +15113,44 @@ evidence. Current AGENTS.md prohibits selector changes, which conflicts with
 the updater's required boot-slot selection. No updater or selector operation
 was invoked. Original 850/135 failure and all event-count, zero-loss/duplicate,
 under-10-second APK, and Phase 2/4 obligations remain open.
+
+### 2026-12-19 — GS-117 S3 installation blocker recheck (#12570/#12571)
+
+Resumed from the actual remote documentation checkpoint
+`d510f095ab26ea0f6d8dc976ba676872c10cd90e`, not the stale local
+remote-tracking value supplied earlier. Existing uncommitted owner changes
+remain preserved. The current `3da1f5b` Engineering S3 artifact was revalidated
+from its Portal receipt: 2,354,352 bytes, SHA-256
+`1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb`, expected
+partition table. The build-only Portal then produced reference `94d6212`
+(2,351,040 bytes; SHA-256
+`d9a0d6b2b741207d84ad5525b894d1e129699fea55be45e2826abc57c7a9ff2f`, job
+`job-20261219T170608858601Z-bd0332101119`). The build manager rehashed both
+artifacts; the reference passed esptool ESP32-S3 image-info and uses the same
+verified partition table. The 3da current image was not rebuilt. These are
+Engineering build receipts, not signed FOTA-pair or target rollback evidence.
+
+The focused updater integration suite passed 18/18. Current AGENTS Section 9
+resolves the earlier blanket selector conflict: official app-update boot-slot
+activation is distinct from direct selector metadata modification. The updater
+guards whole-otadata erase and writes one inactive 4 KiB selector sector after
+app verification, then verifies or recovers the selected copy. No device
+operation was run.
+
+Windows USB PnP enumerates registered S3 COM10 and C3 COM4; it does not prove
+running firmware or current flash state. WSL lacks serial device nodes. The
+maintained development status check currently fails at
+`development_reviewed_procedure_changed`, and the last saved S3 observation is
+PARTIAL with reset-safe opening unverified and no S3 status command sent. The
+2026-12-16 OTA1 rejection is historical and pre-write only; current OTA1 and
+selector state are unknown. The physical 819-record state is untouched.
+
+F01 remains blocked on a current authorized reset-safe readback of
+boot/application/partition, authenticated root and generations,
+checkpoint/retirement, exact pending/completed obligations, decoder category,
+recovery counts/timing, F11 progress and F12 resources. F09 remains host-
+qualified only: current/reference host reader comparison 28/28 and a
+verified reference Engineering artifact, but no signed target pair or
+target automatic rollback/interrupted-transition qualification. Preserve 72h preferred / 48h
+acceptable on measured tradeoffs, all 15 findings and original TC-001/Phase 2/4
+acceptance. GS-117 remains Highest/In Progress; not installed and not accepted.

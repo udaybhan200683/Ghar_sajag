@@ -3102,3 +3102,62 @@ change occurred. The 819-record physical state is untouched. Continue with
 target compatibility and sanitized read-only evidence when the established
 target path is available, then qualify native recovery; preserve GS-117 Highest/
 In Progress and all original TC-001 and Phase 2/4 acceptance criteria.
+
+## 2026-12-19 resume handoff — S3 state and rollback preflight
+
+Actual canonical local/remote baseline was advanced to
+`d510f095ab26ea0f6d8dc976ba676872c10cd90e` after direct origin verification
+and Jira #12571. Pre-existing unrelated working-tree changes were retained; a
+path-scoped backup of the pre-existing owner documentation edits remains in the
+local Git stash while the edits are restored in the worktree.
+
+The current `3da1f5b` Engineering artifact remains verified
+(2,354,352 bytes; SHA-256
+`1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb`; correct
+partition table). The official build-only Portal produced the `94d6212`
+Engineering reference image (2,351,040 bytes; SHA-256
+`d9a0d6b2b741207d84ad5525b894d1e129699fea55be45e2826abc57c7a9ff2f`, job
+`job-20261219T170608858601Z-bd0332101119`). BuildManager rehashed both
+artifacts and esptool verified the reference ESP32-S3 image and checksum. The
+3da image was not rebuilt. The compatible-reader host evidence remains 28/28;
+these Engineering artifacts do not establish a signed FOTA pair or target
+rollback qualification.
+
+Read-only Windows inventory identifies registered S3 COM10 and C3 COM4. No
+port was opened. The status command fails with
+`development_reviewed_procedure_changed`; the latest saved observer is
+PARTIAL, UART reset safety is unverified, the S3 status command was not sent,
+and absence of a reset transcript does not prove safe opening. The 2026-12-16
+OTA1 recovery-overwrite rejection occurred before a write and is not current
+slot evidence. Do not infer live firmware, selector, OTA1, root or event
+obligations from it or from the 819/818 counters.
+
+The earlier selector-policy claim is corrected: current AGENTS Section 9
+permits normal app-update boot-slot activation through the reviewed official
+application-only updater and distinguishes it from direct selector metadata
+modification. Focused S3 updater integration tests passed 18/18, including
+bounded one-sector activation and interruption/recovery. This does not qualify
+the target for installation.
+
+### Next exact actions
+
+1. Obtain the existing reviewed S3-specific read-only observer path with
+   current source review and a current scope grant; demonstrate reset-safe COM
+   opening before reading. Capture only sanitized boot/application/partition,
+   root authentication/generations, checkpoint/retirement, pending/completed
+   identity reconciliation, decoder category, F03 counts/timing, F11 progress
+   and F12 resource/watchdog data. Do not expose keys, raw markers, credentials
+   or payloads.
+2. Obtain the signed v5-capable current/previous target image pair and its
+   provenance/verification receipts; verify corrected v1 first-event behavior
+   and storage compatibility on both. Qualify interrupted update, automatic
+   rollback, reboot and exact state preservation on an appropriate target
+   procedure.
+3. Recheck current OTA1 contents and selected slot from authorized read-only
+   evidence; the 12/16 rejection is historical. Only repeat installation
+   preflight after the 819-record state and all rollback/recovery obligations
+   are protected.
+
+No installation, reset, erase, selector operation, metadata rewrite, event
+clearance or authorization change occurred. GS-117 remains Highest/In Progress. F01/F09 remain the next P0/P1 target qualification blockers; all
+TC-001, Phase 2/4 and 15-finding requirements remain unchanged.

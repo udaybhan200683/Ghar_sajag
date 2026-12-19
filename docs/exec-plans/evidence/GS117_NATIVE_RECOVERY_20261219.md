@@ -590,3 +590,89 @@ the new slot. I did not invoke the updater. This is an explicit instruction
 boundary; do not reinterpret the app-only authorization as permission to alter
 the selector. Installation remains blocked even apart from unavailable current
 device readback and the unqualified signed v5 rollback pair.
+
+### 2026-12-19 — GS-117 #12570 access and update-path correction
+
+This entry supersedes the preceding selector-policy conclusion. Current
+AGENTS.md Section 9 explicitly distinguishes normal application-update boot
+slot activation from direct modification of protected OTA selector metadata.
+The maintained application-only update path uses the official
+OtatoolTarget.switch_ota_partition() call after application readback. Its
+guard rejects a whole otadata erase and writes one inactive 4 KiB selector
+sector with verification/recovery. Focused
+S3ApplicationUpdateIntegrationTest passed 18/18, including the one-sector
+write, interrupted update, selector verification failure/recovery, and
+authorization-bound writer cases. This removes the previously reported blanket
+AGENTS prohibition; it does not authorize a standalone selector operation or
+waive the updater's live identity, recovery-image, compatibility, and
+supervision checks.
+
+Read-only Windows PnP/USB inventory identifies registered C3 COM4
+(14:63:93:C5:D1:58) and S3 COM10 (E0:72:A1:D3:8D:34), both USB 303A:1001
+serial/JTAG devices. WSL exposes no /dev/ttyUSB*, /dev/ttyACM*, or
+/dev/serial/by-id; the Windows COM descriptors prove device enumeration, not
+running firmware, boot slot, partition state, or live S3 identity from the
+application. No serial interface was opened in this checkpoint. The maintained
+gs117_tc001_console.py --dev-policy-status command exits with
+development_reviewed_procedure_changed; current Engineering read-only
+admission therefore was not verified. The last saved observation,
+OBSERVE-20261218T183212-da5e80aa.json, is PARTIAL: UART reset safety was not
+verified, no reset transcript was observed (which does not prove a reset-free
+open), no S3 status banner was observed, and the S3 status command was not
+sent. Its saved approval_receipt_consumed=false is historical and does not
+establish a current grant. These conditions explain why this session cannot
+safely obtain live S3 state; do not open COM10 until the existing reviewed
+read-only procedure, its current source review, a current S3-scoped grant, and
+reset-safe port-opening behavior are established.
+
+The 2026-12-16 readiness receipt remains a historical pre-write rejection:
+s3_update_retained_ota1_recovery_would_be_overwritten. It says the proposed
+target would overwrite the retained OTA1 recovery image at that time. It is not
+current OTA1 contents, selected slot, selector sequence, or current installation
+readiness. No current partition/selector readback is available.
+
+F09 artifact recheck: the existing 3da1f5b7e72256427aa88eff397462223f3c9084
+Engineering receipt remains verified at 2,354,352 bytes, SHA-256
+1d1d1978c7432c383ad7aec86513175460f2a9c7c3324967877813a412adbbdb, with
+the expected outbox partition profile/table hash. The maintained build-only
+Portal then produced the distinct 94d621211fdd80b9dcd0291cccbcd90da7e5eac3
+Engineering reference artifact, job
+job-20261219T170608858601Z-bd0332101119: 2,351,040 bytes, SHA-256
+d9a0d6b2b741207d84ad5525b894d1e129699fea55be45e2826abc57c7a9ff2f,
+project version gs180-94d621211fdd-engineering. BuildManager artifact
+inventory independently rehashed both the reference and unchanged 3da image;
+both receipts report the same verified partition table
+bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a. Esptool
+5.4.0 image-info confirms the reference image is ESP32-S3, IDF 6.0.3, with
+valid image checksum and validation hash. These are Engineering build
+artifacts, not a signed rollback package or target rollback receipt. Neither
+Portal receipt contains signed FOTA package/manifest verification evidence;
+GS_HIL_SIGNED_FOTA is OFF in this test profile, which is not by itself proof
+that the raw image lacks a signature. The signed current/previous target pair
+remains unqualified.
+The prior host reader comparison remains 28/28 for its covered states and is
+not repeated here. GS-D029/D033 still require both target images to be
+v5-compatible and contain corrected v1 first-event recovery, a verified signed
+update/automatic rollback chain, and target evidence for interrupted upgrade,
+rollback, restart, exact event/completion inventory, and retained-state
+preservation. If the live reader is still Phase 2, its v5 rejection means the
+upgrade sequence must ensure a v5-capable rollback reader is active before any
+v5 publication can leave Phase 2 as the rollback target. No bridge artifact or
+target transition evidence is in the current build inventory.
+
+Disposition: NOT INSTALLED. The 3da current image was not rebuilt; the
+separate 94d reference artifact above was built for host/target-pair
+preparation. No updater, selector,
+reset, erase, metadata rewrite, event clearance, or authorization change was
+performed. The existing physical 819-record state remains untouched. Minimum
+sanitized F01 readback, after the reviewed observer is available, is: current
+application/build and boot identity; partition and selected-slot summary;
+authenticated root format and verification result; lifecycle and completion
+generations/head; checkpoint and retirement boundaries; exact pending versus
+completed EventKey obligation reconciliation; stable decoder rejection
+category/stage; recovery duration, storage operation and pause counts; F11
+progress; and F12 heap/PSRAM/stack/watchdog observations. Report only
+authorization-approved identifiers or aggregates/digests: never keys, raw
+authenticated markers, credentials, or event payloads. Until that evidence and
+the signed rollback pair are available, F01 remains evidence-blocked and
+installation is not qualified.
