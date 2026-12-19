@@ -1,3 +1,18 @@
+### 2026-12-19 — Engineering Development Autonomy Clarification
+
+Routine source analysis, technical design, implementation, debugging, firmware builds, host testing, regression validation, artifact verification, documentation and Git delivery shall proceed autonomously within the approved task scope.
+
+Do not introduce unnecessary approval mechanisms or repeatedly request confirmation for operations already covered by applicable reviewed authorization.
+
+Classify noncritical limitations as advisory warnings. Resolve ordinary engineering defects through implementation and validation.
+
+When an individual operation cannot proceed, identify the exact prerequisite, technical consequences, recommended solution and available alternatives.
+
+Continue all independently executable development work without waiting for unrelated physical qualification.
+
+Preserve existing product-security, storage-integrity, hardware-safety, firmware compatibility, recovery and commercial acceptance requirements.
+
+Historical review decisions and validation evidence remain preserved. Current development policy shall be distinguished from historical records.
 ## GS-117 updater integration and physical application update — 2026-11-14 continuation
 
 The maintained WSL parent now launches the existing Windows ESP-IDF app-only
