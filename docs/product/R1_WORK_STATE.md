@@ -14240,6 +14240,19 @@ need review before separately authorized hardware use. No hardware was opened
 or changed. Focused updater integration tests passed 18/18. See
 `docs/exec-plans/evidence/GS117_SECOND_C3_READ_ONLY_QUALIFICATION_20261211.md`.
 
+### 2026-12-12 — COM12 startup recheck
+
+Following the owner's reset, COM12 re-enumerated as the same fixture MAC.
+The open observer lost its COM handle during USB reset/re-enumeration. The
+subsequent identity-checked capture recorded `PANIC_FIXTURE_DISARMED` and
+`main_task: Returned from app_main()` at device uptime 60.884 s, confirming the
+fixture diagnostic app reached its bounded command wait and returned. The
+observer attached after the one-time `PANIC_FIXTURE_READY` banner; no panic
+command was sent and no panic/backtrace/reboot acceptance is claimed. Raw
+capture and limitations are documented in
+`GS117_COM12_PANIC_FIXTURE_STARTUP_20261212.b64` and the GS117 evidence handoff.
+Original S3 and C3 remain untouched.
+
 ### 2026-12-12 — GS-117 S3/C3 diagnostic candidate checkpoint
 
 Added S3 on-demand `FIXTURE_STATUS` runtime readback and C3 identity/channel/discovery/admission diagnostics without changing scan timing or adding periodic radio traffic. Validation: diagnostic suite 5 tests/194 checks PASS; C++ 1,568 checks PASS; GS-58 79 checks PASS; rejoin host regression PASS. S3 Engineering candidate is 2,318,576 bytes (`d8248de0207a397621fcdcc9eea553f28b1497d7ec29a802365fa0bc97d7bc3e`), matching ELF `74c43a954e2e6f8d09ffda770f591dc419bef23fa42806c02239f25226aa4f37`; partition and diagnostic/panic settings verified. C3 HIL-control image compiled (983,040 bytes, `23bd96b19ca03d509ad9cd64111b5afec56cda2afc84215fd2db47a41200d5c2`) but is unsigned and not eligible for flashing.
@@ -14864,6 +14877,10 @@ remain pending. GS-117 Highest/In Progress.
 - Owner-approved resource-first correction (#12532, #12534). Final Engineering Xtensa stack frame for the CloudSync task loop is 944 bytes, reduced from 6912; nominal selection path 2016/8192 and partial HTTPS/TLS path 3440/8192. Diagnostic EventKeys use bounded fixed storage; NodeHealth/rule results use 24 bytes. Detailed Engineering capture is sampled, and Release target compilation excludes the detailed records (80-byte result, 20-byte selector summary).
 - Existing authority-checked single worker implements bounded transient probes and promotion after verified exact authenticated COMMITTED and successful durable completion. Five-failure historical host baseline deadline 456000 ms; fresh Event B verifies recovery at 159000 ms and A completes at 164000 ms. Six-node uneven backlog, current arrivals, category fences, repeated recovery and cache-eviction cases pass. Final host, affected security, and leak-enabled ASan/UBSan checks pass. Target artifacts, metrics and limitations are in [Phase 2 evidence](../exec-plans/evidence/GS117_CLOUDSYNC_PHASE2_20261218.md).
 - Historical EventKey 850/135 cause remains unproven; original TC-001 FAIL preserved. No physical operations. Live target resource watermark/FD-08 stability, finite 72 h WAN capacity and installed APK acceptance remain open. Connected-event requirement strictly <10 s, >=10 baseline and >=30 fresh physical events unchanged. Recovery metrics are proposed separately for owner approval. GS-117 remains Highest / In Progress.
+
+### 2026-12-18 — GS-117 Phase 2 read-only physical checkpoint
+
+- Local/remote branch HEAD at this checkpoint was `67ead10285f91e95c6cd3ce8f9aab8849df9306e`. The existing S3 Phase 2 Engineering artifact remains SHA-256 `01a1c197788aa18688291e4c363d72543e8d5534e91efd8a06a06f9f156009d9`, 2,344,688 bytes, with the recorded 4 MiB outbox, 256 KiB state, and dual 4 MiB OTA contract. No S3 rebuild or deployment was performed.
 
 ### 2026-12-18 — GS-117 Phase 2 physical follow-up
 

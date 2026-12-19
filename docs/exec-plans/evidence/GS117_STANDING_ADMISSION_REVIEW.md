@@ -34,6 +34,15 @@ confirmation and that app-only updates and motion retain their existing gates.
 Implementation, validation and activation require the protected-change review
 and adult-owner authorization specified in AGENTS.md and Engineering Principles.
 
+### Development execution clarification — 2026-12-19
+
+Software implementation and host validation of Engineering observation
+functionality shall proceed autonomously within the approved task scope.
+Live physical admission readiness shall not block software development,
+debugging, builds or regression testing. Reuse existing reviewed operational
+procedures without redundant confirmation requests. Resolve specific unmet
+prerequisites while continuing independent development work.
+
 ### Confirmed observer tooling defects
 
 - The maintained controller validates and consumes an owner-only receipt.

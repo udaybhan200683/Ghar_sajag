@@ -12,6 +12,17 @@ work state and handoff. The approved 2026-12-12 Engineering autonomy decision
 requires independent review and explicit adult-owner authorization for
 protected changes.
 
+### 2026-12-19 — Development autonomy clarification
+
+Routine software development, implementation, debugging, firmware compilation,
+host validation, artifact verification and documentation shall proceed without
+redundant approval requests. Physical-operation prerequisites shall not block
+independent software engineering activities. Use existing reviewed operational
+procedures and preserve applicable safety, security and recovery requirements.
+Report specific unresolved prerequisites, recommended solutions and alternatives.
+This clarification supplements the historical review record and does not
+retroactively change previous authorization decisions.
+
 ## Exact cause and available workflows
 
 The former blocker combined three different scopes. Inspection of safe local

@@ -67,6 +67,16 @@ new standing authority or current running-image proof. No commercial gate waived
 GS-117 remains priority; stop on unverified current build provenance rather than
 manufacture eligible authority. See existing GS-179 and GS-117 handoffs.
 
+### 2026-12-19 — Development autonomy clarification
+
+Routine software-development activities shall proceed without redundant approval
+gates. Codex shall independently analyze, implement, debug, build and validate
+within the approved task scope. Unresolved physical deployment prerequisites
+shall not prevent independent software development. Report specific risks,
+failed prerequisites, recommended solutions and alternatives. Continue all
+unaffected engineering work. Existing product-security, storage-integrity,
+recovery and commercial acceptance requirements remain unchanged.
+
 ## GS-117 solo-developer owner-review clarification — 2026-11-07
 
 Owner #11938 confirms one developer; no separate human reviewer/Jira account is

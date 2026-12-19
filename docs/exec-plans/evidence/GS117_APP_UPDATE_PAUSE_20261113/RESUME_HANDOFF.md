@@ -2717,6 +2717,27 @@ physical installed APK acceptance campaign. Recovery latency and backlog
 acceptance proposals require measurement and owner approval. GS-117 remains
 Highest / In Progress, without a parallel task or worktree.
 
+### 2026-12-18 — GS-117 Phase 2 read-only physical checkpoint
+
+At this historical checkpoint, branch `feature/r1-commercial-baseline` was at local/remote
+`67ead10285f91e95c6cd3ce8f9aab8849df9306e`. Reused the existing Phase 2 S3
+Engineering artifact (SHA-256
+`01a1c197788aa18688291e4c363d72543e8d5534e91efd8a06a06f9f156009d9`); no
+rebuild or S3 device mutation. Portal checks confirmed registered C3 and S3
+USB descriptors, backend/API availability, and existing caregiver API motion
+projections. API freshness is STALE and monitoring UNKNOWN. Saved S3 update
+receipt and serial output do not establish the live running image or resources.
+
+Owner instruction for this checkpoint is API-level visibility; do not perform
+Android event-status observation. The follow-up readiness run and its stop
+before motion injection are recorded below. Preserve the pending event and
+original incident evidence. S3 running image, boot, CloudSync, storage and
+live resources remain unverified; no physical deployment was requested or
+done.
+Detailed results, software test results and limitations:
+[GS-117 Phase 2 physical checkpoint](../GS117_CLOUDSYNC_PHASE2_PHYSICAL_QUALIFICATION_20261218.md).
+GS-117 stays Highest / In Progress.
+
 ### 2026-12-18 — guarded physical readiness follow-up
 
 No C3 target binary was needed for the S3 review; no target was rebuilt or
