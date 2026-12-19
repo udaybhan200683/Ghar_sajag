@@ -5,39 +5,22 @@
 Prioritize working product behavior and acceptance evidence. Reuse the
 smallest maintained tooling and reviewed standing authorization that meet
 the task's needs. Tie any additional security control to a verified requirement or threat.
-Do not introduce a new review or approval gate during development unless a
-verified threat requires it. Put optional infrastructure hardening in the backlog.
+Put optional infrastructure hardening in the backlog.
 Resume established blocker investigations when the evidence or available
-resolution changes. Continue independent product work while waiting.
+resolution changes.
 
 ## Engineering development autonomy
 
-Automate supported routine engineering work end to end. Collect and interpret
-artifact hashes, updater receipts, runtime captures, test results and remote
-Git state directly through maintained tools. Bind evidence to the exact
-artifact and operation, and distinguish planned, attempted, failed and
-verified outcomes. Codex shall independently make routine technical and implementation decisions within the approved requirements, architecture and task scope.
+The canonical routine-development autonomy and process-control policy is in
+[AGENTS.md](../../AGENTS.md), under “Permanent engineering autonomy and process
+control.” Follow it for development gates, blocker handling and documentation.
 
-Do not escalate ordinary software defects, implementation uncertainties, compilation failures or recoverable validation failures when they can be resolved through technical analysis and testing.
+For engineering evidence, use maintained tools to collect artifact hashes,
+updater receipts, runtime captures, test results and remote Git state. Bind
+evidence to the exact artifact and operation, and distinguish planned,
+attempted, failed and verified outcomes.
 
-Seek a decision only when genuinely required by an unresolved requirement conflict, a material scope change or an applicable reviewed operational prerequisite.
-
-When escalation is necessary, provide the exact issue, technical consequences, recommended solution and alternatives.
-
-Continue all independent engineering work while the decision remains pending.
-
-Routine software engineering activities shall proceed autonomously within the approved task scope, including:
-- Source and Git history review.
-- Architecture and implementation analysis.
-- Firmware development and compilation.
-- Host, component, integration and regression testing.
-- Artifact generation and verification.
-- Documentation and Jira synchronization.
-- Validated commits and pushes.
-- Engineering Portal development and diagnostics.
-These activities shall not depend on physical deployment readiness or unrelated operational approvals.
-For physical Engineering operations and protected services, reuse applicable reviewed procedures without redundant confirmation requests.
-When a technical prerequisite is unmet, actively implement or propose the necessary resolution and continue independent work.
+### Protected-operation safeguards
 
 Prefer persistent enrollment of the exact Engineering device and permitted
 operations with bounded, audited execution. Keep device and environment checks,
@@ -47,9 +30,6 @@ registered identities, credentials and keys, protected storage, persistent
 EventKeys, rollback, and data integrity. Production access, factory erase,
 credential replacement, reprovisioning, irreversible eFuse changes, and other
 destructive operations require separate authority. Release controls apply in full.
-
-Resolve ordinary technical failures using the established procedure, validate
-the correction, then continue.
 
 It reports the S3-only receipt status, distinguishes the paired Engineering
 observer, and describes the legacy and persistent bootstrap policies. 

@@ -22,19 +22,44 @@ For additional governing requirements, follow:
 
 ---
 
-## GS-117 Development Phase
+## Permanent engineering autonomy and process control
 
-Routine software development, source analysis, debugging, implementation, firmware builds, host validation, regression testing and artifact verification shall proceed autonomously within the approved task scope without unnecessary authorization requests.
+Within approved task scope, routine engineering proceeds autonomously without
+additional administrative approval. This includes technical analysis and design;
+source implementation and debugging; firmware compilation and artifact
+generation; host, component, integration and regression testing; failure
+investigation and correction; documentation; engineering tooling; and validated
+Git delivery.
 
-Codex shall independently analyze technical evidence, make implementation decisions, resolve software defects and continue toward the approved acceptance criteria.
+Do not independently add routine development approval gates, repeated
+confirmations, administrative review workflows, duplicate authorization
+frameworks, manual development activation, unnecessary eligibility conditions
+or stop-work rules for ordinary recoverable problems. Do not introduce these
+requirements through source code, scripts, configuration, documentation, Jira
+comments, tests or handoffs.
 
-Physical deployment readiness shall not be a prerequisite for independent software development.
+Any proposed additional control must identify a specific verified requirement,
+threat or technical risk; the operation it applies to; why existing controls
+are insufficient; its development and product impact; and the simplest viable
+control and alternatives. Speculative concerns and optional infrastructure
+remain advisory.
 
-Use existing reviewed procedures for physical operations. Preserve applicable hardware-safety, authentication, storage-integrity, recovery and authorization requirements.
+Apply Section 2's blocker classifications. Limit evidenced prerequisites to the
+operation they prevent, report noncritical limitations as advisory, correct and
+validate recoverable failures, and continue independent work. For a mandatory
+prerequisite, state its exact impact, recommended resolution and alternatives.
+Preserve applicable product-security, hardware-safety, data-integrity, recovery,
+operational authorization and commercial acceptance requirements.
 
-When an operation cannot proceed, identify the exact failed prerequisite, explain the risk, recommend a resolution and provide available alternatives.
-
-Do not block the entire development task because an individual operation remains unavailable. Continue all independent engineering work.
+Distinguish historical evidence, current approved requirements, proposals,
+advisory warnings and mandatory prerequisites. Do not turn historical
+limitations, individual test conditions or temporary operational decisions
+into permanent repository-wide requirements. This is the
+canonical current process policy; new or updated policy documents should
+reference it and retain historical records as evidence. Prioritize
+implementation, reliability, defect correction and acceptance evidence. Do not
+start authorization redesigns, documentation audits or infrastructure projects
+without a verified requirement and appropriate scope decision.
 
 ## 2. Mandatory Execution Priority
 
@@ -237,13 +262,9 @@ Ghar Sajag is currently in the Engineering development phase, preparing for Rele
 
 
 ### Engineering development and standing authorization
-Routine software development within the approved task scope does not require additional per-step authorization.
-Codex shall autonomously perform source analysis, implementation, debugging, compilation, host tests, regression 
-testing, artifact verification, documentation and validated Git delivery.
-Reuse existing reviewed standing authorization for registered Engineering operations within its valid scope.
-Do not repeatedly request confirmation for an operation already covered by applicable authorization.
-Do not introduce additional approval frameworks without a verified engineering, security or safety requirement.
-Where a specific operation requires additional review or a decision, explain the exact requirement, consequences and available alternatives. Continue all independent development work.
+Routine work follows the permanent autonomy and process-control policy in
+Section 1. Reuse existing reviewed standing authorization for registered
+Engineering operations within its valid scope.
 
 ### Security expectations
 
@@ -262,8 +283,6 @@ Preserve:
 
 Do not weaken authentic security controls merely to obtain a PASS or accelerate deployment.
 
-Do not treat normal Engineering development, source changes or legitimate configuration renewal as a reason to create recurring manual approval obstacles.
-
 ### Continuous operation
 
 Registered devices should recover automatically from ordinary network interruptions and configuration renewal.
@@ -271,8 +290,6 @@ Registered devices should recover automatically from ordinary network interrupti
 A normal configuration timer must not permanently disable legitimate monitoring or CloudSync.
 
 Design authenticated renewal, retry and recovery behavior to support dependable 24/7 operation.
-
-Avoid introducing unnecessary recurring approvals, short-lived operational permissions or redundant safety frameworks.
 
 ---
 
