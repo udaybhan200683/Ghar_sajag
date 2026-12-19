@@ -783,3 +783,16 @@ reset, erase, event state, or authorization was changed. Preserve all 15
 findings, F01/F09 P0/P1 priority, Candidate C/Phase 3 deferrals, flexible
 72-hour-preferred/48-hour-acceptable storage target, and TC-001/Phase 2/4
 acceptance unchanged.
+
+### F01/F09 transition review after #12572
+
+The existing `fd06-v5-fence` host fixture migrates a healthy snapshot via the
+normal replay-fence writer. Therefore compatibility must hold during ordinary
+operation of an intermediate image while an older rollback reader remains
+eligible, including interrupted transactions. Simply delaying v5 publication
+would also leave the legacy generation defect to address. The recovery
+investigation records the required transition invariants and qualification
+coverage. The existing two Engineering images and 28/28 host comparison do
+not establish a signed transition pair. No new writer mode or activation is
+qualified. F01 remains dependent on independently reviewed reset-safe observer
+access and sanitized live evidence. Existing findings and priorities remain.

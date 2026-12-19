@@ -676,3 +676,49 @@ authorization-approved identifiers or aggregates/digests: never keys, raw
 authenticated markers, credentials, or event payloads. Until that evidence and
 the signed rollback pair are available, F01 remains evidence-blocked and
 installation is not qualified.
+
+### F01/F09 follow-up — transition qualification scope after Jira #12572
+
+Source review at local `ecd49efc8cf89a2a24d80785fb018dbc53f25c2e`
+confirmed that the last change to the outbox implementation remains `3da1f5b`.
+The local documentation commit is one ahead of the verified starting remote
+`a82e818ce974c2d0c0b4c866cb258038f29f8592`.
+
+The reader-before-writer requirement applies to ordinary operation as well
+as installation. `DurableEventOutbox::publish_replay_fence_diagnostic` can
+migrate a healthy legacy completion snapshot during a normal fence update.
+The existing `fd06-v5-fence` fixture expressly exercises that maintained writer.
+The 28/28 compatible-reader comparison and Phase 2 rejection already cover the
+resulting persisted format. Consequently, merely installing the reference
+image first cannot establish compatibility with a Phase 2 rollback image.
+
+A transition design must demonstrate the following conditions before use:
+
+- While an older reader remains an eligible rollback image, all persisted
+  states reachable by ordinary operation or interrupted updates must remain
+  readable by it, with exact durable obligations and retirement protection.
+- Any intermediate reader must support both formats, have correct first-event
+  recovery, and maintain the legacy format and its lifecycle invariants until
+  the compatible signed rollback pair is established. Suppressing v5 alone
+  would leave the reproduced legacy generation inconsistency unresolved.
+- Qualification must cover normal fence advancement, completion updates,
+  interruption and rollback at each transition boundary, with exact pending
+  and completed inventory, authenticated state and byte preservation on
+  rejection. Both signed images must also meet GS-D029 and GS-D033.
+
+No qualified intermediate image or approved transition contract is established
+by the two existing Engineering artifacts. A new writer mode is not selected
+here because its lifecycle semantics and supported rollback contract require
+joint qualification. No source change or new runtime-test result is claimed;
+existing covered compatibility results remain applicable.
+
+The protected observer review is a separate prerequisite. The recorded
+`development_reviewed_procedure_changed` failure and missing reset-safe opening
+proof remain unresolved. The existing review packet requires independent
+review outside the implementation agent's write authority. A new review must
+compare the current procedure and tools against the actual approved version,
+verify preservation of admission and reset-safety checks, and provide an
+independently issued disposition. The historical review baseline alone does
+not identify the exact currently rejected fingerprint. No approval, scope
+change, hardware access or new live recovery evidence occurred. F01 remains
+open pending the sanitized evidence listed above.
