@@ -10,14 +10,6 @@ Our immediate development priority is completing **TC-001: physical end-to-end e
 
 Prioritize working product use cases and functional validation over infrastructure expansion, enterprise-scale frameworks, repetitive readiness audits or documentation-only progress.
 
-Use the minimum engineering complexity needed to deliver and verify the active
-product requirement. Keep routine Engineering work on the existing reviewed
-standing authorization paths. Before adding a security control, identify the
-verified requirement or threat, its scope, and the applicable review and
-approval. Record nonessential infrastructure improvements in the backlog.
-Recheck an established blocker when new evidence or an available resolution
-could change it, and continue independent product work in the meantime.
-
 Implement commercially appropriate solutions that are reliable, maintainable, extensible and usable.
 
 The system is intended for continuous 24/7 elder monitoring while powered. Ordinary configuration expiry, network interruptions or session renewal must not repeatedly interrupt legitimate monitoring or CloudSync operation.
@@ -30,6 +22,20 @@ For additional governing requirements, follow:
 
 ---
 
+## GS-117 Development Phase
+
+Routine software development, source analysis, debugging, implementation, firmware builds, host validation, regression testing and artifact verification shall proceed autonomously within the approved task scope without unnecessary authorization requests.
+
+Codex shall independently analyze technical evidence, make implementation decisions, resolve software defects and continue toward the approved acceptance criteria.
+
+Physical deployment readiness shall not be a prerequisite for independent software development.
+
+Use existing reviewed procedures for physical operations. Preserve applicable hardware-safety, authentication, storage-integrity, recovery and authorization requirements.
+
+When an operation cannot proceed, identify the exact failed prerequisite, explain the risk, recommend a resolution and provide available alternatives.
+
+Do not block the entire development task because an individual operation remains unavailable. Continue all independent engineering work.
+
 ## 2. Mandatory Execution Priority
 
 1. Finish the highest-priority approved Jira task before beginning another implementation.
@@ -41,12 +47,6 @@ For additional governing requirements, follow:
 7. Include minor related improvements only when low-risk and non-disruptive.
 
 ### Implementation continuity — critical
-
-**Automate routine engineering execution and verification.** Retrieve and
-interpret machine-verifiable evidence directly, including artifact identities,
-updater receipts, test results and remote HEAD. Use maintained tools and valid
-standing authority. Escalate only required owner decisions, physical actions
-or authorization. Keep independently required authorization and safety checks.
 
 **An incomplete implementation, missing integration, failing test or ordinary software defect is engineering work to perform, not automatically a reason to stop.**
 
@@ -64,9 +64,16 @@ Do not replace implementation with repeated analysis, documentation updates or J
 
 Do not stop merely because an implementation is incomplete, a recoverable software defect exists, or legitimate source-review fingerprints require updating after validated source changes.
 
-A genuine blocker must be supported by specific evidence, such as an unavailable essential resource, an unresolved authoritative requirement conflict, a hardware-safety concern, a failed technical authorization check or another condition that actually prevents safe execution.
+Classify engineering issues as follows:
 
-Never bypass a genuine safety or security failure to continue work.
+- ADVISORY: Report the warning and continue development.
+- RECOVERABLE_DEFECT: Diagnose, implement the correction, validate and continue.
+- DECISION_REQUIRED: Explain the issue, consequences, recommended solution and available alternatives. Continue independent work.
+- MANDATORY_CHECK_FAILED: Resolve the failed prerequisite before the affected operation and continue all unaffected engineering activities.
+
+A blocker must be supported by specific evidence and limited to the operation it actually prevents.
+
+Do not repeatedly report an unchanged blocker without attempting an available engineering resolution.
 
 ---
 
@@ -110,7 +117,7 @@ Before planning, designing, coding, reviewing or resuming substantial work:
 3. Read this `AGENTS.md` and applicable nested repository instructions.
 4. Read relevant canonical requirements, architecture, decisions, release contracts and engineering principles.
 5. Read `docs/product/R1_WORK_STATE.md`.
-6. Read the owning Jira description, latest comments, dependencies and acceptance criteria.
+6. Read the owning Jira description, latest comments, dependencies and acceptance criteria. If Jira is unreachable, proceed using repository evidence and note the limitation; do not stop."
 7. Read the latest feature pause/resume handoff.
 8. Inspect the actual relevant source code, Git history, tests and existing implementation evidence.
 9. Reconcile any contradictions between Jira, documentation, code and actual validation results.
@@ -168,11 +175,6 @@ Respect explicit instructions not to update Jira.
 Follow this workflow:
 
 **Check priority → Read Jira/docs/Git/source → Reconcile → Design/document as necessary → Confirm start → Implement → Validate → Update documentation → Commit → Push/verify remote → Update Jira → Close if fully accepted → Report next priority.**
-
-Firmware Definition of Done includes Engineering diagnostic coverage. Design
-and test the critical success, rejection and recovery paths against the
-diagnostic and resource requirements in
-[`ENGINEERING_PRINCIPLES.md`](docs/product/ENGINEERING_PRINCIPLES.md).
 
 ### Implementation rules
 
@@ -233,25 +235,15 @@ A failed test is a reason to diagnose and correct affected code, not automatical
 
 Ghar Sajag is currently in the Engineering development phase, preparing for Release R1.
 
-### Standing Engineering authorization
 
-The owner has granted standing authorization for routine registered TEST_ONLY Engineering operations within the existing approved scope, including supported application-only firmware updates.
-
-Proceed under valid reviewed standing authority without a fresh owner
-confirmation on each operation. Use the existing operation-specific checks
-and continue independent work when one operation is blocked. Software
-development, validation and delivery follow normal task authorization.
-Hardware access and use of protected signing services require explicit
-coverage by the applicable reviewed scope. Persistent, revocable scope is
-preferred for routine registered Engineering operations where supported.
-Changes to protected authorization mechanisms require independent review
-and explicit adult-owner authorization.
-
-Do not repeatedly request owner approval for routine authorized Engineering operations.
-
-However, standing approval does not override required operating-system permissions, device identity checks, protected-flash safeguards, authentication, hardware-safety conditions or established recovery contracts.
-
-Reuse the existing authorization mechanisms. Do not introduce additional authorization frameworks or recurring manual approval workflows without a verified requirement.
+### Engineering development and standing authorization
+Routine software development within the approved task scope does not require additional per-step authorization.
+Codex shall autonomously perform source analysis, implementation, debugging, compilation, host tests, regression 
+testing, artifact verification, documentation and validated Git delivery.
+Reuse existing reviewed standing authorization for registered Engineering operations within its valid scope.
+Do not repeatedly request confirmation for an operation already covered by applicable authorization.
+Do not introduce additional approval frameworks without a verified engineering, security or safety requirement.
+Where a specific operation requires additional review or a decision, explain the exact requirement, consequences and available alternatives. Continue all independent development work.
 
 ### Security expectations
 
@@ -302,11 +294,6 @@ When operating from the repository root, invoke the script using its repository-
 
 ### Required partition contract
 
-The physical Hub uses:
-
-- `gs_outbox`: 4 MiB
-- `gs_state`: 256 KiB
-- Two 4 MiB OTA application slots
 
 Never build deployable S3 firmware using the default `gs_journal` partition layout.
 
@@ -330,15 +317,15 @@ Preserve:
 - Outbox and state partitions
 - Device registration
 - Credentials
-- Existing OTA selector and recovery guarantees
+Distinguish normal application-update behaviour, including boot-slot activation, from direct modification of protected OTA selector metadata.
 
-Do not rewrite or erase protected regions.
+Evaluate each operation against its applicable reviewed update procedure and recovery contract.
 
-The firmware writer must verify the current authorized session and compatible target before initiating a write.
+If the existing updater conflicts with a documented restriction, identify the exact conflict and propose a compatible resolution rather than repeatedly reporting the same blocker.
 
-A session ID alone must not be treated as proof of live lock ownership.
+Firmware compilation, artifact generation and software compatibility testing must continue independently of unresolved physical deployment prerequisites.
 
-Maintain the existing trusted hardware lock, audit and authorized update-session contracts.
+Preserve existing recovery guarantees, device identity, persistent events and protected storage.
 
 If updater integration is incomplete, implement and validate it rather than repeatedly documenting the same missing connection.
 
@@ -406,10 +393,11 @@ Implementation decisions must consider:
 - Recovery from normal operational interruptions
 - Compatibility and future extensibility
 - Commercially proven design practices
+-24x7 contionus operation with automatic fault recovery.
 
-Prioritize functional product value, not engineering sophistication for its own sake.
+Prioritize functional product value, not engineering support infrastusture .
 
-Do not introduce enterprise-scale observability, operational frameworks, elaborate authorization systems, generalized test harnesses or unrelated infrastructure unless required for actual product acceptance.
+Do not introduce enterprise-scale observability, operational frameworks, authorization systems, generalized test harnesses or unrelated infrastructure unless required for actual product acceptance.
 
 Future infrastructure improvements may be planned and recorded separately without interrupting the highest-priority task.
 
@@ -424,8 +412,6 @@ Follow the canonical document precedence defined in the repository.
 Never invent missing product requirements or backend security contracts.
 
 Do not create competing master requirement documents.
-
-**Stop only when authoritative product requirements genuinely conflict and resolving the conflict would change approved product behavior.**
 
 Do not classify these as requirement conflicts:
 
@@ -443,7 +429,6 @@ Record significant new requirements, architectural decisions, risks and limitati
 
 Distinguish approved decisions from proposals.
 
-Seek owner approval when an actual product-scope, priority or acceptance-criteria change is required.
 
 ---
 
