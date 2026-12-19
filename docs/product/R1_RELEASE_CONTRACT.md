@@ -315,8 +315,12 @@ Status: APPROVED TARGET; limited network-only source extension implemented and
 offline-tested. Standing activation and full three-mode architecture NOT_QUALIFIED. Existing DTP-010 evidence
 qualifies earlier TEST_ONLY/production isolation only; it does not establish this
 new standing authority or current running-image proof. No commercial gate waived.
-GS-117 remains priority; stop on unverified current build provenance rather than
-manufacture eligible authority. See existing GS-179 and GS-117 handoffs.
+Unverified source, build or image provenance blocks only operations and
+qualification claims that depend on that artifact. Continue independent source
+implementation, firmware compilation, host validation, artifact generation
+and software compatibility checks. A generated artifact does not itself
+establish authority to install or activate it. Physical updates and release
+qualification remain subject to their applicable reviewed procedures.
 
 ## Automatic mode evidence at startup — GS-D034
 

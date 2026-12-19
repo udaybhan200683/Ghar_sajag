@@ -31,17 +31,19 @@ revoked grant, concurrent access, forged or replayed role claim, out-of-range
 read, stale S3 capability and motion through the observation path. Also
 verify that consecutive valid standing operations require no new owner
 confirmation and that app-only updates and motion retain their existing gates.
-Implementation, validation and activation require the protected-change review
-and adult-owner authorization specified in AGENTS.md and Engineering Principles.
+This prior review gate is superseded for implementation and host validation only
+within the exact scope of Jira #12550. See the clarification below; activation
+conditions remain as recorded in the dated disposition.
 
 ### Development execution clarification — 2026-12-19
 
-Software implementation and host validation of Engineering observation
-functionality shall proceed autonomously within the approved task scope.
-Live physical admission readiness shall not block software development,
-debugging, builds or regression testing. Reuse existing reviewed operational
-procedures without redundant confirmation requests. Resolve specific unmet
-prerequisites while continuing independent development work.
+Implementation and host validation of the S3-only passive-observation workflow
+within the exact scope reviewed in GS-117 comment #12550 may proceed
+autonomously without repeated development approval. Live activation and physical
+observation remain subject to the applicable reviewed operational prerequisites.
+Continue independent software implementation, debugging, builds, regression
+testing and artifact verification while resolving outstanding physical-operation
+dependencies.
 
 ### Confirmed observer tooling defects
 

@@ -123,8 +123,9 @@ agent, exact operation and device coverage, reviewed current procedure,
 bounded capture, reset-risk acceptance and adult supervision, shared exclusion,
 revocation and auditable outcomes. Preserve the one-use path and all existing
 operation boundaries. A prior paired approval cannot authorize this operation.
-Review issuance provenance and activation through the existing architecture
-before implementing any protected change. An independently authenticated owner
+For the current implementation and activation boundary, see the exact-scope
+clarification in GS117_STANDING_ADMISSION_REVIEW.md; the #12550 activation
+conditions remain applicable. An independently authenticated owner
 issuer for the exceptional legacy path is an alternative only if the owner
 selects it and the applicable review confirms its trust boundary. No protected
 design has been implemented or activated.
