@@ -38,6 +38,7 @@ constexpr std::size_t kLifecycleBytes = kLifecycleBodyBytes + 32;
 constexpr std::size_t kSnapshotHeaderBytes = kLifecycleBodyBytes + 40;
 constexpr std::size_t kReplayFenceBodyBytes = 120;
 constexpr std::size_t kReplayFenceSnapshotHeaderBytes = kReplayFenceBodyBytes + 40;
+constexpr std::size_t kIndependentCompletionHeaderBytes = kReplayFenceSnapshotHeaderBytes + 8;
 constexpr std::size_t kLifecycleMaximumBytes = 8192;
 constexpr std::size_t kBodyHeaderBytes = 240;
 constexpr std::size_t kIndexBlockEntries = 256;
@@ -490,7 +491,8 @@ bool DurableEventOutbox::encode_completion_publication(std::uint64_t ordinal,
     marker[4] = snapshot ? 2 : kFormatVersion;
     put_u64(marker.data() + 8, ordinal);
     std::copy_n(frame_digest, 32, marker.begin() + 16);
-    if (snapshot) put_u64(marker.data() + 48, body_manifest_ ? completion_generation_ : lifecycle_generation_);
+    if (snapshot) put_u64(marker.data() + 48, (body_manifest_ || independent_completion_generation_)
+        ? completion_generation_ : lifecycle_generation_);
     security::Bytes authenticated(marker.begin(), marker.begin() + body_bytes);
     security::Key32 mac{};
     const bool okay = crypto_.hmac_sha256(completion_publication_key_, authenticated, mac);
@@ -503,13 +505,44 @@ bool DurableEventOutbox::encode_completion_publication(std::uint64_t ordinal,
 
 bool DurableEventOutbox::decode_completion_publication(const security::Bytes& marker,
         std::uint64_t& ordinal, std::uint8_t frame_digest[32]) {
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    bool marker_authenticated = false;
+    std::uint64_t authenticated_generation = 0;
+    std::uint64_t authenticated_ordinal = 0;
+#define GS_COMPLETION_REJECT(reason) do { \
+    ESP_LOGE("gs_outbox", "GS117_DEV_COMPLETION_PUBLICATION_REJECT reason=" reason \
+        " bytes=%u snapshot_expected=%u body_manifest=%u authenticated=%u" \
+        " lifecycle_generation=%llu completion_generation=%llu marker_generation=%llu marker_ordinal=%llu", \
+        static_cast<unsigned>(marker.size()), \
+        static_cast<unsigned>(body_manifest_ || !completion_snapshot_.empty()), \
+        static_cast<unsigned>(body_manifest_), static_cast<unsigned>(marker_authenticated), \
+        static_cast<unsigned long long>(lifecycle_generation_), \
+        static_cast<unsigned long long>(completion_generation_), \
+        static_cast<unsigned long long>(authenticated_generation), \
+        static_cast<unsigned long long>(authenticated_ordinal)); \
+    return false; \
+} while (false)
+#elif !defined(ESP_PLATFORM)
+    host_completion_publication_rejection_ = nullptr;
+#define GS_COMPLETION_REJECT(reason) do { host_completion_publication_rejection_ = reason; return false; } while (false)
+#else
+#define GS_COMPLETION_REJECT(reason) return false
+#endif
+    if (!key_valid_) GS_COMPLETION_REJECT("KEY_UNAVAILABLE");
+    if (frame_digest == nullptr) GS_COMPLETION_REJECT("OUTPUT_INVALID");
+    if (marker.size() != kPublicationBytes && marker.size() != kPublicationBytes + 8)
+        GS_COMPLETION_REJECT("SIZE_INVALID");
     const bool snapshot = marker.size() == kPublicationBytes + 8 && marker[4] == 2;
     const auto body_bytes = kPublicationBodyBytes + (snapshot ? 8 : 0);
-    if (!key_valid_ || (!snapshot && marker.size() != kPublicationBytes) || frame_digest == nullptr ||
-        !std::equal(std::begin(kCompletionPublicationMagic),
-                    std::end(kCompletionPublicationMagic), marker.begin()) ||
-        (!snapshot && marker[4] != kFormatVersion) || marker[5] != 0 || marker[6] != 0 || marker[7] != 0 ||
-        snapshot != (body_manifest_ || !completion_snapshot_.empty())) return false;
+    if (!std::equal(std::begin(kCompletionPublicationMagic),
+                    std::end(kCompletionPublicationMagic), marker.begin()))
+        GS_COMPLETION_REJECT("MAGIC_INVALID");
+    if ((!snapshot && (marker.size() != kPublicationBytes || marker[4] != kFormatVersion)))
+        GS_COMPLETION_REJECT("VERSION_INVALID");
+    if (marker[5] != 0 || marker[6] != 0 || marker[7] != 0)
+        GS_COMPLETION_REJECT("RESERVED_INVALID");
+    if (snapshot != (body_manifest_ || !completion_snapshot_.empty()))
+        GS_COMPLETION_REJECT("SNAPSHOT_FORMAT_MISMATCH");
     security::Bytes authenticated(marker.begin(), marker.begin() + body_bytes);
     security::Key32 expected{};
     const bool okay = crypto_.hmac_sha256(completion_publication_key_, authenticated, expected);
@@ -517,20 +550,32 @@ bool DurableEventOutbox::decode_completion_publication(const security::Bytes& ma
     const bool valid = okay && crypto_.constant_time_equal(expected.data(),
         marker.data() + body_bytes, expected.size());
     crypto_.secure_zero(expected.data(), expected.size());
-    if (!valid) return false;
+    if (!okay) GS_COMPLETION_REJECT("HMAC_COMPUTE_FAILED");
+    if (!valid) GS_COMPLETION_REJECT("HMAC_MISMATCH");
     ordinal = get_u64(marker.data() + 8);
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    marker_authenticated = true;
+    authenticated_ordinal = ordinal;
+    authenticated_generation = snapshot ? get_u64(marker.data() + 48) : 0;
+#endif
     if (snapshot) {
         const auto generation = get_u64(marker.data() + 48);
         // The empty head is published in the pending generation; the finalized
         // root advances once. Later receipt heads bind the finalized generation.
-        if (body_manifest_ && generation != completion_generation_) return false;
-        if (generation == 0 || (!body_manifest_ && generation != lifecycle_generation_ &&
+        if (body_manifest_ && generation != completion_generation_)
+            GS_COMPLETION_REJECT("BODY_COMPLETION_GENERATION_MISMATCH");
+        if (independent_completion_generation_ && generation != completion_generation_)
+            GS_COMPLETION_REJECT("COMPLETION_GENERATION_MISMATCH");
+        if (generation == 0 || (!body_manifest_ && !independent_completion_generation_ && generation != lifecycle_generation_ &&
             !(ordinal == 0 && generation < lifecycle_generation_ &&
-              lifecycle_generation_ - generation == 1))) return false;
+              lifecycle_generation_ - generation == 1)))
+            GS_COMPLETION_REJECT("LIFECYCLE_GENERATION_MISMATCH");
     }
     if (ordinal == 0 && std::any_of(marker.begin() + 16, marker.begin() + 48,
-                                   [](std::uint8_t b) { return b != 0; })) return false;
+                                   [](std::uint8_t b) { return b != 0; }))
+        GS_COMPLETION_REJECT("ZERO_ORDINAL_DIGEST_INVALID");
     std::copy_n(marker.data() + 16, 32, frame_digest);
+#undef GS_COMPLETION_REJECT
     return true;
 }
 
@@ -542,19 +587,23 @@ bool DurableEventOutbox::encode_lifecycle_root(
         security::Bytes& marker) {
     const bool snapshot = !reset_pending && (body_manifest_ || !completion_snapshot_.empty());
     const bool replay_fence = replay_fence_epoch_ != 0;
+    const bool independent = snapshot && !body_manifest_ && independent_completion_generation_;
+    if (independent && (!replay_fence || completion_generation_ == 0 ||
+                        completion_generation_ > generation)) return false;
     if (!key_valid_ || generation == 0 || (!snapshot && retired_through == 0 && !replay_fence) ||
         checkpoint_boundary < retired_through || report_generation == 0 ||
         publication_ordinal < retired_through || publication_digest == nullptr ||
         std::all_of(report_digest.begin(), report_digest.end(),
                     [](std::uint8_t b) { return b == 0; })) return false;
-    const auto header_bytes = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : replay_fence
+    const auto header_bytes = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : independent
+        ? kIndependentCompletionHeaderBytes : replay_fence
         ? (snapshot ? kReplayFenceSnapshotHeaderBytes : kReplayFenceBodyBytes)
         : (snapshot ? kSnapshotHeaderBytes : kLifecycleBodyBytes);
     const auto body_bytes = snapshot ? header_bytes + completion_snapshot_.size() : header_bytes;
     if (body_bytes + 32 > kLifecycleMaximumBytes) return false;
     marker.assign(body_bytes + 32, 0);
     std::copy_n(kLifecycleMagic, 4, marker.begin());
-    marker[4] = body_manifest_ ? 4 : replay_fence ? 3 : (snapshot ? 2 : kFormatVersion);
+    marker[4] = body_manifest_ ? 4 : independent ? 5 : replay_fence ? 3 : (snapshot ? 2 : kFormatVersion);
     marker[5] = reset_pending ? 1 : 0;
     marker[6] = snapshot && completion_reset_pending_ ? 1 : 0;
     put_u64(marker.data() + 8, generation);
@@ -569,7 +618,8 @@ bool DurableEventOutbox::encode_lifecycle_root(
         marker[116] = replay_fence_bank_;
     }
     if (snapshot) {
-        const auto snapshot_offset = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : replay_fence ? kReplayFenceSnapshotHeaderBytes
+        const auto snapshot_offset = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : independent
+            ? kIndependentCompletionHeaderBytes : replay_fence ? kReplayFenceSnapshotHeaderBytes
                                                    : kSnapshotHeaderBytes;
         const auto binding_offset = (replay_fence || body_manifest_) ? 128U : 120U;
         const auto boundary_offset = (replay_fence || body_manifest_) ? 120U : 112U;
@@ -578,6 +628,7 @@ bool DurableEventOutbox::encode_lifecycle_root(
                   marker.begin() + binding_offset);
         std::copy(completion_snapshot_.begin(), completion_snapshot_.end(),
                   marker.begin() + snapshot_offset);
+        if (independent) put_u64(marker.data() + 160, completion_generation_);
     }
     if (body_manifest_) {
         marker[160] = body_bank_;
@@ -614,11 +665,13 @@ bool DurableEventOutbox::decode_lifecycle_root(
     if (marker.size() < kLifecycleBytes || marker.size() > kLifecycleMaximumBytes)
         return false;
     const bool body = marker[4] == 4;
+    const bool independent = marker[4] == 5;
+    if (independent && marker.size() < kIndependentCompletionHeaderBytes + 33) return false;
     const auto body_header = kBodyHeaderBytes + limits_.segment_count * 4U;
     if (body && (limits_.segment_count > kMaximumBodySegments ||
                  marker.size() < body_header + 32)) return false;
-    const bool replay_fence = body || (marker.size() >= kReplayFenceBodyBytes + 32 && marker[4] == 3);
-    const bool snapshot = body || (marker.size() >= kSnapshotHeaderBytes + 33 && marker[4] == 2) ||
+    const bool replay_fence = body || independent || (marker.size() >= kReplayFenceBodyBytes + 32 && marker[4] == 3);
+    const bool snapshot = body || independent || (marker.size() >= kSnapshotHeaderBytes + 33 && marker[4] == 2) ||
         (replay_fence && marker.size() >= kReplayFenceSnapshotHeaderBytes + 33);
     const auto body_bytes = marker.size() - 32;
     if (!key_valid_ || publication_digest == nullptr ||
@@ -650,6 +703,12 @@ bool DurableEventOutbox::decode_lifecycle_root(
         (replay_fence_epoch_ != 0 && replay_fence_bank_ >= 3) ||
         marker[117] != 0 || marker[118] != 0 || marker[119] != 0)) return false;
     body_manifest_ = body;
+    independent_completion_generation_ = independent;
+    if (independent) {
+        completion_generation_ = get_u64(marker.data() + 160);
+        if (completion_generation_ == 0 || completion_generation_ > generation ||
+            (marker[6] == 1 && completion_generation_ != generation)) return false;
+    }
     if (body) {
         body_bank_ = marker[160];
         body_boundary_ = get_u64(marker.data() + 168);
@@ -674,7 +733,7 @@ bool DurableEventOutbox::decode_lifecycle_root(
     completion_snapshot_boundary_ = 0;
     completion_reset_pending_ = false;
     if (snapshot) {
-        const auto snapshot_offset = body ? body_header : replay_fence
+        const auto snapshot_offset = body ? body_header : independent ? kIndependentCompletionHeaderBytes : replay_fence
             ? kReplayFenceSnapshotHeaderBytes : kSnapshotHeaderBytes;
         const auto binding_offset = replay_fence ? 128U : 120U;
         const auto boundary_offset = replay_fence ? 120U : 112U;
@@ -776,7 +835,8 @@ bool DurableEventOutbox::decode_record(std::uint16_t segment, std::uint32_t offs
                                        std::uint64_t expected_ordinal,
                                        IndexEntry* index_entry, std::string& key,
                                        security::Bytes& payload,
-                                       std::uint8_t frame_digest[32]) {
+                                       std::uint8_t frame_digest[32],
+                                       security::Bytes* verified_frame) {
     if (frame_bytes < kMinimumFrameBytes) return false;
     security::Bytes frame(frame_bytes);
     std::size_t actual = 0;
@@ -836,6 +896,7 @@ bool DurableEventOutbox::decode_record(std::uint16_t segment, std::uint32_t offs
         index_entry->segment = segment;
     }
     crypto_.secure_zero(record_digest.data(), record_digest.size());
+    if (verified_frame != nullptr) *verified_frame = std::move(frame);
     return true;
 }
 
@@ -961,6 +1022,7 @@ bool DurableEventOutbox::repair_historical_overlap(const HistoricalOverlapProof&
     completion_snapshot_binding_=verified.completed_binding;
     completion_snapshot_boundary_=verified.event_head;
     completion_reset_pending_=true;
+    if (independent_completion_generation_) completion_generation_ = lifecycle_generation_ + 1U;
     security::Bytes next;
     if (!encode_lifecycle_root(lifecycle_generation_+1U,retired_through_,
             verified.checkpoint_boundary,lifecycle_report_generation_,lifecycle_report_digest_,
@@ -985,6 +1047,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
 #ifndef ESP_PLATFORM
     host_overlap_projection_ = {};
+    host_completion_publication_rejection_ = nullptr;
     HostOverlapProjection projection_candidate;
 #endif
     security::Key32 source_binding{}, scanned_body_binding{};
@@ -1021,6 +1084,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     };
     if (compacting_) return OutboxRecovery::StorageFailure;
     body_manifest_ = false;
+    independent_completion_generation_ = false;
     body_bank_ = 0;
     body_boundary_ = body_records_ = snapshot_records_ = completion_generation_ = 0;
     body_binding_.fill(0);
@@ -1119,6 +1183,33 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     if (lifecycle_reset_pending_ && !complete_pending_reclaim())
         return fail(OutboxRecovery::StorageFailure);
 
+    // The selected completion head depends on the authenticated lifecycle
+    // root, not on the event scan. Reject an invalid head before spending
+    // potentially minutes opening and authenticating event frames. A pending
+    // completion reset is different: its transaction replaces the head after
+    // validating the event snapshot, so defer that read until it finishes.
+    security::Bytes completion_publication;
+    bool completion_publication_found = false;
+    std::uint64_t completion_publication_ordinal = 0;
+    std::uint8_t completion_publication_digest[32]{};
+    const bool completion_head_read_early = !completion_reset_pending_;
+    if (completion_head_read_early) {
+        if (!storage_.read_completion_publication(completion_publication,
+                                                   completion_publication_found))
+            return fail(OutboxRecovery::StorageFailure);
+        if ((!completion_snapshot_.empty() && !completion_publication_found) ||
+            (completion_publication_found && !decode_completion_publication(
+                completion_publication, completion_publication_ordinal,
+                completion_publication_digest)))
+            return integrity_failure(__LINE__);
+    }
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    ESP_LOGI("gs_outbox", "GS117_DEV_NATIVE_STAGE stage=completion_head_preflight early=%u found=%u reset_pending=%u",
+        static_cast<unsigned>(completion_head_read_early),
+        static_cast<unsigned>(completion_publication_found),
+        static_cast<unsigned>(completion_reset_pending_));
+#endif
+
     std::int32_t last_existing = -1;
     bool gap = false;
     std::uint64_t physical_file_bytes = 0;
@@ -1202,9 +1293,11 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
             IndexEntry entry;
             std::string key;
             security::Bytes payload;
+            security::Bytes verified_frame;
             std::uint8_t frame_digest[32]{};
             if (!decode_record(physical_segment(segment), offset, frame_size, expected_ordinal,
-                               &entry, key, payload, frame_digest))
+                               &entry, key, payload, frame_digest,
+                               in_manifest ? &verified_frame : nullptr))
                 return integrity_failure(__LINE__);
             if (proof && (!bind_source(3, frame_digest, sizeof(frame_digest)) ||
                 !fold_snapshot_binding(scanned_body_binding, expected_ordinal, key, payload))) {
@@ -1218,9 +1311,9 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
                 snapshot_anchor_seen = true;
             }
             if (in_manifest) {
-                security::Bytes frame(frame_size);
-                if (!storage_.read(physical_segment(segment), offset, frame.data(), frame.size(), actual) ||
-                    actual != frame.size() || !fold_body_binding(recovered_body_binding, segment, offset, frame))
+                // Bind the exact ciphertext already read and authenticated by decode_record.
+                // Avoid a second file read and allocation for every manifest record.
+                if (!fold_body_binding(recovered_body_binding, segment, offset, verified_frame))
                     return integrity_failure(__LINE__);
                 ++recovered_body_records;
             }
@@ -1349,9 +1442,8 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     if (completion_file_bytes > limits_.filesystem_workspace_bytes)
         return fail(OutboxRecovery::UnsupportedConfiguration);
     completion_bytes_ = completion_file_bytes;
-    security::Bytes completion_publication;
-    bool completion_publication_found = false;
-    if (!storage_.read_completion_publication(completion_publication,
+    if (!completion_head_read_early &&
+        !storage_.read_completion_publication(completion_publication,
                                                completion_publication_found))
         return fail(OutboxRecovery::StorageFailure);
     if (!publication_found && complete_records==1) {
@@ -1380,9 +1472,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     }
     if (!completion_snapshot_.empty() && !completion_publication_found)
         return integrity_failure(__LINE__);
-    std::uint64_t completion_publication_ordinal = 0;
-    std::uint8_t completion_publication_digest[32]{};
-    if (completion_publication_found && !decode_completion_publication(
+    if (!completion_head_read_early && completion_publication_found && !decode_completion_publication(
             completion_publication, completion_publication_ordinal,
             completion_publication_digest))
         return integrity_failure(__LINE__);
@@ -2030,6 +2120,26 @@ ReplayFencePublishResult DurableEventOutbox::publish_replay_fence_diagnostic(
     } else if (published_ordinal_ != 0) {
         return ReplayFencePublishResult::PublicationMissingForRecords;
     }
+    // Upgrade only a healthy legacy snapshot while the selected completion
+    // head still satisfies the old generation contract. The new binding and
+    // fence are selected together by one authenticated root publication.
+    if (!body_manifest_ && !completion_snapshot_.empty() && !independent_completion_generation_) {
+        security::Bytes head;
+        bool head_found = false;
+        std::uint64_t head_ordinal = 0;
+        std::uint8_t head_digest[32]{};
+        const bool valid_head = !completion_reset_pending_ &&
+            storage_.read_completion_publication(head, head_found) && head_found &&
+            decode_completion_publication(head, head_ordinal, head_digest) &&
+            head_ordinal == published_completion_ordinal_;
+        crypto_.secure_zero(head_digest, sizeof(head_digest));
+        if (!valid_head) {
+            faulted_ = true;
+            return ReplayFencePublishResult::CompletionPublicationInvalid;
+        }
+        completion_generation_ = get_u64(head.data() + 48);
+        independent_completion_generation_ = true;
+    }
     replay_fence_epoch_ = storage_epoch;
     replay_fence_bank_ = reference.bank;
     security::Bytes root, observed;
@@ -2062,6 +2172,14 @@ ReplayFencePublishResult DurableEventOutbox::publish_replay_fence_diagnostic(
         faulted_ = true;
         return ReplayFencePublishResult::LifecycleRootReadbackMismatch;
     }
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    ESP_LOGI("gs_outbox", "GS117_DEV_NATIVE_LIFECYCLE_WRITE stage=replay_fence old_generation=%llu new_generation=%llu snapshot=%u body_manifest=%u checkpoint=%llu completion_head=%llu",
+        static_cast<unsigned long long>(lifecycle_generation_),
+        static_cast<unsigned long long>(lifecycle_generation_ + 1U),
+        static_cast<unsigned>(!completion_snapshot_.empty()),
+        static_cast<unsigned>(body_manifest_), static_cast<unsigned long long>(boundary),
+        static_cast<unsigned long long>(published_completion_ordinal_));
+#endif
     ++lifecycle_generation_;
     lifecycle_checkpoint_boundary_ = boundary;
     lifecycle_report_generation_ = reference.generation;
@@ -2093,6 +2211,7 @@ const char* replay_fence_publish_result_name(ReplayFencePublishResult result) {
         case ReplayFencePublishResult::LifecycleRootReadbackFailed: return "FENCE_ROOT_READBACK_FAILED";
         case ReplayFencePublishResult::LifecycleRootMissingAfterPublish: return "FENCE_ROOT_READBACK_MISSING";
         case ReplayFencePublishResult::LifecycleRootReadbackMismatch: return "FENCE_ROOT_READBACK_MISMATCH";
+        case ReplayFencePublishResult::CompletionPublicationInvalid: return "COMPLETION_PUBLICATION_INVALID";
     }
     return "UNKNOWN";
 }
@@ -2212,7 +2331,7 @@ bool DurableEventOutbox::complete_pending_completion_reclaim() {
     if (!completion_reset_pending_) return true;
     // The authenticated snapshot is already authoritative. A crash at any step
     // below restarts this same transaction before accepting further receipts.
-    if (body_manifest_) completion_generation_ = lifecycle_generation_;
+    if (body_manifest_ || independent_completion_generation_) completion_generation_ = lifecycle_generation_;
     std::uint8_t empty_digest[32]{};
     security::Bytes empty_head;
     if (!encode_completion_publication(0, empty_digest, empty_head) ||
@@ -2231,6 +2350,12 @@ bool DurableEventOutbox::complete_pending_completion_reclaim() {
         completion_reset_pending_ = true;
         return false;
     }
+#if defined(ESP_PLATFORM) && defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    ESP_LOGI("gs_outbox", "GS117_DEV_NATIVE_LIFECYCLE_WRITE stage=completion_reset_final old_generation=%llu new_generation=%llu body_manifest=%u completion_generation=%llu",
+        static_cast<unsigned long long>(lifecycle_generation_),
+        static_cast<unsigned long long>(lifecycle_generation_ + 1U),
+        static_cast<unsigned>(body_manifest_), static_cast<unsigned long long>(completion_generation_));
+#endif
     ++lifecycle_generation_;
     completion_bytes_ = 0;
     published_completion_ordinal_ = 0;
@@ -2266,7 +2391,8 @@ ReclaimResult DurableEventOutbox::reclaim_completion_metadata(
         return ReclaimResult::InvalidAuthorization;
     const auto bits = body_manifest_ ? index_size_ : published_ordinal_ - retired_through_;
     const auto bytes = bits / 8 + (bits % 8 != 0);
-    const auto snapshot_header = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : replay_fence_epoch_ != 0
+    const auto snapshot_header = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : independent_completion_generation_
+        ? kIndependentCompletionHeaderBytes : replay_fence_epoch_ != 0
         ? kReplayFenceSnapshotHeaderBytes : kSnapshotHeaderBytes;
     if ((!body_manifest_ && bytes == 0) || bytes > kLifecycleMaximumBytes - snapshot_header - 32 ||
         lifecycle_generation_ > std::numeric_limits<std::uint64_t>::max() - 2)
@@ -2318,6 +2444,7 @@ ReclaimResult DurableEventOutbox::reclaim_completion_metadata(
     completion_snapshot_binding_ = state.binding;
     completion_snapshot_boundary_ = published_ordinal_;
     completion_reset_pending_ = true;
+    if (independent_completion_generation_) completion_generation_ = lifecycle_generation_ + 1U;
     security::Bytes root, observed;
     if (!encode_lifecycle_root(lifecycle_generation_ + 1, retired_through_,
             authorization.checkpoint_boundary, authorization.authenticated_report_generation,
@@ -2569,6 +2696,7 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
         faulted_ = true; return ReclaimResult::RestartRequired;
     }
     body_manifest_ = true;
+    independent_completion_generation_ = false;
     body_bank_ = candidate_bank;
     body_boundary_ = published_ordinal_;
     body_records_ = stats.retained_records;
@@ -2716,6 +2844,7 @@ ReclaimResult DurableEventOutbox::reclaim_completed_history(
     completion_snapshot_.clear();
     completion_snapshot_boundary_ = 0;
     completion_reset_pending_ = false;
+    independent_completion_generation_ = false;
     if (!complete_pending_reclaim()) {
         faulted_ = true;
         return ReclaimResult::RestartRequired;

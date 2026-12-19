@@ -1,0 +1,335 @@
+# GS-117 S3 event lifecycle implementation register
+
+Owner-approved sequential implementation direction, 2026-12-19. Canonical
+worktree /home/udaybhan/projects/Ghar_sajag_r1, branch feature/r1-commercial-baseline,
+local and actual remote 272db5c18fb5417a082afd28b5c227ec0cb8e872 at resume.
+Preserved WIP. Reference review GS117_S3_EVENT_LIFECYCLE_DESIGN_REVIEW_20261218.md;
+native correction and previous commands GS117_NATIVE_RECOVERY_20261219.md;
+Jira #12554, #12555, #12557–12563. Host execution authorized by #12562;
+owner retains target builds and physical operations. M1 active, followed by
+eligible P0/P1 corrections in the order recorded below. Dependent changes
+retain applicable qualification prerequisites. M4 retains Candidate C and Phase 3 deferral. No change to
+physical acceptance requirements. No firmware or hardware operations.
+
+## Actual results supplied by owner
+
+Prior F02 implementation: make -C code s3-durable-outbox-host-test PASS
+(records=6556, frame_bytes=1110125, completion_records=5472, completion_bytes=524205,
+scenarios=6; completion publication 819/818 and generation contract PASS).
+code/build/durable_event_outbox_validation --completion-generation-contract
+PASS, replacing historical observed FAIL. F02 host-verified within that
+executed scope. Additional M1 fixtures below remain NOT_VERIFIED.
+
+| Records | Previous host us | Latest host us | Segment reads | Completion reads |
+|---:|---:|---:|---:|---:|
+|1|52|41|2|0|
+|100|13575|2121|250|100|
+|523|56383|11810|1307|522|
+|819|84142|21753|2047|818|
+|1024|112186|31922|2560|1024|
+
+819-record elapsed ratio approximately 3.87. Read counts unchanged,
+repeatability and causal attribution unknown. No physical timing inference.
+Installation receipt and Portal PASS build de8b33c6400377361271bf4c4c215e66c7df4cc3
+match SHA-256 695e40c04831dc04e37a7599ccc69639f062592cdd10cb4bcdda513360aec76c,
+2347472 bytes, completed 2026-12-18 16:04:01 UTC (21:34:01 IST);
+no S3 firmware changes from ef83a1a9. Running identity NOT_VERIFIED.
+Physical boot 0e56b32b, rejection of completion head, 819/818, 116.506774 s,
+4981 attempts/4951 pauses, DEGRADED admission CLOSED preserved. Exact predicate
+and completed/pending inventory unknown.
+
+## Traceability (severity as specified by owner)
+
+The original F14 heading says P2; Jira #12558 and current owner table say P1.
+Retain the historical review wording and track F14 at P1 in this register.
+
+| ID | Severity / milestone | Source / established gap | Decision / changes and prepared tests | Actual status / dependency |
+|---|---|---|---|---|
+| F01 | P0 M1 | durable_event_outbox.cpp recover_impl; native lifecycle | Prior early rejection and stable diagnostics retained. Synthetic 819/818 fixture and native recovery, exact completion tests; field evidence design below | Host fixtures prior PASS in stated scope; physical predicate/recovery open |
+| F02 | P0 M1 | durable_event_outbox.cpp encode/decode completion/lifecycle root, publish_replay_fence, completion reset | Prior v5 correction preserved. Added authenticated-root corruption negative fixture in durable_event_outbox_validation.cpp and cross-reader tests below | Original defect host-verified by owner; broader manual validation outstanding |
+| F03 | P1 M2 | littlefs_segment_store.cpp read/stat/open; native_recovery_policy.hpp | Prior early reject, manifest frame reuse, read/pause metrics retained. Workload tests and host baseline preserved; next measure bounded sequential read candidate | Prior workload host results reported above; no target measurements, M1 gate for dependent change |
+| F04 | P1 M4 | durable_event_outbox.cpp for_each_pending; cloud_sync.cpp next_batch | Prior controlled traversal lock test retained. Prepare comparison of actual admission progress and bounded selection when eligible | Historical controlled host contention PASS; M4 deferred |
+| F05 | P2 M2 | durable_event_outbox.cpp insert_index/find_index/for_each_pending | Sorted insertion moves entries; bulk authenticated index design requires duplicate/ordinal, memory and interruption regressions. No speculative index replacement | Source complexity verified; workload attribution open, M1 gate |
+| F06 | P1 M4 | cloud_sync.cpp promotion selection/run_once | Prior selected-but-unsubmitted characterization retained. Actual-attempt reservation correction deferred pending existing direction | Historical host reproduction; no correction activated |
+| F07 | P1 M4 | cloud_sync.cpp worker/selector, adapter worker cadence | Six-node fairness, urgent/fresh/history and max age qualification; existing tests retained | Physical service-time bounds unknown; M4 deferred |
+| F08 | P2 M4 | cloud_sync.cpp retry deadline and reply timing | Compare real completion time vs selection time and bounded retry hint semantics before change | Source concern, availability impact unverified; M4 deferred |
+| F09 | P1 M1 | durable_event_outbox.cpp lifecycle v1–v5; durable_transition.cpp; reader harness | Added actual v5 writer fixture, historical/pre-v5 reader matrix and no-root-mutation assertions; file changes below | New checks NOT_VERIFIED; prior reader limitations and rollback gate remain |
+| F10 | P1 M3 | durable_event_outbox.cpp capacity/reclaim/compact; adapter partition budget | Retain reserves and existing reclaim guards; plan six-node 72h workload, restart and exhaustion/reclaim pressure | Field endurance/capacity unknown; M1/M2 dependent |
+| F11 | P1 M2 | native_recovery_policy.hpp marker/revalidation state | Finite marker history and transient resolution tests retained; inspect new dependency recovery without accepting failed persistent state | Source finite policy, field saturation unproven; M1 gate |
+| F12 | P1 M5 | adapter task stack; CloudSync result/selection; native recovery allocations | Keep Phase 2 frame reduction, prepare actual stack/heap/PSRAM and repeated-failure profiles | Historical static measurements only; target qualification open |
+| F13 | P2 M3 | durable_event_outbox.cpp append/completion/reclaim; hub_runtime.cpp checkpoint; littlefs adapter | Measure actual bytes/operations; retain sync/readback and authenticated selection | Source costs identified, endurance attribution unknown |
+| F14 | P1 M3 | http_backend_transport.cpp receipt; cloud_sync.cpp completion; hub_runtime.cpp ACK/retirement | Source contract verified as design; prepare lost reply, local completion publication cut, reboot, exact retirement integration | Existing host cases, full product integration and physical validation open |
+| F15 | P3 M5 | durable_event_outbox.cpp decoder traces; adapter native timings; littlefs adapter counts | Prior bounded Engineering-only traces retained, compile/profile and same-boot attribution checks required | Source changes prepared, target/Release verification outstanding |
+
+## M1 remaining compatibility qualification prepared
+
+No reimplementation of the host-verified generation fix. New edits:
+- code/tests/cpp/durable_event_outbox_validation.cpp: require actual v5
+  selection, corrupt authenticated root fixture and require fail closed.
+- code/tests/cpp/hub_first_event_reader_validation.cpp: derive v5 state by
+  existing authenticated native fixture, selected report/checkpoint
+  advancement and real fence writer; reopen current owner and check exact four
+  identities and completion set. Unsupported reader must leave root and
+  completion head unchanged and admission closed.
+- code/scripts/gs148_reader_compatibility.py: extend existing actual-reader
+  matrix with v5 case and optional pinned Phase 2 predecessor reader comparison
+  (de8b33c). Existing historical reader source remains pinned, extracted build
+  inputs only; new phase2 mode focuses on legacy snapshot controls and v5.
+  All new commands unexecuted. The fixture's v5 state is produced by maintained
+  host writer; no private or physical persisted state involved.
+
+| Selected persisted format | Current reader source contract | Pre-v5 reader source contract | Manual evidence required |
+|---|---|---|---|
+| v1 ordinary/legacy receipt | supported with exact authenticated checks | supported subject to existing historical first-event limitation | historical first-event and legacy control suites |
+| v2 non-body snapshot | legacy matching generation / narrow empty predecessor rule | same | snapshot/reclaim/interrupt host suite |
+| v3 replay fence/non-body snapshot | legacy rules; healthy fence advance can select v5 | same before migration; writer defect reproduced | legacy/nonempty and fence-cut controls |
+| v4 body manifest | separate existing generation, unchanged | existing v4 readers only | body compaction and restart tests |
+| v5 independent non-body generation | exact generation bound by authenticated root | unsupported, must fail closed | new actual-reader matrix, v5 root HMAC and stale-generation tests |
+
+A green compatibility test for old reader fail-closed is rejection safety,
+not commercial rollback availability. Do not deploy a writer capable of v5
+migration until the rollback image itself can read v5 and the upgrade/rollback
+pair is qualified under the existing guarded product lifecycle. An older
+binary retained for emergency rollback is not a valid recovery image for a
+selected v5 root. No production build, rollback or policy change in this
+milestone. Exact persisted state on physical board remains unavailable.
+
+### Non-destructive field recovery design boundary (F01)
+
+F02 fixes future healthy fence advancement; it cannot establish which
+authenticated generation the already-rejected physical marker belongs to.
+Do not derive a new generation from 819/818 or permit a stale marker merely
+because its MAC is valid. Obtain independent authorized evidence of selected
+root/head, receipt stream, immutable event/identity state, selected checkpoint,
+report and firmware/boot provenance using applicable existing process.
+Use a protected offline replica for full authenticated consistency
+qualification. Establish missing invariant and exact completed/pending
+obligations before proposing any repair. Existing historical receipt-overlap
+path is scoped to its own proof and cannot substitute for a failed decoder.
+No device repair is authorized by this milestone. Preserve closed admission
+until complete validation. Any recovery publication must preserve exact source
+evidence and be interruption-safe; required specific correction remains
+dependent on the actual authenticated state, not a guessed marker.
+
+## Manual M1 validation gate
+
+From canonical repo (all new commands NOT_EXECUTED):
+```bash
+make -C code s3-durable-outbox-host-test
+code/build/durable_event_outbox_validation --completion-generation-contract
+make -C code hub-segmented-outbox-runtime-host-test
+make -C code hub-runtime-checkpoint-host-test
+make -C code hub-backend-commit-host-test
+make -C code hub-storage-correctness-host-test GS148_CASE=all
+make -C code hub-first-event-reader-host-test
+python3 code/scripts/gs148_reader_compatibility.py --phase2-reader
+make -C code hub-retirement-snapshot-host-test
+make -C code hub-storage-correctness-sanitize
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code hub-runtime-checkpoint-host-test HUB_CHECKPOINT_TEST_BINARY=build/gs117_native_checkpoint_san CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'
+```
+Record actual log and reader report paths. Run remaining native handoff
+CloudSync/security regression commands before target build. After manual
+validation, commit only task-owned sources/tests/docs and push/verify actual
+remote; build Engineering via Portal committed-source S3 build job and Release
+with canonical build-outbox.sh release using verified paired asset. Exact
+build profile instructions and resource/diagnostic checks remain in native
+handoff. Build/physical rollback qualification remains NOT_VERIFIED.
+
+M2 independent source review completed at planning level: prior successful
+819-host workload has 2047 body reads (= two per event plus 409 completion
+lookups) and 818 receipt reads (= two per completed event). Existing prefix/frame
+and receipt authentication paths remain necessary. First measure stat/open
+and data read/pause cost with the prepared instrumentation; do not change
+pacing or skip verification to meet a timing number. Dependent design changes
+await M1 manual results. No unvalidated changes stacked. M3–M5 retain their
+milestone-specific requirements above and are not closed.
+
+GS-117 Highest/In Progress. All 15 tracked. Original TC-001 FAIL and 850/135
+evidence, strict <10s installed APK, baseline >=10 and fresh >=30, exact
+obligations and no loss/duplication requirements preserved. Physical 819 state
+untouched. Task edits remain uncommitted pending manual validation.
+
+
+## 2026-12-19 — M1 resume after owner compatibility results
+
+Local and directly queried remote HEAD both 272db5c18fb5417a082afd28b5c227ec0cb8e872 on feature/r1-commercial-baseline. Existing dirty/untracked changes preserved. Owner's latest manual outbox suite and generation contract PASS (6556 records, 5472 completion records, six scenarios). Historical reader target FAIL at compilation; the current reader compiled. The pinned 371a560f04b99bce8fd86e58739a75184b555b55 CloudSync and journal headers lack the two current worker result types and pending visitor API. The compatibility compiler uses current hub_first_event_reader_validation.cpp including hub_runtime_checkpoint_validation.cpp with GS148_OLD_READER. Guarded the two current-only resource assertions, traversal characterization and its CLI entry using that existing macro. The current reader retains all those checks. Historical readers remain unchanged. Rerun required.
+
+Saved Phase 2 report code/build/gs148_reader_compatibility/reader-xukwxk8a/report.json (de8b33c6400377361271bf4c4c215e66c7df4cc3): six checks over three byte states, both actual readers, two reboots each. Legacy repaired and repaired-later states READY on both. v5 fence state READY on current reader and closed on Phase 2. GS148-ARCH-049 PASS; OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY=FAIL_V5_FORMAT_NOT_SUPPORTED. These are distinct outcomes.
+
+### F01 recovery decision matrix
+
+| Persisted state | Maintained disposition | Evidence / remaining qualification |
+|---|---|---|
+| Healthy authenticated legacy v1–v4 | Existing recovery and healthy migration where applicable | Legacy controls and interruption suites |
+| Legacy snapshot rejected after fence advancement | Closed pending independently established exact lifecycle consistency | Unknown physical rejection predicate; authenticated historical binding and exact inventory required |
+| Interrupted authenticated root/reset transaction | Existing selected-root transaction recovery | Existing cuts before/after publication and restart, exact inventory |
+| Unsupported root format | Closed; preserve state | Actual incompatible historical reader tests |
+| Invalid authentication or stale generation | Closed; no repair | Malformed and stale-head rejection, new byte-preservation tests |
+| Temporary completion-head read failure | StorageFailure, closed until full recovery succeeds | New synthetic read-failure fixture with fresh recovery |
+| Irreconcilable or insufficiently evidenced state | Closed; preserve evidence | No automatic rewrite or retirement |
+
+The already-rejected legacy case remains unresolved. A sanitized decoder reason from the same boot, selected format/generation metadata and transaction phase, verified image identity, and independently established authenticated lifecycle/checkpoint/receipt consistency are required. Counts and a valid HMAC alone cannot establish correctness. Any proposed repair must be qualified against exact retained/completed obligations, existing replay/retirement rules, and interruption/restart safety on synthetic fixtures before considering field recovery. Existing receipt-overlap repair is limited to its own authenticated proof. No new recovery writer or acceptance change is justified by available field evidence. Added host-only byte-preservation assertions on repeated malformed/stale recovery; malformed recovery must refuse append/completion. Added unavailable-head read failure and exact recovery after the dependency returns. All additions NOT_VERIFIED. F02 production implementation unchanged.
+
+### F09 recovery image and commercial rollback
+
+The compatibility matrix above remains applicable. A v5-capable previous application/recovery image must be qualified before any v5 writer becomes deployable. It must read healthy v1–v4 and v5 with the same authenticated state semantics and exact inventory, reject stale/invalid metadata, preserve evidence on failure, and demonstrate interrupted migration and repeated upgrade/rollback recovery. Existing Phase 2 binary fails the availability requirement. A future staged upgrade must preserve a qualified compatible previous image through automatic OTA rollback; actual selector, image authenticity and hardware qualification remain independent obligations. No change to OTA policy, writer activation or device storage. This is a proposed qualification path; a compatible rollback artifact has not been built or verified. F09 remains open.
+
+### Owner timing evidence (microseconds, host only)
+
+| Records | Original | Post-correction | Latest | Segment reads | Completion reads |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 52 | 41 | 28 | 2 | 0 |
+| 100 | 13575 | 2121 | 2603 | 250 | 100 |
+| 523 | 56383 | 11810 | 14225 | 1307 | 522 |
+| 819 | 84142 | 21753 | 25315 | 2047 | 818 |
+| 1024 | 112186 | 31922 | 28003 | 2560 | 1024 |
+
+Stat count 18; unchanged read counts and host variability. Latest 819 measurement 3.32x faster than original. No physical improvement established. F03/F05/F11 M2 implementation waits for M1 qualification; M3 remains pending and M4 deferred. F12/F15 resource and diagnostic qualification outstanding. All 15 findings retain original register status, except the updated F02 owner PASS and F09 explicit availability FAIL.
+
+### Next owner manual validation
+
+Run the manual M1 validation block above, including the two reader commands. Also run the current-only traversal characterization and worker/CloudSync checks:
+```bash
+make -C code hub-runtime-checkpoint-host-test HUB_CHECKPOINT_TEST_ARGS=--pending-traversal-contention HUB_CHECKPOINT_TEST_BINARY=build/gs117_pending_traversal
+make -C code hub-runtime-checkpoint-host-test HUB_CHECKPOINT_TEST_ARGS=--cloud-worker HUB_CHECKPOINT_TEST_BINARY=build/gs117_native_worker
+make -C code p2d-cloud-contract-host-test p2d-https-channel-host-test cloudsync-security-ut
+```
+Expected: current outbox contract PASS including new byte-preservation and unavailable-read checks, historical reader compilation successful, compatibility matrix checks PASS with explicit older-reader v5 rollback availability FAIL, current traversal characterization retained. Full host/sanitizer and target qualification follow the existing M1 block and native recovery manual handoff. Builds, tests, sanitizers and firmware verification were not executed in this session. No commit/push before owner validation. GS-117 Highest/In Progress; original fail and all Phase 4 criteria retained.
+
+## 2026-12-19 — Owner-validated M1 resumed with host execution
+
+Jira #12562 and #12563 supersede the earlier manual-only execution direction.
+Both were read directly. GS-117 remains Highest / In Progress. Canonical
+context preflight PASS; starting worktree and local/queried remote HEAD match
+272db5c18fb5417a082afd28b5c227ec0cb8e872. Unrelated dirty and untracked work
+preserved. Owner retains all S3/C3 firmware builds and physical qualification.
+
+Execution order (all 15 retain their previous severity and acceptance criteria):
+
+1. F01/F02 (P0): existing-state recovery and generation consistency.
+2. F09 (P1): supported persistent formats and application rollback readers.
+3. F03/F11 (P1): recovery I/O, pacing and degraded-state progress.
+4. F10/F14 (P1): capacity, reclamation, receipt and retirement integration.
+5. F12 (P1): resource stability.
+6. F04/F06/F07 (P1): CloudSync contention, actual-submission retry and fairness.
+7. F05/F08/F13 (P2) and F15 (P3): independent lower-priority improvements
+   after P0/P1, except documented necessary dependencies. Candidate C and
+   Phase 3 activation deferrals remain intact.
+
+### Owner evidence accepted and saved reports inspected
+
+- Outbox regression PASS (6556 records, 1110125 frame bytes, 5472 completion
+  records, 524205 completion bytes, six scenarios); explicit completion
+  generation contract PASS. This corrects the earlier failing desired contract.
+- Historical reader compilation and FD06 supervisor/native owner PASS;
+  GS148-ARCH-049 PASS (28 checks, 14 byte states, two actual readers, two
+  reboots each). Commercial rollback availability FAIL_KNOWN_FIRST_EVENT_LIMITATION.
+  Saved report `code/build/gs148_reader_compatibility/reader-j8lzr470/report.json`,
+  SHA-256 `035da62a2f36223a6698cadd2e3ff9a6358a370b5158950da601d99fb11a4722`.
+- Phase 2 reader FD06 supervisor/native owner PASS; GS148-ARCH-049 PASS
+  (six checks, three byte states, two actual readers, two reboots each).
+  Current reader preserves exact obligations on v5; pre-v5 Phase 2 rejects.
+  Commercial rollback availability FAIL_V5_FORMAT_NOT_SUPPORTED. Saved report
+  `code/build/gs148_reader_compatibility/reader-2oik9qpq/report.json`, SHA-256
+  `c86d5659794a62c806f9eec5dcbe48618aa82968936a87519b5a46996cb67e07`.
+  Both original reports remain untouched. Historical inputs are pinned in
+  their reports; the fixed reader binary and outbox executable postdate the
+  relevant source changes. Current-profile dependencies checked using make.
+
+| Records | Original us | Run 2 us | Run 3 us | Owner latest us | Segment reads | Completion reads |
+|---:|---:|---:|---:|---:|---:|---:|
+|1|52|41|28|56|2|0|
+|100|13575|2121|2603|5922|250|100|
+|523|56383|11810|14225|14824|1307|522|
+|819|84142|21753|25315|51101|2047|818|
+|1024|112186|31922|28003|28944|2560|1024|
+
+All owner stat counts 18. Variability is substantial with unchanged operation
+counts. No deterministic host improvement or physical S3 speedup established.
+
+### F01/F09 design disposition
+
+The confirmed F02 writer defect can produce a previously healthy legacy
+snapshot followed by an independently advanced lifecycle root. The root's
+legacy format lacks a persisted independent completion generation. For an
+already rejected legacy state, a cryptographically authentic completion head
+may be associated with an earlier reset/stream rather than the selected
+snapshot; counters and authentication alone cannot establish the missing
+lifecycle binding or exact completion inventory. Normal healthy migration is
+validated using the existing authenticated writer. Interrupted selected-root
+transactions remain governed by existing transaction recovery. Unsupported,
+invalid-HMAC, stale or insufficiently evidenced states remain closed, with
+no repair or retirement inferred from the 819/818 relationship. See native
+recovery evidence for the minimum sanitized evidence and compatibility matrix.
+
+GS-D029 requires automatic signed application rollback with storage compatibility;
+GS-D033 requires corrected first-event recovery in both supported images.
+Current v5 reader supports healthy v1–v4 and v5. The historical and Phase 2
+binaries cannot be designated as supported v5 rollback images. Extend the
+actual-reader host harness with `--compatible-reader COMMIT`, requiring all
+currently covered states to meet the current reader's expected availability
+and rejection outcomes, exact obligations and unchanged input bytes. The
+harness records actual executable hashes and current compiled input hashes,
+and checks the maintained current-reader target before execution. This
+qualifies a candidate's host reader contract only. Actual signed images,
+interrupted target migration and guarded automatic OTA rollback remain owner
+qualification. No historical-reader semantics changed and no writer activation.
+
+### New host qualification and workload
+
+Actual completed current host suite (exit 0, log `/tmp/gs117-m1-host.log`):
+segmented outbox runtime, runtime checkpoint (including six-node CloudSync,
+12 repeated recovery cycles, conflict fencing and exact durable completion),
+backend commit, GS148 storage correctness all cases (59 option-A fault cuts,
+24 negative cases, 13 additional cuts, 12 publication cuts and capacity
+refusal), retirement snapshot PASS. Full regression after host fixture change
+`make -C code s3-durable-outbox-host-test` PASS with same 6556/5472 counts.
+Current contention characterization PASS (1/8/24 pending, controlled 100 ms
+pause, same 100 ms admission delay), current worker exit 0, max host RSS
+10672 KiB. Host benchmark mode `--native-recovery-workload` uses seven fresh
+readers per same synthetic fixture, verifies count and persisted bytes after
+each recovery and prints min/median/max. Actual run, exit 0, max RSS 11248 KiB:
+
+| Records | Stat | Body reads | Receipt reads | Min us | Median us | Max us |
+|---:|---:|---:|---:|---:|---:|---:|
+|1|18|2|0|25|44|98|
+|100|18|250|100|2564|3280|4959|
+|523|18|1307|522|21036|23224|26154|
+|819|18|2047|818|32923|44184|55289|
+|1024|18|2560|1024|41903|53617|74140|
+|2048|19|5120|2048|143576|182065|295399|
+|4096|21|10240|4096|294291|414140|483462|
+
+Logs `/tmp/gs117-outbox.log`, `/tmp/gs117-m1-worker.log`,
+`/tmp/gs117-m1-contention.log`, `/tmp/gs117-workload.log`. Concurrent host
+compilation during the measurement is a timing confounder. Operation counts
+are deterministic for this fixture, larger-host timing not a target proxy.
+F03 benchmark infrastructure is verified, production pacing and target
+resource/forward-progress qualification remain open. No target binaries or
+physical operations performed. Existing 819-record state untouched.
+
+Cloud integration (`make -C code -j2 p2d-cloud-contract-host-test
+p2d-https-channel-host-test cloudsync-security-ut`) exited 0. P2D protocol
+PASS (15 invalid receipt modes, pending 200, batch peak 16, retry peak 64),
+completion persistence cuts PASS (2 modes), HTTPS channel PASS (8 modes),
+commercial mTLS adapter 9 cases, TEST_ONLY adapter 5 cases, deadline checks,
+trust provider 5 suites, Python suites 14 + 21 + 16 + 7 tests PASS. All are
+host-only. This qualifies existing F12/F14 software paths within the tested
+scope; target resource margin, capacity and product end-to-end acceptance
+remain open. Phase 2 reader rerun PASS, report `code/build/gs148_reader_compatibility/reader-bqgk792m/report.json`,
+expected commercial availability FAIL_V5_FORMAT_NOT_SUPPORTED. The new
+compatible-reader option and final shared-harness provenance checks require
+execution against a committed v5-capable reference. Sanitizer builds are in
+progress; no sanitizer result claimed here. Original owner reports and
+repeated workload evidence copied without changing the originals to
+`GS117_M1_HOST_20261219/`.
+
+Additional current incremental completion and completion-index insertion
+host checks exit 0. Three completion-reclamation windows through 6556
+cumulative completions reached zero receipt-stream bytes after each reclaim;
+6 crash cuts, wrong key/owner and missing retirement proof checks PASS.
+100 repeated ACKs and later receipt delivery, exact serialized completion and
+index insertion PASS. Logs `/tmp/gs117-m1-incremental-completion.log` and
+`/tmp/gs117-m1-completion-insertion.log`. This advances F10/F14 software
+qualification; 72-hour supported workload and target reserve/capacity remain
+open under GS-D025 and FD-04.

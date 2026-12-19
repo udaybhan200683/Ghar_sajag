@@ -3,6 +3,7 @@
 #include "tests/support/host/security/openssl_commissioning_crypto.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <stdexcept>
@@ -32,6 +33,7 @@ public:
     std::uint64_t partition_capacity_bytes() const override { return capacity_; }
     bool segment_size(std::uint16_t segment, bool& exists,
                       std::uint32_t& bytes) override {
+        ++segment_stat_calls;
         if (segment >= files_.size()) return false;
         exists = exists_[segment];
         bytes = static_cast<std::uint32_t>(files_[segment].size());
@@ -40,6 +42,7 @@ public:
     bool read(std::uint16_t segment, std::uint32_t offset,
               std::uint8_t* output, std::size_t requested,
               std::size_t& actual) override {
+        ++segment_read_calls;
         if (segment >= files_.size()) return false;
         const auto& file = files_[segment];
         if (offset > file.size()) { actual = 0; return true; }
@@ -83,6 +86,15 @@ public:
         marker = lifecycle_root_; found = lifecycle_root_found_; return true;
     }
     bool publish_lifecycle_root(const Bytes& marker) override {
+        if (lifecycle_failure_before_write) {
+            lifecycle_failure_before_write = false;
+            return false;
+        }
+        if (lifecycle_failure_after_write) {
+            lifecycle_failure_after_write = false;
+            lifecycle_root_ = marker; lifecycle_root_found_ = true;
+            return false;
+        }
         lifecycle_root_ = marker; lifecycle_root_found_ = true; return true;
     }
     bool remove_segment(std::uint16_t segment) override {
@@ -96,6 +108,7 @@ public:
     }
     bool read_completion(std::uint32_t offset, std::uint8_t* output,
                          std::size_t requested, std::size_t& actual) override {
+        ++completion_read_calls;
         if (offset > completion_.size()) { actual = 0; return true; }
         actual = std::min(requested, completion_.size() - offset);
         if (actual != 0) std::copy_n(completion_.data() + offset, actual, output);
@@ -118,6 +131,10 @@ public:
         return true;
     }
     bool read_completion_publication(Bytes& marker, bool& found) override {
+        if (completion_publication_read_failure_once) {
+            completion_publication_read_failure_once = false;
+            return false;
+        }
         marker = completion_publication_;
         found = completion_publication_found_;
         return true;
@@ -137,12 +154,24 @@ public:
     void remove_publication() { publication_.clear(); publication_found_ = false; }
     void corrupt_publication() { publication_.at(20) ^= 0x80U; }
 
+    bool same_persisted_bytes(const MemorySegments& other) const {
+        return files_ == other.files_ && exists_ == other.exists_ &&
+               publication_ == other.publication_ && publication_found_ == other.publication_found_ &&
+               lifecycle_root_ == other.lifecycle_root_ && lifecycle_root_found_ == other.lifecycle_root_found_ &&
+               completion_ == other.completion_ && completion_found_ == other.completion_found_ &&
+               completion_publication_ == other.completion_publication_ &&
+               completion_publication_found_ == other.completion_publication_found_;
+    }
+
     bool partial_append_once{false};
     std::size_t partial_append_bytes{0};
     bool sync_failure_once{false};
     bool publication_failure_once{false};
     bool completion_append_failure_once{false};
     bool completion_publication_failure_once{false};
+    bool completion_publication_read_failure_once{false};
+    bool lifecycle_failure_before_write{false}, lifecycle_failure_after_write{false};
+    std::uint64_t segment_stat_calls{0}, segment_read_calls{0}, completion_read_calls{0};
 
 private:
     std::uint64_t capacity_;
@@ -522,12 +551,251 @@ void corruption_fails_closed(gs::host::security::OpenSslCommissioningCrypto& cry
     require(rebooted.recover() == OutboxRecovery::IntegrityFailure && !rebooted.healthy(),
             "corrupt committed record must fail closed");
 }
+
+void completion_publication_recovery_characterization(
+        gs::host::security::OpenSslCommissioningCrypto& crypto, const Key32& key,
+        bool require_corrected_generation_contract = false) {
+    using namespace gs::hub::storage;
+    MemorySegments flash(4U * 1024U * 1024U, 16);
+    DurableEventOutbox writer(flash, crypto, key);
+    require(writer.recover() == OutboxRecovery::Empty, "completion fixture starts empty");
+    std::string first_key;
+    for (std::uint64_t sequence = 1; sequence <= 818; ++sequence) {
+        std::string event_key;
+        Bytes payload;
+        require(make_event(sequence, event_key, payload) &&
+                writer.append(event_key, payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
+                "append synthetic retained body");
+        if (sequence == 1) first_key = event_key;
+    }
+    gs::hub::durable::ReportSnapshotReference reference;
+    reference.bank = 0;
+    reference.generation = 1;
+    reference.digest.fill(0x31);
+    require(writer.publish_replay_fence(7, reference, 818) &&
+            writer.mark_backend_completed(first_key), "legacy completion and checkpoint are published");
+    std::string last_key;
+    Bytes last_payload;
+    require(make_event(819, last_key, last_payload), "last event fixture");
+    MemorySegments control = flash;
+    {
+        DurableEventOutbox legacy(control, crypto, key);
+        require(legacy.recover() == OutboxRecovery::Ready &&
+                legacy.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
+                "legacy marker accepts event head one beyond checkpoint");
+        DurableEventOutbox reopened(control, crypto, key);
+        require(reopened.recover() == OutboxRecovery::Ready && reopened.record_count() == 819 &&
+                reopened.backend_completed_count() == 1, "819/818 valid legacy control");
+    }
+    Bytes marker;
+    bool found = false;
+    require(control.read_completion_publication(marker, found) && found, "synthetic legacy marker exists");
+    const char* reasons[] = {"SIZE_INVALID", "MAGIC_INVALID", "VERSION_INVALID",
+                             "HMAC_MISMATCH", "RESERVED_INVALID"};
+    for (unsigned variant = 0; variant < 5; ++variant) {
+        MemorySegments malformed = control;
+        auto invalid = marker;
+        switch (variant) {
+            case 0: invalid.pop_back(); break;
+            case 1: invalid[0] ^= 1U; break;
+            case 2: invalid[4] = 0xff; break;
+            case 3: invalid.back() ^= 1U; break;
+            case 4: invalid[5] = 1; break;
+        }
+        require(malformed.publish_completion_publication(invalid), "synthetic invalid completion head");
+        const MemorySegments before = malformed;
+        malformed.segment_read_calls = 0;
+        DurableEventOutbox rejected(malformed, crypto, key);
+        require(rejected.recover() == OutboxRecovery::IntegrityFailure && !rejected.healthy(),
+                "invalid completion head remains fail closed");
+        require(rejected.host_completion_publication_rejection() != nullptr &&
+                std::string(rejected.host_completion_publication_rejection()) == reasons[variant],
+                "stable completion decoder rejection category");
+        require(malformed.segment_read_calls == 0,
+                "invalid completion head rejects before 819-body scan");
+        require(rejected.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::RestartRequired &&
+                !rejected.mark_backend_completed(first_key), "failed recovery closes mutation");
+        DurableEventOutbox retried(malformed, crypto, key);
+        require(retried.recover() == OutboxRecovery::IntegrityFailure && !retried.healthy() &&
+                malformed.same_persisted_bytes(before), "repeated rejection preserves persisted state");
+    }
+    {
+        MemorySegments unavailable = control;
+        unavailable.completion_publication_read_failure_once = true;
+        DurableEventOutbox failed(unavailable, crypto, key);
+        require(failed.recover() == OutboxRecovery::StorageFailure && !failed.healthy() &&
+                unavailable.same_persisted_bytes(control), "unavailable head closes admission without changes");
+        DurableEventOutbox retried(unavailable, crypto, key);
+        require(retried.recover() == OutboxRecovery::Ready && retried.record_count() == 819 &&
+                retried.backend_completed_count() == 1 && unavailable.same_persisted_bytes(control),
+                "restored dependency recovers exact obligations");
+    }
+
+    RetirementAuthorization authorization;
+    authorization.checkpoint_boundary = 818;
+    authorization.authenticated_report_generation = reference.generation;
+    authorization.authenticated_report_digest = reference.digest;
+    authorization.node_retired = [](void*, std::uint64_t, const std::string&, const Bytes&) { return true; };
+    require(writer.reclaim_completion_metadata(authorization) == ReclaimResult::Reclaimed,
+            "writer publishes authenticated completion snapshot");
+    require(writer.append(last_key, last_payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
+            "append after snapshot");
+    {
+        DurableEventOutbox reopened(flash, crypto, key);
+        require(reopened.recover() == OutboxRecovery::Ready && reopened.record_count() == 819 &&
+                reopened.backend_completed_count() == 1, "819/818 valid snapshot control");
+    }
+    reference.bank = 1;
+    reference.generation = 2;
+    reference.digest.fill(0x32);
+    for (bool after_write : {false, true}) {
+        MemorySegments interrupted = flash;
+        DurableEventOutbox transition(interrupted, crypto, key);
+        require(transition.recover() == OutboxRecovery::Ready, "legacy snapshot before migration cut");
+        interrupted.lifecycle_failure_before_write = !after_write;
+        interrupted.lifecycle_failure_after_write = after_write;
+        require(!transition.publish_replay_fence(7, reference, 818) && !transition.healthy(),
+                "uncertain fence publication closes mutation");
+        DurableEventOutbox recovered(interrupted, crypto, key);
+        require(recovered.recover() == OutboxRecovery::Ready && recovered.record_count() == 819 &&
+                recovered.backend_completed_count() == 1 &&
+                recovered.replay_fence_matches(7, reference) == after_write,
+                "either selected root preserves completion across cut");
+    }
+    {
+        MemorySegments nonempty = flash;
+        DurableEventOutbox transition(nonempty, crypto, key);
+        require(transition.recover() == OutboxRecovery::Ready &&
+                transition.mark_backend_completed(last_key) &&
+                transition.publish_replay_fence(7, reference, 818),
+                "migrate legacy nonempty receipt stream");
+        DurableEventOutbox recovered(nonempty, crypto, key);
+        require(recovered.recover() == OutboxRecovery::Ready && recovered.backend_completed_count() == 2,
+                "nonempty stream retained across fence migration");
+    }
+    require(writer.publish_replay_fence(7, reference, 818),
+            "later checkpoint reference advances lifecycle root");
+    {
+        Bytes root;
+        require(flash.read_lifecycle_root(root, found) && found && root.size() > 4 && root[4] == 5,
+                "independent completion generation is selected in authenticated v5 root");
+        MemorySegments corrupt_root = flash;
+        root.back() ^= 1U;
+        require(corrupt_root.publish_lifecycle_root(root), "test fixture corrupts v5 root authentication");
+        DurableEventOutbox rejected_root(corrupt_root, crypto, key);
+        require(rejected_root.recover() == OutboxRecovery::IntegrityFailure && !rejected_root.healthy(),
+                "v5 root with invalid HMAC remains fail closed");
+    }
+    DurableEventOutbox after_fence(flash, crypto, key);
+    const auto reopened_status = after_fence.recover();
+    require(reopened_status == OutboxRecovery::Ready && after_fence.record_count() == 819 &&
+            after_fence.backend_completed_count() == 1,
+            "valid fence advancement must preserve completion snapshot recovery");
+    Bytes old_head;
+    require(flash.read_completion_publication(old_head, found) && found, "save prior stream head in fixture");
+    require(after_fence.mark_backend_completed(last_key), "new completion in independent stream");
+    reference.generation = 3;
+    reference.bank = 2;
+    reference.digest.fill(0x33);
+    require(after_fence.publish_replay_fence(7, reference, 819), "second independent fence advance");
+    DurableEventOutbox advanced(flash, crypto, key);
+    require(advanced.recover() == OutboxRecovery::Ready && advanced.backend_completed_count() == 2,
+            "new receipt and snapshot survive repeated fence advances");
+    authorization.checkpoint_boundary = 819;
+    authorization.authenticated_report_generation = reference.generation;
+    authorization.authenticated_report_digest = reference.digest;
+    {
+        MemorySegments interrupted = flash;
+        DurableEventOutbox transition(interrupted, crypto, key);
+        require(transition.recover() == OutboxRecovery::Ready, "independent stream before reset cut");
+        interrupted.completion_publication_failure_once = true;
+        require(transition.reclaim_completion_metadata(authorization) == ReclaimResult::RestartRequired,
+                "pending root selected before interrupted head replacement");
+        DurableEventOutbox recovered(interrupted, crypto, key);
+        require(recovered.recover() == OutboxRecovery::Ready && recovered.backend_completed_count() == 2,
+                "pending independent stream reset resumes with exact completions");
+    }
+    require(advanced.reclaim_completion_metadata(authorization) == ReclaimResult::Reclaimed,
+            "reset independent completion stream through existing transaction");
+    DurableEventOutbox reset(flash, crypto, key);
+    require(reset.recover() == OutboxRecovery::Ready && reset.backend_completed_count() == 2,
+            "new stream generation preserves both completed obligations");
+    MemorySegments stale = flash;
+    require(stale.publish_completion_publication(old_head), "fixture selects authenticated older head");
+    const MemorySegments stale_before = stale;
+    DurableEventOutbox rejected(stale, crypto, key);
+    require(rejected.recover() == OutboxRecovery::IntegrityFailure && !rejected.healthy(),
+            "older completion generation remains rejected");
+    DurableEventOutbox stale_retry(stale, crypto, key);
+    require(stale_retry.recover() == OutboxRecovery::IntegrityFailure && !stale_retry.healthy() &&
+            stale.same_persisted_bytes(stale_before), "authenticated stale head cannot trigger a repair");
+    if (require_corrected_generation_contract)
+        std::cout << "GS117 completion generation contract PASS\n";
+    else
+        std::cout << "GS117 completion publication 819/818 and generation contract PASS\n";
+}
+
+void native_recovery_read_workload(gs::host::security::OpenSslCommissioningCrypto& crypto,
+                                   const Key32& key, bool repeated = false) {
+    const std::vector<std::uint64_t> counts = repeated
+        ? std::vector<std::uint64_t>{1, 100, 523, 819, 1024, 2048, 4096}
+        : std::vector<std::uint64_t>{1, 100, 523, 819, 1024};
+    for (const auto count : counts) {
+        MemorySegments flash(4U * 1024U * 1024U, 16);
+        {
+            DurableEventOutbox writer(flash, crypto, key);
+            require(writer.recover() == OutboxRecovery::Empty, "read workload empty");
+            for (std::uint64_t sequence = 1; sequence <= count; ++sequence) {
+                std::string event_key;
+                Bytes payload;
+                require(make_event(sequence, event_key, payload) &&
+                        writer.append(event_key, payload, AdmissionClass::Protected) == OutboxAdmission::Committed,
+                        "read workload event committed");
+                if (sequence % 2 == 0)
+                    require(writer.mark_backend_completed(event_key), "read workload completion committed");
+            }
+        }
+        const MemorySegments persisted = flash;
+        std::vector<std::int64_t> samples;
+        for (unsigned sample = 0; sample < (repeated ? 7U : 1U); ++sample) {
+            flash.segment_stat_calls = flash.segment_read_calls = flash.completion_read_calls = 0;
+            DurableEventOutbox recovered(flash, crypto, key);
+            const auto started = std::chrono::steady_clock::now();
+            require(recovered.recover() == OutboxRecovery::Ready && recovered.record_count() == count &&
+                    recovered.backend_completed_count() == count / 2, "read workload exact recovery");
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - started).count();
+            require(flash.same_persisted_bytes(persisted), "healthy recovery preserves workload bytes");
+            samples.push_back(elapsed);
+            std::cout << "GS117 NATIVE HOST READ WORKLOAD records=" << count
+                      << " segment_stat=" << flash.segment_stat_calls
+                      << " segment_reads=" << flash.segment_read_calls
+                      << " completion_reads=" << flash.completion_read_calls
+                      << " elapsed_us=" << elapsed << '\n';
+        }
+        if (repeated) {
+            std::sort(samples.begin(), samples.end());
+            std::cout << "GS117 NATIVE HOST DISTRIBUTION records=" << count
+                      << " samples=" << samples.size() << " min_us=" << samples.front()
+                      << " median_us=" << samples[samples.size() / 2]
+                      << " max_us=" << samples.back() << '\n';
+        }
+    }
+}
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         gs::host::security::OpenSslCommissioningCrypto crypto;
         const auto key = test_key();
+        if (argc == 2 && std::string(argv[1]) == "--completion-generation-contract") {
+            completion_publication_recovery_characterization(crypto, key, true);
+            return 0;
+        }
+        if (argc == 2 && std::string(argv[1]) == "--native-recovery-workload") {
+            native_recovery_read_workload(crypto, key, true);
+            return 0;
+        }
         std::uint64_t completion_records = 0;
         std::uint64_t completion_bytes = 0;
         const auto stress_frame_bytes = scalable_append_and_reboot(
@@ -536,6 +804,8 @@ int main() {
         interrupted_write_and_sync(crypto, key);
         publication_recovery(crypto, key);
         corruption_fails_closed(crypto, key);
+        completion_publication_recovery_characterization(crypto, key);
+        native_recovery_read_workload(crypto, key);
         std::cout << "durable_event_outbox_validation=PASS records=6556 frame_bytes="
                   << stress_frame_bytes << " completion_records=" << completion_records
                   << " completion_bytes=" << completion_bytes << " scenarios=6\n";

@@ -1,0 +1,445 @@
+# GS-117 — Native recovery investigation and manual validation handoff
+
+## Scope and provenance
+
+Owner priority: native outbox recovery, ahead of Candidate C and Phase 3.
+No physical operations or private state modifications. The owner explicitly
+instructed manual-only builds, regression, sanitizer and firmware verification.
+Every new test and build is therefore NOT_VERIFIED. No validated delivery or
+new artifact is claimed.
+
+Canonical worktree /home/udaybhan/projects/Ghar_sajag_r1, branch
+feature/r1-commercial-baseline; starting local and independently queried
+remote HEAD 272db5c18fb5417a082afd28b5c227ec0cb8e872. Related Jira evidence
+#12553–12555 read. Existing dirty/untracked files preserved. Phase 1/2 diff
+contains no direct changes to durable_event_outbox.cpp/.hpp,
+outbox_journal_backend.cpp, littlefs_segment_store.cpp or native_recovery_policy.hpp.
+
+Saved OBSERVE-20261218T183212-da5e80aa.json completed 18:33:16 UTC. It records
+boot 0e56b32b, published/indexed 819, checkpoint 818, retired/body boundary
+zero, completion publication decoder failure at original source line 1388,
+IntegrityFailure=4, outbox 116506774 us, 4981 stat/open attempts, zero retries,
+4951 pauses, max stat/open operation 14546 us, DEGRADED/NATIVE admission CLOSED.
+Reported PSRAM free 8205860, min 8033808, filesystem 417792/4194304 bytes.
+These are saved observation evidence. Latest maintained application update
+receipt found in the usual update-result location reports application and
+readback hash 695e40c04831dc04e37a7599ccc69639f062592cdd10cb4bcdda513360aec76c,
+not the provided Phase 2 candidate 01a1c197... . The owner's manual flash
+report is recorded; no matching machine installation receipt or same-session
+embedded ELF identity obtained in this check. Running binary identity
+NOT_VERIFIED. No device readback attempted. Source line mapping is conditional
+on the reported artifact; actual decoder predicate and marker bytes unknown.
+
+## Native design review
+
+The maintained append path authenticates/encrypts each immutable record,
+syncs storage, publishes the event head and verifies readback. Runtime
+identity/checkpoint publication precedes the Durable ACK. CloudSync stores an
+authenticated exact-key completion separately, verifies completion publication,
+and applies in-memory completion state; there is no permission to infer
+completion from an event counter. Startup validates event and lifecycle roots,
+rebuilds the index and checks exact record/frame/identity bindings. Recovery
+must also reconstruct completion receipts and any authenticated snapshot.
+Integrity failure sets faulted and closes admission through native lifecycle.
+The separate degraded health path does not authorize business-event ACKs.
+No evidence establishes that all 819 records are pending or that 818/819 is
+an invalid checkpoint lag.
+
+Completion publication legacy marker binds receipt head/digest; snapshot marker
+additionally binds generation. Format, size, reserved fields, HMAC, snapshot
+expectation, generation and zero-ordinal digest checks remain required.
+Key continuity cannot be inferred from counters or application-update claim.
+Previous overlap failures at 523 were during receipt scan, whereas this saved
+failure is at completion-head decoding before receipt scan. No overlap repair
+or marker rewrite is appropriate on this evidence.
+
+### Design flaw: two generations coupled in non-body snapshots
+
+Source establishes a writer/reader inconsistency candidate in the existing
+non-body snapshot design. encode_completion_publication binds snapshot head
+to lifecycle_generation_ unless body_manifest_ is enabled. A body manifest
+uses independent completion_generation_. complete_pending_completion_reclaim
+writes an empty completion head under the pending generation and then
+increments lifecycle generation for the final root. Decoder allows the
+exact one-generation predecessor only for ordinal zero. Independently,
+publish_replay_fence_diagnostic advances lifecycle_generation_ and publishes
+a new authenticated root without publishing completion head or changing its
+binding. After one further successful fence publication, an empty head from
+the prior completion reset can be two generations behind; a nonempty head
+bound to a former generation is likewise incompatible. A normal writer
+sequence can therefore reach the decoder rejection. Added the synthetic
+819/818 legacy and snapshot control plus a later fence publication
+characterization to the maintained host suite. It asserts the current
+failure and stable LIFECYCLE_GENERATION_MISMATCH reason; NOT_VERIFIED until
+the owner runs it. This is distinct from actual physical root cause attribution.
+
+A complete correction must decouple completion stream generation from
+replay-fence/lifecycle revision. The existing v4 body-manifest design already
+persists independent completion_generation_, but v2/v3 non-body snapshots
+lack that field. Recommended minimum design: an authenticated explicit
+completion-stream generation in the non-body root, with a reviewed,
+crash-consistent legacy transition, old-format validation and downgrade
+compatibility decision. Test empty and nonempty heads, every publication cut,
+new receipts between fence updates, repeated recovery and legacy readers.
+Do not accept arbitrary older generations or rewrite an existing rejected
+head. No safe compatible writer correction is established yet: changing
+format or cross-root transactional semantics before verifying the fixture and
+rollback contract risks durability. Existing generation checks preserved.
+This is outstanding defect-correction scope; the investigation is incomplete.
+
+## Implemented source changes (unvalidated)
+
+1. Completion-publication validation now emits bounded Engineering-only
+   stable reasons for key/output availability, size, magic, version, reserved
+   bytes, snapshot format, HMAC computation, HMAC mismatch, body completion
+   generation, lifecycle generation and zero ordinal digest. Reject log has
+   size, expected snapshot/body flags, authenticated flag and authenticated
+   generation/ordinal only after HMAC succeeds, expected lifecycle and
+   completion generations. No marker bytes, keys, credentials or event
+   payloads. Host-only last-rejection accessor supports regression assertions.
+   Release branch excludes detailed messages. Added transition traces at
+   replay-fence publication and completion-reset finalization.
+2. Normal startup validates completion head after authenticated lifecycle root
+   and before event-body scan. Pending completion reset still waits for
+   snapshot validation and the existing transaction before reading head.
+   No skipped HMAC/generation checks. The normal success path still performs
+   one head read and decode, and the malformed-head path can now fail before
+   any event-record reads rather than scanning 819 bodies first. No persistent
+   format changes. Prepared regression asserts zero segment reads for malformed
+   head. This optimizes time to safe failure; it does not recover invalid
+   state or resolve the underlying generation issue.
+3. Body-manifest recovery reuses the exact ciphertext frame already read and
+   authenticated by decode_record for body binding, removing a duplicate
+   read/allocation per manifest record. HMAC, AES-GCM, CRC, identity and body
+   binding checks retained; no benefit for the supplied body_boundary=0 case.
+   Before/after operation-count model: one fewer segment read/open per
+   manifest body, no extra frame allocation, measured target timing unknown.
+4. Engineering startup budget traces report aggregate stat/open operation
+   time, cooperative pause time, separate stat and open call counts;
+   no timing/pacing change. Existing operation limit 16 and elapsed threshold
+   10000 us, 3 transient retry budget unchanged. SDK tick frequency 100 Hz;
+   4951 blocking-tick pauses have a nominal tick budget ~49.51 s but actual
+   pause time depends on tick phase/scheduling. 4951/4981=99.4%; the elapsed
+   threshold, including work between measured stat/open calls, can trigger
+   a pause far sooner than 16 operations. Per-op max alone cannot separate
+   accumulated stat/open, read/decrypt/HMAC, sorting, index and scheduling
+   costs. No blind threshold tuning or removal of startup_pause. Main valid
+   scan remains prefix read plus frame read plus completion validation; each
+   LittleFS read opens/seeks/reads/closes independently. Further bounded
+   sequential-read optimization requires measured baseline and interruption
+   tests, including independent flash consistency. Actual before/after
+   timing and target stack/heap/Release exclusion NOT_VERIFIED.
+
+## Prepared fixtures and coverage limitations
+
+durable_event_outbox_validation.cpp adds actual writer-path 818-event checkpoint
+and 819-event head, 1 exact completion, control reopens for legacy and snapshot
+formats. Invalid size/magic/version/HMAC/reserved marker rejection and stable
+diagnostic reasons, early reject with zero event reads, later fence lifecycle
+characterization. New workload 1/100/523/819/1024 events, half completed,
+reports host elapsed, segment stat/read and completion read counts. No
+production state used. Existing body retirement, completion snapshot overlap,
+crash-cut, first-event/historical reader and worker regressions must all
+remain passing. New read-budget test checks separated timing counters with a
+synthetic clock. Additional isolated fixtures for authenticated zero-ordinal
+digest inconsistency, HMAC computation failure, body generation mismatch
+and every interrupted cross-root transition still need verification/extension.
+Do not interpret a prepared or existing assertion as a new PASS.
+
+## Manual execution commands (NOT_EXECUTED / NOT_VERIFIED)
+
+From repository root, run after reviewing the uncommitted changes:
+
+```bash
+make -C code s3-durable-outbox-host-test
+# Separate desired-behavior reproducer; expected to fail until generation design is corrected.
+code/build/durable_event_outbox_validation --completion-generation-contract
+make -C code hub-segmented-outbox-runtime-host-test
+make -C code hub-runtime-checkpoint-host-test
+make -C code hub-backend-commit-host-test
+make -C code hub-storage-correctness-host-test GS148_CASE=all
+make -C code hub-first-event-reader-host-test
+make -C code hub-retirement-snapshot-host-test
+make -C code hub-runtime-checkpoint-host-test HUB_CHECKPOINT_TEST_ARGS=--cloud-worker HUB_CHECKPOINT_TEST_BINARY=build/gs117_native_worker
+make -C code p2d-cloud-contract-host-test p2d-https-channel-host-test cloudsync-security-ut
+make -C code hub-storage-correctness-sanitize
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code hub-runtime-checkpoint-host-test HUB_CHECKPOINT_TEST_BINARY=build/gs117_native_checkpoint_san CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'
+```
+
+If any case fails, retain exact output and repair source/test defects before
+claiming a build candidate. The lifecycle characterization intentionally
+records the current failure; it is evidence of an open correction, not
+acceptance. Run the same workload on the verified baseline in the maintained
+historical-source test mechanism if available; no separate development
+worktree is required. After completing and validating the remaining correction,
+commit only task-owned changes and push/verify actual remote HEAD.
+For a registered Engineering artifact, select that full committed revision
+in the existing Portal S3 Firmware BuildManager and press Build; record PASS
+receipt and hashes. This is the maintained committed-source inventory path.
+For manual canonical CLI builds (legacy inventory, distinct from verified
+Portal PASS job), from the S3 IDF directory:
+
+```bash
+cd /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf
+./build-outbox.sh engineering
+./build-outbox.sh release
+```
+
+Both require existing reviewed profile inputs and paired C3 asset; reuse
+the previously verified Release pairing asset through the documented
+GS_NODE_FIRMWARE_ASSET input if required. Default canonical build root
+~/projects/.ghar_sajag_s3_outbox_lifecycle_build uses a new
+run directory per profile. Record full commit and clean source/export
+provenance, project description, app and ELF SHA-256, bytes, UTC timestamp,
+IDF version and partition report. Do not treat a legacy inventory entry as
+verified committed-source PASS. Verify Engineering reason strings present
+and Release detailed strings absent, compare target stack using maintained
+CloudSyncTargetStackBudget and native task frames, review map footprint and
+actual resource metrics before deployment. No builds, sanitizer, test,
+artifact verification or deployment commands were executed in this turn.
+
+## Disposition
+
+Candidate C and Phase 3 deferred. Phase 2 physical recovery outstanding,
+all Phase 4 acceptance criteria and original 850/135 FAIL preserved. No
+confirmed physical predicate or complete corrected candidate. Next manual
+step: run focused fixtures, establish lifecycle divergence, and review
+compatible generation-binding transaction; only then complete correction,
+full manual validation, build and delivery. No change to 819 physical
+records. GS-117 remains Highest / In Progress.
+
+## Owner-requested pause — final unvalidated source checkpoint
+
+Final debug additions: Engineering completion rejection context reports
+authenticated marker generation/ordinal only after successful HMAC, expected
+lifecycle and completion generations, snapshot/body flags and marker size.
+Added one preflight stage summary, lifecycle publication traces for replay-fence
+and completion-reset finalization, FS stat/open counts, and aggregate read
+and pause duration. No raw marker, credential, key or payload logged.
+Detailed diagnostics are compile-gated; actual Release exclusion, stack,
+heap and timing remain NOT_VERIFIED.
+
+Prepared dedicated desired-behavior reproducer
+`code/build/durable_event_outbox_validation --completion-generation-contract`
+expects healthy 819-record recovery with one completed obligation after a
+valid lifecycle fence advance. The normal suite separately characterizes the
+suspected current fail-closed behavior. Both are UNEXECUTED. If the desired
+test fails on manual execution, preserve exact output before correcting the
+authenticated generation transaction; if fixture setup fails, diagnose the
+fixture without weakening the storage assertions.
+
+The owner requested a pause. Changes remain in the canonical worktree,
+uncommitted, with no new build or validation commands run. At the last actual
+remote check, local and remote HEAD both
+272db5c18fb5417a082afd28b5c227ec0cb8e872. No claim of validated commit/push.
+Task-owned changes include durable_event_outbox.cpp/.hpp,
+native_recovery_policy.hpp, hub_runtime_adapter.cpp,
+littlefs_segment_store.cpp/.hpp, durable_event_outbox_validation.cpp,
+hub_first_event_reader_validation.cpp and this evidence plus work state,
+decision log, storage architecture and resume handoff. Preserve all other
+dirty/untracked files. Exact next action on resume: manual focused fixture
+execution, review stable generation binding compatible with legacy readers,
+complete correction, perform full manual validation, then registered
+committed-source Engineering and Release builds. The performance changes
+address the time-to-failure and manifest redundant read, not the physical
+root cause itself. No validated corrected candidate yet.
+
+## Resume — reproduced contract and prepared generation correction
+
+Owner-reported manual results on preceding checkpoint:
+- make -C code s3-durable-outbox-host-test PASS records=6556 frame_bytes=1110125 completion_records=5472 completion_bytes=524205 scenarios=6.
+- code/build/durable_event_outbox_validation --completion-generation-contract FAIL: valid fence advancement must preserve completion snapshot recovery.
+This reproduces F02 through legitimate writer operations. Physical predicate
+still unknown. Previous test output applies to previous source only.
+
+Manual host timing baseline (before this correction):
+| Records | Segment reads | Completion reads | Host us |
+|---:|---:|---:|---:|
+|1|2|0|52|
+|100|250|100|13575|
+|523|1307|522|56383|
+|819|2047|818|84142|
+|1024|2560|1024|112186|
+Preserve these as host comparison values; no ESP32 timing inference.
+
+Saved Portal PASS report confirms revision de8b33c6400377361271bf4c4c215e66c7df4cc3,
+job-20261218T155135603639Z-0240fa93a1c9, completed 2026-12-18T16:04:01.577988Z
+(21:34 IST), binary bytes 2347472, recorded SHA-256
+695e40c04831dc04e37a7599ccc69639f062592cdd10cb4bcdda513360aec76c.
+This matches saved updater receipt application/readback hash, and local Git
+diff ef83a1a9..de8b33c has no Hub firmware changes. Portal build path:
+ /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/portal-jobs/job-20261218T155135603639Z-0240fa93a1c9/engineering/20261218T155137Z-562148-AdlXbb/build/gs_r1_s3_hub.bin
+This reconciles the reported separate Phase 2 functionality build with
+installation evidence. No artifact hash recomputation or independent
+running-image attestation performed under manual-only constraint.
+
+### F02 source correction prepared (manual validation required)
+
+New non-body replay-fence snapshot root v5 extends the authenticated v3
+snapshot header by one explicit completion-stream generation. Existing
+v1–v4 reader format rules and event/receipt bytes remain intact. Migration
+is lazy: a healthy legacy snapshot advancing a replay fence rechecks its
+selected completion publication using the existing exact legacy generation
+rule and matching recovered ordinal, then selects the new fence and exact
+completion generation in one authenticated lifecycle root replacement. The
+head and receipt stream are unchanged by the migration, so a cut before
+or after root publication retains its respective valid binding. v5 requires
+nonzero completion generation <= lifecycle generation and exact completion
+marker generation equality. Pending completion reset binds to the new
+pending root generation and uses the existing reset/finalization transaction.
+Subsequent fence publications preserve the stream generation; reset changes
+it only through the established authenticated snapshot transaction. Body
+manifest v4 remains on its existing independent-generation path. Full
+history retirement clears the non-body independent binding.
+
+Important compatibility limit: a legacy reader without v5 support rejects
+that root. This is a deliberate availability boundary, not a downgrade
+qualification. Review the supported rollback reader matrix and qualify a
+v5-capable recovery image before any deployment that can publish v5. This
+source correction must not be used to activate a format migration while
+that prerequisite remains unresolved. Previously rejected legacy heads
+continue to fail closed; their exact physical binding cannot be inferred
+or repaired from the 819/818 counters. No physical repair mechanism added.
+This is a forward prevention correction, not remediation of existing
+unverified physical metadata. F01 field recovery still needs actual evidence.
+
+Prepared test changes retain original invalid-head and legacy/snapshot
+controls, make --completion-generation-contract demand healthy recovery,
+check empty/nonempty stream migration, before/after root publication cuts,
+new receipt across another fence change, interrupted completion reset,
+and rejection of a prior stream head. Normal suite now expects the corrected
+contract rather than the old failure characterization. Prior failure is
+preserved above. New tests, build, sanitizer and firmware verification
+commands NOT_EXECUTED as directed. No changes to read budget/pacing in this
+resume; previous early-rejection and manifest-frame reuse preserved. Other
+design-review findings remain deferred.
+
+Manual next steps (from canonical root):
+  make -C code s3-durable-outbox-host-test
+  code/build/durable_event_outbox_validation --completion-generation-contract
+Then execute the remaining full suite / sanitizer / build commands in the
+earlier manual handoff, after reviewing compatibility. Corrected candidate
+NOT_VERIFIED. Do not flash or run a recovery transaction on the physical
+819-record state. Local and remote HEAD verified at resume
+272db5c18fb5417a082afd28b5c227ec0cb8e872; task changes remain uncommitted
+pending manual validation, other existing changes preserved. Candidate C and
+Phase 3 deferred; GS-117 Highest/In Progress, Phase 2 physical and Phase 4
+acceptance outstanding.
+
+### 2026-12-19 — Complete lifecycle register / M1 compatibility
+
+Owner manual F02 outbox and desired-generation tests PASS on prior correction. Added M1 v5 HMAC negative and native writer/actual historical and Phase 2 reader compatibility fixtures, with admission-closed and unchanged roots for unsupported readers. New tests and builds NOT_VERIFIED. All 15 findings tracked in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md; M1 active, dependent M2/M3/M5 await manual gate, M4 Candidate C/Phase 3 deferred. Running identity/physical decoder predicate and rollback availability remain outstanding. Host timing baseline recorded. No hardware operations or validated commit/push. GS-117 Highest/In Progress.
+
+
+### 2026-12-19 — M1 reader harness correction and remaining recovery gate
+
+Owner manual outbox and generation contract PASS. Historical reader compile FAIL caused by current-only CloudSync result assertions and pending traversal characterization in shared checkpoint test; guarded these with existing GS148_OLD_READER macro. Current suite retains coverage. Saved Phase 2 report reader-xukwxk8a: six software checks PASS, commercial rollback availability FAIL_V5_FORMAT_NOT_SUPPORTED. New synthetic tests require repeated rejection to preserve all stored bytes and closed mutation, plus fresh recovery with exact inventory after temporary completion-head read failure. New checks NOT_VERIFIED. F02 preserved. F01 remains open pending exact authenticated physical rejection evidence. F09 requires a qualified v5-capable compatible rollback image before deployment. Detailed decision matrix, three timing baselines and commands are in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md. M1 active; dependent milestones remain gated, Candidate C and Phase 3 deferred. Physical state untouched. Local/remote HEAD 272db5c18fb5417a082afd28b5c227ec0cb8e872; uncommitted task work preserved pending manual validation. GS-117 Highest/In Progress.
+
+## 2026-12-19 — M1 owner checkpoint reconciliation and recovery design
+
+Jira #12562 authorizes host execution and establishes P0/P1-first order;
+#12563 supplies the four successful host commands. Both saved compatibility
+reports were inspected and preserved. F02 complete within host scope.
+Historical reader and pre-v5 Phase 2 comparisons execute successfully but
+commercial rollback availability respectively FAIL_KNOWN_FIRST_EVENT_LIMITATION
+and FAIL_V5_FORMAT_NOT_SUPPORTED. The four owner timing baselines, report
+hashes, newly executed host tests and seven-sample workload distributions are
+recorded in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md.
+Saved installation receipt remains distinct from running firmware verification.
+
+### F01 existing-state distinctions
+
+- v1 ordinary root: receipt publication and immutable record chain must
+  authenticate, exact event identity and receipt ordinal must agree.
+- v2/v3 non-body completion snapshot: selected root binds the snapshot bits,
+  event boundary, immutable body anchor and replay fence when present. It
+  cannot independently identify a formerly selected receipt generation after
+  the old writer advances the lifecycle revision. Healthy head/root pair can
+  migrate using the existing F02 path. Once that pair rejects, a stale head
+  from another stream is indistinguishable by generation validity alone from
+  the suggested legacy writer defect. A correctly authenticated snapshot and
+  head still require lifecycle semantics and complete obligation consistency.
+- v4 body manifest: independent completion generation and authenticated body
+  selection/binding already exist. Each retained body, ordinal and snapshot
+  binding must be validated before retirement/completion state is trusted.
+- v5 non-body snapshot: selected authenticated independent generation governs
+  the head. Later replay fence advances do not alter this stream identifier;
+  existing reset publication replaces the stream under its pending-root
+  contract. Recovery rejects unsupported, malformed, invalidly authenticated
+  or stale markers rather than guessing their relationship.
+- Pending reclamation and completed reclamation have different authority.
+  Existing interrupted transaction recovery is valid only with its selected
+  authenticated pending root, body/snapshot and checkpoint invariants. A
+  rejected marker on a finalized legacy root cannot be treated as a pending
+  reset. Historical receipt overlap is a separate authenticated proof and
+  does not establish a completion-publication decoder rejection's cause.
+
+Owner's historical failing generation contract, subsequent F02 PASS and
+healthy 819/818 controls establish a real writer/reader inconsistency and its
+prevention on synthetic fixtures. They do not identify the physical predicate
+or prove which of the 819 business events remain pending. The rejected state
+cannot be automatically repaired from current evidence. Minimum physical
+qualification evidence remains verified running firmware/boot identity; stable
+sanitized decoder rejection category, root format and transaction phase;
+selected root/head presence, lengths and successful authentication outcome;
+authenticated generation/ordinal context and selected checkpoint/report
+consistency; independent exact retained/completed obligation reconciliation
+under the existing trust contract. Existing Engineering diagnostics provide
+bounded reasons/context without raw bytes or keys; target execution remains
+owner work. If evidence cannot establish exact lifecycle consistency, preserve
+closed admission and all persisted obligations. Repeated failed recovery,
+invalid authentication and transient head recovery host assertions remain
+in the maintained outbox suite. V5 migration is prevention for healthy state.
+
+### F09 compatible recovery-reader path
+
+GS-D029 and GS-D033 require automatic signed application rollback, persistent
+state compatibility, and first-event recovery in both supported images.
+The current reader recovers healthy legacy and v5 roots in covered states.
+An independently compiled compatible prior reader must also preserve exact
+completion inventory and rejected bytes. The harness now accepts a committed
+recovery-reader revision with `--compatible-reader COMMIT`; all 14 currently
+covered byte states require the current expected outcome, including v5 exact
+inventory and invalid-state rejection. Existing historical and Phase 2 modes
+remain available and keep their original expected behavior. Report binary
+hashes and current input hashes support attribution; the current reader's
+maintained make target is checked for direct invocation. This qualification
+only establishes host compatibility of the tested source pair.
+
+A paired v5-capable baseline and successor with common authenticated reader
+semantics is the compatible software path. Both must be qualified before
+publishing v5 on an upgrade that may automatically revert. A staged reader
+backport before a writer migration is an alternative when the existing slot
+pair cannot both read v5; the staging/activation contract and signed image
+pair must be independently qualified. Current unmodified pre-v5 previous-image
+rollback cannot read v5. Re-encoding as a v4 body manifest would couple this
+correction to a different body/retirement transaction and is unsupported
+without that transaction's complete independent proof. Downgrade by rewriting
+metadata or fallback to older roots would risk losing or duplicating obligations
+and is not a supported recovery design. No selector, format activation,
+permissions, or actual installation changes. No signed pair selected yet.
+
+Owner target commands are the maintained committed-source Portal S3 build
+job or canonical `./build-outbox.sh engineering` and `./build-outbox.sh release`
+from `code/firmware/hub/target/esp32s3/idf`, with the reviewed profile inputs
+and paired Node asset described above. Verify the outbox partition, signed
+image pair, hashes and boot identity, Engineering-only detail exclusion in
+Release, task stack/heap/PSRAM, idle/watchdog behavior, timing, interrupted
+migration, repeated restart and actual rollback before deployment claims.
+No target build or physical operation in this session.
+
+Canonical owner CLI from the repository root (actual production C3 pairing
+asset path is owner-supplied, verified by the script against its production
+pair report; no new C3 build is required by this Hub-only source change):
+
+```bash
+cd /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf
+./build-outbox.sh engineering
+GS_NODE_FIRMWARE_ASSET=/absolute/path/to/verified-production-pair/assets/c3-app.bin ./build-outbox.sh release
+```
+
+The second path is a placeholder for the actual existing paired asset;
+script requires an asset in an `assets` directory, matching `report.json`,
+production profile with TEST_ONLY/HIL controls disabled. Engineering resolves
+its registered matching C3 asset and reviewed native USB/UART control config.
+Neither command was executed.

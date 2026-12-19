@@ -159,27 +159,45 @@ public:
     static constexpr unsigned operations_per_pause = 16;
     static constexpr std::uint64_t pause_interval_us = 10000;
     void begin(std::uint64_t now) {
-        active_ = true; attempts_ = 0; max_operation_us_=0; retries_ = pauses_ = since_pause_ = 0;
+        active_ = true; attempts_ = 0; max_operation_us_=0;
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        read_elapsed_us_=0; pause_elapsed_us_=0;
+#endif
+        retries_ = pauses_ = since_pause_ = 0;
         last_pause_ = now;
     }
     void end() { active_ = false; }
+    bool active() const { return active_; }
     std::uint64_t attempts() const { return attempts_; }
     unsigned retries() const { return retries_; }
     unsigned pauses() const { return pauses_; }
     std::uint64_t max_operation_us() const { return max_operation_us_; }
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+    std::uint64_t read_elapsed_us() const { return read_elapsed_us_; }
+    std::uint64_t pause_elapsed_us() const { return pause_elapsed_us_; }
+#endif
     bool terminal_transient(int error) const {
         return active_ && retries_==max_retries && (error==EINTR || error==EAGAIN);
     }
     template <typename Read, typename Failed, typename Pause, typename Clock>
     auto read_only(Read read, Failed failed, Pause pause, Clock clock) {
         if (!active_) return read();
+        const auto cooperative_pause = [&] {
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            const auto start = clock();
+#endif
+            ++pauses_; pause(); last_pause_ = clock(); since_pause_ = 0;
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+            if (last_pause_ >= start) pause_elapsed_us_ += last_pause_ - start;
+#endif
+        };
         for (;;) {
             if (active_) {
                 ++attempts_;
                 const auto now = clock();
                 if (++since_pause_ >= operations_per_pause ||
                     (now >= last_pause_ && now - last_pause_ >= pause_interval_us)) {
-                    ++pauses_; pause(); last_pause_ = clock(); since_pause_ = 0;
+                    cooperative_pause();
                 }
             }
             const auto start=clock();
@@ -187,18 +205,26 @@ public:
             auto result = read();
             const int error = errno;
             const auto end=clock();
-            if(end>=start && end-start>max_operation_us_)max_operation_us_=end-start;
+            if (end >= start) {
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+                read_elapsed_us_ += end - start;
+#endif
+                if (end - start > max_operation_us_) max_operation_us_ = end - start;
+            }
             if (!failed(result) || !active_ || retries_ >= max_retries ||
                 (error != EINTR && error != EAGAIN)) {
                 errno = error;
                 return result;
             }
-            ++retries_; ++pauses_; pause(); last_pause_ = clock(); since_pause_ = 0;
+            ++retries_; cooperative_pause();
         }
     }
 private:
     bool active_{false};
     std::uint64_t attempts_{0}, last_pause_{0},max_operation_us_{0};
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+    std::uint64_t read_elapsed_us_{0}, pause_elapsed_us_{0};
+#endif
     unsigned retries_{0}, pauses_{0}, since_pause_{0};
 };
 

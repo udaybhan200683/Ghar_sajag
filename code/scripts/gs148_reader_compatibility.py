@@ -5,24 +5,44 @@ No Git ref/worktree operations, hardware, migration or on-device writes.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import hashlib, json, os, re, subprocess, tempfile
+import argparse, hashlib, json, os, re, subprocess, tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 REPO=ROOT.parent
 BASELINE='371a560f04b99bce8fd86e58739a75184b555b55'
+PHASE2_READER='de8b33c6400377361271bf4c4c215e66c7df4cc3'
 
 def run(args, **kwargs):
     return subprocess.run(args,cwd=ROOT,text=True,capture_output=True,**kwargs)
 
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    readers=parser.add_mutually_exclusive_group()
+    readers.add_argument('--phase2-reader',action='store_true',
+                        help='compare the actual pre-v5 Phase 2 reader against snapshot migration')
+    readers.add_argument('--compatible-reader', metavar='COMMIT',
+                         help='qualify a committed v5-capable recovery reader against all current byte states')
+    args=parser.parse_args()
+    if args.compatible_reader:
+        baseline=subprocess.check_output(['git','rev-parse','--verify','--end-of-options',
+            args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
+    else:
+        baseline=PHASE2_READER if args.phase2_reader else BASELINE
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
-    names=subprocess.check_output(['git','ls-tree','-r','--name-only',BASELINE,'--',
+    # Direct invocations must use the current dependency-tracked reader too.
+    # The make target also reaches this script, where this check is a no-op
+    # when its inputs and host build profile are already current.
+    fixed_build=run(['make','build/gs148_fixed_reader'])
+    (work/'fixed-build.log').write_text(fixed_build.stdout+fixed_build.stderr)
+    if fixed_build.returncode:
+        raise RuntimeError(fixed_build.stdout+fixed_build.stderr)
+    names=subprocess.check_output(['git','ls-tree','-r','--name-only',baseline,'--',
         'code/firmware','code/tests/support'],cwd=REPO,text=True).splitlines()
     hashes={}
     for name in names:
         if Path(name).suffix not in {'.hpp','.h','.cpp','.c'}: continue
-        data=subprocess.check_output(['git','show',BASELINE+':'+name],cwd=REPO)
+        data=subprocess.check_output(['git','show',baseline+':'+name],cwd=REPO)
         relative=Path(name).relative_to('code');path=source/relative
         path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         hashes[str(relative)]=hashlib.sha256(data).hexdigest()
@@ -34,6 +54,16 @@ def main():
         'firmware/common/security/runtime_frame_security.cpp','firmware/common/security/rejoin_protocol.cpp',
         'tests/support/host/security/openssl_commissioning_crypto.cpp']
     sources=list(dict.fromkeys(sources))
+    current_names=subprocess.check_output(['git','ls-files','--','code/firmware',
+        'code/tests/support'],cwd=REPO,text=True).splitlines()
+    reader_inputs=[str(Path(name).relative_to('code')) for name in current_names
+                   if Path(name).suffix in {'.hpp','.h','.cpp','.c'}]
+    reader_inputs+=['tests/cpp/hub_first_event_reader_validation.cpp',
+        'tests/cpp/hub_first_event_recovery_cases.inc','tests/cpp/hub_runtime_checkpoint_validation.cpp',
+        'tests/cpp/hub_segmented_outbox_runtime_validation.cpp','Makefile',
+        'build/gs40_generated/gs/node_health_config.hpp']
+    fixed_source_hashes={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
+                         for name in reader_inputs}
     flags=['-B/usr/bin','-std=c++17','-O2','-Wall','-Wextra','-Werror','-pedantic',
         '-DGS_PRODUCT_AI=0','-DGS_ENABLE_TRACE=0','-DGS148_OLD_READER',
         '-I'+str(source),'-I'+str(source/'firmware/common/shared/include'),
@@ -60,7 +90,17 @@ def main():
         'pending-missing-checkpoint':(False,False,0,0),
         # On repaired snapshots an older reader may either preserve exact
         # obligations or fail closed. Record availability separately.
-        'fd06-repaired':(None,True,4,4), 'fd06-repaired-later':(None,True,4,4)}
+        'fd06-repaired':(None,True,4,4), 'fd06-repaired-later':(None,True,4,4),
+        'fd06-v5-fence':(False,True,4,4)}
+    if args.phase2_reader:
+        cases={key:cases[key] for key in ('fd06-repaired','fd06-repaired-later','fd06-v5-fence')}
+        cases['fd06-repaired']=(True,True,4,4)
+        cases['fd06-repaired-later']=(True,True,4,4)
+    elif args.compatible_reader:
+        # A supported recovery reader must meet the current reader's contract,
+        # including exact inventory and fail-closed invalid-state controls.
+        cases={name:(ready,ready,public,identities)
+               for name,(_,ready,public,identities) in cases.items()}
     records=[];fixed=ROOT/'build/gs148_fixed_reader'
     native=run([str(fixed),'fd06-owner','unused','unused'])
     (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
@@ -88,16 +128,24 @@ def main():
                 raise RuntimeError('reader mutated shared input snapshot')
             if not valid: raise RuntimeError(json.dumps(record,indent=2))
         records.append(record)
-    report={'baseline':BASELINE,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
+    report={'baseline':baseline,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
+        'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
-            'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'].startswith('fd06-'))
+            'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later'))
             else 'FAIL_CLOSED',
+        'v5_old_reader_availability':('READY_EXACT' if next(
+            x for x in records if x['state']=='fd06-v5-fence')['readers']['OLD']['actual_ready']
+            else 'FAIL_CLOSED'),
+        'reader_binary_sha256':{label:hashlib.sha256(executable.read_bytes()).hexdigest()
+                                for label,executable in [('OLD',old),('FIX',fixed)]},
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
-        'old_reader_supported_availability':'FAIL_KNOWN_FIRST_EVENT_LIMITATION',
+        'old_reader_supported_availability':('PASS_HOST_COVERED_STATES' if args.compatible_reader
+                                             else 'FAIL_V5_FORMAT_NOT_SUPPORTED' if args.phase2_reader
+                                             else 'FAIL_KNOWN_FIRST_EVENT_LIMITATION'),
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}
     (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2')
-    print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY=FAIL_KNOWN_FIRST_EVENT_LIMITATION')
+    print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY='+report['old_reader_supported_availability'])
     print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))
     return 0
 

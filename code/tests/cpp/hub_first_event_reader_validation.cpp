@@ -1,5 +1,5 @@
 // Same saved v1 bytes, actual historical and corrected production readers.
-// GS148_OLD_READER selects only startup wiring appropriate to the old interface;
+// GS148_OLD_READER selects startup wiring and test coverage appropriate to the old interface;
 // old production translation units/codecs come from the pinned Git baseline.
 #define GS_CHECKPOINT_EMBEDDED
 #include "hub_runtime_checkpoint_validation.cpp"
@@ -297,6 +297,12 @@ void native_lifecycle_policy_tests() {
     require(pauses==before+1 && budget.pauses()==1,"DG cooperative operation boundary");
     now+=NativeRecoveryReadBudget::pause_interval_us;
     require(budget.read_only(ok,failed,pause,clock)==0 && budget.pauses()==2,"DG cooperative elapsed boundary");
+    require(budget.pause_elapsed_us()==2000 && budget.read_elapsed_us()==0,
+            "DG measured pause time excludes stat/open operation time");
+    const auto timed_read=[&]{now+=700;return 0;};
+    require(budget.read_only(timed_read,failed,pause,clock)==0 &&
+            budget.read_elapsed_us()==700 && budget.max_operation_us()==700 &&
+            budget.pause_elapsed_us()==2000,"DG stat/open elapsed accounting");
     budget.end();const auto count=calls;const auto old_pauses=pauses;
     require(budget.read_only(unavailable,failed,pause,clock)==-1 && calls==count+1 && pauses==old_pauses,
             "DG normal steady state unchanged");
@@ -343,12 +349,35 @@ void owner_overlap_tests() {
 }
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
-    if (name=="fd06-repaired" || name=="fd06-repaired-later") {
+    if (name=="fd06-repaired" || name=="fd06-repaired-later" || name=="fd06-v5-fence") {
         seed_overlap(f,false,0);
         require(f.boot(false,true),"FD06 repaired snapshot writer");
-        const bool later=name=="fd06-repaired-later";
+        const bool later=name!="fd06-repaired";
         if (later) require(f.outbox->mark_backend_completed(first_event(2).key.str()) &&
                            f.boot(false,true),"FD06 later receipt snapshot writer");
+        if (name=="fd06-v5-fence") {
+            using namespace gs::hub::durable;
+            RecoveryState selected;
+            require(f.owner->durable_store()->recover(selected) && selected.checkpoint.report_snapshot,
+                    "v5 compatibility selected checkpoint");
+            RetirementSnapshot report;
+            require(f.owner->retirement_repository()->load(*selected.checkpoint.report_snapshot, report),
+                    "v5 compatibility selected retirement report");
+            ++report.generation;
+            RetirementSnapshotReference reference;
+            require(f.owner->retirement_repository()->prepare_bank(report, selected.recovery_report_bank_mask, reference),
+                    "v5 compatibility next report bank");
+            auto checkpoint=selected.checkpoint;
+            ++checkpoint.generation;
+            checkpoint.report_snapshot=reference;
+            require(f.owner->durable_store()->checkpoint(checkpoint) &&
+                    f.outbox->publish_replay_fence(1,reference,4),
+                    "v5 compatibility fence migration through maintained writer");
+            Bytes root; bool found=false;
+            require(f.files.read_lifecycle_root(root,found) && found && root.size()>4 && root[4]==5,
+                    "v5 compatibility actual selected root format");
+            require(f.boot(false),"v5 compatibility current native owner reboot");
+        }
         verify_overlap_sets(f,later);snapshot(f,path,false);return;
     }
     if (name=="empty-interrupted") {
@@ -391,8 +420,14 @@ int main(int argc,char** argv) {
 #endif
         require(std::string(argv[1])=="probe","reader mode");FirstFixture f;load_snapshot(f,argv[3]);
         const std::string name=argv[2];
-        const bool repaired=name=="fd06-repaired" || name=="fd06-repaired-later";
+        const bool repaired=name=="fd06-repaired" || name=="fd06-repaired-later" || name=="fd06-v5-fence";
         const auto source_state=f.files.state.files;
+        Bytes selected_root, selected_head;
+        bool root_found=false, head_found=false;
+        if(name=="fd06-v5-fence")
+            require(f.files.read_lifecycle_root(selected_root,root_found) && root_found &&
+                    f.files.read_completion_publication(selected_head,head_found) && head_found,
+                    "v5 source roots captured before reader boot");
         const bool first=f.boot(false);const bool second=f.boot(false);
         require(first==second,"reader reboot classification idempotent");
         if (repaired) {
@@ -409,11 +444,17 @@ int main(int argc,char** argv) {
                 for (unsigned n=1;n<=4;++n) {
                     bool done=false;
                     require(f.outbox->backend_completed(first_event(n).key.str(),done) &&
-                            done==(n==1 || n==3 || (name=="fd06-repaired-later" && n==2)),
+                            done==(n==1 || n==3 || (name!="fd06-repaired" && n==2)),
                             "FD06 historical reader exact completion set");
                 }
             } else {
                 require(!f.runtime || !f.runtime->durable_admission_open(),"FD06 historical reader fails closed");
+                if(name=="fd06-v5-fence") {
+                    Bytes observed;bool found=false;
+                    require(f.files.read_lifecycle_root(observed,found) && found && observed==selected_root &&
+                            f.files.read_completion_publication(observed,found) && found && observed==selected_head,
+                            "unsupported reader preserves selected v5 root and completion publication");
+                }
             }
             std::cout<<"FD06 archive_preserved=1 obligations="<<(second?"EXACT":"CLOSED")<<'\n';
         }

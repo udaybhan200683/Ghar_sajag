@@ -889,3 +889,38 @@ multi-node/RF; GS-40/179 health/backend integration and GS-121/118/173/116
 broader workflows/release gates at applicable dependencies. Later sequence is a
 review recommendation, not a Jira rank/status change. One active implementation.
 No hardware action authorized by this document. No new implementation PASS here.
+
+### 2026-12-19 — Native recovery priority and manual-validation preparation
+
+Owner directs native outbox recovery ahead of Candidate C and Phase 3. Saved boot 0e56b32b shows completion-head decoder IntegrityFailure, 819 indexed, checkpoint 818, DEGRADED admission CLOSED, 116.5 s recovery. Running image remains NOT_VERIFIED; latest maintained update receipt hash differs from reported Phase 2 candidate. Source changes prepared: stable Engineering rejection/generation traces, early completion-head validation (outside pending reset), reuse authenticated manifest frame, separated stat/open and pause timing. Prepared synthetic 819/818 controls, invalid head rejection and generation-divergence characterization, workload and timing fixtures. The non-body completion generation/replay-fence interaction needs a compatible authenticated transaction correction; no integrity checks relaxed. Owner performs all validation/builds manually, all new results NOT_VERIFIED. No physical operations or validated delivery. See GS117_NATIVE_RECOVERY_20261219.md. Candidate C and Phase 3 deferred; GS-117 Highest / In Progress, Phase 2 physical and Phase 4 acceptance outstanding.
+
+### 2026-12-19 — F02 reproduced and generation-binding correction prepared
+
+Owner manual prior outbox suite PASS; desired generation contract FAIL reproduced. Prepared authenticated non-body snapshot root v5 with exact independent completion generation, lazy migration on valid fence advance, existing reset transaction and legacy v1–v4 read rules. Added writer-path, publication-cut, repeated fence, reset and stale-generation regressions. Older rollback readers cannot interpret v5; deployment requires reviewed compatibility and qualified recovery image. Existing rejected physical metadata remains untouched and NOT_VERIFIED. Saved Portal PASS report de8b33c matches updater receipt 695e40c0…; running identity unverified. New source/tests/builds NOT_VERIFIED, owner manual-only execution. See GS117_NATIVE_RECOVERY_20261219.md for details and timings. Candidate C/Phase 3 deferred; GS-117 Highest/In Progress.
+
+### 2026-12-19 — Complete lifecycle register / M1 compatibility
+
+Owner manual F02 outbox and desired-generation tests PASS on prior correction. Added M1 v5 HMAC negative and native writer/actual historical and Phase 2 reader compatibility fixtures, with admission-closed and unchanged roots for unsupported readers. New tests and builds NOT_VERIFIED. All 15 findings tracked in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md; M1 active, dependent M2/M3/M5 await manual gate, M4 Candidate C/Phase 3 deferred. Running identity/physical decoder predicate and rollback availability remain outstanding. Host timing baseline recorded. No hardware operations or validated commit/push. GS-117 Highest/In Progress.
+
+
+### 2026-12-19 — GS-117 authenticated recovery and rollback qualification
+
+The owner verified the F02 completion-generation contract on host. Selected v5 root compatibility with older readers remains unavailable, as confirmed by actual Phase 2 reader rejection. Commercial automatic application rollback requires a qualified compatible previous image across persisted-format transitions. A healthy legacy migration and an already-rejected legacy state have different evidence requirements. Rejected state remains closed until exact authenticated lifecycle and completion consistency can be established. Preserve immutable event obligations and the existing interrupted transaction recovery semantics. No new repair or format relaxation is approved. See the lifecycle implementation register for the M1 recovery decision matrix and outstanding qualification.
+
+### 2026-12-19 — GS-117 M1 host checkpoint and recovery-reader compatibility
+
+Owner #12562 authorizes host validation and P0/P1-first execution. #12563
+confirms the F02 generation contract and historical reader compilation PASS.
+Both actual reader comparisons pass expected byte-state checks; commercial
+rollback availability fails for the historical first-event reader and the
+pre-v5 Phase 2 reader. GS-D029/033 remain in force. A supported v5-capable
+previous application and successor must recover the exact completion inventory
+and supported legacy formats, and be qualified as a signed automatic rollback
+pair before writer deployment that selects v5. The host harness can qualify
+an independently compiled committed compatible reader against the maintained
+current reader. An already rejected legacy snapshot cannot establish its
+independent stream binding from counters or authentication alone; retain
+closed admission until exact authenticated lifecycle and obligation evidence
+supports recovery. See GS117_NATIVE_RECOVERY_20261219.md and the 15-finding
+implementation register for current results, decision matrix, ordered
+qualification and target prerequisites. Physical 819-record state preserved.

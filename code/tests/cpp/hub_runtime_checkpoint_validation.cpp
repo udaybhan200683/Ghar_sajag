@@ -390,10 +390,12 @@ gs::DomainEvent event(std::uint64_t sequence) {
     e.occurred_at=100+sequence;e.received_at=e.occurred_at;e.monotonic_ms=sequence*1000;
     return e;
 }
+#ifndef GS148_OLD_READER
 static_assert(sizeof(gs::hub::CloudWorkerResult) <= 1536U,
               "three bounded CloudSync diagnostics must fit the worker result budget");
 static_assert(sizeof(gs::hub::CloudWorkerSideChannelResult) <= 64U,
               "NodeHealth and rule decision results must stay compact");
+#endif
 void checkpoint_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -3597,6 +3599,7 @@ void completion_overlap_recovery_test() {
     std::cout << "PASS: duplicate completion stream and snapshot overlap rejected\n";
 }
 
+#ifndef GS148_OLD_READER
 void pending_traversal_serializes_admission_characterization_test() {
     using namespace gs::hub::storage;
     using Clock = std::chrono::steady_clock;
@@ -3654,6 +3657,7 @@ void pending_traversal_serializes_admission_characterization_test() {
                   << " injected_pause_ms=100 admission_elapsed_ms=" << wait_ms << '\n';
     }
 }
+#endif
 
 void completion_reclamation_serializes_cloud_writer_test() {
     using namespace gs::hub::storage;
@@ -3938,10 +3942,12 @@ int main(int argc, char** argv) {
             completion_reclamation_serializes_cloud_writer_test();
             return 0;
         }
+#ifndef GS148_OLD_READER
         if (argc == 2 && std::string(argv[1]) == "--pending-traversal-contention") {
             pending_traversal_serializes_admission_characterization_test();
             return 0;
         }
+#endif
         if (argc == 2 && std::string(argv[1]) == "--completion-index-insertion") {
             completion_serializes_event_insertion_test();
             return 0;

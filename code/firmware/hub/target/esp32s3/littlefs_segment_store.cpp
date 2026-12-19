@@ -4,6 +4,9 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+#include "esp_log.h"
+#endif
 
 #include <cerrno>
 #include <cstdio>
@@ -33,8 +36,18 @@ void startup_pause() { vTaskDelay(1); }
 
 void LittleFsSegmentStore::begin_startup_reads() {
     transient_path_[0]='\0';startup_reads_.begin(startup_now_us());
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    startup_stat_calls_ = startup_open_calls_ = 0;
+#endif
 }
-void LittleFsSegmentStore::end_startup_reads() { startup_reads_.end(); }
+void LittleFsSegmentStore::end_startup_reads() {
+    startup_reads_.end();
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    ESP_LOGI("gs_outbox", "GS117_DEV_NATIVE_FS_READS stat_calls=%llu open_calls=%llu",
+        static_cast<unsigned long long>(startup_stat_calls_),
+        static_cast<unsigned long long>(startup_open_calls_));
+#endif
+}
 void LittleFsSegmentStore::remember_terminal_read(const char* path,bool opening,int error,bool failed) {
     if(!startup_reads_.terminal_transient(error) || !failed) {
         // Do not retain an unrelated optional read failure if validation
@@ -46,12 +59,20 @@ void LittleFsSegmentStore::remember_terminal_read(const char* path,bool opening,
     std::strcpy(transient_path_,path);transient_open_=opening;
 }
 int LittleFsSegmentStore::read_stat(const char* path, struct stat* info) {
-    const auto result=startup_reads_.read_only([&] { return ::stat(path, info); },
+    const auto result=startup_reads_.read_only([&] {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        if (startup_reads_.active()) ++startup_stat_calls_;
+#endif
+        return ::stat(path, info); },
         [](int value) { return value != 0; }, startup_pause, startup_now_us);
     const int error=errno;remember_terminal_read(path,false,error,result!=0);errno=error;return result;
 }
 std::FILE* LittleFsSegmentStore::open_read(const char* path) {
-    auto* result=startup_reads_.read_only([&] { return std::fopen(path, "rb"); },
+    auto* result=startup_reads_.read_only([&] {
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+        if (startup_reads_.active()) ++startup_open_calls_;
+#endif
+        return std::fopen(path, "rb"); },
         [](std::FILE* value) { return value == nullptr; }, startup_pause, startup_now_us);
     const int error=errno;remember_terminal_read(path,true,error,result==nullptr);errno=error;return result;
 }

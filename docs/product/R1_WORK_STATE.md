@@ -14910,3 +14910,52 @@ Executor diagnostic-loss regression reproduced and corrected; endpoint suite 38/
 ### 2026-12-18 — Phase 1/2 regression characterization
 
 New static Phase 1 partial HTTPS/TLS sum 9680/8192 (Phase 2 3440/8192); select headroom 96 with wrapper. Controlled host traversal pause blocks admission, then exact commit succeeds; Phase 2 incremental lock hold unmeasured. New host case reproduces selected-but-unsubmitted promotion losing acceleration until ordinary deadline. Candidate version embeds parent at build before Phase 2 commit; running firmware/boot NOT_VERIFIED. See GS117_PHASE1_PHASE2_REGRESSION_REVIEW_20261218.md. No firmware or physical changes. GS-117 Highest/In Progress; Phase 2 physical outstanding; Phase 3 DEFER UNTIL LIVE S3 TRACE; Phase 4 unchanged.
+
+### 2026-12-19 — Native recovery priority and manual-validation preparation
+
+Owner directs native outbox recovery ahead of Candidate C and Phase 3. Saved boot 0e56b32b shows completion-head decoder IntegrityFailure, 819 indexed, checkpoint 818, DEGRADED admission CLOSED, 116.5 s recovery. Running image remains NOT_VERIFIED; latest maintained update receipt hash differs from reported Phase 2 candidate. Source changes prepared: stable Engineering rejection/generation traces, early completion-head validation (outside pending reset), reuse authenticated manifest frame, separated stat/open and pause timing. Prepared synthetic 819/818 controls, invalid head rejection and generation-divergence characterization, workload and timing fixtures. The non-body completion generation/replay-fence interaction needs a compatible authenticated transaction correction; no integrity checks relaxed. Owner performs all validation/builds manually, all new results NOT_VERIFIED. No physical operations or validated delivery. See GS117_NATIVE_RECOVERY_20261219.md. Candidate C and Phase 3 deferred; GS-117 Highest / In Progress, Phase 2 physical and Phase 4 acceptance outstanding.
+
+### 2026-12-19 — Owner-requested native recovery pause
+
+Final source checkpoint includes bounded Engineering completion rejection generation context, preflight and replay-fence/completion-reset transition traces, FS stat/open counts and measured read/pause totals. Prepared explicit desired-behavior test code/build/durable_event_outbox_validation --completion-generation-contract (expected failing reproducer until compatible generation correction) and separate current-behavior characterization. All tests/builds UNEXECUTED / NOT_VERIFIED by owner instruction. Task changes remain uncommitted; last actual local/remote HEAD 272db5c18fb5417a082afd28b5c227ec0cb8e872. Physical 819-record state untouched. See GS117_NATIVE_RECOVERY_20261219.md for full design review, commands and remaining work. Candidate C and Phase 3 deferred; GS-117 Highest/In Progress.
+
+### 2026-12-18 UTC — GS-117 S3 event lifecycle design review
+
+Review-only lifecycle findings and proposed correction sequence:
+[GS-117 S3 event lifecycle design review](../exec-plans/evidence/GS117_S3_EVENT_LIFECYCLE_DESIGN_REVIEW_20261218.md).
+Native completion consistency and recovery cost remain immediate priority.
+Confirmed observations, source findings and unverified target hypotheses are
+identified separately. Candidate C and Phase 3 remain deferred. No new tests,
+builds, hardware operations or firmware edits. GS-117 remains Highest / In Progress.
+
+### 2026-12-19 — F02 reproduced and generation-binding correction prepared
+
+Owner manual prior outbox suite PASS; desired generation contract FAIL reproduced. Prepared authenticated non-body snapshot root v5 with exact independent completion generation, lazy migration on valid fence advance, existing reset transaction and legacy v1–v4 read rules. Added writer-path, publication-cut, repeated fence, reset and stale-generation regressions. Older rollback readers cannot interpret v5; deployment requires reviewed compatibility and qualified recovery image. Existing rejected physical metadata remains untouched and NOT_VERIFIED. Saved Portal PASS report de8b33c matches updater receipt 695e40c0…; running identity unverified. New source/tests/builds NOT_VERIFIED, owner manual-only execution. See GS117_NATIVE_RECOVERY_20261219.md for details and timings. Candidate C/Phase 3 deferred; GS-117 Highest/In Progress.
+
+### 2026-12-19 — Complete lifecycle register / M1 compatibility
+
+Owner manual F02 outbox and desired-generation tests PASS on prior correction. Added M1 v5 HMAC negative and native writer/actual historical and Phase 2 reader compatibility fixtures, with admission-closed and unchanged roots for unsupported readers. New tests and builds NOT_VERIFIED. All 15 findings tracked in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md; M1 active, dependent M2/M3/M5 await manual gate, M4 Candidate C/Phase 3 deferred. Running identity/physical decoder predicate and rollback availability remain outstanding. Host timing baseline recorded. No hardware operations or validated commit/push. GS-117 Highest/In Progress.
+
+
+### 2026-12-19 — M1 reader harness correction and remaining recovery gate
+
+Owner manual outbox and generation contract PASS. Historical reader compile FAIL caused by current-only CloudSync result assertions and pending traversal characterization in shared checkpoint test; guarded these with existing GS148_OLD_READER macro. Current suite retains coverage. Saved Phase 2 report reader-xukwxk8a: six software checks PASS, commercial rollback availability FAIL_V5_FORMAT_NOT_SUPPORTED. New synthetic tests require repeated rejection to preserve all stored bytes and closed mutation, plus fresh recovery with exact inventory after temporary completion-head read failure. New checks NOT_VERIFIED. F02 preserved. F01 remains open pending exact authenticated physical rejection evidence. F09 requires a qualified v5-capable compatible rollback image before deployment. Detailed decision matrix, three timing baselines and commands are in GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md. M1 active; dependent milestones remain gated, Candidate C and Phase 3 deferred. Physical state untouched. Local/remote HEAD 272db5c18fb5417a082afd28b5c227ec0cb8e872; uncommitted task work preserved pending manual validation. GS-117 Highest/In Progress.
+
+### 2026-12-19 — GS-117 validated M1 host checkpoint resumed (#12562/#12563)
+
+Owner now authorizes host execution and P0/P1-first order; owner retains
+all target builds and physical operations. F02 host PASS and both owner
+reader comparison PASS reports inspected and preserved. Commercial rollback
+availability fails for historical first-event and pre-v5 Phase 2 images.
+Current segmented runtime, Hub checkpoint, backend commit, storage correctness,
+retirement, outbox and CloudSync/HTTPS/security host suites PASS. New repeat
+benchmark covers seven samples each at 1/100/523/819/1024/2048/4096 records;
+counts reproducible, host timing variable. New compatible-reader qualification
+mode requires the current expected inventory and rejection behavior of a
+committed v5-capable reference. F01 actual decoder predicate and authenticated
+legacy stream consistency still unknown, no recovery writer justified.
+Sanitizer and compatible-reference host execution pending at this checkpoint.
+F03/F11, F10/F14, F12, F04/F06/F07 follow applicable M1 qualification before
+independent F05/F08/F13/F15. See GS117_S3_EVENT_LIFECYCLE_IMPLEMENTATION_REGISTER_20261219.md.
+Original 850/135 TC-001 FAIL, <10s automatic installed APK, >=10 baseline and
+>=30 final events and zero loss/duplication remain. GS-117 Highest/In Progress.

@@ -1531,6 +1531,11 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
             ESP_LOGI(kTag,"GS117_NATIVE_READ_BUDGET attempts=%llu retries=%u pauses=%u max_read_op_us=%llu",
                 static_cast<unsigned long long>(b.attempts()),b.retries(),b.pauses(),
                 static_cast<unsigned long long>(b.max_operation_us()));
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+            ESP_LOGI(kTag,"GS117_DEV_NATIVE_READ_TIMING stat_open_us=%llu pause_us=%llu",
+                static_cast<unsigned long long>(b.read_elapsed_us()),
+                static_cast<unsigned long long>(b.pause_elapsed_us()));
+#endif
         }
     } startup_reads{outbox_storage};
     storage::OutboxLimits limits;

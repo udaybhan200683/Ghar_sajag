@@ -66,6 +66,9 @@ private:
     int read_stat(const char* path, struct stat* info);
     std::FILE* open_read(const char* path);
     NativeRecoveryReadBudget startup_reads_;
+#if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
+    std::uint64_t startup_stat_calls_{0}, startup_open_calls_{0};
+#endif
     char transient_path_[64]{};
     bool transient_open_{false};
     void remember_terminal_read(const char*,bool,int,bool);

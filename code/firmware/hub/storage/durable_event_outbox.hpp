@@ -69,7 +69,8 @@ enum class ReplayFencePublishResult : std::uint8_t {
     LifecycleRootPublishFailed,
     LifecycleRootReadbackFailed,
     LifecycleRootMissingAfterPublish,
-    LifecycleRootReadbackMismatch
+    LifecycleRootReadbackMismatch,
+    CompletionPublicationInvalid
 };
 
 const char* replay_fence_publish_result_name(ReplayFencePublishResult result);
@@ -244,6 +245,10 @@ public:
     // False leaves admission closed; no source deletion before selection.
     bool repair_historical_overlap(const HistoricalOverlapProof&, RuntimeStateFiles&);
 #ifndef ESP_PLATFORM
+    const char* host_completion_publication_rejection() const {
+        const std::lock_guard<std::recursive_mutex> lock(mutex_);
+        return host_completion_publication_rejection_;
+    }
     // Offline qualification evidence only, never recovery authority. This
     // projects retained event ordinals from the already-validated index after
     // a complete selected receipt scan. An overlap still fails recovery.
@@ -394,6 +399,7 @@ private:
     std::array<std::uint32_t, kMaximumBodySegments> body_sizes_{};
     std::uint64_t snapshot_records_{0};
     std::uint64_t completion_generation_{0};
+    bool independent_completion_generation_{false};
 
     bool derive_keys(const security::Key32& master_storage_key);
     OutboxAdmission admission_position(std::size_t frame_bytes, AdmissionClass,
@@ -459,13 +465,17 @@ private:
                        std::uint32_t frame_bytes, std::uint64_t expected_ordinal,
                        IndexEntry* index_entry, std::string& key,
                        security::Bytes& payload,
-                       std::uint8_t frame_digest[32] = nullptr);
+                       std::uint8_t frame_digest[32] = nullptr,
+                       security::Bytes* verified_frame = nullptr);
     OutboxRecovery recover_impl(InitialCandidateValidator, void*,
                                 const HistoricalOverlapProof*, HistoricalOverlapCandidate*);
     bool visit_selected_records(RecordVisitor, void*);
     OutboxRecovery fail(OutboxRecovery result);
 
     SegmentStore& storage_;
+#ifndef ESP_PLATFORM
+    const char* host_completion_publication_rejection_{nullptr};
+#endif
     security::CommissioningCrypto& crypto_;
     OutboxLimits limits_;
     StorageCapacityPolicy capacity_policy_;
