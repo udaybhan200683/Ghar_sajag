@@ -187,26 +187,24 @@ public:
     bool terminal_transient(int error) const {
         return active_ && retries_==max_retries && (error==EINTR || error==EAGAIN);
     }
+    // Cache hits still count as logical read boundaries, without inflating
+    // actual stat/open attempts, retries or I/O elapsed time.
+    template <typename Pause, typename Clock>
+    void read_boundary(Pause&& pause, Clock&& clock) {
+        if (!active_) return;
+        const auto now = clock();
+        if (++since_pause_ >= operations_per_pause ||
+            (now >= last_pause_ && now - last_pause_ >= pause_interval_us)) {
+            cooperative_pause(pause, clock);
+        }
+    }
     template <typename Read, typename Failed, typename Pause, typename Clock>
     auto read_only(Read read, Failed failed, Pause pause, Clock clock) {
         if (!active_) return read();
-        const auto cooperative_pause = [&] {
-#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
-            const auto start = clock();
-#endif
-            ++pauses_; pause(); last_pause_ = clock(); since_pause_ = 0;
-#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
-            if (last_pause_ >= start) pause_elapsed_us_ += last_pause_ - start;
-#endif
-        };
         for (;;) {
             if (active_) {
                 ++attempts_;
-                const auto now = clock();
-                if (++since_pause_ >= operations_per_pause ||
-                    (now >= last_pause_ && now - last_pause_ >= pause_interval_us)) {
-                    cooperative_pause();
-                }
+                read_boundary(pause, clock);
             }
             const auto start=clock();
             errno = 0;
@@ -224,10 +222,20 @@ public:
                 errno = error;
                 return result;
             }
-            ++retries_; cooperative_pause();
+            ++retries_; cooperative_pause(pause, clock);
         }
     }
 private:
+    template <typename Pause, typename Clock>
+    void cooperative_pause(Pause& pause, Clock& clock) {
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        const auto start = clock();
+#endif
+        ++pauses_; pause(); last_pause_ = clock(); since_pause_ = 0;
+#if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)
+        if (last_pause_ >= start) pause_elapsed_us_ += last_pause_ - start;
+#endif
+    }
     bool active_{false};
     std::uint64_t attempts_{0}, last_pause_{0},max_operation_us_{0};
 #if !defined(ESP_PLATFORM) || (defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD)

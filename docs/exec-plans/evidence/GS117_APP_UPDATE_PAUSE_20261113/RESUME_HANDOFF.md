@@ -3008,3 +3008,31 @@ runtime, backend commit and current compatible reader 28/28 PASS. Quiet
 and exact commands in F03 resume section of register. Deliver validated
 metadata change, then continue F03 sequential read optimization. F01/F09
 physical obligations and existing deferred work remain; no target operation.
+
+### 2026-12-19 — F03 host-qualified sequential read window
+
+Resumed owner pause #12566 from 7129171; metadata source commit
+53ec623b92396cd84527775842aaa7ea0ff094d4 pushed/verified, Jira #12567.
+Window source implemented in current delivery commit: bounded 1024-byte
+ciphertext scratch, exact frame/receipt authentication, direct fallback,
+physical vs logical read accounting with unchanged cooperative policy.
+819 host stat 17, body reads 546, receipt reads 41 (previous 2047/818),
+cache hits 2278, total logical reads 2865. Quiet seven-sample median 24691 us,
+RSS 11272 KiB, no physical speedup or host timing improvement claim.
+Full affected normal regressions and storage/outbox/incremental ASan/UBSan/
+leak detection PASS, compatible reference 94d6212/current pair 28/28 PASS,
+local synthetic caregiver projection two exact commits PASS. Test-only
+one-byte torn-tail prefetch coverage adjusted with exact projection and
+closed mutation assertions retained; initial failures preserved. Details
+and source fingerprints in 15-finding register and M1 host evidence.
+Task source and tests delivered, pre-existing unrelated dirty/untracked files
+retained in the canonical worktree. No firmware binaries or physical actions.
+Next highest-priority F01 owner evidence (sanitized rejection, actual image/
+boot and authenticated selected lifecycle obligations) and F09 signed target
+pair qualification; then F03 current successful recovery measurement and
+F12 target resources. F10/F14 approved 72h supported volume/saturation
+and real receipt/retirement integration outstanding; F11 no additional
+trustworthy progress trigger, F04/F06/F07 existing deferrals intact. All
+15 findings tracked, P2/P3 independent work behind P0/P1. GS-117 Highest/
+In Progress, original 850/135 TC-001 failure, strict <10s automatic APK,
+10 baseline/30 final events, zero loss/duplicates and Phase 2/4 preserved.

@@ -40,6 +40,9 @@ void LittleFsSegmentStore::begin_startup_reads() {
     startup_stat_calls_ = startup_open_calls_ = 0;
 #endif
 }
+void LittleFsSegmentStore::recovery_cached_read() {
+    startup_reads_.read_boundary(startup_pause, startup_now_us);
+}
 void LittleFsSegmentStore::end_startup_reads() {
     startup_reads_.end();
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD

@@ -1,4 +1,5 @@
 #include "firmware/hub/storage/durable_event_outbox.hpp"
+#include "firmware/hub/storage/native_recovery_policy.hpp"
 #include "firmware/hub/storage/journal.hpp"
 #include "tests/support/host/security/openssl_commissioning_crypto.hpp"
 
@@ -43,13 +44,17 @@ public:
               std::uint8_t* output, std::size_t requested,
               std::size_t& actual) override {
         ++segment_read_calls;
+        if (segment_read_calls == fail_segment_read_at) { actual = 0; return false; }
         if (segment >= files_.size()) return false;
         const auto& file = files_[segment];
         if (offset > file.size()) { actual = 0; return true; }
         actual = std::min(requested, file.size() - offset);
+        if (segment_read_calls == short_segment_read_at && actual != 0) --actual;
         std::copy_n(file.data() + offset, actual, output);
+        segment_read_bytes += actual;
         return true;
     }
+    void recovery_cached_read() override { ++cached_read_boundaries; }
     bool append(std::uint16_t segment, const std::uint8_t* data,
                 std::size_t length) override {
         if (segment >= files_.size()) return false;
@@ -109,9 +114,12 @@ public:
     bool read_completion(std::uint32_t offset, std::uint8_t* output,
                          std::size_t requested, std::size_t& actual) override {
         ++completion_read_calls;
+        if (completion_read_calls == fail_completion_read_at) { actual = 0; return false; }
         if (offset > completion_.size()) { actual = 0; return true; }
         actual = std::min(requested, completion_.size() - offset);
+        if (completion_read_calls == short_completion_read_at && actual != 0) --actual;
         if (actual != 0) std::copy_n(completion_.data() + offset, actual, output);
+        completion_read_bytes += actual;
         return true;
     }
     bool append_completion(const std::uint8_t* data, std::size_t length) override {
@@ -172,6 +180,9 @@ public:
     bool completion_publication_read_failure_once{false};
     bool lifecycle_failure_before_write{false}, lifecycle_failure_after_write{false};
     std::uint64_t segment_stat_calls{0}, segment_read_calls{0}, completion_read_calls{0};
+    std::uint64_t cached_read_boundaries{0}, segment_read_bytes{0}, completion_read_bytes{0};
+    std::uint64_t fail_segment_read_at{0}, short_segment_read_at{0};
+    std::uint64_t fail_completion_read_at{0}, short_completion_read_at{0};
 
 private:
     std::uint64_t capacity_;
@@ -752,6 +763,99 @@ void completion_publication_recovery_characterization(
         std::cout << "GS117 completion publication 819/818 and generation contract PASS\n";
 }
 
+void recovery_window_faults(gs::host::security::OpenSslCommissioningCrypto& crypto,
+                            const Key32& key) {
+    OutboxLimits limits;
+    limits.segment_bytes = 2048;
+    limits.protected_capacity_bytes = 0; // Small synthetic segment-boundary fixture.
+    MemorySegments flash(4U * 1024U * 1024U, limits.segment_count);
+    std::vector<std::string> keys;
+    std::vector<Bytes> payloads;
+    {
+        DurableEventOutbox writer(flash, crypto, key, limits);
+        require(writer.recover() == OutboxRecovery::Empty, "window fixture empty");
+        for (std::uint64_t sequence = 1; sequence <= 48; ++sequence) {
+            std::string event_key;
+            Bytes payload;
+            require(make_event(sequence, event_key, payload), "window event fixture");
+            // Exercise the full-frame direct-read fallback as well as small
+            // frames crossing window and segment boundaries.
+            if (sequence % 12 == 0) payload.resize(limits.maximum_payload_bytes, 0x5a);
+            require(writer.append(event_key, payload, AdmissionClass::Protected) ==
+                    OutboxAdmission::Committed, "window fixture append");
+            if (sequence % 2 == 0)
+                require(writer.mark_backend_completed(event_key), "window fixture completion");
+            keys.push_back(event_key);
+            payloads.push_back(payload);
+        }
+    }
+    const MemorySegments persisted = flash;
+    for (unsigned variant = 0; variant < 4; ++variant) {
+        MemorySegments failed_store = persisted;
+        failed_store.segment_read_calls = failed_store.completion_read_calls = 0;
+        if (variant == 0) failed_store.fail_segment_read_at = 2;
+        if (variant == 1) failed_store.short_segment_read_at = 2;
+        if (variant == 2) failed_store.fail_completion_read_at = 1;
+        if (variant == 3) failed_store.short_completion_read_at = 1;
+        DurableEventOutbox failed(failed_store, crypto, key, limits);
+        const auto result = failed.recover();
+        require((result == OutboxRecovery::StorageFailure ||
+                 result == OutboxRecovery::IntegrityFailure) && !failed.healthy() &&
+                failed_store.same_persisted_bytes(persisted), "window I/O failure remains closed");
+        require(failed.append(keys.front(), payloads.front(), AdmissionClass::Protected) ==
+                OutboxAdmission::RestartRequired && !failed.mark_backend_completed(keys.front()) &&
+                failed_store.same_persisted_bytes(persisted), "window failure closes mutation");
+        failed_store.fail_segment_read_at = failed_store.short_segment_read_at = 0;
+        failed_store.fail_completion_read_at = failed_store.short_completion_read_at = 0;
+        for (unsigned boot = 0; boot < 2; ++boot) {
+            DurableEventOutbox recovered(failed_store, crypto, key, limits);
+            require(recovered.recover() == OutboxRecovery::Ready &&
+                    recovered.record_count() == keys.size() &&
+                    recovered.backend_completed_count() == keys.size() / 2,
+                    "window repeated recovery exact inventory");
+            for (std::size_t i = 0; i < keys.size(); ++i) {
+                bool found = false, completed = false;
+                require(recovered.contains(keys[i], found, &payloads[i]) ==
+                        IdentityLookup::Found && found &&
+                        recovered.backend_completed(keys[i], completed) && completed == (i % 2 == 1),
+                        "window recovery exact body and completion");
+            }
+            require(failed_store.same_persisted_bytes(persisted),
+                    "window recovery preserves persisted bytes");
+        }
+    }
+    std::cout << "GS117 F03 WINDOW recovery faults PASS variants=4 boots=2 records=48\n";
+}
+
+void recovery_cached_pacing() {
+    gs::hub::storage::NativeRecoveryReadBudget budget;
+    std::uint64_t now = 0;
+    const auto clock = [&] { return now; };
+    const auto pause = [&] { now += 1000; };
+    budget.begin(now);
+    for (unsigned i = 0; i < budget.operations_per_pause; ++i)
+        budget.read_boundary(pause, clock);
+    require(budget.pauses() == 1 && budget.attempts() == 0 &&
+            budget.retries() == 0 && budget.read_elapsed_us() == 0,
+            "cached reads preserve cooperative operation boundary without false I/O attempts");
+    now += budget.pause_interval_us;
+    budget.read_boundary(pause, clock);
+    require(budget.pauses() == 2 && budget.pause_elapsed_us() == 2000,
+            "cached reads preserve cooperative elapsed boundary");
+    budget.end();
+    budget.read_boundary(pause, clock);
+    require(budget.pauses() == 2, "cached read outside startup does not pause");
+    budget.begin(now);
+    for (unsigned i = 0; i < budget.operations_per_pause; ++i) {
+        if (i % 2 == 0) budget.read_boundary(pause, clock);
+        else require(budget.read_only([] { return 0; }, [](int rc) { return rc != 0; },
+                                     pause, clock) == 0, "interleaved physical read succeeds");
+    }
+    require(budget.pauses() == 1 && budget.attempts() == budget.operations_per_pause / 2,
+            "cached and physical reads share the same cooperative operation budget");
+    std::cout << "GS117 F03 WINDOW pacing PASS\n";
+}
+
 void native_recovery_read_workload(gs::host::security::OpenSslCommissioningCrypto& crypto,
                                    const Key32& key, bool repeated = false) {
     const std::vector<std::uint64_t> counts = repeated
@@ -776,6 +880,7 @@ void native_recovery_read_workload(gs::host::security::OpenSslCommissioningCrypt
         std::vector<std::int64_t> samples;
         for (unsigned sample = 0; sample < (repeated ? 7U : 1U); ++sample) {
             flash.segment_stat_calls = flash.segment_read_calls = flash.completion_read_calls = 0;
+            flash.cached_read_boundaries = flash.segment_read_bytes = flash.completion_read_bytes = 0;
             DurableEventOutbox recovered(flash, crypto, key);
             const auto started = std::chrono::steady_clock::now();
             require(recovered.recover() == OutboxRecovery::Ready && recovered.record_count() == count &&
@@ -783,12 +888,20 @@ void native_recovery_read_workload(gs::host::security::OpenSslCommissioningCrypt
             const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - started).count();
             require(flash.segment_stat_calls <= 17, "recovery reuses validated segment inventory");
+            require(flash.segment_read_calls + flash.completion_read_calls + flash.cached_read_boundaries ==
+                    2 * count + 3 * (count / 2), "window preserves each logical scan read boundary");
+            require(flash.segment_read_calls <= count &&
+                    flash.completion_read_calls <= count / 4 + 1,
+                    "bounded sequential read reduction for recovery workload");
             require(flash.same_persisted_bytes(persisted), "healthy recovery preserves workload bytes");
             samples.push_back(elapsed);
             std::cout << "GS117 NATIVE HOST READ WORKLOAD records=" << count
                       << " segment_stat=" << flash.segment_stat_calls
                       << " segment_reads=" << flash.segment_read_calls
                       << " completion_reads=" << flash.completion_read_calls
+                      << " cached_boundaries=" << flash.cached_read_boundaries
+                      << " segment_bytes_read=" << flash.segment_read_bytes
+                      << " completion_bytes_read=" << flash.completion_read_bytes
                       << " elapsed_us=" << elapsed << '\n';
         }
         if (repeated) {
@@ -814,6 +927,11 @@ int main(int argc, char** argv) {
             native_recovery_read_workload(crypto, key, true);
             return 0;
         }
+        if (argc == 2 && std::string(argv[1]) == "--recovery-window-contract") {
+            recovery_window_faults(crypto, key);
+            recovery_cached_pacing();
+            return 0;
+        }
         std::uint64_t completion_records = 0;
         std::uint64_t completion_bytes = 0;
         const auto stress_frame_bytes = scalable_append_and_reboot(
@@ -823,6 +941,8 @@ int main(int argc, char** argv) {
         publication_recovery(crypto, key);
         corruption_fails_closed(crypto, key);
         completion_publication_recovery_characterization(crypto, key);
+        recovery_window_faults(crypto, key);
+        recovery_cached_pacing();
         native_recovery_read_workload(crypto, key);
         std::cout << "durable_event_outbox_validation=PASS records=6556 frame_bytes="
                   << stress_frame_bytes << " completion_records=" << completion_records

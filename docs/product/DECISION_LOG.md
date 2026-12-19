@@ -2226,3 +2226,20 @@ backend commit, compatible reader and quiet workload qualification for the
 bounded segment-length reuse correction. No target or physical acceptance
 claimed. Continue F03 sequential read reduction under the unchanged secure
 recovery and cooperative pacing contract, per #12562.
+
+### 2026-12-19 — F03 bounded sequential recovery read design
+
+Under #12562, eligible sequential recovery I/O improvement is a scoped
+1024-byte ciphertext window preserving exact full frame decode, receipt and
+body binding, replay, retirement and fail-closed recovery. Existing logical
+cooperative read cadence retained for cached calls; actual physical attempt
+counts exclude cached calls. No threshold tuning, target build, activation
+or authorization change. Physical successful-recovery timing and target
+resource qualification remain open, as do F01/F09 and approved 72-hour
+supported workload. Existing Candidate C/Phase 3 deferrals retained.
+
+Executed final host qualification for this F03 window: affected normal and
+storage/outbox/incremental sanitizer suites PASS, compatible v5 reference/
+current pair 28/28 PASS. Quiet physical host read operations 2865→587 for
+819 records; elapsed median variable, no target speedup claim. Target timing,
+resource, signed rollback and actual F01 recovery evidence remain outstanding.

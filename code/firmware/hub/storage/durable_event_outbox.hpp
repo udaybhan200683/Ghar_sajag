@@ -87,6 +87,9 @@ public:
     virtual bool read(std::uint16_t segment, std::uint32_t offset,
                       std::uint8_t* output, std::size_t requested,
                       std::size_t& actual) = 0;
+    // A logical recovery read satisfied by already-read ciphertext. Target
+    // providers retain their existing cooperative read cadence at this boundary.
+    virtual void recovery_cached_read() {}
     virtual bool append(std::uint16_t segment, const std::uint8_t* data,
                         std::size_t length) = 0;
     virtual bool sync(std::uint16_t segment) = 0;
@@ -383,6 +386,7 @@ private:
     HostOverlapProjection host_overlap_projection_;
 #endif
     struct IndexEntry;
+    class RecoveryReadWindow;
     static constexpr std::size_t kMaximumBodySegments = 32;
     std::uint16_t physical_segment(std::uint16_t logical) const {
         return static_cast<std::uint16_t>(body_bank_ * limits_.segment_count + logical);
@@ -417,7 +421,8 @@ private:
     bool decode_completion(std::uint32_t offset, std::uint32_t frame_bytes,
                            std::uint64_t expected_completion_ordinal,
                            std::uint64_t& event_ordinal, std::string& key,
-                           std::uint8_t frame_digest[32]);
+                           std::uint8_t frame_digest[32],
+                           RecoveryReadWindow* window = nullptr);
     bool encode_completion_publication(std::uint64_t ordinal,
                                        const std::uint8_t frame_digest[32],
                                        security::Bytes& marker);
@@ -466,7 +471,8 @@ private:
                        IndexEntry* index_entry, std::string& key,
                        security::Bytes& payload,
                        std::uint8_t frame_digest[32] = nullptr,
-                       security::Bytes* verified_frame = nullptr);
+                       security::Bytes* verified_frame = nullptr,
+                       RecoveryReadWindow* window = nullptr);
     OutboxRecovery recover_impl(InitialCandidateValidator, void*,
                                 const HistoricalOverlapProof*, HistoricalOverlapCandidate*);
     bool visit_selected_records(RecordVisitor, void*);

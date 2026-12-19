@@ -489,3 +489,36 @@ stats, 2047 body reads, 818 receipt reads. Median 22985 us, host RSS peak
 Next independent F03 work targets repeated sequential frame reads while
 preserving all validation and logical cooperative boundaries. F01 exact
 field rejection and F09 signed target pair still open; no physical action.
+
+### 2026-12-19 — Bounded sequential ciphertext window
+
+Current recovery reuses at most 1024 bytes of ciphertext in one scoped heap
+buffer; selected segment lengths remain bounded to previous metadata design.
+Window refills respect known file extents, short/unavailable reads close
+recovery, fallback direct reads preserve frame sizes exceeding scratch and
+low-memory behavior. Full per-frame CRC/AES-GCM/HMAC and exact identity/
+completion/manifest proofs remain. Receipt body lookup stays independent.
+The existing 16-operation/10-ms cooperative checks execute on physical and
+cached logical read boundaries; stat/open attempt counter reflects physical
+operations only. No firmware build or watchdog threshold change. 819 host
+body reads 2047→546 and receipt reads 818→41, 2278 cache-hit boundaries.
+No inference about physical rejection cause or S3 elapsed time. F01 field
+predicate/authority proof and F09 actual signed target pair remain mandatory.
+See implementation register for full fault, sanitizer and compatible-reader
+qualification results. Target profiling must measure current successful
+recovery stat/open, read/pause total, internal heap, PSRAM, largest free block,
+stack high-water and watchdog behavior; use existing owner build procedure.
+
+Final current F03 window host scope: storage/outbox/incremental ASan/UBSan
+with leak detection PASS; normal checkpoint, segmented runtime, backend
+commit, mixed-body, exact incremental completion and synthetic local
+caregiver projection PASS. Compatible 94d6212/current source pair 28/28,
+READY_EXACT selected v5; report source fingerprints and binary identity
+verified, signed target pair unqualified. Quiet current 819 median 24691 us
+versus metadata-only 22985 us, combined reads 2865→587; process RSS 11272 KiB
+versus 11296 KiB. No elapsed-speedup or target resource claim. Remaining
+classified F01 evidence requires sanitized actual decoder reason, running
+image/boot identity and independently authenticated selected lifecycle/
+receipt/checkpoint exact obligations. No physical recovery action or
+production firmware build. Next owner-qualified target comparison and
+successful startup attribution use the already prepared canonical builds.

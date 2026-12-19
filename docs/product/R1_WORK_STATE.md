@@ -15023,3 +15023,26 @@ Quiet 1–4096 benchmark PASS; 819 stat 17, body/receipt reads 2047/818.
 Prior work preserved. Deliver metadata source; subsequent eligible F03 work
 is bounded sequential ciphertext reading. Physical F01/F09 open, GS-117
 Highest/In Progress. No target binaries or hardware operations.
+
+### 2026-12-19 — F03 bounded sequential recovery host qualification
+
+Metadata source checkpoint 53ec623b92396cd84527775842aaa7ea0ff094d4 pushed,
+actual remote verified, Jira #12567. New scoped one-1024-byte ciphertext
+window for sequential body/receipt scans retains full decoder checks and
+logical cooperative boundaries. 819 host physical reads 2047/818→546/41
+(79.5% combined reduction), stat 17 and 2278 cached boundaries, exact 2865
+logical reads. Normal outbox, checkpoint, segmented runtime/backend commit,
+mixed-body, incremental and local caregiver projection PASS. Storage,
+outbox and incremental ASan/UBSan/leak-enabled PASS. Compatible 94d6212/
+current reader 28/28 PASS; quiet 1–4096 seven-sample workloads PASS. 819
+median 24691 us vs metadata-only 22985 us, RSS 11272 vs 11296 KiB, no target
+speed claim. Initial test failures and corrections preserved in register.
+F01 physical predicate/authenticated obligations, F09 signed pair, F03
+actual target timing and F12 resources/watchdog require owner target work.
+F10/F14 host affected tests PASS; GS144 workload spec 4/4 confirms approved
+volume/saturation inputs remain open, actual target integration required.
+F11 unresolved episode remains closed pending trustworthy new evidence;
+F04/F06/F07 Candidate C/Phase 3 deferrals and all lower-priority ordering
+retained. GS-117 Highest/In Progress; original TC-001/Phase 2/4 open.
+No target binaries, device access or authorization changes. Task source
+and validation evidence delivered together; unrelated WIP preserved.

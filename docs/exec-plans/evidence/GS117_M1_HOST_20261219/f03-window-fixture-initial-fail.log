@@ -1,0 +1,7 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -DGS_ENABLE_TRACE=0 -Ibuild/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security build/obj/base/0cdcf00688699e4c/firmware/hub/storage/durable_event_outbox.o build/obj/base/0cdcf00688699e4c/firmware/hub/storage/journal.o build/obj/base/0cdcf00688699e4c/firmware/common/shared/src/logging.o build/obj/base/0cdcf00688699e4c/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/durable_event_outbox_validation.cpp -lcrypto -o build/durable_event_outbox_validation
+./build/durable_event_outbox_validation
+GS117 completion publication 819/818 and generation contract PASS
+durable_event_outbox_validation=FAIL reason=window fixture empty
+make: *** [Makefile:277: s3-durable-outbox-host-test] Error 1
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

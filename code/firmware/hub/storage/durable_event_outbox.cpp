@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <new>
 
 #ifdef ESP_PLATFORM
@@ -119,6 +120,62 @@ int compare_digest(const std::uint8_t left[32], const std::uint8_t right[32]) {
     return std::memcmp(left, right, 32);
 }
 }  // namespace
+
+// One bounded ciphertext window, used only by the serialized recovery scan.
+// Reset before scanning a different file or after any intervening transaction.
+// Every frame still passes the same complete decode and authentication checks.
+class DurableEventOutbox::RecoveryReadWindow {
+public:
+    explicit RecoveryReadWindow(SegmentStore& storage)
+        : storage_(storage), buffer_(new (std::nothrow) std::uint8_t[capacity]) {}
+
+    void select(std::uint16_t segment, std::uint32_t bytes, bool completion = false) {
+        segment_ = segment;
+        file_bytes_ = bytes;
+        completion_ = completion;
+        valid_ = 0;
+    }
+
+    bool read(std::uint32_t offset, std::uint8_t* output, std::size_t requested) {
+        if (offset > file_bytes_ || requested > file_bytes_ - offset) return false;
+        const auto exact_read = [&](std::uint8_t* destination, std::size_t length) {
+            std::size_t actual = 0;
+            const bool ok = completion_
+                ? storage_.read_completion(offset, destination, length, actual)
+                : storage_.read(segment_, offset, destination, length, actual);
+            return ok && actual == length;
+        };
+        if (!buffer_ || requested > capacity) {
+            valid_ = 0;
+            return exact_read(output, requested);
+        }
+        if (offset >= base_) {
+            const auto delta = static_cast<std::size_t>(offset - base_);
+            if (delta <= valid_ && requested <= valid_ - delta) {
+                storage_.recovery_cached_read();
+                std::copy_n(buffer_.get() + delta, requested, output);
+                return true;
+            }
+        }
+        valid_ = 0;
+        const auto length = std::min<std::size_t>(capacity, file_bytes_ - offset);
+        if (!exact_read(buffer_.get(), length)) return false;
+        base_ = offset;
+        valid_ = length;
+        std::copy_n(buffer_.get(), requested, output);
+        return true;
+    }
+
+private:
+    static constexpr std::size_t capacity = 1024;
+    SegmentStore& storage_;
+    std::unique_ptr<std::uint8_t[]> buffer_;
+    std::uint32_t file_bytes_{0};
+    std::uint32_t base_{0};
+    std::size_t valid_{0};
+    std::uint16_t segment_{0};
+    bool completion_{false};
+};
 
 struct DurableEventOutbox::IndexEntry {
     std::uint8_t identity_digest[32]{};
@@ -439,12 +496,13 @@ bool DurableEventOutbox::encode_completion(std::uint64_t completion_ordinal,
 bool DurableEventOutbox::decode_completion(std::uint32_t offset,
         std::uint32_t frame_bytes, std::uint64_t expected_completion_ordinal,
         std::uint64_t& event_ordinal, std::string& key,
-        std::uint8_t frame_digest[32]) {
+        std::uint8_t frame_digest[32], RecoveryReadWindow* window) {
     if (frame_bytes < kMinimumFrameBytes || frame_digest == nullptr) return false;
     security::Bytes frame(frame_bytes);
     std::size_t actual = 0;
-    if (!storage_.read_completion(offset, frame.data(), frame.size(), actual) ||
-        actual != frame.size() || std::memcmp(frame.data(), kCompletionMagic, 4) != 0 ||
+    const bool read_ok = window ? window->read(offset, frame.data(), frame.size()) :
+        storage_.read_completion(offset, frame.data(), frame.size(), actual) && actual == frame.size();
+    if (!read_ok || std::memcmp(frame.data(), kCompletionMagic, 4) != 0 ||
         frame[4] != kFormatVersion || frame[5] != 1 || frame[6] != 0 || frame[7] != 0 ||
         get_u64(frame.data() + 8) != expected_completion_ordinal ||
         static_cast<std::uint64_t>(get_u32(frame.data() + 16)) + kFrameOverheadBytes !=
@@ -836,12 +894,13 @@ bool DurableEventOutbox::decode_record(std::uint16_t segment, std::uint32_t offs
                                        IndexEntry* index_entry, std::string& key,
                                        security::Bytes& payload,
                                        std::uint8_t frame_digest[32],
-                                       security::Bytes* verified_frame) {
+                                       security::Bytes* verified_frame, RecoveryReadWindow* window) {
     if (frame_bytes < kMinimumFrameBytes) return false;
     security::Bytes frame(frame_bytes);
     std::size_t actual = 0;
-    if (!storage_.read(segment, offset, frame.data(), frame.size(), actual) ||
-        actual != frame.size()) return false;
+    const bool read_ok = window ? window->read(offset, frame.data(), frame.size()) :
+        storage_.read(segment, offset, frame.data(), frame.size(), actual) && actual == frame.size();
+    if (!read_ok) return false;
     if (std::memcmp(frame.data(), kMagic, sizeof(kMagic)) != 0 ||
         frame[4] != kFormatVersion || frame[5] != kEventRecord ||
         frame[6] != 0 || frame[7] != 0 ||
@@ -1243,6 +1302,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     bool last_segment_torn_tail = false;
     std::uint64_t last_torn_ordinal = 0;
     bool publication_record_seen = false;
+    RecoveryReadWindow read_window(storage_);
     for (std::int32_t segment_i = 0; segment_i <= last_existing; ++segment_i) {
         const auto segment = static_cast<std::uint16_t>(segment_i);
         bool exists = false;
@@ -1252,6 +1312,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
         } else if (!storage_.segment_size(physical_segment(segment), exists, bytes) || !exists) {
             return fail(OutboxRecovery::StorageFailure);
         }
+        read_window.select(physical_segment(segment), bytes);
         std::uint32_t offset = 0;
         while (offset < bytes) {
             const auto remaining = bytes - offset;
@@ -1262,9 +1323,8 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
                 break;
             }
             std::array<std::uint8_t, kPrefixBytes> prefix{};
-            std::size_t actual = 0;
-            if (!storage_.read(physical_segment(segment), offset, prefix.data(), prefix.size(), actual) ||
-                actual != prefix.size()) return fail(OutboxRecovery::StorageFailure);
+            if (!read_window.read(offset, prefix.data(), prefix.size()))
+                return fail(OutboxRecovery::StorageFailure);
             if (std::memcmp(prefix.data(), kMagic, sizeof(kMagic)) != 0 ||
                 prefix[4] != kFormatVersion || prefix[5] != kEventRecord ||
                 prefix[6] != 0 || prefix[7] != 0 ||
@@ -1306,7 +1366,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
             std::uint8_t frame_digest[32]{};
             if (!decode_record(physical_segment(segment), offset, frame_size, expected_ordinal,
                                &entry, key, payload, frame_digest,
-                               in_manifest ? &verified_frame : nullptr))
+                               in_manifest ? &verified_frame : nullptr, &read_window))
                 return integrity_failure(__LINE__);
             if (proof && (!bind_source(3, frame_digest, sizeof(frame_digest)) ||
                 !fold_snapshot_binding(scanned_body_binding, expected_ordinal, key, payload))) {
@@ -1496,13 +1556,13 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     // An overlap never becomes authoritative recovery in this reader.
     bool completion_overlap_seen = false;
     std::uint64_t redundant_receipts = 0;
+    read_window.select(0, completion_file_bytes, true);
     while (completion_offset < completion_file_bytes) {
         const auto remaining = completion_file_bytes - completion_offset;
         if (remaining < kPrefixBytes) { completion_torn_tail = true; break; }
         std::array<std::uint8_t, kPrefixBytes> prefix{};
-        std::size_t actual = 0;
-        if (!storage_.read_completion(completion_offset, prefix.data(), prefix.size(), actual) ||
-            actual != prefix.size()) return fail(OutboxRecovery::StorageFailure);
+        if (!read_window.read(completion_offset, prefix.data(), prefix.size()))
+            return fail(OutboxRecovery::StorageFailure);
         if (std::memcmp(prefix.data(), kCompletionMagic, 4) != 0 ||
             prefix[4] != kFormatVersion || prefix[5] != 1 || prefix[6] != 0 ||
             prefix[7] != 0 || get_u64(prefix.data() + 8) != complete_completion_records + 1)
@@ -1519,7 +1579,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
         std::string event_key;
         std::uint8_t frame_digest[32]{};
         if (!decode_completion(completion_offset, frame_size,
-                complete_completion_records + 1, event_ordinal, event_key, frame_digest))
+                complete_completion_records + 1, event_ordinal, event_key, frame_digest, &read_window))
             return integrity_failure(__LINE__);
         std::uint8_t identity_digest[32]{};
         if (event_ordinal > published_ordinal_ ||

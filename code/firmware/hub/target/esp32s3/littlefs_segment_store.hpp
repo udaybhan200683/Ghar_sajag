@@ -35,6 +35,7 @@ public:
     bool read(std::uint16_t segment, std::uint32_t offset,
               std::uint8_t* output, std::size_t requested,
               std::size_t& actual) override;
+    void recovery_cached_read() override;
     bool append(std::uint16_t segment, const std::uint8_t* data,
                 std::size_t length) override;
     bool sync(std::uint16_t segment) override;

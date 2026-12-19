@@ -947,3 +947,18 @@ larger legacy segment counts. Storage sanitizer, segmented runtime, backend
 commit, compatible reader and exact workload regressions passed; 819-record
 stat count 18→17, frame/receipt reads unchanged. No authentication or pacing
 change. Further sequential ciphertext reads are the independent F03 work.
+
+### 2026-12-19 — F03 sequential recovery read window
+
+Recovery's serialized body and receipt scans reuse a single bounded 1024-byte
+ciphertext window, reset at each file change and before receipt scanning. Each
+frame still undergoes the full existing decoder/authentication and exact
+receipt-to-body verification. Direct reads cover larger frames and allocation
+failure; failed/short reads fail closed. No cached mutation readback, persistent
+format, replay/retirement, generation or authority change. Cache hits retain
+logical cooperative read boundaries through the existing operation/time budget,
+without counting as physical stat/open attempts. Retry and pause thresholds
+unchanged. 819-record host workload physical reads reduced 2047→546 body,
+818→41 receipt, 2278 logical cache hits, exact 2865 total logical boundaries.
+Actual target recovery timing, heap/stack/PSRAM and idle/watchdog qualification
+remain owner responsibilities. See existing F03 register and host evidence.
