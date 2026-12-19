@@ -825,3 +825,15 @@ existing compatible-format pair is the preferred commercial software design;
 no v4 conversion, bridge activation or legacy metadata repair is qualified.
 All 15 findings, 48–72-hour preference/acceptance, P0/P1 priorities, Candidate C
 and Phase 3 deferrals and original TC-001/Phase 2/4 acceptance remain.
+
+### GS-117 owner pause — F01/F09 host checkpoint, 2026-12-19
+
+F01 stale-generation mutation rejection and transient recovery passed on the
+819/818 host fixture under normal and sanitizer builds. Phase 2 first-boot
+fence reconciliation reproduced F02: authenticated format-3 root generation
+4 rejects receipt ordinal 1 at generation 3 on next startup. Current prevents
+the mismatch on the original source. The same-firmware transition entry gate
+is a partial implementation. Updater history, interrupted slot replacement and
+signed rollback qualification remain open. The target build was interrupted
+on owner request. See the dated GS117_APP_UPDATE_PAUSE_20261113 resume handoff
+for exact evidence, caveats and next executable work. GS-117 Highest / In Progress.

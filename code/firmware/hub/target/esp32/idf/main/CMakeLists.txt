@@ -152,3 +152,14 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     GS_HIL_C8_ACK_DROP=$<BOOL:${GS_HIL_C8_ACK_DROP}>
     GS_HIL_C8_ACK_HOLD=$<BOOL:${GS_HIL_C8_ACK_HOLD}>
     GS_HIL_SIGNED_FOTA=$<BOOL:${GS_HIL_SIGNED_FOTA}>)
+
+# Legacy-transition builds pin the ESP-IDF application image digest of the
+# qualified rollback reader. Keep the normal product build profile independent.
+if(NOT "${GS_F09_ROLLBACK_IMAGE_SHA256}" STREQUAL "")
+    string(LENGTH "${GS_F09_ROLLBACK_IMAGE_SHA256}" digest_length)
+    if(NOT digest_length EQUAL 64 OR NOT GS_F09_ROLLBACK_IMAGE_SHA256 MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "Expected lowercase ESP-IDF image SHA-256 for the rollback slot")
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE
+        GS_F09_ROLLBACK_IMAGE_SHA256="${GS_F09_ROLLBACK_IMAGE_SHA256}")
+endif()

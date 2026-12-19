@@ -218,6 +218,7 @@ export SDKCONFIG="$build_root/sdkconfig"
 defaults=("$script_dir/sdkconfig.defaults" "$script_dir/sdkconfig.defaults.outbox")
 cmake_args=(
     -D IDF_TARGET=esp32s3
+    -D "GS_F09_ROLLBACK_IMAGE_SHA256=${GS_F09_ROLLBACK_IMAGE_SHA256:-}"
     -D "SDKCONFIG=$SDKCONFIG"
     -D GS_S3_DIAGNOSTIC_ONLY=OFF
     -D GS68_CLOUDSYNC_DIAGNOSTIC_ONLY=OFF

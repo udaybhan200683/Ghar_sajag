@@ -816,3 +816,15 @@ installation is established by the host tests. Physical F01 may still prevent
 any healthy migration from the actual existing state. The observer remains
 independently gated. All 819 physical records, product acceptance conditions,
 P0/P1 priorities and deferrals remain protected.
+
+### GS-117 owner pause — F01/F09 host checkpoint, 2026-12-19
+
+F01 stale-generation mutation rejection and transient recovery passed on the
+819/818 host fixture under normal and sanitizer builds. Phase 2 first-boot
+fence reconciliation reproduced F02: authenticated format-3 root generation
+4 rejects receipt ordinal 1 at generation 3 on next startup. Current prevents
+the mismatch on the original source. The same-firmware transition entry gate
+is a partial implementation. Updater history, interrupted slot replacement and
+signed rollback qualification remain open. The target build was interrupted
+on owner request. See the dated GS117_APP_UPDATE_PAUSE_20261113 resume handoff
+for exact evidence, caveats and next executable work. GS-117 Highest / In Progress.

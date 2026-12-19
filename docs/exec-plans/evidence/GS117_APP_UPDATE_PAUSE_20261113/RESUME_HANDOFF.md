@@ -3181,3 +3181,83 @@ transition, independently verified signed compatible pair, and F01 sanitized
 live evidence through the independently reviewed observer are still required.
 No hardware, signing, activation or authorization operation occurred. The
 physical 819-record state and all GS-117 acceptance and deferrals are retained.
+
+### 2026-12-19 — Owner-requested pause after the F01/F09 host checkpoint
+
+Resume GS-117 Highest / In Progress on the canonical worktree
+`/home/udaybhan/projects/Ghar_sajag_r1`, branch
+`feature/r1-commercial-baseline`. Starting local HEAD and direct origin
+branch HEAD were both `1e672f04a64451428e0a8b6f5d6c3106d182ed56`.
+Read Jira #12577 and the later pause comment for the delivered checkpoint
+hash. Preserve existing dirty owner files, including prior handoff/work-state
+edits, prototype deletions, validation suite changes and untracked evidence.
+
+**F01.** The repository already had five malformed/authentication cases,
+three consecutive unavailable-head attempts, byte equality on reject,
+per-key payload matching and all 819 completion classifications after
+recovery. Extended the authenticated stale-generation case to attempt
+admission and completion before comparing every persisted byte. The
+focused completion-generation contract passed normal and combined ASan/UBSan
+with the updated test binary. A preliminary added payload assertion failed
+because contains takes a const expected-payload input. That redundant
+assertion was removed. No field repair writer was introduced.
+
+**F09 attribution.** Pinned de8b33c recovered the interrupted source, then
+startup reconcile_selected_replay_fence called publish_replay_fence_diagnostic.
+It selected a new authenticated format-3 root without rebinding the nonempty
+receipt head. At checkpoint 4 the root generation went 3 to 4, report
+generation/bank 1/0 to 2/1, pending flag 0 throughout. The completion head
+remained byte-identical at generation 3, receipt ordinal 1. Both root and
+completion-head HMACs verified independently before and after. Report digests
+were 37083ce3f901b1acd466b892746a1ef5647df28fcea2945ac70b8018d1bb9a4e and
+5f287ae11aa219917f9804bc8f414b300b2a494dbba4a618b8cc8393d1043464.
+Phase 2 decode_completion_publication rejects the generation mismatch after
+authentication because the one-generation exception requires ordinal zero.
+This is the F02 coupling defect during startup. Current selects v5 generation
+4 from the original source, retains completion generation 3, and reboots
+ready twice with four exact identities. Both compatible readers reject the
+already-divergent Phase 2 post-boot bytes twice. Prevention does not repair
+that state. The new first-boot-snapshot host command exports this cut.
+
+**Transition implementation checkpoint.** The canonical S3 builder accepts
+GS_F09_ROLLBACK_IMAGE_SHA256 (the ESP-IDF application digest, distinct from
+the complete artifact file hash). With this input the existing product
+app_main observes the other slot before starting any runtime, FOTA or fixture
+task. Unknown identity/state, unverifiable bytes, or a mismatching image hold
+all product stores unopened. The candidate admits a verified pinned valid
+peer, or a verified pinned invalid/aborted peer when running from a valid
+slot. Recovery-only has zero business-store writes, no persistent transition
+marker and no copied body/receipt workspace. A separate maintained bridge
+codebase has not been introduced. A transition-specific build and image-pair
+qualification are still required. Unpinned builds retain the original entry
+path. The all-aa digest used in host/build tests represents synthetic
+evidence only.
+
+**Validation.** Normal and combined sanitizer 819/818 cases exercised four
+held boots with absent/mismatched digest and two admitted recoveries with
+exact persisted-byte comparison. A host shim executed actual app_main from
+both slots under ASan/UBSan with unavailable/invalid inputs, mismatch, valid
+peer and failed-peer rollback. All four product startup calls remained at zero
+when held. The shim models SDK values and cannot prove OTA history. The digest
+matcher rejected all 256 single-bit mismatches. Historical 76/76, 28/28 and
+Phase 2 16 expected outcomes remain at their existing scope.
+
+**Resume first with the updater history.** Exercise the exact maintained
+updater and bootloader state sequences on synthetic dual-slot byte images.
+In particular determine whether stale VALID/INVALID/ABORTED selector entries
+can describe newly written bytes in the same slot before the qualified pair
+was ever established. Verify the failed-peer exception and prevent ordinary
+unpinned images from being selected too early in the legacy installation
+sequence. Identity alone does not prove installation history. Verify first
+trial, confirmation, failed trial, interrupted inactive-slot replacement and
+subsequent automatic rollback in both directions using actual pinned readers.
+Bind these scenarios to startup and exact 819/818 obligations, including
+invalid sources. Measure verifier stack/time and matched-profile image delta,
+and compare the extra signed artifact/update count for the alternative.
+Until then software transition DoD is open. Physical F01 observer, signed
+target rollback, and original TC-001/Phase 2/4 acceptance remain open.
+No hardware, signing, activation or protected authorization change.
+
+The canonical Engineering target build with the synthetic pin was interrupted
+at the owner's immediate pause. No verified target image or size result.
+The historical reference Engineering artifact remains separate.

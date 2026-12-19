@@ -491,6 +491,13 @@ void write_state(const std::string& name,const std::string& path) {
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==5 && std::string(argv[1])=="first-boot-snapshot") {
+            FirstFixture fixture;
+            load_snapshot(fixture,argv[3]);
+            require(fixture.boot(false),"first recovery must succeed before export");
+            snapshot(fixture,argv[4],false);
+            return 0;
+        }
         require(argc==4,"reader arguments: write/probe state snapshot");
 #ifndef GS148_OLD_READER
         if(std::string(argv[1])=="projection") {export_projection(argv[2],argv[3]);return 0;}
@@ -529,7 +536,41 @@ int main(int argc,char** argv) {
             require(f.files.read_lifecycle_root(selected_root,root_found) && root_found &&
                     f.files.read_completion_publication(selected_head,head_found) && head_found,
                     "v5 source roots captured before reader boot");
-        const bool first=f.boot(false);const bool second=f.boot(false);
+        const bool first=f.boot(false);
+        if (name=="fd06-v5-cut-before") {
+            Bytes root,head; bool has_root=false,has_head=false;
+            require(f.files.read_lifecycle_root(root,has_root) && f.files.read_completion_publication(head,has_head),"first boot roots");
+            std::cerr<<"lifecycle root changed="<<(root!=selected_root)<<" completion head changed="<<(head!=selected_head)<<"\n";
+            const auto generation=[](const Bytes& data, std::size_t offset) {
+                require(offset+8<=data.size(),"complete generation field");
+                std::uint64_t value=0;
+                for(unsigned i=0;i<8;++i) value=(value<<8)|data[offset+i];
+                return value;
+            };
+            for(const Bytes* value:{&selected_root,&root}) {
+                std::cerr<<"format="<<unsigned(value->at(4))
+                         <<" generation="<<generation(*value,8)
+                         <<" checkpoint="<<generation(*value,24)
+                         <<" report_generation="<<generation(*value,32)
+                         <<" bank="<<unsigned(value->at(116))
+                         <<" reset_pending="<<unsigned(value->at(6))<<"\n";
+            }
+            std::cerr<<"completion_generation="<<generation(head,48)
+                     <<" receipt_ordinal="<<generation(head,8)<<"\n";
+            for (const auto& entry:source_state) {
+                const auto found=f.files.state.files.find(entry.first);
+                if (found==f.files.state.files.end())
+                    std::cerr<<"first boot removed "<<entry.first<<"\n";
+                else if (found->second!=entry.second)
+                    std::cerr<<"first boot changed "<<entry.first<<"\n";
+            }
+            for (const auto& entry:f.files.state.files)
+                if (!source_state.count(entry.first))
+                    std::cerr<<"first boot created "<<entry.first<<"\n";
+        }
+        const bool second=f.boot(false);
+        if (first!=second)
+            std::cerr<<"recovery readiness first="<<first<<" second="<<second<<"\n";
         require(first==second,"reader reboot classification idempotent");
         if (repaired) {
             unsigned archives=0;
