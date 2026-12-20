@@ -1,5 +1,22 @@
 ## GS-D034 LOCKED clarification — USB-first functional Engineering admission — 2026-11-10
 
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+[WP0 current capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md) is the active design sizing and execution record.
+
+
 Owner GS-117#11958 / GS-178#11959 / GS-179#11960 / GS-116#11961 /
 GS-173#11962 supersedes earlier readback-first/optical-trigger DEV instructions.
 Registered isolated Engineering functional tests do not require Scope A, a
@@ -253,13 +270,12 @@ Current P0 behavior and implementation boundaries are summarized in `docs/produc
 
 ## Approved storage and Node design direction — GS-D025–028
 
-R1 prefers 72 hours of internet-only outage resilience with powered Hub/Nodes
-and functional local connectivity; 48 hours is acceptable when measured
-reliability, resource and capacity tradeoffs justify it (owner clarification
-GS-117 #12569). Local monitoring and routine learning continue, essential safety
+R1 requires 48 hours of WAN/backend outage resilience with powered Hub/Nodes
+and functional local connectivity within supported commercial workload
+(owner decision 2026-12-20 supersedes GS-117 #12569). Local monitoring and routine learning continue, essential safety
 evidence and observation coverage stay durable, and pending information
-synchronizes when the backend returns. Neither duration is an automatic event
-expiry or unconditional qualified capacity guarantee; supported volume and
+synchronizes when the backend returns. The duration establishes neither automatic event
+expiry nor unconditional qualified capacity; supported volume and
 critical saturation remain OPEN.
 
 Eligible ordinary PIR history may be grouped without losing required routine,

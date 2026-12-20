@@ -2339,3 +2339,19 @@ preserved. Design scope complete; GS-117 remains Highest/OnHold. Execution
 sequence remains GS-181 → GS-117 essential applicable prerequisites → GS-148/147
 coordinated sequential implementation → integrated performance/reliability →
 GS-117/96 final. GS-179 owns scoped backend changes. No signing/activation.
+
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+This dated GS-D025 decision supersedes the 2026-10-08 target and 2026-12-19 #12569 duration clarification. Historical entries stand as evidence.

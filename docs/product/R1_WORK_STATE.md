@@ -15247,3 +15247,19 @@ GS-117 Highest/OnHold (#12592). Existing owner handoffs GS-148 #12589,
 GS-179 #12590, GS-96 #12591, GS-147 #12593. Design commit
 `a9e69175bec38146e53b45917451d7b13d16a0e5` pushed and direct remote HEAD
 verified. Product acceptance remains open.
+
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+GS-117 WP0 resumed, GS-181 Done; WP0 reconciliation and retirement boundary tested. GS-148 WP1 follows using v5 and existing supported layouts. Physical F01/F09 remain scoped. See WP0_RECONCILIATION.md.

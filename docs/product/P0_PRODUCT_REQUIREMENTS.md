@@ -1,5 +1,22 @@
 # P0 Product Requirements — Current Baseline
 
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+[WP0 current capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md) is the active design sizing and execution record.
+
+
 **Authority:** canonical P0/R1 product requirements. This document states product behavior supported by current repository decisions. Implementation guides and test plans explain/code or verify details; they do not promote unqualified lab behavior into a physical product claim.
 
 **Status key:** `LOCKED` is an approved product rule; `OPEN` means the repository does not settle the behavior. “Implemented” and “qualified” describe evidence boundaries, not product authority.
@@ -48,7 +65,7 @@ The shared event model names motion, door-open/closed, resident OK, Call Family,
 ## Device offline and battery health
 
 - No motion is not evidence that a Node is offline. Device liveness/coverage derives from authenticated health/event contact separately from resident activity. Unknown coverage suppresses time-based “no activity” conclusions. **LOCKED safety rule;** exact target clock/coverage integration has limitations documented in the [device health guide](../features/DEVICE_HEALTH_LIVENESS_AND_OFFLINE_DETECTION.md).
-- During Hub/backend outage, local sensing and Node retry/retention continue; PWA/backend freshness must be shown as stale/offline where connectivity is unavailable. **LOCKED architecture behavior.** GS-D025 prefers a 72-hour internet-only outage-resilience target with powered, locally connected Hub/Nodes; 48 hours is acceptable when measured reliability, resource and capacity tradeoffs justify it. Supported volume, critical saturation and unconditional backlog/capacity guarantee remain **OPEN/unqualified**.
+- During Hub/backend outage, local sensing and Node retry/retention continue; PWA/backend freshness must be shown as stale/offline where connectivity is unavailable. **LOCKED architecture behavior.** GS-D025 requires a 48-hour WAN/backend outage-resilience target with powered, locally connected Hub/Nodes within the supported commercial workload. Supported volume, critical saturation and unconditional backlog/capacity guarantee remain **OPEN/unqualified**.
 - Node health diagnostics expose runtime/contact and queue information, not a qualified battery gauge. Battery voltage/SOC, remaining-life claims and a commercial battery-life number are **OPEN/unqualified** unless supported by calibrated hardware evidence. See [battery/power guide](../features/BATTERY_LOW_POWER_AND_POWER_MANAGEMENT.md).
 - Production-critical BAT-C8 power behavior is an **R1-required feature with physical qualification pending** (GS-D020). Qualification must prove intended production sleep entry, required GPIO/timer wake, bounded wake/resume, sensing/runtime restoration, required radio restoration, safe fail-awake behavior, and no required event-processing regression. Final battery-life optimization and long-duration endurance are not R1 blockers without an explicit R1 battery-life claim. Test details are in the BAT-C8 plan; P1–P10 are test-case identifiers.
 

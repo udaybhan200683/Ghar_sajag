@@ -1,5 +1,22 @@
 # Hub Storage, Cloud Sync, PWA Freshness, and Routine-Learning Contract
 
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+[WP0 current capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md) is the active design sizing and execution record.
+
+
 **Current execution status — 2026-10-13:** GS-148 10688/10690 authorize
 bounded native-v1 Option A implementation, following
 [design E1/E2](GS148_FIRST_EVENT_RECOVERY_DESIGN_20261013.md).

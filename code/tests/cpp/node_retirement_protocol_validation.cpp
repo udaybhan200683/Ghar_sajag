@@ -136,6 +136,31 @@ void fragments_and_mac(OpenSslCommissioningCrypto& crypto) {
             "report ACK codec roundtrip failed");
 }
 
+// WP0: the legacy proof must never encode a window as the complete journal.
+void legacy_complete_population_boundary() {
+    NodeRuntime node("sensor", 60, 64, 64);
+    require(node.set_retirement_epoch(7), "epoch setup failed");
+    for (unsigned i = 0; i < 32; ++i)
+        require(node.record(EventKind::DoorOpen, "room", i, 0).has_value(),
+                "complete legacy population setup failed");
+    NodeRetirementReportV1 report;
+    require(make_retirement_report(node.recovery_snapshot(), report),
+            "32-key legacy proof rejected");
+    Bytes logical;
+    require(encode_retirement_report(report, logical), "legacy report encode failed");
+    NodeRetirementReportV1 decoded;
+    auto unknown_version = logical;
+    unknown_version[0] = 2;
+    require(!decode_retirement_report(unknown_version.data(), unknown_version.size(), decoded),
+            "future proof interpreted as legacy complete population");
+    require(!decode_retirement_report(logical.data(), logical.size() - 16, decoded),
+            "truncated population interpreted as complete");
+    require(node.record(EventKind::DoorOpen, "room", 33, 0).has_value(),
+            "33rd pending event setup failed");
+    require(!make_retirement_report(node.recovery_snapshot(), report),
+            "oversized pending journal was truncated to a legacy proof");
+}
+
 void heartbeat_retirement_and_admission() {
     NodeRuntime node("sensor", 5);
     require(node.set_retirement_epoch(7), "epoch set failed");
@@ -246,6 +271,7 @@ int main() {
     try {
         OpenSslCommissioningCrypto crypto;
         fragments_and_mac(crypto);
+        legacy_complete_population_boundary();
         heartbeat_retirement_and_admission();
         highwater_and_health_scope(crypto);
         std::cout << "NODE RETIREMENT PROTOCOL HOST PASS bounded authenticated report and heartbeat retirement\n";

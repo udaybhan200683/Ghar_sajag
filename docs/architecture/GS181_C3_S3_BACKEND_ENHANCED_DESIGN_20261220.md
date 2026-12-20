@@ -1,4 +1,21 @@
 # GS-181 — C3–S3–Backend architecture review and enhanced design direction
+
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+[WP0 current capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md) is the active design sizing and execution record.
+
 **Date:** 2026-12-20 (IST)  
 **Owner:** [GS-181](https://udaybhan200683.atlassian.net/browse/GS-181), High / To Do, design coordination only.  
 **Implementation baseline:** `f1a494445caaf52f30d3ff59385f7d6e220a3a5f`, `feature/r1-commercial-baseline`, repository `udaybhan200683/Ghar_sajag`. Canonical local worktree `/home/udaybhan/projects/Ghar_sajag_r1`.  

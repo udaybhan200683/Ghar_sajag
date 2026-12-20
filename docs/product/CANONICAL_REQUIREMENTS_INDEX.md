@@ -1,5 +1,22 @@
 # Canonical Requirements and Documentation Index
 
+## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+
+GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+the supported commercial workload. The earlier 72-hour preferred/48-hour
+alternative and exploratory longer outage objectives are superseded. C3
+Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
+accepted events. Six nodes first, eight/ten candidates, 12/16 deferred.
+Connected original creation-to-installed APK remains strictly below 10s.
+Preserve historical test cases and evidence; qualify scenario A and applicable
+U/R cases at 48h WAN/30h Hub. Longer-duration historic cases remain traceable
+without new duration-target work. Minimize hardware, storage, writes, RAM,
+CPU and battery. Fresh provisioning and installed-device migration differ;
+no OTA repartition is assumed.
+
+[WP0 current capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md) is the active design sizing and execution record.
+
+
 This is the authority map for Ghar Sajag documentation. For substantive Codex work, start with [project context](GHAR_SAJAG_PROJECT_CONTEXT.md), [R1 release contract](R1_RELEASE_CONTRACT.md), [current work state](R1_WORK_STATE.md), then this index. Read only relevant domain sources after that.
 
 ## Mandatory document precedence
@@ -366,7 +383,7 @@ requirements remain in their linked source documents.
 | GS-STORE-01 | Durable-before-ACK, duplicate/lost-ACK safety, reboot recovery, fail closed | `docs/product/R1_RELEASE_CONTRACT.md` | LOCKED; R1 | IMPLEMENTED; physical durability/lost-ACK gate passed | Current-format path |
 | GS-STORE-02 | Shared 128-event lifetime ceiling unacceptable; simply raising it is not a fix | `docs/product/DECISION_LOG.md`, `docs/product/R1_WORK_STATE.md` | LOCKED; R1 | S3 segmented outbox/reclamation implementation integrated; production capacity, retention, backend and physical acceptance remain open | Current storage release blocker |
 | GS-STORE-03 | Separate correctness state, reducer state, backend backlog, short history; safe reclamation | `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | PROVISIONAL/OPEN details; R1 | UNIMPLEMENTED; design open | Exact bytes/retention not locked |
-| GS-STORE-04 | 72-hour internet-only outage resilience design target; powered/local-connected baseline (GS-D025) | `docs/product/DECISION_LOG.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED target; R1 | UNQUALIFIED; supported volumes/saturation OPEN | Not an unconditional capacity guarantee |
+| GS-STORE-04 | 48-hour WAN/backend outage resilience target; powered/local-connected baseline (GS-D025, 2026-12-20) | `docs/product/DECISION_LOG.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED target; R1 | UNQUALIFIED; supported volumes/saturation OPEN | Not an unconditional capacity guarantee |
 | GS-POWER-02 | Battery-first observation-triggered Node interpretation; no new 40–120-second periodic consolidation wakes (GS-D027) | `docs/product/DECISION_LOG.md`, `docs/product/P0_PRODUCT_REQUIREMENTS.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED direction; R1 | Proposed new protocols unimplemented/unqualified | Preserve BAT-C8; prove battery/correctness impact before implementation |
 | GS-SENSOR-02 | Safe PIR grouping; identifiable door OPEN/CLOSE; future bed sessions excluded from R1 (GS-D028) | `docs/product/DECISION_LOG.md`, `docs/product/P0_PRODUCT_REQUIREMENTS.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED boundaries; R1 | No new hardware qualification | Occupancy does not imply sleep or identity |
 | GS-SEC-01 | Authenticated ownership/domain validation and versioned storage/FOTA behavior | `docs/product/R1_RELEASE_CONTRACT.md` | LOCKED; R1 | PARTIAL; ownership qualification passed | No weakened fallback |
@@ -376,7 +393,7 @@ requirements remain in their linked source documents.
 | GS-POWER-01 | Production-critical BAT-C8 sleep/wake behavior, with physical qualification pending | `docs/product/DECISION_LOG.md` GS-D020, `docs/product/R1_RELEASE_CONTRACT.md`, `docs/features/BATTERY_LOW_POWER_AND_POWER_MANAGEMENT.md` | LOCKED; R1_REQUIRED_FEATURE_WITH_PENDING_QUALIFICATION | C8A software policy implemented; C8B physical qualification pending | Final battery-life optimization/endurance excluded absent an explicit R1 claim |
 | GS-PWA-01 | Backend-first PWA shows already-current caregiver data | `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | PARTIAL; latest per-Node status API/read model and caregiver projection are implemented in the active code tree | S3 publisher composition exists, but commercial sending stays disabled without approved identity/time; stale Hub/cloud source projects UNKNOWN; dashboard-open is not primary sync |
 | GS-CLOUD-01 | Connected Hub sync near-real-time, independent of storage pressure/PWA open | `docs/product/DECISION_LOG.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | PARTIAL/UNKNOWN; production contract details open | Additive status contract, authenticated backend ingest/read model, caregiver projection and S3 owner scheduler/worker seam are integrated; live feed awaits approved production authority and trusted time |
-| GS-CLOUD-02 | Cloud outage leaves local sensing/safety/learning active; show stale/offline; backfill on return | `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | UNKNOWN; validation not recorded | GS-D025: 72-hour design target LOCKED; guaranteed capacity and volume OPEN |
+| GS-CLOUD-02 | Cloud outage leaves local sensing/safety/learning active; show stale/offline; backfill on return | `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | UNKNOWN; validation not recorded | GS-D025: 48-hour target LOCKED; guaranteed capacity and volume OPEN |
 | GS-AI-01 | Basic routine/baseline/trend learning local and bounded; richer analytics may be backend | `docs/product/DECISION_LOG.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | PARTIAL/UNKNOWN; bounded persistence design open | No heavyweight ML requirement |
 | GS-OFF-01 | Storage pressure may reduce low-value history but cannot stop core safety operation | `docs/product/DECISION_LOG.md`, `docs/architecture/STORAGE_SYNC_ROUTINE_LEARNING.md` | LOCKED; R1 | UNIMPLEMENTED design details; open | Priority thresholds open |
 | GS-VAL-01 | Host tests first, then target size/build, then relevant physical gates | `docs/product/R1_RELEASE_CONTRACT.md` | LOCKED; R1 | IMPLEMENTED as process; per-change | Do not repeat passed hardware gate without invalidation |
