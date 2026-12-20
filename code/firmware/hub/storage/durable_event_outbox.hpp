@@ -1,4 +1,5 @@
 #pragma once
+#include "storage/lifecycle_capacity.hpp"
 
 #include "firmware/common/security/commissioning_crypto.hpp"
 #include "storage/durable_transition.hpp"
@@ -253,6 +254,7 @@ public:
     bool repair_historical_overlap(const HistoricalOverlapProof&, RuntimeStateFiles&);
 #ifndef ESP_PLATFORM
     const char* host_completion_publication_rejection() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return host_completion_publication_rejection_;
     }
@@ -288,6 +290,7 @@ public:
         }
     };
     HostOverlapProjection host_overlap_projection() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return host_overlap_projection_.complete_selected_scan
             ? host_overlap_projection_ : HostOverlapProjection{};
@@ -301,6 +304,13 @@ public:
     // filesystem workspace, reserving the reconstructible index in RAM. The
     // existing owner must serialize this check through identity/body/checkpoint
     // publication; it is not a concurrent reservation or a completion credit.
+    void bind_lifecycle_capacity(LifecycleCapacity& budget) {
+        lifecycle_capacity_ = &budget;
+        budget.body_bytes = &capacity_budget_used_bytes_;
+        budget.receipt_bytes = &completion_bytes_;
+        budget.future_receipt_bytes = &future_completion_bytes_;
+        budget.body_segments = limits_.segment_count;
+    }
     bool admission_ready(const std::string&, const security::Bytes&, AdmissionClass,
                          std::uint64_t additional_workspace_bytes, bool prepared_retry = false);
     OutboxAdmission append(const std::string& canonical_event_key,
@@ -334,15 +344,18 @@ public:
                                       BodyCompactionStats& stats,
                                       std::uint32_t safety_reserve_bytes = 64U * 1024U);
     std::uint64_t body_retirement_boundary() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return std::max(retired_through_, body_boundary_);
     }
     ReclaimResult reclaim_completed_history(const RetirementAuthorization& authorization);
     std::uint64_t retired_through() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return retired_through_;
     }
     std::size_t backend_completed_count() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return completed_count_;
     }
@@ -350,34 +363,41 @@ public:
     bool for_each_pending(RecordVisitor visitor, void* context);
 
     std::uint64_t record_count() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return published_ordinal_;
     }
     std::uint64_t committed_frame_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return committed_frame_bytes_;
     }
     std::uint64_t capacity_budget_used_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return capacity_budget_used_bytes_;
     }
     std::uint64_t completion_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return completion_bytes_;
     }
     bool completion_reclamation_needed() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         const auto maximum_receipt = static_cast<std::uint32_t>(limits_.maximum_key_bytes) + 62U;
         return completion_bytes_ != 0 && (maximum_receipt > limits_.filesystem_workspace_bytes ||
             completion_bytes_ > limits_.filesystem_workspace_bytes - maximum_receipt);
     }
     std::uint64_t log_capacity_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return log_capacity_bytes_;
     }
     // Allocated reconstructible index bytes (PSRAM on ESP32-S3; host heap in tests).
     std::size_t index_memory_bytes() const;
     bool healthy() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return initialized_ && !faulted_;
     }
@@ -484,6 +504,12 @@ private:
     bool visit_selected_records(RecordVisitor, void*);
     OutboxRecovery fail(OutboxRecovery result);
 
+    LifecycleCapacity* lifecycle_capacity_{nullptr};
+    std::unique_lock<std::recursive_mutex> lock_lifecycle() const {
+        return lifecycle_capacity_
+            ? std::unique_lock<std::recursive_mutex>(lifecycle_capacity_->mutex)
+            : std::unique_lock<std::recursive_mutex>();
+    }
     SegmentStore& storage_;
 #ifndef ESP_PLATFORM
     const char* host_completion_publication_rejection_{nullptr};

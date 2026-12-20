@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 namespace {
-class StateFiles final : public gs::hub::storage::RuntimeStateFiles {
+class StateFiles : public gs::hub::storage::RuntimeStateFiles {
 public:
     std::map<std::string,Bytes> files;
     std::string fail_replace;

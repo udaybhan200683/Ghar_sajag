@@ -1,0 +1,3 @@
+GS117 OUTBOX TRAVERSAL CONTENTION HOST PASS pending=1 injected_pause_ms=100 admission_elapsed_ms=100
+GS117 OUTBOX TRAVERSAL CONTENTION HOST PASS pending=8 injected_pause_ms=100 admission_elapsed_ms=100
+GS117 OUTBOX TRAVERSAL CONTENTION HOST PASS pending=24 injected_pause_ms=100 admission_elapsed_ms=101

@@ -15302,3 +15302,18 @@ sanitizer/target qualification NOT_RUN. Validated baseline remains1ce2a04.
 Current source WIP is uncommitted; documentation-only pause commit records
 minimum48h clarification and actual state. Original96 dirty owner entries
 preserved. WP1 DoD incomplete; WP2 has not started.
+
+### GS-148 WP1 resumed — focused failure corrections
+
+[Current root causes, measurements and validation](../exec-plans/evidence/GS148_WP1_20261220/FOCUSED_FAILURE_CORRECTIONS.md).
+Missing fixture authority callback corrected, negative authorization retained.
+Event330 traced to33rd quiet-hour decision with32 pending intents and6168B
+checkpoint. Separate restart regression preserves this contract. Daytime
+synthetic storage gate PASS,4MiB3447 and5MiB3946 accepted, exact payload ledger
+and high-water compaction publication cuts recover twice. Focused/all ASan/UBSan,
+segmented6556, identity12000, retirement and incremental6556/6-cut tests PASS.
+Canonical Engineering image2354624B with current partition table PASS.
+Provisional fresh5MiB capacity candidate, existing-device migration unresolved.
+WP1 remains In Progress with residual isolated lock/query characterization and
+commercial alert-producing backlog reconciliation. WP2 not started. Original
+96 dirty entries and prior evidence preserved. No physical/protected operation.

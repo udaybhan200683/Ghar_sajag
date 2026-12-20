@@ -1549,10 +1549,13 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
     CONFIG_GS_OUTBOX_BODY_RETIREMENT_ENABLED
     limits.body_retirement_enabled = true;
 #endif
+    storage::LifecycleCapacity lifecycle_capacity;
     storage::RuntimeStateStore runtime_state(outbox_storage,commissioning_crypto,journal_key);
     storage::DurableEventOutbox durable_outbox(
         outbox_storage, commissioning_crypto, journal_key,limits);
     commissioning_crypto.secure_zero(journal_key.data(), journal_key.size());
+    runtime_state.bind_lifecycle_capacity(lifecycle_capacity);
+    durable_outbox.bind_lifecycle_capacity(lifecycle_capacity);
     storage::OutboxJournalBackend event_backend(durable_outbox);
     HubRuntime runtime(32, 0);
     runtime.bind_runtime_state(runtime_state);

@@ -29,7 +29,7 @@ void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-class MemorySegments final : public SegmentStore {
+class MemorySegments : public SegmentStore {
 public:
     explicit MemorySegments(std::uint64_t capacity, std::size_t segment_count = 32)
         : capacity_(capacity), segments_(segment_count), exists_(segment_count, false) {}

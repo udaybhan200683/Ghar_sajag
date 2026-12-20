@@ -1024,6 +1024,9 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
     }
     bool duplicate = false;
     bool identity_already_prepared = false;
+    auto lifecycle_lock = runtime_state_ ? runtime_state_->lock_lifecycle()
+        : std::unique_lock<std::recursive_mutex>();
+
     CloudAuthorityBinding replay_binding;
     if (runtime_state_) {
         bool identity_found = false, payload_matches = false;

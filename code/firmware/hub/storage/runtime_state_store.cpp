@@ -188,6 +188,7 @@ bool RuntimeStateStore::read_object(const char* name, Bytes& out, bool& found,
     out.resize(n); return files_.state_read(name,0,out.data(),out.size());
 }
 bool RuntimeStateStore::load_checkpoint(Bytes& plain, std::uint64_t& boundary, bool& found) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     Bytes blob;
     if(!read_object(kCheckpoint,blob,found,maximum_checkpoint_bytes+41)) return fault();
@@ -196,6 +197,7 @@ bool RuntimeStateStore::load_checkpoint(Bytes& plain, std::uint64_t& boundary, b
     return open(3,blob,boundary,plain) || fault();
 }
 bool RuntimeStateStore::save_checkpoint(const Bytes& plain, std::uint64_t boundary) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(inspection_only_ || !healthy() || plain.empty() || plain.size()>maximum_checkpoint_bytes || boundary>count_)
         return fault();
@@ -292,6 +294,7 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
 }
 bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpoint,
         bool& checkpoint_found, IdentityOwnerEvidence& owner) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (!key_valid_) return false;
     Bytes head, plain; bool found=false; std::uint64_t ordinal=0, boundary=0;
@@ -326,12 +329,14 @@ bool RuntimeStateStore::recover(std::uint64_t published_event_highwater,
 }
 
 bool RuntimeStateStore::prepare_overlap_inventory(std::uint64_t highwater) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (highwater == 0 || (ready_ && !faulted_ && !inspection_only_)) return false;
     return recover_impl(highwater, nullptr, nullptr, true);
 }
 
 bool RuntimeStateStore::overlap_inventory_current() {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     Bytes head; bool found=false, exists=false; std::uint32_t size=0;
     return inspection_only_ && healthy() &&
@@ -341,6 +346,7 @@ bool RuntimeStateStore::overlap_inventory_current() {
 
 bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         InitialEmptyValidator validate_empty, void* context, bool inspection) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     inspection_only_=inspection;
     inspection_head_.clear();
@@ -450,6 +456,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
 bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
         std::uint64_t ordinal, std::size_t checkpoint_size, std::uint64_t& workspace,
         const IdentityDecisionAuthorityContext* decision_authority) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     workspace = 0;
     if (!healthy() || ordinal == 0 || checkpoint_size > maximum_checkpoint_bytes)
@@ -470,6 +477,13 @@ bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
         if (count_ == UINT64_MAX || ordinal != count_ + 1U ||
             row_bytes > maximum_identity_bytes - bytes_ || row_bytes > 768U) return false;
         workspace += rounded(bytes_ + row_bytes) - rounded(bytes_) + 4096U;
+        if (lifecycle_capacity_) {
+            const bool important = !is_ordinary_motion(event.kind);
+            if (!important && lifecycle_capacity_->protected_identity_bytes >
+                    maximum_identity_bytes - bytes_ - row_bytes) return false;
+            workspace += lifecycle_capacity_->copy_bytes(0, row_bytes) -
+                         lifecycle_capacity_->copy_bytes();
+        }
         if (!reserve_identity_index(identity_index_size_ + 1U)) return false;
     }
     std::uint64_t total = 0, used = 0;
@@ -481,6 +495,7 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                                          std::optional<std::uint16_t> minute,
                                          const IdentityOwnerEvidence* owner,
                                          const IdentityDecisionAuthorityContext* decision_authority) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     const auto& key=event.key;
     if(inspection_only_ || !healthy() || !ordinal || (minute && *minute>=1440) ||
@@ -532,6 +547,21 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
         u64(plain, decision_authority->ownership_epoch);
         u64(plain, static_cast<std::uint64_t>(decision_authority->decided_at_utc));
     }
+    if (lifecycle_capacity_) {
+        const std::uint64_t row_bytes = 117U + canonical.size() +
+            (has_decision_authority ? 19U + decision_authority->home_id.size() +
+                                     decision_authority->hub_device_id.size() : 0U);
+        const bool important = !is_ordinary_motion(event.kind);
+        std::uint64_t total = 0, used = 0;
+        if (bytes_ > maximum_identity_bytes || row_bytes > maximum_identity_bytes - bytes_ ||
+            (!important && lifecycle_capacity_->protected_identity_bytes >
+                maximum_identity_bytes - bytes_ - row_bytes) ||
+            !files_.state_capacity(total, used) ||
+            !lifecycle_capacity_->permits(total, used,
+                LifecycleCapacity::rounded(bytes_ + row_bytes) -
+                LifecycleCapacity::rounded(bytes_) + 4096U,
+                important, 0, row_bytes)) return false;
+    }
     plain.insert(plain.end(),canonical.begin(),canonical.end());
     if(!seal(1,ordinal,plain,blob)) return fault();
     const auto n=blob.size(); frame={std::uint8_t(n),std::uint8_t(n>>8),std::uint8_t(n>>16),std::uint8_t(n>>24)};
@@ -563,6 +593,7 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
 bool RuntimeStateStore::identity_context(const EventKey& key, std::uint64_t ordinal,
         std::optional<std::uint16_t>& minute, const DomainEvent* expected_event,
         IdentityDecisionAuthorityContext* decision_authority) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || ordinal==0 || ordinal>count_) return false;
     std::uint64_t indexed_ordinal=0;std::uint32_t offset=0;bool found=false;
@@ -585,6 +616,7 @@ bool RuntimeStateStore::lookup_identity(const DomainEvent& event, std::uint64_t&
         std::optional<std::uint16_t>& local_minute, bool& found, bool& payload_matches,
         IdentityOwnerEvidence* owner, security::Key32* payload_digest,
         IdentityDecisionAuthorityContext* decision_authority) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     ordinal = 0;
     local_minute.reset();
@@ -632,17 +664,20 @@ bool RuntimeStateStore::lookup_identity(const DomainEvent& event, std::uint64_t&
     return true;
 }
 bool RuntimeStateStore::contains_identity(const EventKey& key, bool& found) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     found=false; if(!healthy()) return false;
     std::uint64_t ordinal=0;std::uint32_t offset=0;
     return find_identity_index(key.str(),ordinal,offset,found);
 }
 bool RuntimeStateStore::confirm_event_publication(std::uint64_t boundary) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(inspection_only_ || !healthy() || boundary<committed_highwater_ || boundary>count_)return fault();
     committed_highwater_=boundary;return true;
 }
 bool RuntimeStateStore::verify_event_identity(const DomainEvent& event, std::uint64_t ordinal) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || ordinal==0 || ordinal>count_)return false;
     std::uint32_t offset=0;std::uint64_t indexed_ordinal=0;bool found=false;
@@ -662,6 +697,7 @@ bool RuntimeStateStore::plan_identity_compaction(
         IdentityCompactionClassifier classify,
         IdentityCompactionRetainedVisitor visit_retained,
         void* context, IdentityCompactionPlan& plan) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     plan = {};
     if (!healthy() || classify == nullptr || visit_retained == nullptr) return false;
@@ -783,6 +819,7 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         IdentityCompactionAuthorityValidator authority_current,
         void* authority_context, std::uint32_t safety_reserve_bytes,
         IdentityCompactionPlan& result) {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     result={};
     if (inspection_only_) return false;
@@ -813,6 +850,8 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         static_cast<std::uint64_t>(expected.candidate_record_bytes)+reserve;
     if(required_temporary>UINT32_MAX || !files_.state_capacity(total,used) ||
        used>total || required_temporary>total-used)return false;
+    if (lifecycle_capacity_ && !lifecycle_capacity_->permits(total, used,
+            required_temporary, false, 0, 0, true)) return false;
     expected.minimum_temporary_bytes=static_cast<std::uint32_t>(required_temporary);
     expected.temporary_safety_reserve_bytes=reserve;
     const std::uint8_t candidate_slot=active_slot_==1 ? 2 : 1;
@@ -913,6 +952,7 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
 bool RuntimeStateStore::compaction_authority_matches(std::uint64_t replay_epoch,
         std::uint64_t replay_generation, std::uint8_t replay_bank,
         const security::Key32& replay_digest) const {
+    auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!compacted_)return true;
     if(replay_epoch==0 || replay_epoch!=replay_epoch_ || replay_generation<replay_generation_)

@@ -874,3 +874,14 @@ maps every F01–F15 priority, completed correction, remaining scope and
 owner/dependency against GS-181. Historical duration proposals and evidence
 above remain intact. GS-117 WP0 software prerequisites satisfied; GS-148 WP1
 commenced. Physical F01 and signed F09 remain operation-specific prerequisites.
+
+### GS-148 WP1 shared accounting — focused correction evidence
+
+[Root causes, actual host sizes and gates](GS148_WP1_20261220/FOCUSED_FAILURE_CORRECTIONS.md)
+supersede the paused NOT_RUN status for the validated cases. The329-record
+failure was a separate32-rule-intent preview limit, with the synthetic
+authority callback missing in reclamation. Final storage and authorization
+fixtures pass normal/ASan/UBSan, with exact payload ledger across high-water
+publication cuts. Current Engineering build/partition PASS,2354624B. All15
+findings/priorities and physical/signed acceptance obligations preserved.
+Residual shared-lock and alert-envelope software work recorded under GS-148.

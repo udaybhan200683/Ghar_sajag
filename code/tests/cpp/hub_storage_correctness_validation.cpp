@@ -147,6 +147,264 @@ void receipt_admission_refusal_test() {
     std::cout << "GS148 WP1 native receipt admission PASS\n";
 }
 
+// One synthetic filesystem for both maintained repositories. The allocation
+// oracle charges blocks, replacement objects and all retained state together.
+class CapacityFiles final : public MemorySegments, public StateFiles {
+public:
+    explicit CapacityFiles(std::uint64_t capacity) : MemorySegments(capacity) {}
+    bool filesystem_usage(std::uint64_t& total, std::uint64_t& used) override {
+        const auto started = std::chrono::steady_clock::now();
+        ++queries;
+        if (!MemorySegments::filesystem_usage(total, used)) return false;
+        for (const auto& file : files)
+            used += gs::hub::storage::LifecycleCapacity::rounded(file.second.size());
+        query_nanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        return used <= total;
+    }
+    bool state_capacity(std::uint64_t& total, std::uint64_t& used) override {
+        return filesystem_usage(total, used);
+    }
+    std::uint64_t queries{0}, query_nanoseconds{0};
+};
+
+void rule_backlog_capacity_boundary_test() {
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    CapacityFiles disk(4U * 1024U * 1024U);
+    gs::hub::storage::LifecycleCapacity budget;
+    OutboxLimits limits;
+    limits.segment_bytes = 128U * 1024U;
+    limits.completion_escrow_enabled = true;
+    limits.protected_completion_bytes = 51200;
+    DurableEventOutbox outbox(disk, crypto, key, limits);
+    RuntimeStateStore state(disk, crypto, key);
+    outbox.bind_lifecycle_capacity(budget); state.bind_lifecycle_capacity(budget);
+    require(outbox.recover() == OutboxRecovery::Empty, "rule backlog fixture opens");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32, backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(), "rule backlog fixture restores");
+    runtime.authorize_node("room1", 42, true);
+    const gs::hub::CloudAuthorityBinding authority{"gs177-test-product","hub-e072a1d38d34",1};
+    for (unsigned ordinal = 1; ordinal <= 33; ++ordinal) {
+        auto e = event(ordinal); e.kind = gs::EventKind::DoorOpen;
+        require(runtime.radio_callback(e), "quiet-hour door queued");
+        const auto result = runtime.run_state_once(100, &authority);
+        require(result && result->ack ==
+                    (ordinal <= 32 ? gs::AckClass::Durable : gs::AckClass::Rejected),
+                "quiet-hour rule intent boundary changed");
+    }
+    require(state.identities() == 32 && !state.has_prepared_identity() &&
+            runtime.pending_hub_rule_decisions(32).size() == 32 &&
+            state.checkpoint_bytes() < RuntimeStateStore::maximum_checkpoint_bytes,
+            "rule backlog refusal changed accepted obligations");
+    gs::hub::HubRuntime reboot(32, backend);
+    reboot.bind_runtime_state(state);
+    require(reboot.restore_from_journal() &&
+            reboot.pending_hub_rule_decisions(32).size() == 32,
+            "restart lost pending rule intents");
+    reboot.authorize_node("room1", 42, true);
+    auto retry = event(33); retry.kind = gs::EventKind::DoorOpen;
+    require(reboot.radio_callback(retry), "rejected rule event retry queued");
+    const auto result = reboot.run_state_once(100, &authority);
+    require(result && result->ack == gs::AckClass::Rejected && state.identities() == 32,
+            "restart bypassed rule backlog admission predicate");
+    std::cout << "WP1_RULE_BOUNDARY PASS intents=32 checkpoint="
+              << state.checkpoint_bytes() << '\n';
+}
+
+void lifecycle_capacity_test() {
+    using gs::hub::storage::LifecycleCapacity;
+    using gs::hub::storage::OutboxAdmission;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    for (const auto mib : {4U, 5U}) {
+        CapacityFiles disk(mib * 1024ULL * 1024ULL);
+        LifecycleCapacity budget;
+        OutboxLimits limits;
+        limits.segment_bytes = 128U * 1024U;
+        limits.completion_escrow_enabled = true;
+        limits.body_retirement_enabled = true; // Synthetic eligible-retirement oracle only.
+        limits.protected_completion_bytes = 51200;
+        // A larger stream is fresh-only and needs compatible signed readers.
+        if (mib == 5) limits.filesystem_workspace_bytes = 768U * 1024U;
+        DurableEventOutbox outbox(disk, crypto, key, limits);
+        RuntimeStateStore state(disk, crypto, key);
+        outbox.bind_lifecycle_capacity(budget);
+        state.bind_lifecycle_capacity(budget);
+        require(outbox.recover() == OutboxRecovery::Empty, "shared filesystem opens");
+        OutboxJournalBackend backend(outbox);
+        gs::hub::HubRuntime runtime(32, backend);
+        runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(), "shared lifecycle restores");
+        for (unsigned node = 0; node < 6; ++node)
+            runtime.authorize_node("room" + std::to_string(node), 42, true);
+        const gs::hub::CloudAuthorityBinding authority{
+            "gs177-test-product", "hub-e072a1d38d34", 1};
+        std::uint64_t accepted = 0, maximum_owner_nanoseconds = 0;
+        const auto started = std::chrono::steady_clock::now();
+        for (std::uint64_t ordinal = 1; ordinal <= 3946; ++ordinal) {
+            auto e = event((ordinal + 5) / 6);
+            const auto node = (ordinal - 1) % 6;
+            e.key.source_id = "room" + std::to_string(node);
+            e.key.physical_device_id = "device-room" + std::to_string(node);
+            if (ordinal % 10 == 0) e.kind = gs::EventKind::DoorOpen;
+            require(runtime.radio_callback(e), "six-node burst queued");
+            const auto prior_identities = state.identities();
+            const auto owner_started = std::chrono::steady_clock::now();
+            const auto result = runtime.run_state_once(600, &authority);
+            maximum_owner_nanoseconds = std::max<std::uint64_t>(maximum_owner_nanoseconds,
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - owner_started).count());
+            require(result.has_value(), "six-node burst processed");
+            if (result->ack != gs::AckClass::Durable) {
+                Bytes preview;
+                const bool preview_ok = gs::hub::HubCheckpointCodec::encode_after_event(
+                    runtime, e, 600, &authority, preview);
+                std::cerr << "WP1_REFUSAL ordinal=" << ordinal
+                          << " ack=" << int(result->ack)
+                          << " checkpoint_preview_ok=" << preview_ok
+                          << " checkpoint_bytes=" << state.checkpoint_bytes()
+                          << " pending_decisions=" << runtime.pending_hub_rule_decisions(64).size()
+                          << " identity=" << state.identity_bytes() << '\n';
+                require(state.identities() == prior_identities &&
+                        !state.has_prepared_identity() && outbox.record_count() == accepted &&
+                        runtime.durable_admission_open(),
+                        "shared pressure stranded an identity or acknowledged unsaved input");
+                break;
+            }
+            ++accepted;
+        }
+        std::uint64_t total = 0, used = 0;
+        require(disk.filesystem_usage(total, used), "shared capacity readable");
+        require(budget.permits(total, used, 0, true),
+                "accepted population consumed recovery or copy workspace");
+        std::cout << "WP1_CAPACITY mib=" << mib << " accepted=" << accepted
+                  << " body=" << outbox.committed_frame_bytes()
+                  << " identity=" << state.identity_bytes()
+                  << " used=" << used << " copy=" << budget.copy_bytes()
+                  << " future_receipt=" << budget.receipt_workspace()
+                  << " queries=" << disk.queries
+                  << " query_ns=" << disk.query_nanoseconds
+                  << " max_owner_ns=" << maximum_owner_nanoseconds
+                  << " budget_ram=" << sizeof(LifecycleCapacity)
+                  << " elapsed_us=" << std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now() - started).count() << '\n';
+        require(accepted > 0, "shared accounting refused empty filesystem");
+        if (mib == 5) require(accepted == 3946, "fresh candidate missed HIGH headroom");
+        // Budget derives entirely from authenticated selected/staged storage.
+        LifecycleCapacity reboot_budget;
+        DurableEventOutbox restored(disk, crypto, key, limits);
+        RuntimeStateStore identities(disk, crypto, key);
+        restored.bind_lifecycle_capacity(reboot_budget);
+        identities.bind_lifecycle_capacity(reboot_budget);
+        require(restored.recover() == OutboxRecovery::Ready &&
+                identities.recover(restored.record_count()) &&
+                restored.record_count() == accepted &&
+                identities.identity_bytes() == state.identity_bytes() &&
+                reboot_budget.copy_bytes() == budget.copy_bytes() &&
+                reboot_budget.receipt_workspace() == budget.receipt_workspace(),
+                "restart changed exact shared liabilities");
+        // Receipt publication races with refused ordinary admission under one
+        // capacity lock. No network work is performed while this lock is held.
+        auto first = event(1);
+        first.key.source_id = "room0"; first.key.physical_device_id = "device-room0";
+        std::map<std::string, Bytes> ledger;
+        const auto collect = [](void* context, std::uint64_t, const std::string& id,
+                                const Bytes& payload) {
+            return static_cast<std::map<std::string, Bytes>*>(context)->emplace(id, payload).second;
+        };
+        require(restored.for_each_pending(collect, &ledger) && ledger.size() == accepted,
+                "accepted payload ledger incomplete before reclamation");
+        std::thread completion([&] {
+            require(restored.mark_backend_completed(first.key.str()), "concurrent receipt");
+        });
+        for (unsigned i = 0; i < 16; ++i) {
+            auto lock = identities.lock_lifecycle();
+            require(restored.backend_completed_count() <= 1, "duplicate receipt publication");
+        }
+        completion.join();
+        require(restored.backend_completed_count() == 1 &&
+                restored.mark_backend_completed(first.key.str()) &&
+                restored.backend_completed_count() == 1,
+                "concurrent exact completion duplicated obligation");
+        gs::hub::storage::RetirementAuthorization proof;
+        proof.checkpoint_boundary = accepted;
+        proof.authenticated_report_generation = 1;
+        proof.authenticated_report_digest[0] = 0x31;
+        proof.post_sync_retention_satisfied = true;
+        proof.context = &first.key;
+        proof.authority_current = [](void* context) { return context != nullptr; };
+        proof.node_retired = [](void* context, std::uint64_t, const std::string& id,
+                                 const Bytes&) {
+            return id == static_cast<gs::EventKey*>(context)->str();
+        };
+        // Interrupt before and after the selected root write on a copy of
+        // the high-water filesystem. Either selected generation must preserve
+        // every pending key and its exact payload on repeated restart.
+        auto expected_pending = ledger;
+        expected_pending.erase(first.key.str());
+        for (const bool after_write : {false, true}) {
+            CapacityFiles cut_disk = disk;
+            LifecycleCapacity cut_budget;
+            DurableEventOutbox cut(cut_disk, crypto, key, limits);
+            RuntimeStateStore cut_state(cut_disk, crypto, key);
+            cut.bind_lifecycle_capacity(cut_budget);
+            cut_state.bind_lifecycle_capacity(cut_budget);
+            require(cut.recover() == OutboxRecovery::Ready &&
+                    cut_state.recover(cut.record_count()), "copy cut source recovers");
+            cut_disk.fail_lifecycle_publication_once = !after_write;
+            cut_disk.fail_lifecycle_publication_after_write_once = after_write;
+            gs::hub::storage::BodyCompactionStats cut_stats;
+            require(cut.compact_event_bodies(proof, cut_stats) ==
+                        gs::hub::storage::ReclaimResult::RestartRequired,
+                    "copy publication interruption did not close mutation");
+            for (unsigned boot = 0; boot < 2; ++boot) {
+                require(cut.recover() == OutboxRecovery::Ready,
+                        "copy publication cut failed repeated recovery");
+                std::map<std::string, Bytes> cut_pending;
+                require(cut.for_each_pending(collect, &cut_pending) &&
+                        cut_pending == expected_pending,
+                        "copy publication cut changed exact pending obligations");
+            }
+        }
+        gs::hub::storage::BodyCompactionStats stats;
+        auto invalid_proof = proof;
+        invalid_proof.authority_current = nullptr;
+        require(restored.compact_event_bodies(invalid_proof, stats) ==
+                    gs::hub::storage::ReclaimResult::InvalidAuthorization,
+                "missing authority was accepted");
+        invalid_proof.authority_current = [](void*) { return false; };
+        require(restored.compact_event_bodies(invalid_proof, stats) ==
+                    gs::hub::storage::ReclaimResult::InvalidAuthorization,
+                "stale authority was accepted");
+        const auto reclaim = restored.compact_event_bodies(proof, stats);
+        std::cout << "WP1_RECLAIM_RESULT value=" << int(reclaim) << '\n';
+        require(reclaim == gs::hub::storage::ReclaimResult::Reclaimed,
+                "eligible compaction returned an unexpected ReclaimResult");
+        require(stats.retired_records == 1, "compaction retired count differs");
+        require(stats.retained_records == accepted - 1, "compaction retained count differs");
+        require(restored.recover() == OutboxRecovery::Ready,
+                "copy cutover failed recovery");
+        std::uint64_t pending = 0;
+        const auto count_pending = [](void* context, std::uint64_t,
+                                      const std::string&, const Bytes&) {
+            ++*static_cast<std::uint64_t*>(context); return true;
+        };
+        require(restored.for_each_pending(count_pending, &pending) && pending == accepted - 1,
+                "copy cutover lost pending population");
+        ledger.erase(first.key.str());
+        std::map<std::string, Bytes> recovered_ledger;
+        require(restored.for_each_pending(collect, &recovered_ledger) &&
+                recovered_ledger == ledger,
+                "compaction/recovery altered exact EventKey or payload ledger");
+        std::cout << "WP1_RECLAIM mib=" << mib << " temporary="
+                  << stats.temporary_required_bytes << " retained="
+                  << stats.retained_records << '\n';
+    }
+}
+
 void recovery_bank_test() {
     using namespace gs::hub::durable;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -622,6 +880,10 @@ int main(int argc, char** argv) {
             gs::host::security::OpenSslCommissioningCrypto escrow_crypto;
             receipt_escrow_admission_and_recovery(escrow_crypto);
         }
+        if (selected == "capacity") {
+            rule_backlog_capacity_boundary_test();
+            lifecycle_capacity_test();
+        }
         if (selected == "all" || selected == "roots") recovery_bank_test();
         if (selected == "all" || selected == "epoch") witness_epoch_test();
         if (selected == "all") {
@@ -629,7 +891,7 @@ int main(int argc, char** argv) {
             all_roots_and_conflict_test(); checkpoint_selection_crash_tests();
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
-        if (selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
+        if (selected != "capacity" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;

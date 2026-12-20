@@ -1,4 +1,5 @@
 #pragma once
+#include "storage/lifecycle_capacity.hpp"
 #include "firmware/common/security/commissioning_crypto.hpp"
 #include "gs/domain.hpp"
 #include <array>
@@ -107,6 +108,15 @@ public:
     bool save_checkpoint(const security::Bytes&, std::uint64_t boundary);
     // Reserve the immediate identity/head/checkpoint workspace under the
     // existing single writer. Predictable refusal never publishes an identity.
+    void bind_lifecycle_capacity(LifecycleCapacity& budget) {
+        lifecycle_capacity_ = &budget;
+        budget.identity_bytes = &bytes_;
+    }
+    std::unique_lock<std::recursive_mutex> lock_lifecycle() const {
+        return lifecycle_capacity_
+            ? std::unique_lock<std::recursive_mutex>(lifecycle_capacity_->mutex)
+            : std::unique_lock<std::recursive_mutex>();
+    }
     bool admission_workspace(const DomainEvent&, std::uint64_t ordinal,
                              std::size_t checkpoint_size, std::uint64_t& bytes,
                              const IdentityDecisionAuthorityContext* = nullptr);
@@ -154,26 +164,33 @@ public:
     // Called only after the event outbox's authenticated publication succeeds.
     bool confirm_event_publication(std::uint64_t boundary);
     bool healthy() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
         return ready_ && !faulted_;
     }
     std::size_t identities() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
         return identity_index_size_;
     }
     bool has_prepared_identity() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
         return healthy() && count_>committed_highwater_;
     }
     std::uint32_t identity_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
         return bytes_;
     }
     std::size_t checkpoint_bytes() const {
+        auto lifecycle_lock = lock_lifecycle();
         const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
         return checkpoint_bytes_;
     }
 private:
+    LifecycleCapacity* lifecycle_capacity_{nullptr};
+
     struct IdentityIndexEntry;
     bool recover_impl(std::uint64_t, InitialEmptyValidator, void*, bool inspection);
     security::Bytes inspection_head_;

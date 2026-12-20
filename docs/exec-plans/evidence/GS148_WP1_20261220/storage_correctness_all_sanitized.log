@@ -1,0 +1,19 @@
+GS148-ARCH-001/002/003/004/005/006 PASS option_a_fault_cuts=59 reboot_per_cut=2
+GS148-ARCH-008/016/040/048 PASS option_a_negative_cases=24 reboot_per_case=2
+GS148-ARCH-007/009/010 PASS option_a_exact_retry=1 staged_failures=6 capacity_refusals=8 second_event=1
+GS148-ARCH-012/013/014/015/016 PASS option_a_report_cases=4 reboot_per_case=2
+GS148-ARCH-007/009 PASS pending_privacy_context=1 fresh_privacy_suppressed=1
+GS148-ARCH-004/005/009 PASS option_a_quarantine_cycles=3 publication_cut=1
+GS148-ARCH-001/008 PASS option_a_raw_empty_negatives=2 reboot_per_case=2
+GS148-ARCH-010 PASS repeated_refusals=12 reboot_count=2
+GS148 WP1 native receipt admission PASS
+GS148-ARCH-012 PASS protected_selected_and_fallback=2
+GS148-ARCH-016 PASS cross_epoch_higher_generation_refused
+GS148-ARCH-030 PASS immediate_workspace=20480 boundary=one_byte
+GS148-ARCH-002/003/004/005/006/007/008/009/010 PASS cuts=13 reboot_per_cut=2
+GS148-ARCH-012/013 PASS publication_cuts=12 reboot_per_cut=2
+GS148-ARCH-014/015/016/018 PASS all_roots_pinned_conflict_closed
+GS148-ARCH-012/013 PASS halted_crashes=3 reboot_per_cut=2
+GS148-ARCH-001/004/005 FIRST_ADMISSION_RECOVERY_BLOCKED cuts=3 fail_closed=PASS
+GS148-ARCH-035 PASS accepted=749 checkpoint_bytes=65462 next_refused=1
+PASS: GS148 bounded admission and recovery correctness

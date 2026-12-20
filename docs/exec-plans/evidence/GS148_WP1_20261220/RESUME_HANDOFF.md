@@ -149,3 +149,13 @@ and integration later; GS-114/149/51 power/endurance; GS-117 physical F01;
 GS-117/118 signed F09/OTA reader availability and applicable observation-receipt
 dependencies before relevant activation; GS-117/96/179/177 final TC-001/Phase2/4.
 Physical gaps do not block independent host work. GS-104 learning remains deferred.
+
+## Subsequent resumption — focused corrections delivered
+
+The historical pause state above is superseded for the executed cases by
+FOCUSED_FAILURE_CORRECTIONS.md and its normal/sanitizer/build evidence.
+Both fixture defects are attributed and corrected. Shared accounting source
+now passes affected host and canonical Engineering build checks in the recorded
+scope. Remaining WP1 work and precise qualification gaps are in that report.
+Read it before using the old NOT_RUN status or old SHA256 manifest. Keep all
+historical evidence. WP2 has not started.
