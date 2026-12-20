@@ -2366,4 +2366,3 @@ events. C3 Hub-unavailable remains 30h; connected original creation-to-installed
 APK remains strictly below 10s. This supersedes earlier “48h only” wording.
 GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
-
