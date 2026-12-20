@@ -1049,3 +1049,18 @@ baseline with a compatible image before that physical transition could
 proceed. No existing protected update authorization or physical state
 was changed. See the F09 transition qualification evidence and current
 resume handoff for measured costs and limitations.
+
+### GS-181 integrated storage/sync design — 2026-12-20
+
+See [detailed commercial C3–S3–Backend design](GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
+for selected C3 append-only bounded journal and independent TX window,
+exact complete-population retirement, v5 durable admission/receipt/GC
+escrow, coordinated backpressure and bounded owner/CloudSync work, and scoped
+PostgreSQL transaction design. The current target's actual body cap is
+2MiB (16×128KiB); the 1024/16 C3 and 7MiB S3 fresh-provisioning candidates
+remain implementation/qualification selections. Measured workload defines
+supported retention; 72h preferred/48h acceptable, 30h C3 target independent.
+Compound HIGH has 7548 distinct base obligations; distributed retention is
+required until verified durable Hub capacity is available. Preserve all
+authenticated event obligations, selected-root authority and signed reader
+compatibility. Existing layouts are preserved in deployed devices.

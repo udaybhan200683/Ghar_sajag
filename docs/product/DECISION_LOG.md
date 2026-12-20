@@ -2319,3 +2319,23 @@ The linked F09 report contains the revised host findings and build costs.
 No further implementation or physical operation is initiated after the
 strategic hold. Next task is the owner-approved GS-181 detailed design;
 GS-117 acceptance and operation-specific target prerequisites remain open.
+
+### 2026-12-20 — GS-181 detailed design selection (design baseline)
+
+Retain Option A + selective Option B within existing GS-D025–034 and product
+requirements. [GS-181 thirteen-output architecture](../architecture/GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
+selects provisional C3 1024 durable entries/TX16, exact authenticated complete
+retirement v2 (retain compatible v1), fresh-only 896KiB C3 and 7MiB S3 layouts,
+v5 escrow/reclamation with authenticated root and compatible readers, bounded
+owner/CloudSync traversal and scoped PG per-domain transaction locks. Existing
+legacy recovery-only composition from 14a87f5 retained. Selected capacities
+depend on codec/allocator, actual workload, signed image fit, power and measured
+target performance. Six HIGH 72h + illustrative headroom fits the 7MiB
+planning model (5722/6881 ordinary); compound 8134 requires distributed pending
+obligations. No new product guarantee. 30h C3, 72h WAN preferred/48h measured
+acceptable, strict connected <10s and original TC-001/Phase2/Phase4 apply.
+All 15 findings and priorities, Candidate C/Phase3 and 12/16-node deferrals
+preserved. Design scope complete; GS-117 remains Highest/OnHold. Execution
+sequence remains GS-181 → GS-117 essential applicable prerequisites → GS-148/147
+coordinated sequential implementation → integrated performance/reliability →
+GS-117/96 final. GS-179 owns scoped backend changes. No signing/activation.

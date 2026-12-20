@@ -194,3 +194,17 @@ GS-D032 locks these product invariants, not a credential issuer, CA/key
 provisioning, proof freshness protocol, recovery authority, independent receipt
 signature, backend deployment composition or retained old-generation event
 policy. These remain security implementation gates owned by GS-109/GS-148.
+
+### GS-181 detailed architecture — 2026-12-20
+
+The owner-approved C3 Hub-unavailable design target is 30 hours, independently
+of S3 WAN outage retention (72 hours preferred, 48 hours acceptable with measured
+tradeoffs). Six nodes first, eight and ten evaluated; 12/16 deferred. Maintain
+strict connected original NodeRuntime creation-to-installed APK latency below
+10 seconds. A 4–5 second core delivery budget is an optimization objective.
+These targets apply to measured supported workload/capacity envelopes; no
+accepted unresolved event expires or is silently evicted. Exact important events,
+durable acknowledgement, Home/epoch isolation and truthful unknown coverage
+remain mandatory. See [GS-181 detailed design](../architecture/GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
+for provisional capacity and implementation decisions and qualification owners.
+Original TC-001/Phase 2/Phase 4 remain applicable.

@@ -1,0 +1,7 @@
+layout,footprint,filesystem_bytes,body_limit_bytes,identity_limit_bytes,receipt_escrow_limit_bytes,fixed_other_bytes,global_protected_reserve_bytes,protected_events_candidate,body_bytes,identity_bytes,receipt_bytes,copy_workspace_per_event,total_charge_per_event,body_count_bound,identity_count_bound,receipt_count_bound,global_count_bound,joint_ordinary_count_bound
+existing_4MiB,representative_summary_with_context,4194304,2097152,1048576,524288,1310720,524288,256,193,200,98,200,691,8149,4728,4827,3414,3414
+existing_4MiB,planning,4194304,2097152,1048576,524288,1310720,524288,256,224,224,128,224,800,7021,4221,3696,2949,2949
+existing_4MiB,codec_max_with_context,4194304,2097152,1048576,524288,1310720,524288,256,420,402,200,420,1442,3744,2352,2365,1636,1636
+fresh_candidate_7MiB,representative_summary_with_context,7340032,2621440,2097152,1310720,1310720,524288,256,193,200,98,200,691,10866,9971,12852,7966,7966
+fresh_candidate_7MiB,planning,7340032,2621440,2097152,1310720,1310720,524288,256,224,224,128,224,800,9362,8902,9840,6881,6881
+fresh_candidate_7MiB,codec_max_with_context,7340032,2621440,2097152,1310720,1310720,524288,256,420,402,200,420,1442,4993,4960,6297,3817,3817

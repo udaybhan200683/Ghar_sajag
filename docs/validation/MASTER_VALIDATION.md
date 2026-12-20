@@ -1109,3 +1109,18 @@ are separately checked; executable source hashes remain unchanged.
 ## GS-179 opt-in physical-ingress recovery software qualification (2026-11-04)
 
 The registered `gs179-physical-session-offline` stage is explicitly invoked with `make -C code gs179-physical-session-offline-test`; it executes PowerShell production functions with mocked OS mutations and the existing authority projection using temporary receipts. PowerShell must exist; missing tooling is a failure, not a skipped PASS. This platform-specific suite is outside portable fast/release auto-discovery and never registers tasks, changes network state or opens board ports. It does not establish privileged Windows recovery/cleanup or GS-117 physical readiness. The existing verified-endpoint, GS-117 console, GS-179 PostgreSQL/security and framework/traceability regressions remain applicable. See `docs/exec-plans/evidence/GS179_SESSION_INGRESS_RECOVERY_20261104.md` for the exact new source/session lifecycle, pending elevated deployment approval and required actual-Windows qualification.
+
+### GS-181 cross-layer design trace — 2026-12-20
+
+The [GS-181 requirement/design/test trace](../exec-plans/evidence/GS181_DETAILED_DESIGN_20261220/requirement_design_test_traceability.csv)
+extends canonical traceability at design level with 167 rows, including frozen
+R01–R25, U01–U76, combined A–M, canonical/diagnostic requirements, F01–F15
+and C3-1/CAP-1/BE-1. It names existing test files or planned qualification
+gates, specific oracles and owning Jira. All new tests remain NOT_RUN;
+MASTER_TRACEABILITY.csv and registered suites remain the execution record.
+[Architecture](../architecture/GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
+and [verification](../exec-plans/evidence/GS181_DETAILED_DESIGN_20261220/DESIGN_VERIFICATION.md)
+define dependency-ordered affected host, sanitizer, target, physical and backend
+gates. Preserve existing TC-001/Phase2/Phase4, F01/F09 host evidence and
+operation-specific target gaps. Design closure is independent of product
+acceptance.

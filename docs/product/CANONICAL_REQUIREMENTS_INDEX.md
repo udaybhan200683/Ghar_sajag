@@ -559,3 +559,16 @@ GS-117 owner-approved 2026-12-13 connected delivery acceptance is defined in
 [R1 Release Contract](R1_RELEASE_CONTRACT.md#gs-117-connected-event-delivery-acceptance).
 Each qualifying physical event must take strictly less than 10 seconds from
 C3 creation to automatic Android presentation of the same EventKey.
+
+### GS-181 design traceability — 2026-12-20
+
+[Detailed C3–S3–Backend design](../architecture/GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
+and [167-row requirements/design/test trace](../exec-plans/evidence/GS181_DETAILED_DESIGN_20261220/requirement_design_test_traceability.csv)
+reconcile all 32 canonical requirement IDs, three diagnostic requirements,
+R01–R25, U01–U76, combined A–M, F01–F15 and C3-1/CAP-1/BE-1. GS-STORE-04
+retains 72h preferred/48h acceptable measured; GS-NODE-01 includes 30h
+Hub-unavailable design target. Six nodes first, eight/ten evaluated, 12/16
+deferred. Core 4–5s is optimization; strict connected installed APK <10s and
+original release acceptance preserved. Candidate layouts, counts, TX windows,
+resource budgets remain design selections pending qualification. Existing
+implementation and physical evidence statuses remain authoritative.
