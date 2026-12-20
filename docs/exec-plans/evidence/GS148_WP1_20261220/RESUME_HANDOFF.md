@@ -207,3 +207,22 @@ liabilities. Exercise the original 32/33 boundary, new true boundary, mixed
 48h HIGH, compound arrivals, restored WAN catch-up and all affected cuts.
 Keep independent host development distinct from signed activation gates.
 WP1 remains In Progress and WP2 has not started.
+
+### Owner Option 1 and finite-window contract, 2026-12-20
+
+The owner selected the six-node HIGH conservative source bound and rejected a
+narrower alert-producing event mix. The [source bound investigation](RULE_INTENT_OPTION1_BOUND.md)
+found that routine-window starts are unbounded in the maintained API; distinct
+window starts can generate timer-only intents without C3 events. Current target
+composition has no production routine-window caller, so this is also an
+unfinished routine path. A finite 48h intent reserve requires an explicit
+supported window/policy-change frequency and initial pending population.
+The format upper bound is 831B per framed intent; loose HIGH 15784 records
+alone exceed the maximum N16R8 outbox region. These are sensitivities, not an
+assertion that all maximum fields and outputs co-occur. Source-attainable
+population/bytes, full-copy overhead and layout must be recalculated once
+that contract is fixed. The existing 32-intent writer and selected state remain
+authoritative. GS-148 #12624, GS-178 #12625, GS-117 #12626 and GS-179 #12627
+record the exact dependency. This investigation made no source, partition,
+reader-writer, physical or signing change. WP1 stays incomplete and WP2 has
+not started. Independent host and reader work remains executable.

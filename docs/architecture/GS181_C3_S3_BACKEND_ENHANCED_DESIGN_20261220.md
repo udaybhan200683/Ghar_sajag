@@ -1081,3 +1081,15 @@ GS-148/178 maintain the backlog dependency and GS-179 the production publication
 contract. No transition writer, layout migration or physical qualification is
 established by this host evidence. The 167-row traceability retains every
 original requirement and use case, including the dated minimum-48h supersession.
+
+### 2026-12-20 Option 1 rule-intent reserve qualification
+
+The owner chose the approved six-node HIGH workload and conservative
+source-derived rule output, including all supported classes and timer
+obligations. [GS-148 source bound evidence](../exec-plans/evidence/GS148_WP1_20261220/RULE_INTENT_OPTION1_BOUND.md)
+identifies an unbounded routine-window start count in the present public API.
+The current production composition does not call that path, so its commercial
+routine and intent reserve remain unqualified. A finite supported schedule and
+policy-change frequency must precede capacity sizing and a compatible extended
+writer. Current 4MiB/5MiB daytime results cannot establish the mixed-alert
+48h envelope. Preserve all 167 trace rows and the minimum-48h supersession.

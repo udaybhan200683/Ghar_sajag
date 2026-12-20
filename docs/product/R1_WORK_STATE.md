@@ -15335,3 +15335,19 @@ GS-117 open, GS-181 Done; WP2 has not started. Minimum48h S3, 30h C3, strict
 <10s and exact accepted obligations retained. Physical F01/F09 and target
 qualification remain operation-specific. Prior findings and traceability
 retained. No physical/signing/activation/partition operation.
+
+### 2026-12-20 — GS-148 / GS-178 Option 1 finite-bound dependency
+
+Owner selected six-node HIGH conservative source-derived rule output, with no
+restricted alert class mix. [Source-bound evidence](../exec-plans/evidence/GS148_WP1_20261220/RULE_INTENT_OPTION1_BOUND.md)
+shows routine-window starts have no per-day or outage frequency contract;
+distinct starts can create timer-only obligations without new C3 events.
+Current production has no such caller and cannot use W=0 to qualify the
+commercial routine. The loose 15784 HIGH intents at the 831B format upper
+size already exceed the maximum N16R8 outbox region before other liabilities.
+A supported routine/policy-change frequency and initial selected population
+are required to calculate the source-attainable bound and choose a layout.
+Existing selected32 writer remains authoritative. Jira GS-148 #12624,
+GS-178 #12625, GS-117 #12626, GS-179 #12627. WP1 In Progress; WP2 not
+started. Independent host work continues; target and signed gates remain
+operation-specific. All previous evidence and owner changes preserved.
