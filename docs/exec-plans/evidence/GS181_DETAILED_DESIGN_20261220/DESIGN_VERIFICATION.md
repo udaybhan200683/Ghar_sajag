@@ -66,3 +66,14 @@ owner-approved sequence, preserving OnHold until resumed; then coordinated
 GS-148/GS-147 sequential implementation, GS-179 backend dependency, integrated
 qualification, final GS-117/GS-96. Follow the work packages and release contract.
 GS-181 design does not change GS-117 status or authorize activation.
+
+## Delivery and Jira closure
+
+Design commit `a9e69175bec38146e53b45917451d7b13d16a0e5` was pushed to
+`origin/feature/r1-commercial-baseline`; direct remote HEAD matched local.
+After delivery the unrelated dirty worktree again had its original 96 status
+entries. Jira design completion #12588, S3 handoff #12589, backend #12590,
+multi-node qualification #12591, GS-117 hold #12592, C3 handoff #12593
+were recorded. GS-181 transitioned to Done; independent issue read confirmed
+Highest/Done and GS-117 Highest/OnHold. These are design and execution-status
+records, with product and physical acceptance still open.
