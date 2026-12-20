@@ -316,6 +316,9 @@ void test_hub_modules() {
     missing.start_window(config, gs::HomeMode::Home);
     missing.set_coverage(gs::CoverageState::Covered);
     check(missing.deadline(230, true).create, "covered window without evidence creates incident");
+    missing.start_window(config, gs::HomeMode::Home);
+    check(!missing.deadline(230, true).create && missing.state().missing_incident_created,
+          "repeated identical window retains the incident latch");
     check(!missing.deadline(231, true).create, "stable window creates one incident");
 
     gs::hub::RoutineService unknown;

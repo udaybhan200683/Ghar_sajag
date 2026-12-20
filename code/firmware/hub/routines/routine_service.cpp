@@ -19,6 +19,14 @@ namespace gs::hub {
 // configuration policy.
 void RoutineService::start_window(const RoutineConfig& config, HomeMode mode) {
     GS_TRACE(gs::log::Category::Rules, "H05", "start_window.enter", "-");
+    if (!config.window_id.empty() && config.window_id == config_.window_id &&
+        config.start_at == config_.start_at && config.end_at == config_.end_at &&
+        config.grace_end_at == config_.grace_end_at &&
+        config.qualifying_locations == config_.qualifying_locations &&
+        config.enabled == config_.enabled) {
+        state_.mode = mode;
+        return;
+    }
     config_ = config;
     state_ = RoutineState{};
     state_.window_id = config.window_id;
