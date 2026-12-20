@@ -176,3 +176,34 @@ signed-reader qualification is established. Next software work is the durable
 rule-intent backlog extension and its compatible reader, atomic persistence,
 reserves and combined alert/receipt/reclamation/catch-up tests under GS-148/178.
 The pending backlog is still the WP1 software prerequisite for WP2.
+
+### Verified delivery and next executable package
+
+Implementation/evidence commit `f189cf3081d1daf70bb6f5028024a52f183a648d`
+was pushed to `feature/r1-commercial-baseline`; `git ls-remote --heads origin
+refs/heads/feature/r1-commercial-baseline` independently returned that same
+commit at delivery. All 96 original unrelated dirty entries remained, with
+no staged residue. GS-148 #12620, GS-117 #12622, GS-178 #12623 and GS-179
+#12621 record actual source/test/capacity evidence and outstanding work.
+
+Final focused normal and ASan/UBSan with exact ledger, independent important
+button events, both layout boundaries and copy cuts PASS. General storage
+normal/sanitizer and affected runtime checkpoint/replay PASS. Engineering
+build/partition PASS (2,355,728B, current 4MiB architecture). Keep the dated
+source-bound sensitivity and provisional 5MiB disposition in the evidence;
+no target or commercial qualification occurred.
+
+The substantive open contract decision is the supported alert-producing
+commercial envelope: either derive a conservative bound from configured
+rule output/episode limits across the approved six-node HIGH population,
+or specify a qualified class distribution with explicit timer limits. The
+first path is the recommended conservative design basis; its loose upper
+sensitivity can change the required storage layout substantially. Both need
+the existing GS-148/178 reader-before-writer reconciliation. On that basis,
+implement a durable intent representation selected atomically with the
+application checkpoint, preserve existing exact event/decision identifiers
+and backend receipt ownership, and charge ordinary/important/copy/receipt
+liabilities. Exercise the original 32/33 boundary, new true boundary, mixed
+48h HIGH, compound arrivals, restored WAN catch-up and all affected cuts.
+Keep independent host development distinct from signed activation gates.
+WP1 remains In Progress and WP2 has not started.
