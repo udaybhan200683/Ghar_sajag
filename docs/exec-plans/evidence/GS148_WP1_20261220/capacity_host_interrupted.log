@@ -1,0 +1,6 @@
+OWNER PAUSE — final source qualification NOT_RUN; build interrupted
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make: *** [Makefile:75: build/obj/base/3ab3a258b2730f4c/firmware/hub/cloud_sync/cloud_sync.o] Terminated
+make: *** Waiting for unfinished jobs....
+make: *** [Makefile:75: build/obj/base/3ab3a258b2730f4c/firmware/hub/runtime/hub_runtime.o] Terminated
+make: *** wait: No child processes.  Stop.

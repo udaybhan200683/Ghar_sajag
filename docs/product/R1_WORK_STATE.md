@@ -15279,3 +15279,26 @@ admission test, focused and native ASan/UBSan PASS. Full WP1 shared copy/
 identity/report/allocator accounting and measurement remain active next work;
 no target build/physical qualification here. Physical F01/signed F09 scoped,
 Candidate C/Phase3 and original TC-001/Phase2/Phase4 preserved.
+
+## 2026-12-20 minimum-retention clarification — GS-181 #12608
+
+At least 48 hours is mandatory for S3 WAN/backend outage retention. Longer
+retention is welcome when naturally achievable without substantial additional
+engineering, hardware cost or complexity. 72 hours is not a separate mandatory
+design or qualification target. No age expiry or eviction of unresolved accepted
+events. C3 Hub-unavailable remains 30h; connected original creation-to-installed
+APK remains strictly below 10s. This supersedes earlier “48h only” wording.
+GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
+GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
+
+
+### 2026-12-20 — GS-148 WP1 owner-requested pause
+
+Execution paused at owner request. GS-148 Highest/In Progress, GS-117 open/
+In Progress, GS-181 Done. [Detailed resume handoff](../exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md)
+pins unfinished shared-capacity production/test source, current corrections,
+interrupted builds and exact next actions. Final shared-accounting host/
+sanitizer/target qualification NOT_RUN. Validated baseline remains1ce2a04.
+Current source WIP is uncommitted; documentation-only pause commit records
+minimum48h clarification and actual state. Original96 dirty owner entries
+preserved. WP1 DoD incomplete; WP2 has not started.

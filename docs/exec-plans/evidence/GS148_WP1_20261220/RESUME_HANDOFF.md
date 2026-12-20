@@ -1,0 +1,151 @@
+# GS-148 WP1 owner pause — 2026-12-20
+
+## Execution state
+
+Owner requested a pause during implementation. GS-148 stays Highest/In Progress;
+execution is owner-paused. GS-117 remains open/In Progress, GS-181 Done.
+WP1 software DoD is incomplete. WP2 has not started.
+
+Canonical worktree /home/udaybhan/projects/Ghar_sajag_r1,
+branch feature/r1-commercial-baseline. Starting and last independently verified
+implementation local/remote HEAD 1ce2a0422de6114814b970664dc4a693b31f8298.
+WP0 723963455f063539bca61efd8c201ca98501a983 and prior 14a87f5 remain applicable.
+This pause delivery commits validated requirement/documentation changes only.
+The task-owned production/test changes are uncommitted and UNVALIDATED.
+The companion WORKING_SOURCE_SHA256.json pins their exact bytes.
+
+Initial dirty status had 96 owner entries, including suites.json, decision/work
+state, master traceability, earlier handoff, authorization files, prototype
+deletions and untracked assets/evidence. Preserve all. Task-owned additions are
+the paths in the source manifest and this evidence directory. No reset/clean,
+branch, worktree or physical/protected-device operation occurred.
+
+## Governing owner clarification
+
+Read GS-181 #12608, GS-148 #12604/#12609, GS-147 #12605/#12610,
+GS-117 #12611 and GS-104 #12603/#12607/#12612, together with the original
+user instruction. At least48h S3 WAN/backend retention within supported
+commercial workload and headroom. Naturally achieved additional retention is
+welcome; no substantial engineering/hardware/complexity for a separate72h
+objective. C3 target30h, strict connected original creation→installed APK<10s,
+no expiry/eviction or semantic substitution of unresolved accepted events.
+
+Dated clarification added to canonical requirements, architecture, release
+contract, GS-D025 decision log and work state. All167 trace rows preserved,
+current interpretation corrected. Historic calculations retained. Future
+adaptive aggregation, summary budgets, learning/profile protocols under GS-104
+remain deferred with R01–R09 approval boundaries.
+
+## Completed since baseline
+
+- Verified branch, local/direct remote HEAD and 96 starting dirty entries.
+  No additional active source build/writer was observed at start. Two Codex
+  service processes existed; process existence alone did not establish another
+  source implementation. No agents were spawned.
+- Read current Jira and required context, source, previous WP0/WP1 receipts,
+  F01–F15, design/trace and existing lifecycle code. Context preflight PASS.
+- Source confirms independent body and identity compaction capacity checks,
+  missing shared copy floor on new admission, and separate existing report NVS
+  banks (three6100B banks; max ten nodes/32keys per legacy report).
+- Prepared shared budget implementation and focused high-water tests described
+  below. Final tests/builds remain incomplete due owner pause.
+
+## Uncommitted implementation to continue
+
+New storage/lifecycle_capacity.hpp defines a shared recursive mutex and
+read-only pointers to authenticated-store counters. It calculates a floor
+for the larger prospective body/identity copy, per-segment rounding, two8KiB
+publication roots, future receipt growth, protected512KiB global capacity,
+protected identity256×402B, future report620KiB, allocator384KiB,
+checkpoint136KiB and publication128KiB. Checkpoint reserve includes two rounded
+maximum64KiB+41B objects; this is a conservative calculation requiring validation.
+
+Both DurableEventOutbox and RuntimeStateStore bind to this budget before target
+recovery. Shared lock precedes repository locks. HubRuntime holds it from
+preflight through identity/body/checkpoint publication. Outbox admission/direct
+append charges global floor in addition to existing body and receipt dimensions.
+State preflight and direct identity prepare protect identity quota/copy growth.
+Body and identity compaction may use the shared copy workspace while preserving
+other obligations; existing authenticated predicates and actual copy checks remain.
+Current legacy report writer unchanged; future object reservation does not
+enable a new report writer. No persistent format change or layout was made.
+
+Review all lock ordering, caller/ownership and continuation implications before
+accepting this code. Existing F04 traversal remains full-lock traversal; F05 index
+remains separate. Verify shared serialization does not broaden slow critical
+sections or introduce reverse-order replay/CloudSync locking. Ensure every supported
+mutation consumes only its allowed budget, including exact prepared legacy retry
+and temporary head/checkpoint replacement. This is unfinished engineering.
+
+Tests reuse existing host adapters via CapacityFiles, charging body/state to one
+synthetic block-rounded filesystem. StateFiles and MemorySegments were made
+subclassable for this fixture. Six-node synthetic 90% motion/10% door with current
+Home/Hub context fills up to3946, compares4/5MiB, records actual serialized bodies,
+identities, modeled block usage/copy/future receipts, allocator query count and host
+elapsed time, recovers twice, exercises concurrent receipt and eligible synthetic
+body reclamation. It is a synthetic class mix, not an approved physical workload
+or actual LittleFS allocation measurement.
+
+## Validation state and failures
+
+No final WP1 shared-budget host, sanitizer or target build PASS is established.
+The prior receipt-only native/segmented6556 and ASan/UBSan remain historical
+baseline evidence, not validation of the new shared-lock/accounting changes.
+
+Initial host compilation found a uint64/unsigned-long-long std::max type mismatch;
+explicit std::max<uint64_t> correction is in the current header. Later fixture
+compilation referenced nonexistent retained_record_count and attempted deriving
+from final StateFiles. Current fixture uses for_each_pending and StateFiles is
+subclassable; these final corrections are not yet rebuilt to completion.
+
+Owner pause terminated the task's normal and sanitizer make jobs and their
+descendants. Final logs are capacity_host_interrupted.log and
+capacity_sanitizer_interrupted.log. Interrupted jobs are NOT_RUN qualification,
+not failures of product correctness. Latest source includes the extra16KiB
+copy root allowance, which still needs a clean affected rebuild.
+Source diff whitespace check passed.
+
+## Exact next executable actions
+
+1. Verify SHA256 manifest and current working tree against this handoff; preserve
+   owner changes and review shared-capacity source before proceeding.
+2. Run make -C code -j3 hub-storage-correctness-host-test GS148_CASE=capacity.
+   Fix any genuine compile/assertion failure. Record both actual selected-state
+   sizes and modeled allocation separately. No layout has been selected.
+3. Repeat focused capacity case with ASan/UBSan using
+   GS148_BINARY=build/gs148_wp1_capacity_sanitized and CXXFLAGS
+   '-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer',
+   ASAN_OPTIONS=detect_leaks=1, UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1.
+4. Extend/fix shared-accounting tests for exact pending payload ledger, last-slot
+   ordinary/important reserve, identity/report/workspace exhaustion, admission vs
+   compaction/receipt races, crash cuts and repeated restart. Run affected existing
+   correctness admission/all, segmented regression, identity compaction,
+   completion/replay/fence and reader compatibility as impacted. Preserve completed
+   unrelated evidence, Candidate C/Phase3 and all15 findings.
+5. Measure host costs and actual codec distribution, verify every binding
+   dimension. Run canonical build-outbox.sh Engineering build and partition/size
+   verification after host fixes. Actual ESP-S3 allocator/lock/stack/CPU/RF,
+   six-board, power/endurance, physical F01 and signed F09 remain separate gates.
+6. Select smallest economical layout provisionally using measured/model bounds
+   and reserve requirements. Existing4MiB can retain exact original layout;
+   larger layout is fresh-only until an independently qualified migration contract.
+   No implicit OTA repartition. Minimum48h statement synchronized before selection.
+7. Complete WP1 DoD and gap register, update Jira/docs, stage only validated
+   task-owned files, commit/push/verify actual remote. Continue GS-147 WP2 only
+   after WP1 software prerequisites satisfied, preserving WP3 reader-before-writer.
+
+## Capacity and qualification still open
+
+Previous 48h model remains3552 base/3946 headroom; compound5772 base/6358
+headroom/6550 independent bursts. Model4MiB representative3769/planning3256/
+max1806, 5MiB5287/4567/2533, 7MiB8322/7188/3988 is historical WP0 sizing,
+not new shared-budget measurement. New reserve accounting may revise bounds.
+No final or provisional partition decision in this paused work.
+
+Owners/gates: GS-148 host accounting/cuts/build remains independently executable
+and blocks WP1 software completion; GS-147 WP2 awaits that software contract.
+GS-148/96 actual allocator/timing/resources and six-node behavior qualify capacity
+and integration later; GS-114/149/51 power/endurance; GS-117 physical F01;
+GS-117/118 signed F09/OTA reader availability and applicable observation-receipt
+dependencies before relevant activation; GS-117/96/179/177 final TC-001/Phase2/4.
+Physical gaps do not block independent host work. GS-104 learning remains deferred.

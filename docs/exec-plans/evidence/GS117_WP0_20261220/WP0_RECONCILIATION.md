@@ -107,3 +107,5 @@ escrow because current preflight covers only immediate body/head/checkpoint
 space. Keep actual existing layout; determine measured full copy/identity/
 fragmentation reserve before final layout selection. No old-state reclamation
 authorization changed.
+
+2026-12-20 supersession per GS-181 #12608: at least48h mandatory, naturally available extra retention welcome without substantial added engineering/hardware/complexity; no separate72h target. Existing calculations preserved. Current owner pause is recorded in ../GS148_WP1_20261220/RESUME_HANDOFF.md.

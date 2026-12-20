@@ -1,0 +1,7 @@
+OWNER PAUSE — final source qualification NOT_RUN; build interrupted
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+Terminated
+make: *** [Makefile:75: build/obj/base/f74f225d7f4d4fb9/firmware/hub/runtime/hub_checkpoint_codec.o] Error 143
+make: *** Waiting for unfinished jobs....
+make: *** [Makefile:75: build/obj/base/f74f225d7f4d4fb9/firmware/hub/runtime/hub_runtime.o] Terminated
+make: *** [Makefile:75: build/obj/base/f74f225d7f4d4fb9/firmware/hub/cloud_sync/cloud_sync.o] Terminated

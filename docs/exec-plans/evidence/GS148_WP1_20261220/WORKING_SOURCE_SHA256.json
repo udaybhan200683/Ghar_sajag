@@ -1,0 +1,16 @@
+{
+  "baseline": "1ce2a0422de6114814b970664dc4a693b31f8298",
+  "status": "OWNER_PAUSED_UNVALIDATED_WORKING_SOURCE",
+  "files": {
+    "code/firmware/hub/storage/lifecycle_capacity.hpp": "43f3d7b9d44ded2c19f0065547a1224d9f46917b4943ffbf0b1a2b949b98523f",
+    "code/firmware/hub/storage/durable_event_outbox.cpp": "b722ac4e6e1ecb0ca136b794b8951bf7ac20a965672db37a90bdb2078971e75f",
+    "code/firmware/hub/storage/durable_event_outbox.hpp": "4e1b37782fef171e5b3e04edfb1f61db2567e40a0d2a2e6e50202adbf08fbfd8",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "ce12fd28c313753fe460cd9643be5474499520bd611d6401059fafdcf8c28eb0",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "3e1d8cd4cbe49fbe82f9b20b8decda9bcf6f5827b80cad9b54c500f6a4d3e585",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "b44d3ddf7094cfc3169d75ce4ba49373b8f2b24c760a153b0a15c0c246c2e3d0",
+    "code/firmware/hub/target/esp32/hub_runtime_adapter.cpp": "1f1a481f0487de251c06a452ae5e7bf130038f7bfd3dba37b0dfff25cedffcc9",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "27345c0ecd0d2510aee0c3aa7febc4affd6f4a0b10b70440d3e75b9a4d453817",
+    "code/tests/cpp/hub_segmented_outbox_runtime_validation.cpp": "04ed1e01508515d6c25c7baf59460e7bfdcb2781ceda9f0d1ef0aadf9bfdb614",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "c8d2722bd32d50c168e82fd842677f76798079ed05200065262d4865bbd3f40c"
+  }
+}

@@ -1,5 +1,17 @@
 # Canonical Requirements and Documentation Index
 
+## 2026-12-20 minimum-retention clarification — GS-181 #12608
+
+At least 48 hours is mandatory for S3 WAN/backend outage retention. Longer
+retention is welcome when naturally achievable without substantial additional
+engineering, hardware cost or complexity. 72 hours is not a separate mandatory
+design or qualification target. No age expiry or eviction of unresolved accepted
+events. C3 Hub-unavailable remains 30h; connected original creation-to-installed
+APK remains strictly below 10s. This supersedes earlier “48h only” wording.
+GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
+GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
+
+
 ## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
 
 GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
