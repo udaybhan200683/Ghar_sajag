@@ -15317,3 +15317,21 @@ Provisional fresh5MiB capacity candidate, existing-device migration unresolved.
 WP1 remains In Progress with residual isolated lock/query characterization and
 commercial alert-producing backlog reconciliation. WP2 not started. Original
 96 dirty entries and prior evidence preserved. No physical/protected operation.
+
+### 2026-12-20 — GS-148 WP1 rule-intent backpressure and extended capacity
+
+[Current rule-intent evidence and gap register](../exec-plans/evidence/GS148_WP1_20261220/RULE_INTENT_CAPACITY.md).
+The selected checkpoint is the only durable pending intent representation;
+all eligible current checkpoint readers enforce 32. Timer and deadline
+capacity refusal now preserves accepted intent payloads and retryable state
+without faulting independent admission. The synthetic daytime ordinary
+capacity is 3447 on 4MiB / 4708 on 5MiB (identity quota binds at 5MiB),
+with additional protected door acceptance and high-water recovery. Actual
+alert-producing commercial retention requires a compatible independently
+accounted durable backlog under GS-148/178 and existing GS-179 publication
+contract. 5MiB remains provisional fresh-install; 4MiB deployed layout and
+existing-device migration qualification unchanged. GS-148 Highest/In Progress,
+GS-117 open, GS-181 Done; WP2 has not started. Minimum48h S3, 30h C3, strict
+<10s and exact accepted obligations retained. Physical F01/F09 and target
+qualification remain operation-specific. Prior findings and traceability
+retained. No physical/signing/activation/partition operation.

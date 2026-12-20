@@ -885,3 +885,15 @@ fixtures pass normal/ASan/UBSan, with exact payload ledger across high-water
 publication cuts. Current Engineering build/partition PASS,2354624B. All15
 findings/priorities and physical/signed acceptance obligations preserved.
 Residual shared-lock and alert-envelope software work recorded under GS-148.
+
+### GS-148 WP1 rule-intent and capacity characterization
+
+[Rule-intent and capacity evidence](GS148_WP1_20261220/RULE_INTENT_CAPACITY.md)
+advances F10/F14 within the existing persisted format. Full/partial timer
+batch and routine-deadline pressure preserves accepted intent obligations
+and permits retry. 4MiB 3447 and 5MiB 4708 ordinary inputs accepted in the
+synthetic daytime fixture, with protected admission and exact retained
+ledger; the 5MiB ordinary identity quota binds. The 32-intent checkpoint
+bound still constrains alert-producing commercial retention and requires
+GS-148/178 compatible durable backlog work. All findings, physical F01,
+signed F09 and original acceptance requirements remain applicable.

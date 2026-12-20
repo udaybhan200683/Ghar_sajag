@@ -286,7 +286,8 @@ private:
     bool append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
                                EpochSeconds decided_at,
                                const std::string& source_event_key,
-                               const CloudAuthorityBinding* authority);
+                               const CloudAuthorityBinding* authority,
+                               bool* capacity_exhausted = nullptr);
     storage::RuntimeStateStore* runtime_state_{nullptr};
     std::atomic<bool> checkpoint_fault_{false};
     mutable std::mutex replay_gate_mutex_;

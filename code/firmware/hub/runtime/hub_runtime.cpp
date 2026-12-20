@@ -1206,17 +1206,28 @@ IncidentDecision HubRuntime::deadline(EpochSeconds now, bool clock_trusted,
         clock_trusted = false;
         decision_authority = nullptr;
     }
-    routine_.set_coverage(coverage_.current(now));
-    auto decision=routine_.deadline(now,clock_trusted);
+    auto candidate = routine_;
+    candidate.set_coverage(coverage_.current(now));
+    auto decision = candidate.deadline(now, clock_trusted);
     if (decision.create) {
         const std::vector<RuleSignalDecision> publication{{
             RuleSignalKind::MissingMorningActivity, RuleTone::Concern,
             decision.stable_key, decision.reason, 0, true, false}};
-        if (!append_rule_decisions(publication, now, {}, decision_authority)) {
-            checkpoint_fault_ = true;
+        bool capacity_exhausted = false;
+        if (!append_rule_decisions(publication, now, {}, decision_authority,
+                                   &capacity_exhausted)) {
             decision.create = false;
+            if (capacity_exhausted) {
+                // No new decision was admitted. Keep its evaluation state
+                // unchanged so the owner can retry after durable publication.
+                decision.reason = "rule_publication_backpressure";
+                return decision;
+            }
+            checkpoint_fault_ = true;
+            return decision;
         }
     }
+    routine_ = std::move(candidate);
     if (!checkpoint_state()) decision.create=false;
     return decision;
 }
@@ -1351,18 +1362,29 @@ std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
         (decision_authority == nullptr ||
          !(*decision_authority == *activity_authority_binding_))) return {};
     const RuleEvaluationContext context{routine_.state().mode,coverage_.current(now),clock_trusted};
-    auto signals=RulesCore::evaluate_activity_timers(activity_state_,activity_config_,now,local_minute,context);
-    if (!append_rule_decisions(signals, now, {}, decision_authority)) {
+    auto candidate = activity_state_;
+    auto signals = RulesCore::evaluate_activity_timers(candidate, activity_config_,
+                                                       now, local_minute, context);
+    bool capacity_exhausted = false;
+    if (!append_rule_decisions(signals, now, {}, decision_authority,
+                               &capacity_exhausted)) {
+        if (capacity_exhausted) {
+            GS_ERROR(gs::log::Category::Hub, "H00", "rule.timer.deferred",
+                     "rule_publication_backpressure");
+            return {};
+        }
         checkpoint_fault_ = true;
         return {};
     }
+    activity_state_ = std::move(candidate);
     if(!checkpoint_state()) return {};
     return signals;
 }
 
 bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
         EpochSeconds decided_at, const std::string& source_event_key,
-        const CloudAuthorityBinding* authority) {
+        const CloudAuthorityBinding* authority, bool* capacity_exhausted) {
+    if (capacity_exhausted) *capacity_exhausted = false;
     if (signals.empty()) return true;
     // Without a current authenticated publication binding, the reducer may
     // still update its checkpoint, but no cloud intent is created. The target
@@ -1373,6 +1395,10 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
         authority->ownership_epoch == 0) return false;
     if (decided_at <= 0 || signals.size() > 8 || pending_rule_decisions_.size() > 32)
         return false;
+    // Stage one bounded evaluation batch. A failed multi-rule evaluation
+    // must leave the prior complete queue intact.
+    std::vector<HubRuleDecisionIntent> additions;
+    additions.reserve(signals.size());
     for (const auto& decision : signals) {
         if (!decision.create) continue;
         HubRuleDecisionIntent intent;
@@ -1395,21 +1421,28 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
         const auto id = intent.decision_id();
         const auto body = request.json_body();
         if (id.empty() || body.empty()) return false;
+        const auto matching_id = [&](const HubRuleDecisionIntent& prior) {
+            return prior.decision_id() == id;
+        };
         const auto existing = std::find_if(pending_rule_decisions_.begin(),
-            pending_rule_decisions_.end(), [&](const HubRuleDecisionIntent& prior) {
-                return prior.decision_id() == id;
-            });
-        if (existing != pending_rule_decisions_.end()) {
-            HubRuleDecisionRequest prior{existing->decision, existing->decided_at,
-                                         existing->source_event_key};
-            if (prior.json_body() != body || existing->origin_home_id != intent.origin_home_id ||
-                existing->origin_hub_device_id != intent.origin_hub_device_id ||
-                existing->origin_ownership_epoch != intent.origin_ownership_epoch) return false;
+                                           pending_rule_decisions_.end(), matching_id);
+        const auto staged = std::find_if(additions.begin(), additions.end(), matching_id);
+        const HubRuleDecisionIntent* duplicate = existing != pending_rule_decisions_.end()
+            ? &*existing : (staged != additions.end() ? &*staged : nullptr);
+        if (duplicate) {
+            HubRuleDecisionRequest prior{duplicate->decision, duplicate->decided_at,
+                                         duplicate->source_event_key};
+            if (prior.json_body() != body || !(duplicate->origin_binding() == intent.origin_binding()))
+                return false;
             continue;
         }
-        if (pending_rule_decisions_.size() >= 32) return false;
-        pending_rule_decisions_.push_back(std::move(intent));
+        if (pending_rule_decisions_.size() + additions.size() >= 32) {
+            if (capacity_exhausted) *capacity_exhausted = true;
+            return false;
+        }
+        additions.push_back(std::move(intent));
     }
+    for (auto& intent : additions) pending_rule_decisions_.push_back(std::move(intent));
     return true;
 }
 

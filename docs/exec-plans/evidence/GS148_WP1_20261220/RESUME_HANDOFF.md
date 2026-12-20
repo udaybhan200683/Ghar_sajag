@@ -159,3 +159,20 @@ now passes affected host and canonical Engineering build checks in the recorded
 scope. Remaining WP1 work and precise qualification gaps are in that report.
 Read it before using the old NOT_RUN status or old SHA256 manifest. Keep all
 historical evidence. WP2 has not started.
+
+## 2026-12-20 rule-intent investigation and extended capacity
+
+[Rule-intent lifecycle, source correction, host characterization and qualification
+register](RULE_INTENT_CAPACITY.md) updates the focused correction report. Full
+and partial multi-rule timer evaluations now leave accepted obligations and
+latches intact on pressure, and deadline evaluation can retry after exact
+completion. The actual current 32-intent bound remains a commercial blocker
+for alert-producing outages. The earlier daytime-only 5MiB lower bound is
+superseded by ordinary refusal at 4709 (4708 accepted), with identity quota
+binding. Current 4MiB remains 3447 ordinary admissions. Both protect a further
+important door at ordinary refusal, then preserve the retained ledger across
+compaction cuts. 5MiB is provisional fresh-install only; no migration or
+signed-reader qualification is established. Next software work is the durable
+rule-intent backlog extension and its compatible reader, atomic persistence,
+reserves and combined alert/receipt/reclamation/catch-up tests under GS-148/178.
+The pending backlog is still the WP1 software prerequisite for WP2.

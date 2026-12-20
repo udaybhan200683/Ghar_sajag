@@ -186,6 +186,10 @@ void rule_backlog_capacity_boundary_test() {
     runtime.bind_runtime_state(state);
     require(runtime.restore_from_journal(), "rule backlog fixture restores");
     runtime.authorize_node("room1", 42, true);
+    gs::ActivityRuleConfig rules;
+    rules.door_open_timeout_seconds = 1;
+    rules.daytime_inactivity_seconds = 1;
+    runtime.configure_activity_rules(rules);
     const gs::hub::CloudAuthorityBinding authority{"gs177-test-product","hub-e072a1d38d34",1};
     for (unsigned ordinal = 1; ordinal <= 33; ++ordinal) {
         auto e = event(ordinal); e.kind = gs::EventKind::DoorOpen;
@@ -210,8 +214,117 @@ void rule_backlog_capacity_boundary_test() {
     const auto result = reboot.run_state_once(100, &authority);
     require(result && result->ack == gs::AckClass::Rejected && state.identities() == 32,
             "restart bypassed rule backlog admission predicate");
+    const auto intents = reboot.pending_hub_rule_decisions(32);
+    std::set<std::string> decision_ids;
+    std::size_t request_bytes = 0;
+    for (const auto& intent : intents) {
+        require(decision_ids.insert(intent.decision_id()).second,
+                "duplicate pending intent");
+        request_bytes += gs::hub::HubRuleDecisionRequest{
+            intent.decision, intent.decided_at, intent.source_event_key}.json_body().size();
+    }
+    auto daytime = event(34);
+    daytime.kind = gs::EventKind::Motion;
+    require(reboot.radio_callback(daytime), "ordinary event queued at intent boundary");
+    const auto local = reboot.run_state_once(600, &authority);
+    require(local && local->ack == gs::AckClass::Durable &&
+            reboot.pending_hub_rule_decisions(32).size() == 32,
+            "full intent queue blocked independent non-intent event");
+    const auto before_timers = reboot.pending_hub_rule_decisions(32);
+    const auto same_intents = [](const auto& expected, const auto& actual) {
+        return expected.size() == actual.size() &&
+            std::equal(expected.begin(), expected.end(), actual.begin(),
+                [](const auto& left, const auto& right) {
+                    return left.origin_binding() == right.origin_binding() &&
+                        gs::hub::HubRuleDecisionRequest{left.decision, left.decided_at,
+                            left.source_event_key}.json_body() ==
+                        gs::hub::HubRuleDecisionRequest{right.decision, right.decided_at,
+                            right.source_event_key}.json_body();
+                });
+    };
+    const auto before_checkpoint = state.checkpoint_bytes();
+    require(reboot.activity_timers(136, 600, true, &authority).empty() &&
+            reboot.durable_admission_open() &&
+            !reboot.activity_state().door_left_open_alerted &&
+            !reboot.activity_state().inactivity_alerted &&
+            state.checkpoint_bytes() == before_checkpoint &&
+            same_intents(before_timers, reboot.pending_hub_rule_decisions(32)),
+            "full rule batch faulted owner or advanced the timer latch");
+    // This is the owner receipt entry point in a host fixture, using exact
+    // synthetic replies. No transport or production completion is simulated.
+    const auto receipt_for = [](const gs::hub::HubRuleDecisionIntent& intent) {
+        return gs::hub::HubRuleDecisionReceipt{intent.decision_id(),
+            intent.origin_home_id, intent.origin_hub_device_id, intent.origin_ownership_epoch};
+    };
+    auto wrong = receipt_for(before_timers[0]); ++wrong.ownership_epoch;
+    require(!reboot.acknowledge_hub_rule_decision(wrong), "wrong receipt retired an intent");
+    require(reboot.acknowledge_hub_rule_decision(receipt_for(before_timers[0])),
+            "exact first owner receipt rejected");
+    require(!reboot.acknowledge_hub_rule_decision(receipt_for(before_timers[0])),
+            "duplicate receipt retired another intent");
+    const auto after_first_receipt = reboot.pending_hub_rule_decisions(32);
+    require(reboot.activity_timers(136, 600, true, &authority).empty() &&
+            reboot.durable_admission_open() &&
+            after_first_receipt.size() == 31 &&
+            same_intents(after_first_receipt, reboot.pending_hub_rule_decisions(32)) &&
+            !reboot.activity_state().door_left_open_alerted &&
+            !reboot.activity_state().inactivity_alerted,
+            "partial two-rule timer batch consumed remaining capacity");
+    require(reboot.acknowledge_hub_rule_decision(receipt_for(before_timers[1])),
+            "exact second owner receipt rejected");
+    auto signals = reboot.activity_timers(136, 600, true, &authority);
+    require(signals.size() == 2 && reboot.pending_hub_rule_decisions(32).size() == 32 &&
+            reboot.activity_state().door_left_open_alerted &&
+            reboot.activity_state().inactivity_alerted,
+            "deferred timer batch failed exact retry after capacity returned");
+    gs::hub::HubRuntime final_boot(32, backend);
+    final_boot.bind_runtime_state(state);
+    require(final_boot.restore_from_journal() &&
+            same_intents(reboot.pending_hub_rule_decisions(32),
+                         final_boot.pending_hub_rule_decisions(32)) &&
+            final_boot.activity_state().door_left_open_alerted &&
+            final_boot.activity_state().inactivity_alerted,
+            "selected timer batch lost durable state after recovery");
+    gs::RoutineConfig missing_window;
+    missing_window.window_id = "backpressure-deadline";
+    missing_window.start_at = 1;
+    missing_window.end_at = 100;
+    missing_window.grace_end_at = 120;
+    final_boot.start_window(missing_window, gs::HomeMode::Home);
+    const auto blocked_deadline = final_boot.deadline(136, true, &authority);
+    require(!blocked_deadline.create &&
+            blocked_deadline.reason == "rule_publication_backpressure" &&
+            final_boot.durable_admission_open() &&
+            !final_boot.routine_state().missing_incident_created,
+            "full queue lost deadline retry or faulted owner");
+    const auto next_receipt = receipt_for(final_boot.pending_hub_rule_decisions(1).front());
+    require(final_boot.acknowledge_hub_rule_decision(next_receipt) &&
+            final_boot.deadline(136, true, &authority).create &&
+            final_boot.routine_state().missing_incident_created &&
+            final_boot.pending_hub_rule_decisions(32).size() == 32,
+            "deadline did not retry after publication capacity returned");
+    const auto selected_intents = final_boot.pending_hub_rule_decisions(32);
+    final_boot.authorize_node("room1", 42, true);
+    unsigned sequence = 35;
+    for (const auto kind : {gs::EventKind::OkPressed, gs::EventKind::CallFamily}) {
+        auto important = event(sequence++);
+        important.kind = kind;
+        require(final_boot.radio_callback(important), "independent important event queued");
+        const auto admitted = final_boot.run_state_once(600, &authority);
+        require(admitted && admitted->ack == gs::AckClass::Durable &&
+                same_intents(selected_intents, final_boot.pending_hub_rule_decisions(32)),
+                "full intent queue blocked an independent important event");
+    }
+    gs::hub::HubRuntime important_boot(32, backend);
+    important_boot.bind_runtime_state(state);
+    require(important_boot.restore_from_journal() && state.identities() == 35 &&
+            same_intents(selected_intents, important_boot.pending_hub_rule_decisions(32)),
+            "restart changed selected intents or independent important events");
+    std::cout << "WP1_TIMER_BATCH PASS full_and_partial_refused exact_retry=2 deadline_retry=1\n";
     std::cout << "WP1_RULE_BOUNDARY PASS intents=32 checkpoint="
-              << state.checkpoint_bytes() << '\n';
+              << state.checkpoint_bytes() << " request_bytes=" << request_bytes
+              << " intent_object_bytes=" << sizeof(gs::hub::HubRuleDecisionIntent)
+              << " independent_motion_ok_call_family=Durable exact_intent_ledger=PASS" << '\n';
 }
 
 void lifecycle_capacity_test() {
@@ -243,8 +356,12 @@ void lifecycle_capacity_test() {
         const gs::hub::CloudAuthorityBinding authority{
             "gs177-test-product", "hub-e072a1d38d34", 1};
         std::uint64_t accepted = 0, maximum_owner_nanoseconds = 0;
+        std::uint64_t lock_wait_ns = 0, lock_hold_ns = 0;
         const auto started = std::chrono::steady_clock::now();
-        for (std::uint64_t ordinal = 1; ordinal <= 3946; ++ordinal) {
+        // Exercise the real refusal boundary, with a finite characterization
+        // ceiling above the commercial headroom requirement.
+        constexpr std::uint64_t characterization_limit = 8192;
+        for (std::uint64_t ordinal = 1; ordinal <= characterization_limit; ++ordinal) {
             auto e = event((ordinal + 5) / 6);
             const auto node = (ordinal - 1) % 6;
             e.key.source_id = "room" + std::to_string(node);
@@ -253,7 +370,17 @@ void lifecycle_capacity_test() {
             require(runtime.radio_callback(e), "six-node burst queued");
             const auto prior_identities = state.identities();
             const auto owner_started = std::chrono::steady_clock::now();
+            // Measure an explicit outer shared-lock transaction for the host
+            // fixture. The runtime's recursive acquisitions remain exercised.
+            auto owner_lock = state.lock_lifecycle();
+            const auto acquired = std::chrono::steady_clock::now();
             const auto result = runtime.run_state_once(600, &authority);
+            const auto released = std::chrono::steady_clock::now();
+            owner_lock.unlock();
+            lock_wait_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                acquired - owner_started).count();
+            lock_hold_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                released - acquired).count();
             maximum_owner_nanoseconds = std::max<std::uint64_t>(maximum_owner_nanoseconds,
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - owner_started).count());
@@ -288,11 +415,26 @@ void lifecycle_capacity_test() {
                   << " queries=" << disk.queries
                   << " query_ns=" << disk.query_nanoseconds
                   << " max_owner_ns=" << maximum_owner_nanoseconds
+                  << " lock_wait_ns=" << lock_wait_ns
+                  << " lock_hold_ns=" << lock_hold_ns
                   << " budget_ram=" << sizeof(LifecycleCapacity)
                   << " elapsed_us=" << std::chrono::duration_cast<std::chrono::microseconds>(
                         std::chrono::steady_clock::now() - started).count() << '\n';
         require(accepted > 0, "shared accounting refused empty filesystem");
-        if (mib == 5) require(accepted == 3946, "fresh candidate missed HIGH headroom");
+        if (mib == 5) require(accepted >= 3946, "fresh candidate missed HIGH headroom");
+        require(accepted < characterization_limit, "characterization ended before refusal");
+        auto protected_event = event(10000);
+        protected_event.key.source_id = "room0";
+        protected_event.key.physical_device_id = "device-room0";
+        protected_event.kind = gs::EventKind::DoorOpen;
+        require(runtime.radio_callback(protected_event), "protected event queued at pressure");
+        const auto protected_result = runtime.run_state_once(600, &authority);
+        require(protected_result && protected_result->ack == gs::AckClass::Durable &&
+                state.identities() == accepted + 1,
+                "ordinary refusal consumed protected event capacity");
+        ++accepted;
+        std::cout << "WP1_PROTECTED mib=" << mib
+                  << " accepted_after_ordinary_refusal=1\n";
         // Budget derives entirely from authenticated selected/staged storage.
         LifecycleCapacity reboot_budget;
         DurableEventOutbox restored(disk, crypto, key, limits);

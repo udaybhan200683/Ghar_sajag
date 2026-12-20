@@ -1,0 +1,13 @@
+WP1_TIMER_BATCH PASS full_and_partial_refused exact_retry=2
+WP1_RULE_BOUNDARY PASS intents=32 checkpoint=6007 request_bytes=8622 intent_object_bytes=200 independent_motion=Durable
+WP1_REFUSAL ordinal=3448 ack=3 checkpoint_preview_ok=1 checkpoint_bytes=558 pending_decisions=0 identity=692199
+WP1_CAPACITY mib=4 accepted=3447 body=568107 identity=692199 used=1273856 copy=708608 future_receipt=323584 queries=13792 query_ns=2404500 max_owner_ns=6677900 lock_wait_ns=237300 lock_hold_ns=647550516 budget_ram=128 elapsed_us=653402
+WP1_PROTECTED mib=4 accepted_after_ordinary_refusal=1
+WP1_RECLAIM_RESULT value=0
+WP1_RECLAIM mib=4 temporary=585728 retained=3447
+WP1_REFUSAL ordinal=4709 ack=3 checkpoint_preview_ok=1 checkpoint_bytes=558 pending_decisions=0 identity=945660
+WP1_CAPACITY mib=5 accepted=4708 body=776172 identity=945660 used=1736704 copy=962560 future_receipt=438272 queries=18834 query_ns=3134000 max_owner_ns=2054200 lock_wait_ns=356201 lock_hold_ns=880962921 budget_ram=128 elapsed_us=889174
+WP1_PROTECTED mib=5 accepted_after_ordinary_refusal=1
+WP1_RECLAIM_RESULT value=0
+WP1_RECLAIM mib=5 temporary=794624 retained=4708
+PASS: GS148 bounded admission and recovery correctness

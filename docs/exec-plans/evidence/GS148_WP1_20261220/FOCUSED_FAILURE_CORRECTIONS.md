@@ -131,3 +131,12 @@ shared reservation and default target composition are now build/test validated
 within these scopes. Software WP1 DoD remains open pending the residual
 shared-lock/query characterization and commercial alert-envelope reconciliation,
 with target/migration/product acceptance separately open. WP2 has not started.
+
+### Subsequent rule-intent and capacity characterization
+
+[RULE_INTENT_CAPACITY.md](RULE_INTENT_CAPACITY.md) records the source-supported
+rule lifecycle, atomic timer/deadline capacity correction, actual 5MiB ordinary
+refusal, isolated host timing and NVS report sizing. This supersedes the prior
+5MiB lower bound while retaining the prior normal/sanitizer/build logs. The
+commercial alert-producing backlog remains constrained by the 32-intent
+persistent reader contract, and overall WP1 software completion remains open.

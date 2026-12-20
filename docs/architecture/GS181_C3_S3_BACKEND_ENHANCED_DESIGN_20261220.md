@@ -1064,3 +1064,20 @@ does not execute new production code, build, sign, activate or interact with
 hardware. GS-117 stays Highest / OnHold until approved sequencing resumes.
 Original TC-001, Phase2/Phase4, F01–F15, Candidate C/Phase3 deferrals and
 commercial acceptance remain in force.
+
+## 2026-12-20 WP1 implementation evidence
+
+[GS-148 rule-intent capacity and exact lifecycle evidence](../exec-plans/evidence/GS148_WP1_20261220/RULE_INTENT_CAPACITY.md)
+adds the actual storage-isolated population bounds, independent pending rule
+intent dimension and isolated host timing. Within the minimum 48h requirement,
+current 5MiB synthetic ordinary body/identity/receipt capacity is 4708 events,
+with identity quota binding. The existing checkpoint reader still allows only
+32 uncompleted rule intents, so the alert-producing HIGH envelope needs a
+compatible persistent backlog extension with its own capacity/important reserve.
+The current correction preserves timer/deadline state on pressure, and existing
+source identity/receipt/retirement requirements remain intact. 5MiB remains
+provisional fresh-install; existing 4MiB app-only update contract is unchanged.
+GS-148/178 maintain the backlog dependency and GS-179 the production publication
+contract. No transition writer, layout migration or physical qualification is
+established by this host evidence. The 167-row traceability retains every
+original requirement and use case, including the dated minimum-48h supersession.
