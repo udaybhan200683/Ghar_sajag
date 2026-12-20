@@ -865,3 +865,12 @@ scope, provenance, update-order test, image costs and next target
 qualification prerequisites. Preserve all 15 findings, P0/P1 sequencing,
 GS-D025 flexible 48–72-hour target, Candidate C/Phase 3 deferrals and
 original TC-001/Phase 2/4 acceptance. GS-117 Highest / In Progress.
+
+### 2026-12-20 — WP0 owner retention supersession and WP1
+
+GS-D025 now targets 48h WAN/backend only within supported commercial workload,
+C3 Hub-unavailable 30h. The [WP0 reconciliation](GS117_WP0_20261220/WP0_RECONCILIATION.md)
+maps every F01–F15 priority, completed correction, remaining scope and
+owner/dependency against GS-181. Historical duration proposals and evidence
+above remain intact. GS-117 WP0 software prerequisites satisfied; GS-148 WP1
+commenced. Physical F01 and signed F09 remain operation-specific prerequisites.

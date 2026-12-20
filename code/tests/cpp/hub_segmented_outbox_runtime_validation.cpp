@@ -653,6 +653,100 @@ void completion_update_preserves_previous_publication(
             "exact retry publishes second receipt with unique completion nonce");
 }
 
+#ifndef GS148_OLD_READER
+void receipt_escrow_admission_and_recovery(
+        gs::host::security::OpenSslCommissioningCrypto& crypto) {
+    using gs::hub::storage::OutboxAdmission;
+    const auto key = storage_key();
+    MemorySegments flash(4U * 1024U * 1024U);
+    OutboxLimits limits;
+    limits.completion_escrow_enabled = true;
+    // Exact frames: 62 + key bytes. Two 64-byte ordinary receipts, plus one
+    // 65-byte protected receipt. Body capacity is deliberately not limiting.
+    limits.filesystem_workspace_bytes = 193;
+    limits.protected_completion_bytes = 65;
+    const Bytes body{1, 2, 3};
+    {
+        DurableEventOutbox outbox(flash, crypto, key, limits);
+        require(outbox.recover() == OutboxRecovery::Empty, "escrow fixture recovery");
+        require(outbox.admission_ready("a1", body, AdmissionClass::Ordinary, 0) &&
+                outbox.append("a1", body, AdmissionClass::Ordinary) == OutboxAdmission::Committed &&
+                outbox.append("a2", body, AdmissionClass::Ordinary) == OutboxAdmission::Committed,
+                "ordinary receipts fit exactly");
+        require(!outbox.admission_ready("a3", body, AdmissionClass::Ordinary, 0) &&
+                outbox.append("a3", body, AdmissionClass::Ordinary) == OutboxAdmission::CapacityExhausted &&
+                outbox.record_count() == 2 && outbox.completion_bytes() == 0,
+                "ordinary last-slot refusal must precede body publication");
+        require(outbox.append("imp", body, AdmissionClass::Protected) == OutboxAdmission::Committed,
+                "protected receipt reserve was unavailable");
+        require(outbox.mark_backend_completed("a1") && outbox.completion_bytes() == 64,
+                "reserved receipt did not convert to written bytes");
+        require(outbox.append("a1", body, AdmissionClass::Ordinary) == OutboxAdmission::Duplicate &&
+                !outbox.admission_ready("a3", body, AdmissionClass::Protected, 0),
+                "receipt conversion or duplicate incorrectly freed capacity");
+        flash.fail_next_completion_publication();
+        require(!outbox.mark_backend_completed("a2"),
+                "expected staged receipt publication interruption");
+    }
+    DurableEventOutbox recovered(flash, crypto, key, limits);
+    require(recovered.recover() == OutboxRecovery::Ready &&
+            recovered.backend_completed_count() == 1 && recovered.completion_bytes() == 128,
+            "staged receipt recovery lost the selected completion prefix");
+    require(recovered.mark_backend_completed("a2") &&
+            recovered.mark_backend_completed("imp") &&
+            recovered.completion_bytes() == 193 && recovered.backend_completed_count() == 3 &&
+            !recovered.admission_ready("a3", body, AdmissionClass::Protected, 0),
+            "reserved receipts could not complete after interruption");
+    // Exercise the existing exact, authenticated snapshot substitution contract
+    // with a synthetic proof oracle, then reconstruct the receipt budget.
+    gs::hub::storage::RetirementAuthorization proof;
+    proof.checkpoint_boundary = 3;
+    proof.authenticated_report_generation = 1;
+    proof.authenticated_report_digest[0] = 0x42;
+    proof.node_retired = [](void*, std::uint64_t ordinal, const std::string& id,
+                            const Bytes&) {
+        return (ordinal == 1 && id == "a1") || (ordinal == 2 && id == "a2") ||
+               (ordinal == 3 && id == "imp");
+    };
+    require(recovered.reclaim_completion_metadata(proof) ==
+                gs::hub::storage::ReclaimResult::Reclaimed &&
+            recovered.completion_bytes() == 0 && recovered.record_count() == 3,
+            "eligible completion substitution failed to free receipt bytes");
+    DurableEventOutbox compacted(flash, crypto, key, limits);
+    require(compacted.recover() == OutboxRecovery::Ready &&
+            compacted.backend_completed_count() == 3 &&
+            compacted.append("a3", body, AdmissionClass::Ordinary) == OutboxAdmission::Committed &&
+            compacted.mark_backend_completed("a3") && compacted.backend_completed_count() == 4,
+            "snapshot recovery incorrectly reserved completed receipts");
+
+    // A pre-existing exact prepared identity retains the legacy continuation
+    // even when the new ordinary reserve would refuse an unseen event.
+    MemorySegments old_flash(4U * 1024U * 1024U);
+    OutboxLimits old_limits = limits;
+    old_limits.filesystem_workspace_bytes = 64;
+    old_limits.protected_completion_bytes = 64;
+    DurableEventOutbox old(old_flash, crypto, key, old_limits);
+    require(old.recover() == OutboxRecovery::Empty &&
+            !old.admission_ready("p1", body, AdmissionClass::Ordinary, 0) &&
+            old.admission_ready("p1", body, AdmissionClass::Ordinary, 0, true) &&
+            old.append("p1", body, AdmissionClass::Ordinary, true) == OutboxAdmission::Committed &&
+            old.mark_backend_completed("p1"),
+            "exact prepared continuation was blocked by new receipt reserve");
+    require(!old.admission_ready("p2", body, AdmissionClass::Protected, 0),
+            "legacy continuation bypass leaked to unseen admission");
+
+    // Filesystem space can be exhausted before the logical stream limit.
+    MemorySegments pressured(4U * 1024U * 1024U);
+    DurableEventOutbox limited(pressured, crypto, key, limits);
+    require(limited.recover() == OutboxRecovery::Empty, "pressure fixture recovery");
+    pressured.additional_usage = 4U * 1024U * 1024U - 8192U;
+    require(!limited.admission_ready("a1", body, AdmissionClass::Ordinary, 0) &&
+            limited.append("a1", body, AdmissionClass::Ordinary) == OutboxAdmission::CapacityExhausted &&
+            limited.record_count() == 0, "filesystem refused future completion too late");
+}
+
+#endif
+
 void storage_full_rejects_without_ack(gs::host::security::OpenSslCommissioningCrypto& crypto) {
     MemorySegments flash(8192, 2);
     auto key = storage_key();
@@ -690,15 +784,27 @@ void storage_full_rejects_without_ack(gs::host::security::OpenSslCommissioningCr
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         gs::host::security::OpenSslCommissioningCrypto crypto;
+#ifndef GS148_OLD_READER
+        if (argc == 2 && std::string(argv[1]) == "--receipt-escrow") {
+            receipt_escrow_admission_and_recovery(crypto);
+            std::cout << "GS148 WP1 receipt escrow PASS\n";
+            return 0;
+        }
+#else
+        (void)argc; (void)argv;
+#endif
         runtime_admission_and_recovery(crypto);
         publication_failure_never_acks(crypto);
         backend_completion_is_published_and_recovers(crypto);
         partial_completion_append_recovers_pending(crypto);
     completion_capacity_rejects_without_retiring_body(crypto);
         completion_update_preserves_previous_publication(crypto);
+#ifndef GS148_OLD_READER
+        receipt_escrow_admission_and_recovery(crypto);
+#endif
         storage_full_rejects_without_ack(crypto);
         std::cout << "PASS: authenticated Hub runtime uses segmented durable outbox, "
                      "replays reducer state, deduplicates retries, and rejects unsafe admission\n";

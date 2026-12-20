@@ -330,16 +330,17 @@ bool HubJournal::attach_backend(JournalEventBackend& backend) {
 
 // @requirements F05, F06, F07, E02, E03, E05, E10, NFR-03, NFR-05
 // Persistent target writes and verifies a slot before returning Stored.
-bool HubJournal::admission_ready(const DomainEvent& event, std::uint64_t workspace) {
+bool HubJournal::admission_ready(const DomainEvent& event, std::uint64_t workspace,
+                                 bool prepared_retry) {
     if (storage_fault()) return false;
-    if (backend_) return backend_->admission_ready(event, workspace);
+    if (backend_) return backend_->admission_ready(event, workspace, prepared_retry);
     return contains(event.key) || records_.size() < capacity_;
 }
 
-CommitResult HubJournal::commit(const DomainEvent& event) {
+CommitResult HubJournal::commit(const DomainEvent& event, bool prepared_retry) {
     GS_TRACE(gs::log::Category::Storage, "H02", "commit.enter", "-");
     if (backend_ != nullptr)
-        return backend_->healthy() ? backend_->commit(event) : CommitResult::StorageFault;
+        return backend_->healthy() ? backend_->commit(event, prepared_retry) : CommitResult::StorageFault;
     if (storage_fault_) return CommitResult::StorageFault;
     const auto id = event.key.str();
     if (ids_.count(id)) return CommitResult::Duplicate;

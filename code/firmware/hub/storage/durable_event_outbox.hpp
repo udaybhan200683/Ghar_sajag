@@ -167,6 +167,10 @@ struct OutboxLimits {
     // Product default stays fail-safe: event bodies cannot be deleted until a
     // retention policy and physical recovery qualification enable this gate.
     bool body_retirement_enabled{false};
+    // Current target budget includes future matching completion frames.
+    // Historical readers/format fixtures can keep the previous admission policy.
+    bool completion_escrow_enabled{false};
+    std::uint32_t protected_completion_bytes{0};
     std::uint16_t maximum_key_bytes{256};
     std::uint16_t maximum_payload_bytes{1024};
 };
@@ -298,10 +302,10 @@ public:
     // existing owner must serialize this check through identity/body/checkpoint
     // publication; it is not a concurrent reservation or a completion credit.
     bool admission_ready(const std::string&, const security::Bytes&, AdmissionClass,
-                         std::uint64_t additional_workspace_bytes);
+                         std::uint64_t additional_workspace_bytes, bool prepared_retry = false);
     OutboxAdmission append(const std::string& canonical_event_key,
                            const security::Bytes& versioned_payload,
-                           AdmissionClass admission_class);
+                           AdmissionClass admission_class, bool prepared_retry = false);
     IdentityLookup contains(const std::string& canonical_event_key, bool& found, const security::Bytes* expected_payload = nullptr);
     bool mark_backend_completed(const std::string& canonical_event_key);
     bool backend_completed(const std::string& canonical_event_key, bool& completed);
@@ -406,6 +410,8 @@ private:
     bool independent_completion_generation_{false};
 
     bool derive_keys(const security::Key32& master_storage_key);
+    bool completion_admission_workspace(std::size_t key_bytes, AdmissionClass,
+                                        std::uint64_t& workspace) const;
     OutboxAdmission admission_position(std::size_t frame_bytes, AdmissionClass,
         std::uint16_t& segment, std::uint32_t& offset, std::uint64_t& charge) const;
     bool reserve_index(std::size_t required);
@@ -509,6 +515,7 @@ private:
     std::uint8_t lifecycle_publication_digest_[32]{};
     bool lifecycle_reset_pending_{false};
     std::uint64_t completion_bytes_{0};
+    std::uint64_t future_completion_bytes_{0};
     std::uint64_t next_completion_ordinal_{1};
     std::uint64_t published_completion_ordinal_{0};
     std::uint64_t staged_completion_event_ordinal_{0};

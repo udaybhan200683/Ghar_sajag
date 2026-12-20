@@ -15263,3 +15263,19 @@ CPU and battery. Fresh provisioning and installed-device migration differ;
 no OTA repartition is assumed.
 
 GS-117 WP0 resumed, GS-181 Done; WP0 reconciliation and retirement boundary tested. GS-148 WP1 follows using v5 and existing supported layouts. Physical F01/F09 remain scoped. See WP0_RECONCILIATION.md.
+
+### 2026-12-20 — GS-117 WP0 complete; GS-148 WP1 receipt admission implemented
+
+WP0 commit 723963455f063539bca61efd8c201ca98501a983 remote verified.
+48h-only S3, 30h C3 supersession recorded, all 167 trace rows and all findings
+preserved. GS-117 Highest/In Progress, GS-148 Highest/In Progress, GS-181
+Highest/Done. [WP0 capacity and prerequisites](../exec-plans/evidence/GS117_WP0_20261220/WP0_RECONCILIATION.md).
+[WP1 receipt handoff](../exec-plans/evidence/GS117_WP0_20261220/WP1_RECEIPT_ESCROW.md):
+actual S3 target enables current receipt-dimension budgeting from authenticated
+body key lengths, accounts future/written receipts and protected receipt capacity,
+rejects before identity preparation, preserves exact prepared retry. No format
+or retirement-gate change. Affected segmented regression (6556), native
+admission test, focused and native ASan/UBSan PASS. Full WP1 shared copy/
+identity/report/allocator accounting and measurement remain active next work;
+no target build/physical qualification here. Physical F01/signed F09 scoped,
+Candidate C/Phase3 and original TC-001/Phase2/Phase4 preserved.

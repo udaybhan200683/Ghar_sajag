@@ -45,24 +45,25 @@ std::size_t OutboxJournalBackend::size() const {
         : static_cast<std::size_t>(count);
 }
 
-bool OutboxJournalBackend::admission_ready(const DomainEvent& event, std::uint64_t workspace) {
+bool OutboxJournalBackend::admission_ready(const DomainEvent& event, std::uint64_t workspace,
+                                          bool prepared_retry) {
     security::Bytes payload;
     if (!HubJournal::encode_event_payload(event, payload)) return false;
     const bool ready = outbox_.admission_ready(event.key.str(), payload,
         is_ordinary_motion(event.kind) ? AdmissionClass::Ordinary : AdmissionClass::Protected,
-        workspace);
+        workspace, prepared_retry);
     clear_plaintext(payload);
     return ready;
 }
 
-CommitResult OutboxJournalBackend::commit(const DomainEvent& event) {
+CommitResult OutboxJournalBackend::commit(const DomainEvent& event, bool prepared_retry) {
     if (!outbox_.healthy()) return CommitResult::StorageFault;
     security::Bytes payload;
     if (!HubJournal::encode_event_payload(event, payload))
         return CommitResult::StorageFault;
     const auto admission_class = is_ordinary_motion(event.kind)
         ? AdmissionClass::Ordinary : AdmissionClass::Protected;
-    const auto result = outbox_.append(event.key.str(), payload, admission_class);
+    const auto result = outbox_.append(event.key.str(), payload, admission_class, prepared_retry);
     clear_plaintext(payload);
     switch (result) {
         case OutboxAdmission::Committed: return CommitResult::Stored;

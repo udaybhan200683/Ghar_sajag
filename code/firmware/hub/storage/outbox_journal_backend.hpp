@@ -13,8 +13,9 @@ public:
 
     bool healthy() const override { return outbox_.healthy(); }
     std::size_t size() const override;
-    CommitResult commit(const DomainEvent& event) override;
-    bool admission_ready(const DomainEvent&, std::uint64_t additional_workspace_bytes = 0) override;
+    CommitResult commit(const DomainEvent& event, bool prepared_retry = false) override;
+    bool admission_ready(const DomainEvent&, std::uint64_t additional_workspace_bytes = 0,
+                         bool prepared_retry = false) override;
     bool contains(const EventKey& key) override;
     bool matches_event(const DomainEvent& event) override;
     bool for_each(EventVisitor visitor, void* context) override;

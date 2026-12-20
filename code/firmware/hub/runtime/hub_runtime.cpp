@@ -1119,7 +1119,7 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                     decision_authority, next_checkpoint) || !runtime_state_->admission_workspace(*event,
                     journal_.size() + 1U, next_checkpoint.size(), workspace,
                     decision_context_ptr) ||
-                !journal_.admission_ready(*event, workspace))
+                !journal_.admission_ready(*event, workspace, identity_already_prepared))
                 return ProcessResult{event->key, AckClass::Rejected, false, {}};
         }
         storage::IdentityDecisionAuthorityContext decision_context;
@@ -1147,7 +1147,7 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
         if (duplicate)
             return ProcessResult{event->key, AckClass::Durable, false, {}};
     }
-    const auto committed = journal_.commit(*event);
+    const auto committed = journal_.commit(*event, identity_already_prepared);
     if (committed == CommitResult::Full || committed == CommitResult::StorageFault) {
         GS_ERROR(gs::log::Category::Storage, "H00", "event.rejected",
                  committed == CommitResult::Full ? "hub_journal_full" : "hub_journal_fault");

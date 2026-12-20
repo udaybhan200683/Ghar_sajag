@@ -82,6 +82,71 @@ void admission_refusal_test() {
     std::cout << "GS148-ARCH-010 PASS repeated_refusals=12 reboot_count=2\n";
 }
 
+void receipt_admission_refusal_test() {
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    auto first = event(1);
+    auto second = event(2);
+    OutboxLimits limits;
+    limits.completion_escrow_enabled = true;
+    limits.filesystem_workspace_bytes = static_cast<std::uint32_t>(62U + first.key.str().size());
+    MemorySegments segments(4U * 1024U * 1024U);
+    StateFiles files;
+    DurableEventOutbox outbox(segments, crypto, key, limits);
+    require(outbox.recover() == OutboxRecovery::Empty, "receipt escrow native setup");
+    OutboxJournalBackend backend(outbox);
+    RuntimeStateStore state(files, crypto, key);
+    gs::hub::HubRuntime runtime(32, backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(), "receipt escrow runtime initialization");
+    runtime.authorize_node(first.key.source_id, first.key.session_id, true);
+    require(runtime.radio_callback(first), "first event queued");
+    auto accepted = runtime.run_state_once(100);
+    require(accepted && accepted->ack == gs::AckClass::Durable &&
+            state.identities() == 1 && outbox.record_count() == 1,
+            "first event did not reserve exact future receipt");
+    const auto original = files.files;
+    const auto writes = files.writes;
+    require(runtime.radio_callback(second), "second event queued");
+    auto refused = runtime.run_state_once(101);
+    require(refused && refused->ack == gs::AckClass::Rejected &&
+            !refused->state_changed && state.identities() == 1 &&
+            outbox.record_count() == 1 && files.files == original && files.writes == writes &&
+            runtime.durable_admission_open(),
+            "receipt refusal happened after prepared identity or faulted owner");
+    require(outbox.mark_backend_completed(first.key.str()), "reserved receipt could not complete");
+    require(runtime.radio_callback(first), "duplicate event queued");
+    auto retry = runtime.run_state_once(102);
+    require(retry && retry->ack == gs::AckClass::Durable && !retry->state_changed,
+            "receipt pressure blocked exact duplicate acknowledgement");
+    // Simulate an identity prepared by a previous writer before it could
+    // publish its body. The new ordinary reserve cannot strand that transaction.
+    MemorySegments prior_segments(4U * 1024U * 1024U);
+    StateFiles prior_files;
+    limits.protected_completion_bytes = limits.filesystem_workspace_bytes;
+    DurableEventOutbox prior_outbox(prior_segments, crypto, key, limits);
+    require(prior_outbox.recover() == OutboxRecovery::Empty, "prepared escrow setup");
+    OutboxJournalBackend prior_backend(prior_outbox);
+    RuntimeStateStore prior_state(prior_files, crypto, key);
+    gs::hub::HubRuntime prior_runtime(32, prior_backend);
+    prior_runtime.bind_runtime_state(prior_state);
+    require(prior_runtime.restore_from_journal() &&
+            prior_state.prepare_identity(first, 1, {}, nullptr),
+            "pre-existing prepared identity fixture");
+    prior_runtime.authorize_node(first.key.source_id, first.key.session_id, true);
+    require(prior_runtime.radio_callback(second), "unrelated event queued");
+    auto different = prior_runtime.run_state_once(103);
+    require(different && different->ack == gs::AckClass::Rejected &&
+            prior_outbox.record_count() == 0, "unrelated event consumed prepared ordinal");
+    require(prior_runtime.radio_callback(first), "prepared retry queued");
+    auto resumed = prior_runtime.run_state_once(104);
+    require(resumed && resumed->ack == gs::AckClass::Durable &&
+            prior_outbox.record_count() == 1 && prior_state.identities() == 1 &&
+            prior_outbox.mark_backend_completed(first.key.str()),
+            "authenticated exact prepared retry did not complete under ordinary reserve");
+    std::cout << "GS148 WP1 native receipt admission PASS\n";
+}
+
 void recovery_bank_test() {
     using namespace gs::hub::durable;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -551,7 +616,12 @@ int main(int argc, char** argv) {
         if (selected == "all") option_a_tests();
         if (selected == "first-repro") first_event_recovery_reproduction(false);
         if (selected == "empty-repro") first_event_recovery_reproduction(true);
-        if (selected == "all" || selected == "admission") admission_refusal_test();
+        if (selected == "all" || selected == "admission") {
+            admission_refusal_test();
+            receipt_admission_refusal_test();
+            gs::host::security::OpenSslCommissioningCrypto escrow_crypto;
+            receipt_escrow_admission_and_recovery(escrow_crypto);
+        }
         if (selected == "all" || selected == "roots") recovery_bank_test();
         if (selected == "all" || selected == "epoch") witness_epoch_test();
         if (selected == "all") {

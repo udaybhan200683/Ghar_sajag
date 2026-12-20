@@ -182,6 +182,7 @@ struct DurableEventOutbox::IndexEntry {
     std::uint64_t ordinal{0};
     std::uint32_t offset{0};
     std::uint32_t frame_bytes{0};
+    std::uint32_t receipt_bytes{0};
     std::uint16_t segment{0};
     bool completed{false};
     bool snapshot_completed{false};
@@ -321,6 +322,7 @@ void DurableEventOutbox::clear_index() {
     for (std::size_t i = 0; i < index_block_count_; ++i)
         crypto_.secure_zero(index_blocks_[i], kIndexBlockEntries * sizeof(IndexEntry));
     index_size_ = 0;
+    future_completion_bytes_ = 0;
 }
 
 std::size_t DurableEventOutbox::find_index(const std::uint8_t digest[32]) const {
@@ -350,6 +352,7 @@ bool DurableEventOutbox::insert_index(const IndexEntry& entry) {
         entry_at(cursor) = entry_at(cursor - 1);
     entry_at(at) = entry;
     ++index_size_;
+    if (!entry.completed) future_completion_bytes_ += entry.receipt_bytes;
     return true;
 }
 
@@ -952,6 +955,7 @@ bool DurableEventOutbox::decode_record(std::uint16_t segment, std::uint32_t offs
         index_entry->ordinal = expected_ordinal;
         index_entry->offset = offset;
         index_entry->frame_bytes = frame_bytes;
+        index_entry->receipt_bytes = static_cast<std::uint32_t>(kFrameOverheadBytes + 10U + key.size());
         index_entry->segment = segment;
     }
     crypto_.secure_zero(record_digest.data(), record_digest.size());
@@ -1191,7 +1195,9 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     const auto partition_bytes = storage_.partition_capacity_bytes();
     if (log_capacity_bytes_ > partition_bytes ||
         limits_.filesystem_workspace_bytes > partition_bytes - log_capacity_bytes_ ||
-        limits_.protected_capacity_bytes > log_capacity_bytes_)
+        limits_.protected_capacity_bytes > log_capacity_bytes_ ||
+        (limits_.completion_escrow_enabled &&
+         limits_.protected_completion_bytes > limits_.filesystem_workspace_bytes))
         return fail(OutboxRecovery::UnsupportedConfiguration);
 
     security::Bytes publication;
@@ -1657,6 +1663,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
                 completion_overlap_seen = true;
             } else {
                 event_entry.completed = true;
+                future_completion_bytes_ -= event_entry.receipt_bytes;
                 ++completed_count_;
             }
             published_completion_bytes = completion_offset + frame_size;
@@ -1665,6 +1672,7 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
             staged_completion_event_ordinal_ = event_ordinal;
             staged_completion_offset_ = completion_offset;
             staged_completion_bytes_ = frame_size;
+            if (!event_entry.completed) future_completion_bytes_ -= event_entry.receipt_bytes;
             std::copy_n(frame_digest, sizeof(staged_completion_digest_),
                         staged_completion_digest_);
         } else {
@@ -1872,9 +1880,29 @@ OutboxAdmission DurableEventOutbox::admission_position(std::size_t frame_bytes,
         ? OutboxAdmission::Committed : OutboxAdmission::ReserveProtected;
 }
 
+bool DurableEventOutbox::completion_admission_workspace(std::size_t key_bytes,
+        AdmissionClass admission_class, std::uint64_t& workspace) const {
+    workspace = 0;
+    if (!limits_.completion_escrow_enabled) return true;
+    const auto future = future_completion_bytes_ + kFrameOverheadBytes + 10U + key_bytes;
+    const auto limit = static_cast<std::uint64_t>(limits_.filesystem_workspace_bytes);
+    if (completion_bytes_ > limit || future > limit - completion_bytes_)
+        return false;
+    const auto total = completion_bytes_ + future;
+    if (admission_class != AdmissionClass::Protected &&
+        limits_.protected_completion_bytes > limit - total) return false;
+    const auto rounded = [](std::uint64_t n) { return (n + 4095U) / 4096U * 4096U; };
+    // Current receipt blocks are already included in filesystem usage. Keep
+    // space for the remaining frames and one atomic completion-head replacement.
+    const auto protected_bytes = admission_class == AdmissionClass::Protected
+        ? 0U : limits_.protected_completion_bytes;
+    workspace = rounded(total + protected_bytes) - rounded(completion_bytes_) + 4096U;
+    return true;
+}
+
 bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         const security::Bytes& payload, AdmissionClass admission_class,
-        std::uint64_t workspace) {
+        std::uint64_t workspace, bool prepared_retry) {
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!healthy() || compacting_ || canonical_key.empty() ||
         canonical_key.size() > limits_.maximum_key_bytes ||
@@ -1886,6 +1914,7 @@ bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         compare_digest(entry_at(at).identity_digest, digest) == 0;
     crypto_.secure_zero(digest, sizeof(digest));
     std::uint64_t body_growth = 0;
+    std::uint64_t receipt_workspace = 0;
     const auto rounded = [](std::uint64_t n) { return (n + 4095U) / 4096U * 4096U; };
     if (existing) {
         const auto& row = entry_at(at);
@@ -1908,19 +1937,22 @@ bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         if (admission_position(frame_bytes, admission_class, segment, offset, charge) !=
             OutboxAdmission::Committed) return false;
         body_growth = rounded(offset + frame_bytes) - rounded(offset);
+        // An authenticated, already prepared identity must retain its exact
+        // legacy retry path even if the new admission budget is exhausted.
+        if (!prepared_retry && !completion_admission_workspace(
+                canonical_key.size(), admission_class, receipt_workspace)) return false;
         if (!reserve_index(index_size_ + 1U)) return false;
     }
     std::uint64_t total = 0, used = 0;
     if (!storage_.filesystem_usage(total, used) || used > total) return false;
-    // One replacement event head. Whole-filesystem metadata/GC/completion
-    // lifetime escrow still belongs to the separately gated lifecycle package.
-    const std::uint64_t own_workspace = body_growth + 4096U;
+    // One replacement event head, plus future receipt frames and head space.
+    const std::uint64_t own_workspace = body_growth + 4096U + receipt_workspace;
     return own_workspace <= total - used && workspace <= total - used - own_workspace;
 }
 
 OutboxAdmission DurableEventOutbox::append(
     const std::string& canonical_event_key, const security::Bytes& versioned_payload,
-    AdmissionClass admission_class) {
+    AdmissionClass admission_class, bool prepared_retry) {
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_) return OutboxAdmission::RestartRequired;
     if (canonical_event_key.empty() || canonical_event_key.size() > limits_.maximum_key_bytes ||
@@ -1994,6 +2026,19 @@ OutboxAdmission DurableEventOutbox::append(
     const auto capacity = admission_position(frame.size(), admission_class,
         target_segment, target_offset, charge);
     if (capacity != OutboxAdmission::Committed) return capacity;
+
+    if (limits_.completion_escrow_enabled && !prepared_retry) {
+        std::uint64_t receipt_workspace = 0;
+        if (!completion_admission_workspace(canonical_event_key.size(), admission_class,
+                                           receipt_workspace))
+            return OutboxAdmission::CapacityExhausted;
+        const auto rounded = [](std::uint64_t n) { return (n + 4095U) / 4096U * 4096U; };
+        const auto body_growth = rounded(target_offset + frame.size()) - rounded(target_offset);
+        std::uint64_t total = 0, used = 0;
+        if (!storage_.filesystem_usage(total, used) || used > total ||
+            body_growth + 4096U + receipt_workspace > total - used)
+            return OutboxAdmission::CapacityExhausted;
+    }
 
     const auto target_offset32 = static_cast<std::uint32_t>(target_offset);
     if (!storage_.append(physical_segment(target_segment), frame.data(), frame.size())) {
@@ -2358,6 +2403,7 @@ bool DurableEventOutbox::mark_backend_completed(const std::string& canonical_eve
     staged_completion_bytes_ = static_cast<std::uint32_t>(frame.size());
     std::copy_n(frame_digest, sizeof(staged_completion_digest_), staged_completion_digest_);
     completion_bytes_ += frame.size();
+    future_completion_bytes_ -= event_entry.receipt_bytes;
     const bool published = publish_completion_through(completion_ordinal, frame_digest);
     crypto_.secure_zero(frame_digest, sizeof(frame_digest));
     if (!published) { faulted_ = true; return false; }

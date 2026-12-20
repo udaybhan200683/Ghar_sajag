@@ -1542,6 +1542,9 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
     // 2 MiB bodies + 1 MiB identities + 512 KiB completions + 128 KiB
     // checkpoint COW + 384 KiB filesystem overhead in the 4 MiB candidate.
     limits.segment_bytes=128U*1024U;
+    limits.completion_escrow_enabled = true;
+    // Reserve 256 maximum commercial-codec receipts (200 bytes each).
+    limits.protected_completion_bytes = 256U * 200U;
 #if defined(CONFIG_GS_OUTBOX_BODY_RETIREMENT_ENABLED) && \
     CONFIG_GS_OUTBOX_BODY_RETIREMENT_ENABLED
     limits.body_retirement_enabled = true;

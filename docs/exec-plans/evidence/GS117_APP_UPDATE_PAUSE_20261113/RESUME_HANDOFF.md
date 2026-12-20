@@ -3361,3 +3361,16 @@ CPU and battery. Fresh provisioning and installed-device migration differ;
 no OTA repartition is assumed.
 
 GS-117 WP0 resumed, GS-181 Done; WP0 reconciliation and retirement boundary tested. GS-148 WP1 follows using v5 and existing supported layouts. Physical F01/F09 remain scoped. See WP0_RECONCILIATION.md.
+
+### 2026-12-20 — WP0 reconciled; GS-148 WP1 receipt dimension implemented
+
+Current WP0 and WP1 evidence is in ../GS117_WP0_20261220/
+(WP0_RECONCILIATION.md, WP1_RECEIPT_ESCROW.md). GS-D025 now 48h only, C3 30h,
+all original IDs and evidence preserved. WP0 commit 7239634 remote verified.
+GS-117 Highest/In Progress, GS-148 Highest/In Progress. Current maintained
+S3 receipt preflight and exact continuation changes validated on host
+(segmented runtime, native admission, ASan/UBSan). Next sequential executable
+action: GS-148 WP1 shared copy/identity/retirement-object workspace, global
+protected reserve and actual allocation/codec measurements, minimum 48h
+layout qualification. Existing physical F01 and signed F09 remain scoped to
+their operations. No user hardware or protected state touched.
