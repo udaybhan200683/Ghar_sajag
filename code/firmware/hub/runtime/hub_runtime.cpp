@@ -773,10 +773,13 @@ bool HubRuntime::checkpoint_state() {
     if (!runtime_state_) return true;
     security::Bytes bytes;
     if (checkpoint_fault_ || !HubCheckpointCodec::encode(*this, bytes) ||
-        !runtime_state_->save_checkpoint(bytes, applied_boundary_)) {
+        !(runtime_state_->selected_intent_reference() ?
+          runtime_state_->save_checkpoint_with_rule_intents(bytes, applied_boundary_, pending_rule_decisions_) :
+          runtime_state_->save_checkpoint(bytes, applied_boundary_))) {
         checkpoint_fault_ = true;
         return false;
     }
+    if (runtime_state_->selected_intent_reference()) pending_rule_decisions_.clear();
     return true;
 }
 
@@ -971,6 +974,9 @@ bool HubRuntime::restore_from_journal() {
         security::Bytes bytes; bool found=false; std::uint64_t boundary=0;
         if (!runtime_state_->load_checkpoint(bytes,boundary,found)) { checkpoint_fault_=true; return false; }
         if (found && !HubCheckpointCodec::restore(*this,bytes)) { checkpoint_fault_=true; return false; }
+        if (runtime_state_->selected_intent_reference() && !pending_rule_decisions_.empty()) {
+            checkpoint_fault_=true; return false;
+        }
         applied_boundary_=boundary;
         if (!found && !checkpoint_state()) return false;
     }
@@ -1202,11 +1208,13 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                 decision_context.decided_at_utc = decision_time;
                 decision_context_ptr = &decision_context;
             }
+            std::uint64_t intent_workspace = 0;
             if (!HubCheckpointCodec::encode_after_event(*this, *event, local_minute,
-                    decision_authority, next_checkpoint) || !runtime_state_->admission_workspace(*event,
+                    decision_authority, next_checkpoint, &intent_workspace) || !runtime_state_->admission_workspace(*event,
                     journal_.size() + 1U, next_checkpoint.size(), workspace,
                     decision_context_ptr) ||
-                !journal_.admission_ready(*event, workspace, identity_already_prepared))
+                intent_workspace > UINT64_MAX - workspace ||
+                !journal_.admission_ready(*event, workspace + intent_workspace, identity_already_prepared))
                 return ProcessResult{event->key, AckClass::Rejected, false, {}};
         }
         storage::IdentityDecisionAuthorityContext decision_context;
@@ -1540,8 +1548,9 @@ std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
 
 bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
         EpochSeconds decided_at, const std::string& source_event_key,
-        const CloudAuthorityBinding* authority, bool* capacity_exhausted) {
+        const CloudAuthorityBinding* authority, bool* capacity_exhausted, std::uint64_t* intent_workspace) {
     if (capacity_exhausted) *capacity_exhausted = false;
+    if (intent_workspace) *intent_workspace = 0;
     if (signals.empty()) return true;
     // Without a current authenticated publication binding, the reducer may
     // still update its checkpoint, but no cloud intent is created. The target
@@ -1555,6 +1564,7 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
     // Stage one bounded evaluation batch. A failed multi-rule evaluation
     // must leave the prior complete queue intact.
     std::vector<HubRuleDecisionIntent> additions;
+    const bool streamed = runtime_state_ && runtime_state_->selected_intent_reference();
     additions.reserve(signals.size());
     for (const auto& decision : signals) {
         if (!decision.create) continue;
@@ -1593,11 +1603,28 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
                 return false;
             continue;
         }
-        if (pending_rule_decisions_.size() + additions.size() >= 32) {
+        if (streamed) {
+            HubRuleDecisionIntent prior; bool found=false, completed=false;
+            if (!runtime_state_->lookup_rule_intent(id,prior,found,completed)) return false;
+            if (found) {
+                HubRuleDecisionRequest previous{prior.decision,prior.decided_at,prior.source_event_key};
+                if (previous.json_body()!=body || !(prior.origin_binding()==intent.origin_binding())) return false;
+                continue;
+            }
+        }
+        if (!streamed && pending_rule_decisions_.size() + additions.size() >= 32) {
             if (capacity_exhausted) *capacity_exhausted = true;
             return false;
         }
         additions.push_back(std::move(intent));
+    }
+    if (streamed) {
+        std::uint64_t workspace=0;
+        if (!runtime_state_->rule_intent_admission_workspace(additions,workspace)) {
+            if (capacity_exhausted) *capacity_exhausted=true;
+            return false;
+        }
+        if (intent_workspace) *intent_workspace=workspace;
     }
     for (auto& intent : additions) pending_rule_decisions_.push_back(std::move(intent));
     return true;
@@ -1605,6 +1632,11 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
 
 std::vector<HubRuleDecisionIntent> HubRuntime::pending_hub_rule_decisions(
         std::size_t limit) const {
+    if (runtime_state_ && runtime_state_->selected_intent_reference()) {
+        std::vector<HubRuleDecisionIntent> result;
+        if (!runtime_state_->pending_rule_intents(limit,result)) return {};
+        return result;
+    }
     limit = std::min<std::size_t>(limit, 32);
     const auto count = std::min(limit, pending_rule_decisions_.size());
     return {pending_rule_decisions_.begin(),
@@ -1614,6 +1646,11 @@ std::vector<HubRuleDecisionIntent> HubRuntime::pending_hub_rule_decisions(
 bool HubRuntime::acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& receipt) {
     if (checkpoint_fault_ || receipt.decision_id.empty() || receipt.home_id.empty() ||
         receipt.hub_device_id.empty() || receipt.ownership_epoch == 0) return false;
+    if (runtime_state_ && runtime_state_->selected_intent_reference()) {
+        security::Bytes bytes;
+        if (!HubCheckpointCodec::encode(*this,bytes)) return false;
+        return runtime_state_->complete_rule_intent(bytes,applied_boundary_,receipt);
+    }
     const auto found = std::find_if(pending_rule_decisions_.begin(),
         pending_rule_decisions_.end(), [&](const HubRuleDecisionIntent& intent) {
             return intent.decision_id() == receipt.decision_id && intent.origin_bound() &&
@@ -1628,6 +1665,20 @@ bool HubRuntime::acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& rec
         // only through recovery, which will retry the same idempotent id.
         return false;
     }
+    return true;
+}
+
+bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits) {
+    if (!runtime_state_ || !journal_replayed_ || checkpoint_fault_ ||
+        runtime_state_->selected_intent_reference()) return false;
+    security::Bytes bytes;
+    auto pending=std::move(pending_rule_decisions_);
+    pending_rule_decisions_.clear();
+    const bool encoded=HubCheckpointCodec::encode(*this,bytes);
+    pending_rule_decisions_=std::move(pending);
+    if (!encoded || !runtime_state_->enable_rule_intent_stream(bytes,applied_boundary_,
+            pending_rule_decisions_,limits)) return false;
+    pending_rule_decisions_.clear();
     return true;
 }
 

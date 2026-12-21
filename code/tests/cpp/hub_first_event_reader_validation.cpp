@@ -450,6 +450,30 @@ void write_state(const std::string& name,const std::string& path) {
         return;
     }
 #endif
+#if !defined(GS148_OLD_READER) && !defined(GS148_INTENT_STREAM_UNSUPPORTED)
+    if (name == "intent-stream-selected") {
+        require(f.boot(), "selected intent stream fixture boot");
+        require(f.send(make_message(1))->ack == gs::AckClass::Durable,
+                "selected intent stream source event is durable");
+        const auto source = first_event(1).key.str();
+        gs::hub::HubRuleDecisionIntent intent;
+        intent.source_event_key = source;
+        intent.decision = {gs::RuleSignalKind::MorningRoutineCompleted,
+            gs::RuleTone::Expected, "morning-complete:" + source,
+            "configured_sequence_complete", 0, true, false};
+        intent.decided_at = 1730000000;
+        intent.origin_home_id = "home";
+        intent.origin_hub_device_id = "hub";
+        intent.origin_ownership_epoch = 1;
+        Bytes checkpoint;
+        require(gs::hub::HubCheckpointCodec::encode(*f.runtime, checkpoint) &&
+                f.state->enable_rule_intent_stream(checkpoint, 1, {intent},
+                    {1024U * 1024U, 64U * 1024U}),
+                "atomically select reducer and extended intent prefix");
+        snapshot(f, path, false);
+        return;
+    }
+#endif
     if (name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
         using namespace gs::hub::storage;
         DurableEventOutbox writer(f.files,f.crypto,f.key);
@@ -619,6 +643,7 @@ int main(int argc,char** argv) {
 #endif
             return f.boot(false);
         };
+#ifndef GS148_OLD_READER
         if (name == "policy-v7") {
             const auto before = f.files.state.files.at("application.head");
             const bool first = boot();
@@ -633,6 +658,30 @@ int main(int argc,char** argv) {
                       << " boots=2\n";
             return second ? 0 : 2;
         }
+#endif
+#if !defined(GS148_OLD_READER) && !defined(GS148_INTENT_STREAM_UNSUPPORTED)
+        if (name == "intent-stream-selected") {
+            const bool first = boot();
+            const bool second = boot();
+            require(first == second, "selected intent stream reader reboot classification");
+            if (second) {
+                const auto pending = f.runtime->pending_hub_rule_decisions(32);
+                const auto source = first_event(1).key.str();
+                require(f.outbox->record_count() == 1 && f.state->identities() == 1 &&
+                        pending.size() == 1 && pending[0].source_event_key == source &&
+                        pending[0].decision_id() == "morning-complete:" + source &&
+                        pending[0].origin_home_id == "home" &&
+                        pending[0].origin_hub_device_id == "hub" &&
+                        pending[0].origin_ownership_epoch == 1,
+                        "selected stream exact source authority and pending intent");
+            }
+            std::cout << "GS148 READER " << name << " "
+                      << (second ? "READY" : "FAIL_CLOSED")
+                      << " public=" << (second ? 1 : 0)
+                      << " identities=" << (second ? 1 : 0) << " boots=2\n";
+            return second ? 0 : 2;
+        }
+#endif
         if(name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
             using namespace gs::hub::storage;
             bool ready=false;

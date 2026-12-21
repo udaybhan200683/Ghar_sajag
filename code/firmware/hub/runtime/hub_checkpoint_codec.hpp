@@ -14,7 +14,8 @@ public:
     // before persistence if the next complete state cannot use the same codec.
     static bool encode_after_event(HubRuntime&, const DomainEvent&,
                                   std::optional<std::uint16_t>,
-                                  const CloudAuthorityBinding*, security::Bytes&);
+                                  const CloudAuthorityBinding*, security::Bytes&,
+                                  std::uint64_t* intent_workspace = nullptr);
     static bool restore(HubRuntime&, const security::Bytes&);
 };
 }

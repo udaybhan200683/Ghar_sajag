@@ -14,6 +14,9 @@ struct LifecycleCapacity {
     const std::uint32_t* identity_bytes{nullptr};
     const std::uint64_t* receipt_bytes{nullptr};
     const std::uint64_t* future_receipt_bytes{nullptr};
+    const std::uint32_t* intent_bytes{nullptr};
+    const std::uint64_t* future_intent_completion_bytes{nullptr};
+    const std::uint64_t* protected_intent_remaining_bytes{nullptr};
     std::uint32_t body_segments{16};
     std::uint64_t protected_bytes{512U * 1024U};
     std::uint64_t protected_identity_bytes{256U * 402U};
@@ -28,28 +31,51 @@ struct LifecycleCapacity {
         return (bytes + 4095U) / 4096U * 4096U;
     }
     std::uint64_t copy_bytes(std::uint64_t body_growth = 0,
-                             std::uint64_t identity_growth = 0) const {
+                             std::uint64_t identity_growth = 0,
+                             std::uint64_t intent_growth = 0,
+                             std::uint64_t intent_completion_growth = 0,
+                             std::uint64_t intent_completion_release = 0) const {
         const auto body = body_bytes ? *body_bytes : 0;
         const auto identity = identity_bytes ? *identity_bytes : 0;
-        return std::max<std::uint64_t>(rounded(body + body_growth) + body_segments * 4096ULL,
-                        rounded(identity + identity_growth)) + 2U * 8192U;
+        const auto intents = intent_bytes ? *intent_bytes : 0;
+        const auto completion = future_intent_completion_bytes ? *future_intent_completion_bytes : 0;
+        const auto future = completion + intent_completion_growth -
+            std::min(completion + intent_completion_growth, intent_completion_release);
+        return std::max({rounded(body + body_growth) +
+                         static_cast<std::uint64_t>(body_segments) * 4096U,
+                         rounded(identity + identity_growth), rounded(intents + intent_growth + future)}) + 2U * 8192U;
     }
     std::uint64_t receipt_workspace() const {
         if (!receipt_bytes || !future_receipt_bytes) return 0;
         return rounded(*receipt_bytes + *future_receipt_bytes) - rounded(*receipt_bytes);
     }
+    std::uint64_t intent_completion_workspace(std::uint64_t growth = 0,
+            std::uint64_t completion_growth = 0, std::uint64_t completion_release = 0) const {
+        const auto bytes = (intent_bytes ? *intent_bytes : 0) + growth;
+        const auto completion = (future_intent_completion_bytes ? *future_intent_completion_bytes : 0) + completion_growth;
+        return rounded(bytes + completion - std::min(completion, completion_release)) - rounded(bytes);
+    }
     bool permits(std::uint64_t total, std::uint64_t used,
                  std::uint64_t growth, bool important,
                  std::uint64_t body_growth = 0,
                  std::uint64_t identity_growth = 0,
-                 bool copying = false, bool include_receipts = true) const {
+                 bool copying = false, bool include_receipts = true,
+                 std::uint64_t intent_growth = 0,
+                 std::uint64_t intent_completion_growth = 0,
+                 std::uint64_t intent_completion_release = 0,
+                 std::uint64_t intent_protected_consumed = 0) const {
         if (used > total) return false;
         auto free = total - used;
         const std::uint64_t charges[] = {
             growth, report_bytes, allocator_bytes, checkpoint_bytes, publication_bytes,
             important ? 0 : protected_bytes,
-            copying ? 0 : copy_bytes(body_growth, identity_growth),
-            include_receipts ? receipt_workspace() : 0
+            copying ? 0 : copy_bytes(body_growth, identity_growth, intent_growth,
+                                     intent_completion_growth,intent_completion_release),
+            include_receipts ? receipt_workspace() : 0,
+            intent_completion_workspace(intent_growth,intent_completion_growth,intent_completion_release),
+            (protected_intent_remaining_bytes ? *protected_intent_remaining_bytes : 0) -
+                std::min(protected_intent_remaining_bytes ? *protected_intent_remaining_bytes : 0,
+                         intent_protected_consumed)
         };
         for (const auto charge : charges) {
             if (charge > free) return false;

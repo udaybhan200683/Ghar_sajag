@@ -5,6 +5,10 @@
 #include "firmware/hub/runtime/hub_checkpoint_codec.hpp"
 #include "firmware/hub/cloud_sync/cloud_sync.hpp"
 #include "storage/runtime_state_store.hpp"
+#ifndef GS_CHECKPOINT_EMBEDDED
+#include "storage/rule_intent_record_codec.hpp"
+#include "storage/rule_intent_stream.hpp"
+#endif
 #include <atomic>
 #include <chrono>
 #include <fcntl.h>
@@ -974,6 +978,94 @@ void daily_policy_checkpoint_test() {
             "recovery preserves prior reset charge and permits next-day retry");
 }
 #endif
+#endif
+#ifndef GS_CHECKPOINT_EMBEDDED
+void selected_intent_stream_checkpoint_test() {
+    using Codec = gs::hub::storage::RuleIntentRecordCodec;
+    using Kind = gs::hub::storage::IntentStreamKind;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    StateFiles files;
+    RuntimeStateStore store(files,crypto,key);
+    require(store.recover(0),"intent stream empty state owner");
+    gs::hub::HubRuntime runtime(32,1024);
+    Bytes reducer;
+    require(gs::hub::HubCheckpointCodec::encode(runtime,reducer) &&
+            store.save_checkpoint(reducer,0),"legacy selected checkpoint");
+    const gs::hub::CloudAuthorityBinding binding{std::string(64,'h'),std::string(64,'u'),1};
+    Codec::Context context, wrong;
+    require(Codec::make_context(binding,crypto,key,context) &&
+            Codec::make_context({"wrong",binding.hub_device_id,1},crypto,key,wrong),
+            "independently authenticated compact contexts");
+    Bytes context_bytes;
+    require(Codec::encode_context(context,context_bytes),"compact context record");
+    gs::hub::HubRuleDecisionIntent intent;
+    intent.source_event_key=gs::EventKey{std::string(24,'n'),UINT64_MAX,UINT64_MAX,std::string(64,'p')}.str();
+    intent.decision={gs::RuleSignalKind::MorningRoutineCompleted,gs::RuleTone::Expected,
+        "morning-complete:"+intent.source_event_key,"configured_ordered_sequence_complete",123,true,false};
+    intent.decided_at=1700000000;
+    intent.origin_home_id=binding.home_id;
+    intent.origin_hub_device_id=binding.hub_device_id;
+    intent.origin_ownership_epoch=binding.ownership_epoch;
+    Bytes compact,canonical,reconstructed;
+    Codec::Encoding encoding;
+    gs::hub::HubRuleDecisionIntent decoded;
+    require(gs::hub::HubCheckpointCodec::encode_intent(intent,canonical) && canonical.size()==511 &&
+            Codec::encode(intent,&context,encoding,compact) && encoding==Codec::Encoding::Compact &&
+            compact.size()==180 && Codec::decode(encoding,compact,&context,decoded) &&
+            gs::hub::HubCheckpointCodec::encode_intent(decoded,reconstructed) && canonical==reconstructed &&
+            !Codec::decode(encoding,compact,&wrong,decoded),"compact exact reconstruction and wrong-context rejection");
+    require(store.enable_rule_intent_stream(reducer,0,{intent},{1024*1024,64*1024}),
+            "atomic selected stream and reducer checkpoint");
+    const auto first=store.selected_intent_reference();
+    require(first && first->records==2 && first->bytes==context_bytes.size()+compact.size()+82,
+            "exact selected frame bytes");
+    const auto selected=files.files.at("application.head");
+    auto next_intent=intent;
+    next_intent.source_event_key=gs::EventKey{std::string(24,'n'),UINT64_MAX,UINT64_MAX-1,std::string(64,'p')}.str();
+    next_intent.decision.stable_key="morning-complete:"+next_intent.source_event_key;
+    const std::vector<gs::hub::HubRuleDecisionIntent> additional{next_intent};
+    files.fail_replace="application.head";
+    require(!store.save_checkpoint_with_rule_intents(reducer,0,additional) &&
+            files.files.at("application.head")==selected && files.files.at("intent.a").size()>first->bytes,
+            "pre-selection cut preserves old root and leaves unselected tail");
+    files.fail_replace.clear();files.halted=false;
+    RuntimeStateStore reboot(files,crypto,key);
+    Bytes restored;std::uint64_t boundary=0;bool found=false;
+    require(reboot.recover(0) && reboot.load_checkpoint(restored,boundary,found) && found &&
+            restored==reducer && reboot.selected_intent_reference()==first,
+            "recovery selects exact prior prefix and reducer");
+    unsigned records=0;
+    require(reboot.visit_selected_intent_frames([](void* p,std::uint64_t,Kind,const Bytes&) {
+        ++*static_cast<unsigned*>(p);return true;
+    },&records) && records==2,"only selected frames visible");
+    files.persist_then_fail="application.head";
+    require(!reboot.save_checkpoint_with_rule_intents(reducer,0,additional),
+            "post-selection acknowledgement cut");
+    files.persist_then_fail.clear();files.halted=false;
+    RuntimeStateStore second(files,crypto,key);
+    require(second.recover(0) && second.load_checkpoint(restored,boundary,found) && restored==reducer &&
+            second.selected_intent_reference()->records==3,
+            "recovery selects committed successor exactly once");
+    std::vector<gs::hub::HubRuleDecisionIntent> pending;
+    require(second.pending_rule_intents(32,pending) && pending.size()==2 &&
+            pending[0].decision_id()==intent.decision_id() && pending[1].decision_id()==next_intent.decision_id(),
+            "selected semantic ledger preserves exact pending decisions");
+    const gs::hub::HubRuleDecisionReceipt wrong_receipt{intent.decision_id(),"wrong",binding.hub_device_id,1};
+    const gs::hub::HubRuleDecisionReceipt receipt{intent.decision_id(),binding.home_id,binding.hub_device_id,1};
+    require(!second.complete_rule_intent(reducer,0,wrong_receipt) &&
+            second.complete_rule_intent(reducer,0,receipt) &&
+            !second.complete_rule_intent(reducer,0,receipt) &&
+            second.pending_rule_intents(32,pending) && pending.size()==1 && pending[0].decision_id()==next_intent.decision_id(),
+            "exact completion releases only the matching selected obligation");
+    const auto stable=files.files.at("application.head");
+    require(second.save_checkpoint(reducer,0) && files.files.at("application.head")==stable,
+            "ordinary checkpoint retry preserves selected intent reference and bytes");
+    files.files.at("intent.a").back()^=1;
+    RuntimeStateStore corrupt(files,crypto,key);
+    require(!corrupt.recover(0) && files.files.at("application.head")==stable,
+            "selected intent authentication failure preserves checkpoint");
+}
 #endif
 void interruption_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;const auto key=storage_key();
@@ -4236,6 +4328,9 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         rule_intent_field_codec_test();
 #ifndef GS148_POLICY_V7_UNSUPPORTED
         daily_policy_checkpoint_test();
+#endif
+#ifndef GS_CHECKPOINT_EMBEDDED
+        selected_intent_stream_checkpoint_test();
 #endif
         configured_activity_checkpoint_extension_test();
         configurable_morning_checkpoint_test();

@@ -374,6 +374,41 @@ remain v6, pending the applicable reader/activation qualification and complete
 scheduler integration. Natural-episode policy timing, legacy transition and
 full schedule integration still require qualification.
 
+### 2026-12-21 — selected intent runtime integration milestone validated
+
+Continued the live source without restoring any older manifest bytes. The
+selected-stream integration now has host-only legacy32 migration, combined
+pre-identity intent-workspace admission, exact selected-stream lookup and
+authority/payload conflict checks, reducer/checkpoint plus staged-intent
+selection, bounded32 publication, exact receipt completion and mixed legacy/
+stream recovery rejection. The maintained production writer is still v6/32.
+
+The selected-stream host case passed with migration of32 existing pending
+intents, eight subsequent event-derived intents, exact completion, restart
+order verification, and bounded draining/recovery of the remainder. The full
+runtime checkpoint/replay suite passed. Current pinned reader versus the
+actual `389a44e` pre-stream reader passed20 states/2 reboots per reader; the
+pre-stream reader rejects the new stream state closed. This means rollback
+availability for an extended writer is FAIL, so this milestone does not enable
+extended production writes. Focused ASan/UBSan with leak detection passed.
+
+The canonical Engineering S3 build passed using the unchanged partition
+contract (dual4MiB OTA slots,4MiB outbox,256KiB state). The image is2,370,960
+bytes, SHA-256
+`7c55d46a5835e1e1683e0f4bac271669333c011bbf1124acac59927904310215`; build
+report is in `SELECTED_INTENT_RUNTIME_INTEGRATION_MILESTONE_20261221.md`.
+No hardware was accessed.
+
+The stream still lacks alternate-bank compaction/reclamation and the complete
+source-derived mixed-alert48h capacity envelope. The40-intent host case does
+not establish commercial retention. Important-intent reserve classification,
+joint completion accounting, exhaustive interruption/concurrency and
+old-reader rollback qualification remain. WP1 is In Progress; WP2 remains
+unstarted. Next executable source work is safe selected-prefix compaction
+with completion-aware tombstone retention and interruption tests, followed
+by reserve/capacity and complete workload qualification. See the milestone
+note and current SHA-256 manifest in this directory.
+
 Normal 1573 C++ checks and checkpoint/replay PASS, including authenticated
 application-head publication cut and restart. Actual pinned pre-v7 reader
 `5bbae7c84df187155c8de1e8c730a98c6cc0d40e` comparison 40/40 checks across

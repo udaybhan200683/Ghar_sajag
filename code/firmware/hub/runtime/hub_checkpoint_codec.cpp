@@ -130,7 +130,8 @@ bool HubCheckpointCodec::decode_intent(const security::Bytes& input,
 }
 bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& event,
         std::optional<std::uint16_t> minute,
-        const CloudAuthorityBinding* authority, security::Bytes& bytes) {
+        const CloudAuthorityBinding* authority, security::Bytes& bytes,
+        std::uint64_t* intent_workspace) {
     // Keep the sizeable runtime object off the target owner's task stack.
     std::unique_ptr<HubRuntime> preview(new (std::nothrow) HubRuntime(0, 0));
     if (!preview) return false;
@@ -147,11 +148,13 @@ bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& ev
     preview->morning_next_utc_ = r.morning_next_utc_;
     preview->power_telemetry_ = r.power_telemetry_;
     preview->pending_rule_decisions_ = r.pending_rule_decisions_;
+    if (r.runtime_state_ && r.runtime_state_->selected_intent_reference())
+        preview->runtime_state_ = r.runtime_state_;
     const auto signals = preview->apply_committed_event(event, minute);
     const auto decision_time = event.received_at > 0
         ? event.received_at : event.occurred_at;
     if (!preview->append_rule_decisions(signals, decision_time,
-            event.key.str(), authority)) return false;
+            event.key.str(), authority, nullptr, intent_workspace)) return false;
     return encode(*preview, bytes);
 }
 
@@ -272,7 +275,8 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         if(c.reading && (!valid_power_telemetry(p)||!r.power_telemetry_.emplace(node,p).second))c.ok=false;
     }
     if (version >= 2) {
-        std::uint32_t decision_count=static_cast<std::uint32_t>(r.pending_rule_decisions_.size());
+        const bool streamed=r.runtime_state_ && r.runtime_state_->selected_intent_reference();
+        std::uint32_t decision_count=streamed?0:static_cast<std::uint32_t>(r.pending_rule_decisions_.size());
         c.scalar(decision_count);
         if(decision_count>32)c.ok=false;
         for(std::uint32_t i=0;i<decision_count && c.ok;++i) {

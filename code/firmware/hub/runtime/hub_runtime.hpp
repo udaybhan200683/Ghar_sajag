@@ -224,6 +224,9 @@ public:
     std::vector<HubRuleDecisionIntent> pending_hub_rule_decisions(
         std::size_t limit = 8) const;
     bool acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& receipt);
+    // Host qualification entry point for the candidate stream. The maintained
+    // target composition retains the legacy writer until reader eligibility.
+    bool enable_rule_intent_stream(storage::IntentStreamLimits);
     const ActivityRuleState& activity_state() const { return activity_state_; }
     std::optional<NodePowerTelemetry> latest_power_telemetry(const std::string& node_id) const {
         const auto it = power_telemetry_.find(node_id);
@@ -300,7 +303,8 @@ private:
                                EpochSeconds decided_at,
                                const std::string& source_event_key,
                                const CloudAuthorityBinding* authority,
-                               bool* capacity_exhausted = nullptr);
+                               bool* capacity_exhausted = nullptr,
+                               std::uint64_t* intent_workspace = nullptr);
     storage::RuntimeStateStore* runtime_state_{nullptr};
     std::atomic<bool> checkpoint_fault_{false};
     mutable std::mutex replay_gate_mutex_;

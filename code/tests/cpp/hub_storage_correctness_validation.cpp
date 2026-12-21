@@ -327,6 +327,106 @@ void rule_backlog_capacity_boundary_test() {
               << " independent_motion_ok_call_family=Durable exact_intent_ledger=PASS" << '\n';
 }
 
+void selected_rule_backlog_runtime_test() {
+    const auto same_intent=[](const gs::hub::HubRuleDecisionIntent& left,
+                              const gs::hub::HubRuleDecisionIntent& right) {
+        return left.decision_id()==right.decision_id() &&
+            left.origin_binding()==right.origin_binding() &&
+            gs::hub::HubRuleDecisionRequest{left.decision,left.decided_at,left.source_event_key}.json_body()==
+            gs::hub::HubRuleDecisionRequest{right.decision,right.decided_at,right.source_event_key}.json_body();
+    };
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    CapacityFiles disk(4U*1024U*1024U);
+    gs::hub::storage::LifecycleCapacity budget;
+    OutboxLimits limits;
+    limits.completion_escrow_enabled=true;
+    limits.protected_completion_bytes=51200;
+    DurableEventOutbox outbox(disk,crypto,key,limits);
+    RuntimeStateStore state(disk,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty,"stream runtime empty outbox");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(),"stream runtime recovery");
+    runtime.authorize_node("room1",42,true);
+    gs::ActivityRuleConfig rules;runtime.configure_activity_rules(rules);
+    const gs::hub::CloudAuthorityBinding authority{"home","hub",1};
+    for(unsigned n=1;n<=32;++n) {
+        auto e=event(n);e.kind=gs::EventKind::DoorOpen;
+        require(runtime.radio_callback(e) && runtime.run_state_once(100,&authority)->ack==gs::AckClass::Durable,
+                "legacy pending before stream migration");
+    }
+    const auto legacy=runtime.pending_hub_rule_decisions(32);
+    require(legacy.size()==32,"legacy queue reaches the original boundary");
+    require(runtime.enable_rule_intent_stream({1024U*1024U,128U*1024U}),"select stream with legacy obligations");
+    const auto migrated=runtime.pending_hub_rule_decisions(32);
+    require(migrated.size()==legacy.size() &&
+            std::equal(legacy.begin(),legacy.end(),migrated.begin(),same_intent),
+            "legacy migration preserves exact intent payload order and authority");
+    for(unsigned n=33;n<=40;++n) {
+        auto e=event(n);e.kind=gs::EventKind::DoorOpen;
+        require(runtime.radio_callback(e) && runtime.run_state_once(100,&authority)->ack==gs::AckClass::Durable,
+                "stream persists intent beyond legacy limit");
+    }
+    auto first=runtime.pending_hub_rule_decisions(32);
+    require(first.size()==32,"stream publication window remains bounded");
+    std::map<std::string,Bytes> accepted_events;
+    require(outbox.for_each([](void* context,std::uint64_t,const std::string& event_key,
+                               const Bytes& payload) {
+        auto& ledger=*static_cast<std::map<std::string,Bytes>*>(context);
+        return ledger.emplace(event_key,payload).second;
+    },&accepted_events) && accepted_events.size()==40,
+        "stream fixture retains the complete original EventKey population");
+    for(unsigned n=1;n<=40;++n) {
+        auto original=event(n);original.kind=gs::EventKind::DoorOpen;
+        Bytes payload;
+        require(gs::hub::HubJournal::encode_event_payload(original,payload) &&
+                accepted_events.at(original.key.str())==payload,
+                "extended intent acceptance preserved exact source EventKey payload");
+    }
+    const gs::hub::HubRuleDecisionReceipt receipt{first[0].decision_id(),authority.home_id,authority.hub_device_id,authority.ownership_epoch};
+    require(runtime.acknowledge_hub_rule_decision(receipt) && !runtime.acknowledge_hub_rule_decision(receipt),
+            "exact receipt completes only once");
+    auto recovered=std::make_unique<RuntimeStateStore>(disk,crypto,key);
+    recovered->bind_lifecycle_capacity(budget);
+    auto reboot=std::make_unique<gs::hub::HubRuntime>(32,backend);
+    reboot->bind_runtime_state(*recovered);
+    require(reboot->restore_from_journal(),"stream runtime restarts");
+    auto after=reboot->pending_hub_rule_decisions(32);
+    require(after.size()==32 &&
+            std::equal(after.begin(),after.begin()+31,first.begin()+1,same_intent) &&
+            after[31].source_event_key==event(33).key.str(),
+            "restart preserves pending order exact payload authority and extended suffix");
+    std::set<std::string> completed_sources{first[0].source_event_key};
+    for(unsigned done=1;done<40;++done) {
+        auto pending=reboot->pending_hub_rule_decisions(32);
+        require(!pending.empty(),"bounded reader exposes the next durable intent");
+        const auto intent=pending.front();
+        require(intent.origin_binding()==authority && !intent.decision_id().empty() &&
+                !gs::hub::HubRuleDecisionRequest{intent.decision,intent.decided_at,
+                    intent.source_event_key}.json_body().empty() &&
+                completed_sources.insert(intent.source_event_key).second,
+                "drained source intent is exact, unique and authority-bound");
+        const gs::hub::HubRuleDecisionReceipt exact{intent.decision_id(),authority.home_id,
+            authority.hub_device_id,authority.ownership_epoch};
+        require(reboot->acknowledge_hub_rule_decision(exact) &&
+                !reboot->acknowledge_hub_rule_decision(exact),
+                "exact completion releases only its selected source intent");
+        if(done==16) {
+            auto repeated=std::make_unique<RuntimeStateStore>(disk,crypto,key);
+            repeated->bind_lifecycle_capacity(budget);
+            auto restarted=std::make_unique<gs::hub::HubRuntime>(32,backend);
+            restarted->bind_runtime_state(*repeated);
+            require(restarted->restore_from_journal(),"mid-drain stream restart");
+            reboot=std::move(restarted);
+            recovered=std::move(repeated);
+        }
+    }
+    require(reboot->pending_hub_rule_decisions(32).empty() && completed_sources.size()==40,
+            "all forty exact source obligations drain once through bounded batches");
+}
+
 void lifecycle_capacity_test() {
     using gs::hub::storage::LifecycleCapacity;
     using gs::hub::storage::OutboxAdmission;
@@ -1024,8 +1124,10 @@ int main(int argc, char** argv) {
         }
         if (selected == "capacity") {
             rule_backlog_capacity_boundary_test();
+            selected_rule_backlog_runtime_test();
             lifecycle_capacity_test();
         }
+        if (selected == "stream") selected_rule_backlog_runtime_test();
         if (selected == "all" || selected == "roots") recovery_bank_test();
         if (selected == "all" || selected == "epoch") witness_epoch_test();
         if (selected == "all") {
@@ -1033,7 +1135,7 @@ int main(int argc, char** argv) {
             all_roots_and_conflict_test(); checkpoint_selection_crash_tests();
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
-        if (selected != "capacity" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
+        if (selected != "stream" && selected != "capacity" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;

@@ -4,10 +4,32 @@
 #include "gs/domain.hpp"
 #include <array>
 #include <mutex>
+#include <memory>
 #include <optional>
 #include <string>
 
+namespace gs::hub { struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; }
 namespace gs::hub::storage {
+enum class IntentStreamKind : std::uint8_t { Context = 1, Full = 2, Compact = 3, Completed = 4 };
+struct IntentStreamReference {
+    std::uint8_t bank{0};
+    std::uint32_t bytes{0};
+    std::uint64_t records{0};
+    security::Key32 digest{};
+    bool operator==(const IntentStreamReference& other) const {
+        return bank == other.bank && bytes == other.bytes && records == other.records && digest == other.digest;
+    }
+};
+struct IntentStreamFrame {
+    IntentStreamKind kind;
+    security::Bytes plaintext;
+};
+class RuleIntentStream;
+class RuleIntentLedger;
+struct IntentStreamLimits {
+    std::uint32_t maximum_bytes{0};
+    std::uint32_t protected_bytes{0};
+};
 struct IdentityOwnerEvidence {
     std::uint8_t enrollment_slot{0xff};
     std::uint32_t enrollment_generation{0};
@@ -106,11 +128,30 @@ public:
                          bool& checkpoint_found, IdentityOwnerEvidence&);
     bool load_checkpoint(security::Bytes&, std::uint64_t& boundary, bool& found);
     bool save_checkpoint(const security::Bytes&, std::uint64_t boundary);
+    // Candidate stream publication: append authenticated frames and select
+    // their exact prefix in the same encrypted application checkpoint.
+    // Production callers remain legacy until semantic and reader qualification.
+    bool enable_rule_intent_stream(const security::Bytes&, std::uint64_t boundary,
+        const std::vector<HubRuleDecisionIntent>&, IntentStreamLimits);
+    bool save_checkpoint_with_rule_intents(const security::Bytes&, std::uint64_t boundary,
+        const std::vector<HubRuleDecisionIntent>&);
+    bool complete_rule_intent(const security::Bytes&, std::uint64_t boundary,
+        const HubRuleDecisionReceipt&);
+    bool rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>&, std::uint64_t&);
+    bool lookup_rule_intent(const std::string&, HubRuleDecisionIntent&, bool& found, bool& completed);
+    bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
+    using IntentFrameVisitor = bool (*)(void*, std::uint64_t, IntentStreamKind,
+                                        const security::Bytes&);
+    bool visit_selected_intent_frames(IntentFrameVisitor, void*);
+    std::optional<IntentStreamReference> selected_intent_reference() const;
     // Reserve the immediate identity/head/checkpoint workspace under the
     // existing single writer. Predictable refusal never publishes an identity.
     void bind_lifecycle_capacity(LifecycleCapacity& budget) {
         lifecycle_capacity_ = &budget;
         budget.identity_bytes = &bytes_;
+        budget.intent_bytes = &intent_selected_bytes_;
+        budget.future_intent_completion_bytes = &intent_completion_bytes_;
+        budget.protected_intent_remaining_bytes = &intent_protected_remaining_bytes_;
     }
     std::unique_lock<std::recursive_mutex> lock_lifecycle() const {
         return lifecycle_capacity_
@@ -198,6 +239,24 @@ private:
     bool seal(std::uint8_t type, std::uint64_t ordinal, const security::Bytes&, security::Bytes&);
     bool open(std::uint8_t type, const security::Bytes&, std::uint64_t&, security::Bytes&);
     bool read_object(const char*, security::Bytes&, bool&, std::size_t maximum);
+    bool read_checkpoint_object(security::Bytes&, std::uint64_t&, bool&);
+    bool publish_checkpoint_object(const security::Bytes&, std::uint64_t);
+    bool ensure_intent_stream();
+    bool decode_checkpoint_selection(security::Bytes&);
+    bool encode_checkpoint_selection(const security::Bytes&,
+        const std::optional<IntentStreamReference>&, std::uint64_t, IntentStreamLimits, security::Bytes&);
+    bool save_checkpoint_with_intent_frames(const security::Bytes&, std::uint64_t,
+        const std::vector<IntentStreamFrame>&, IntentStreamLimits, std::uint64_t, std::uint64_t);
+    bool intent_frame_budget(const std::vector<IntentStreamFrame>&, IntentStreamLimits,
+        std::uint64_t future_completion, std::uint64_t ordinary_growth, std::uint64_t& workspace);
+    void set_intent_selection(const IntentStreamReference&, std::uint64_t, IntentStreamLimits);
+    std::unique_ptr<RuleIntentStream> intent_stream_;
+    std::unique_ptr<RuleIntentLedger> intent_ledger_;
+    std::optional<IntentStreamReference> selected_intent_reference_;
+    IntentStreamLimits intent_limits_{};
+    std::uint32_t intent_selected_bytes_{0};
+    std::uint64_t intent_completion_bytes_{0};
+    std::uint64_t intent_protected_remaining_bytes_{0};
     bool record_at(std::uint32_t offset, std::uint64_t expected, std::string& key,
                    std::optional<std::uint16_t>& minute, security::Bytes& frame,
                    security::Key32* event_digest = nullptr,

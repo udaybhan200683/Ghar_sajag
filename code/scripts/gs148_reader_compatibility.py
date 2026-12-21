@@ -88,6 +88,11 @@ def main():
     # A compatible revision must instead exercise its corrected startup path.
     if not args.compatible_reader:
         flags.append('-DGS148_OLD_READER')
+    else:
+        # The pinned checkpoint reader predates selected intent streams. Keep
+        # stream-specific candidate-only fixture access out of its build while
+        # asking its actual recovery path to read the selected stream bytes.
+        flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
     if args.policy_v7_probe:
         flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
@@ -132,6 +137,9 @@ def main():
         for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-before','fd06-v5-cut-after'):
             cases[name]=(True,True,4,4)
         cases['fd06-v4-eligible']=(True,True,3,2)
+        # The pre-stream checkpoint reader must preserve the selected state
+        # but reject it, while the candidate reader recovers the exact intent.
+        cases['intent-stream-selected']=(False,True,1,1)
     if args.transition:
         cases.update({
             'legacy-819': (True, True, 819, 819),
@@ -211,6 +219,11 @@ def main():
     (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2 writers={len(writers)}')
     print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY='+report['old_reader_supported_availability'])
+    stream_record=next((x for x in records if x['state']=='intent-stream-selected'),None)
+    if stream_record:
+        stream_old=stream_record['readers']['OLD']['actual_ready']
+        print('PRE_STREAM_INTENT_ROLLBACK_AVAILABILITY='+
+              ('READY_EXACT' if stream_old else 'FAIL_CLOSED_UNAVAILABLE'))
     if args.phase2_reader:
         print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
     print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))

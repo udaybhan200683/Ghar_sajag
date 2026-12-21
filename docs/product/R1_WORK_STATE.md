@@ -15440,3 +15440,20 @@ and NOT_RUN. Exact remaining source integration and validation steps are in
 GS148_WP1_20261220/RESUME_HANDOFF.md. Original 96 unrelated entries preserved.
 WP1 remains incomplete, GS-148/178 In Progress, WP2 unstarted. Existing target
 legacy writer and physical/signed qualification boundaries apply.
+
+### 2026-12-21 — GS-148/178 selected intent runtime integration validated
+
+Host candidate integration now migrates the legacy 32 pending set into the
+authenticated selected stream, includes intent workspace in admission before
+identity preparation, selects reducer/checkpoint and staged intents together,
+provides bounded 32-item publication and exact completion, and rejects mixed legacy
+and stream recovery state. Focused stream host and ASan/UBSan tests passed;
+runtime checkpoint/replay passed. Actual pre-stream reader rejects selected
+stream state closed, so extended production writer remains disabled and
+rollback availability is FAIL for this state. Canonical Engineering build
+passed at 2,370,960 bytes with existing dual 4 MiB OTA, 4 MiB outbox and
+256 KiB state.
+Compaction, complete mixed-alert48h capacity, important-intent reserve and
+full reader/rollback qualification remain. GS-148/178 In Progress; WP2
+unstarted. Evidence:
+`GS148_WP1_20261220/SELECTED_INTENT_RUNTIME_INTEGRATION_MILESTONE_20261221.md`.
