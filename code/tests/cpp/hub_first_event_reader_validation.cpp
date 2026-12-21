@@ -612,12 +612,22 @@ int main(int argc,char** argv) {
                 if (!ready) return false;
                 require(reader.record_count()==819 && reader.backend_completed_count()==1,
                         "F09 exact 819 count");
+                std::map<std::string, Bytes> selected_payloads;
+                require(reader.for_each([](void* context, std::uint64_t ordinal,
+                                           const std::string& key,
+                                           const Bytes& payload) {
+                    auto& ledger = *static_cast<std::map<std::string, Bytes>*>(context);
+                    return ordinal == ledger.size() + 1U &&
+                        ledger.emplace(key, payload).second;
+                }, &selected_payloads) && selected_payloads.size() == 819,
+                        "F09 exact selected 819 payload ledger");
                 for(unsigned n=1;n<=819;++n) {
                     const auto event=first_event(n);
                     Bytes payload;
                     bool found=false,completed=false;
                     require(gs::hub::HubJournal::encode_event_payload(event,payload) &&
-                            reader.contains(event.key.str(),found,&payload)==IdentityLookup::Found && found &&
+                            reader.contains(event.key.str(),found)==IdentityLookup::Found && found &&
+                            selected_payloads.at(event.key.str()) == payload &&
                             reader.backend_completed(event.key.str(),completed) && completed==(n==1),
                             "F09 819 exact identity, payload and completion obligation");
                 }

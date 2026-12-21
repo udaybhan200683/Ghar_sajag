@@ -15408,3 +15408,12 @@ standalone stream-facing codec while preserving legacy selected-reader
 acceptance, then finishing affected tests/build and WP1 durable backlog.
 GS-148/178 remain In Progress; WP2 has not started. Original 96 owner dirty
 entries are preserved.
+
+### 2026-12-21 — GS-148/178 bounded intent codec validated
+
+Standalone 790B plaintext and 64B authority fields enforced with normal
+checkpoint/replay, 1573 C++ checks, pinned-reader 28/28, ASan/UBSan and canonical
+Engineering build PASS. Image 2,355,568B; original partition layout. Legacy
+v2–v6 writer remains selected. WP1 shared reset accounting, scalable intent
+stream and complete mixed-alert capacity/reader qualification remain open.
+See GS148_WP1_20261220/RESUME_HANDOFF.md. WP2 unstarted.

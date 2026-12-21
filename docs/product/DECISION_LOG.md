@@ -2383,3 +2383,14 @@ AI, APK settings, multiple recurring windows or a general configuration
 framework. GS-128/129/104/177/155 retain that later scope and existing gates.
 Current GS-148/178 source and validation status is tracked in the WP1 evidence;
 this dated decision does not claim software or target qualification.
+
+### 2026-12-21 — lossless storage efficiency within existing work packages
+
+Owner Jira GS-148/178 #12650–12651 and GS-147/181/179/149/117 #12652–12656
+approve evaluating simple compact lossless fields during WP1 intent-stream and
+WP2 journal format selection. Preserve AES-256-GCM, 12B nonce, 16B tag, canonical
+payload HMAC, exact identities, receipts, protected capacity and reader-before-writer.
+Measure complete storage liabilities and the binding dimension before optimizing
+existing formats. The 10–30% figures are evaluation sensitivities. Retain the
+existing work sequence and deferred Engineering Portal configuration scope.
+See the dated GS-181 architecture clarification for the implementation boundaries.

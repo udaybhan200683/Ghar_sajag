@@ -50,6 +50,62 @@ struct Codec {
         } else for(const auto& s:values){if(!ok)break;auto copy=s;scalar(copy);}
     }
 };
+void intent_fields(Codec& c, HubRuleDecisionIntent& intent) {
+    c.scalar(intent.decision.kind); c.scalar(intent.decision.tone);
+    c.scalar(intent.decision.stable_key); c.scalar(intent.decision.reason);
+    c.scalar(intent.decision.duration_seconds); c.scalar(intent.decision.create);
+    c.scalar(intent.decision.resolves_prior); c.scalar(intent.decided_at);
+    c.scalar(intent.source_event_key); c.scalar(intent.origin_home_id);
+    c.scalar(intent.origin_hub_device_id); c.scalar(intent.origin_ownership_epoch);
+}
+bool valid_intent(const HubRuleDecisionIntent& intent) {
+    const auto kind = static_cast<unsigned>(intent.decision.kind);
+    const auto tone = static_cast<unsigned>(intent.decision.tone);
+    const bool unbound = intent.origin_home_id.empty() &&
+        intent.origin_hub_device_id.empty() && intent.origin_ownership_epoch == 0;
+    const bool bound = !intent.origin_home_id.empty() &&
+        !intent.origin_hub_device_id.empty() && intent.origin_ownership_epoch != 0;
+    const HubRuleDecisionRequest request{intent.decision, intent.decided_at,
+                                          intent.source_event_key};
+    return kind <= static_cast<unsigned>(RuleSignalKind::MissingMorningActivity) &&
+        tone <= static_cast<unsigned>(RuleTone::Concern) &&
+        intent.decision.create && intent.decided_at > 0 &&
+        intent.decision.duration_seconds >= 0 &&
+        !intent.decision.stable_key.empty() &&
+        intent.decision.stable_key.size() <= 256 &&
+        !intent.decision.reason.empty() && intent.decision.reason.size() <= 96 &&
+        intent.source_event_key.size() <= 256 && (unbound || bound) &&
+        !request.json_body().empty();
+}
+bool valid_stream_intent(const HubRuleDecisionIntent& intent) {
+    return intent.origin_home_id.size() <= HubCheckpointCodec::maximum_intent_authority_bytes &&
+        intent.origin_hub_device_id.size() <= HubCheckpointCodec::maximum_intent_authority_bytes &&
+        valid_intent(intent);
+}
+}
+bool HubCheckpointCodec::encode_intent(const HubRuleDecisionIntent& intent,
+                                      security::Bytes& bytes) {
+    bytes.clear();
+    if (!valid_stream_intent(intent)) return false;
+    auto copy = intent;
+    Codec c{bytes, false};
+    intent_fields(c, copy);
+    if (!c.ok || bytes.size() > maximum_intent_plaintext_bytes) {
+        bytes.clear();
+        return false;
+    }
+    return true;
+}
+bool HubCheckpointCodec::decode_intent(const security::Bytes& input,
+                                      HubRuleDecisionIntent& intent) {
+    if (input.size() > maximum_intent_plaintext_bytes) return false;
+    security::Bytes bytes = input;
+    Codec c{bytes, true};
+    HubRuleDecisionIntent decoded;
+    intent_fields(c, decoded);
+    if (!c.ok || c.at != bytes.size() || !valid_stream_intent(decoded)) return false;
+    intent = std::move(decoded);
+    return true;
 }
 bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& event,
         std::optional<std::uint16_t> minute,
@@ -194,12 +250,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         if(decision_count>32)c.ok=false;
         for(std::uint32_t i=0;i<decision_count && c.ok;++i) {
             auto& intent=r.pending_rule_decisions_[i];
-            c.scalar(intent.decision.kind); c.scalar(intent.decision.tone);
-            c.scalar(intent.decision.stable_key); c.scalar(intent.decision.reason);
-            c.scalar(intent.decision.duration_seconds); c.scalar(intent.decision.create);
-            c.scalar(intent.decision.resolves_prior); c.scalar(intent.decided_at);
-            c.scalar(intent.source_event_key); c.scalar(intent.origin_home_id);
-            c.scalar(intent.origin_hub_device_id); c.scalar(intent.origin_ownership_epoch);
+            intent_fields(c, intent);
         }
     }
     if (version >= 3) {
@@ -339,28 +390,9 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
         std::set<std::string> decision_ids;
         for(std::uint32_t i=0;i<decision_count && c.ok;++i) {
             HubRuleDecisionIntent intent;
-            c.scalar(intent.decision.kind); c.scalar(intent.decision.tone);
-            c.scalar(intent.decision.stable_key); c.scalar(intent.decision.reason);
-            c.scalar(intent.decision.duration_seconds); c.scalar(intent.decision.create);
-            c.scalar(intent.decision.resolves_prior); c.scalar(intent.decided_at);
-            c.scalar(intent.source_event_key); c.scalar(intent.origin_home_id);
-            c.scalar(intent.origin_hub_device_id); c.scalar(intent.origin_ownership_epoch);
-            const auto kind=static_cast<unsigned>(intent.decision.kind);
-            const auto tone=static_cast<unsigned>(intent.decision.tone);
-            const HubRuleDecisionRequest request{intent.decision,intent.decided_at,
-                                                  intent.source_event_key};
-            const bool unbound=intent.origin_home_id.empty() &&
-                intent.origin_hub_device_id.empty() && intent.origin_ownership_epoch==0;
-            const bool bound=!intent.origin_home_id.empty() &&
-                !intent.origin_hub_device_id.empty() && intent.origin_ownership_epoch!=0;
-            if(kind>static_cast<unsigned>(RuleSignalKind::MissingMorningActivity) ||
-               tone>static_cast<unsigned>(RuleTone::Concern) || !intent.decision.create ||
-               intent.decided_at<=0 || intent.decision.duration_seconds<0 ||
-               intent.decision.stable_key.empty() || intent.decision.stable_key.size()>256 ||
-               intent.decision.reason.empty() || intent.decision.reason.size()>96 ||
-               intent.source_event_key.size()>256 || (!unbound && !bound) ||
-               request.json_body().empty() ||
-               !decision_ids.insert(intent.decision_id()).second) c.ok=false;
+            intent_fields(c, intent);
+            if (!valid_intent(intent) ||
+                !decision_ids.insert(intent.decision_id()).second) c.ok=false;
             if(c.ok) r.pending_rule_decisions_.push_back(std::move(intent));
         }
     }

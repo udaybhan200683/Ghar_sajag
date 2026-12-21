@@ -807,6 +807,72 @@ void configurable_morning_checkpoint_test() {
                 gs::HomeMode::Home, binding, 20000),
             "next trusted local day opens once and rejects a late old day");
 }
+void rule_intent_field_codec_test() {
+    const auto maximum = std::numeric_limits<std::uint64_t>::max();
+    const gs::EventKey key{std::string(24, 'n'), maximum, maximum,
+                           std::string(64, 'p')};
+    require(key.str().size() == 138,
+            "registered physical EventKey attains its source-path length bound");
+    gs::hub::HubRuleDecisionIntent source;
+    source.decision = {gs::RuleSignalKind::MorningRoutineCompleted,
+        gs::RuleTone::Expected, "morning-complete:" + key.str(),
+        "configured_ordered_sequence_complete", 0, true, false};
+    source.decided_at = 1;
+    source.source_event_key = key.str();
+    source.origin_home_id = std::string(64, 'h');
+    source.origin_hub_device_id = std::string(64, 'u');
+    source.origin_ownership_epoch = 1;
+    gs::security::Bytes source_bytes;
+    require(gs::hub::HubCheckpointCodec::encode_intent(source, source_bytes) &&
+            source_bytes.size() == 511 && source_bytes.size() + 41 == 552,
+            "current source-backed intent attains 552 framed bytes");
+    gs::hub::HubRuleDecisionIntent decoded;
+    require(gs::hub::HubCheckpointCodec::decode_intent(source_bytes, decoded) &&
+            decoded.decision_id() == source.decision_id() &&
+            decoded.source_event_key == source.source_event_key &&
+            decoded.origin_binding() == source.origin_binding() &&
+            decoded.decision.reason == source.decision.reason,
+            "single-intent codec preserves exact selected identity and payload");
+    auto trailing = source_bytes;
+    trailing.push_back(0);
+    require(!gs::hub::HubCheckpointCodec::decode_intent(trailing, decoded),
+            "single-intent codec rejects trailing mixed-version data");
+    auto corrupt_kind = source_bytes;
+    corrupt_kind[0] = 0xff;
+    require(!gs::hub::HubCheckpointCodec::decode_intent(corrupt_kind, decoded),
+            "single-intent codec rejects invalid rule kind");
+    auto oversized = source_bytes;
+    oversized.resize(gs::hub::HubCheckpointCodec::maximum_intent_plaintext_bytes + 1);
+    require(!gs::hub::HubCheckpointCodec::decode_intent(oversized, decoded),
+            "stream decoder rejects oversized plaintext");
+    for (bool home : {false, true}) {
+        auto invalid = source;
+        (home ? invalid.origin_home_id : invalid.origin_hub_device_id).push_back('x');
+        gs::security::Bytes rejected;
+        require(!gs::hub::HubCheckpointCodec::encode_intent(invalid, rejected) && rejected.empty(),
+                "stream encoder rejects oversized authority");
+        // Inject a 65-byte field into the legacy layout to exercise decoding
+        // independently of the rejecting standalone encoder.
+        auto malformed = source_bytes;
+        const auto offset = malformed.size() - 8 - 68 - (home ? 68 : 0);
+        malformed[offset] = 65;
+        malformed.insert(malformed.begin() + offset + 68, 'x');
+        require(!gs::hub::HubCheckpointCodec::decode_intent(malformed, decoded),
+                "stream decoder rejects oversized authority");
+    }
+    gs::hub::HubRuleDecisionIntent timer = source;
+    timer.decision = {gs::RuleSignalKind::MissingMorningActivity,
+        gs::RuleTone::Concern, "missing-morning:" + std::string(240, 'a'),
+        "no_qualifying_evidence", 0, true, false};
+    timer.source_event_key.clear();
+    gs::security::Bytes timer_bytes;
+    require(gs::hub::HubCheckpointCodec::encode_intent(timer, timer_bytes) &&
+            timer_bytes.size() == 460 && timer_bytes.size() + 41 == 501 &&
+            gs::hub::HubCheckpointCodec::decode_intent(timer_bytes, decoded) &&
+            decoded.decision_id() == timer.decision_id() &&
+            decoded.source_event_key.empty(),
+            "timer-only decision retains exact evidence within 501 framed bytes");
+}
 #endif
 void interruption_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;const auto key=storage_key();
@@ -915,12 +981,14 @@ void timer_and_scale_tests() {
     RuntimeStateStore recovered(files,crypto,key);gs::hub::HubRuntime reboot(32,backend);reboot.bind_runtime_state(recovered);
     require(reboot.restore_from_journal(),"timer checkpoint restore");
     require(!reboot.deadline(130,true).create,"deadline latch prevents repeated external effect");
+#ifndef GS148_OLD_READER
     auto revised = config;
     revised.grace_end_at = 140;
     require(!reboot.start_window(revised, gs::HomeMode::Home) &&
             !reboot.deadline(140, true).create &&
             reboot.routine_state().missing_incident_created,
             "same selected window defers revised policy after restart");
+#endif
     gs::hub::CoverageTracker coverage(300);coverage.require_node("room1");coverage.observe("room1",500);
     require(coverage.current(499)==gs::CoverageState::Unknown,"backward clock no invented coverage");
     require(coverage.current(801)==gs::CoverageState::Unknown,"stale coverage no activity claim");
@@ -4064,6 +4132,7 @@ int main(int argc, char** argv) {
 checkpoint_tests();interruption_tests();published_checkpoint_interruption();timer_and_scale_tests();
 #ifndef GS148_OLD_READER
         rule_decision_intent_crash_replay_test();
+        rule_intent_field_codec_test();
         configured_activity_checkpoint_extension_test();
         configurable_morning_checkpoint_test();
         backend_completion_lifecycle_tests();

@@ -1120,3 +1120,23 @@ The 2026-12-20 source corrections in
 close selected retry, default-window and monitoring-restart rearm paths. Daily
 Home identity, shared persisted reset accounting and the extended intent
 stream remain unqualified until their source and compatibility tests pass.
+
+## 2026-12-21 lossless storage format decision timing
+
+Owner Jira GS-148 #12650, GS-178 #12651, GS-147 #12652, GS-181 #12653,
+GS-179 #12654, GS-149 #12655 and GS-117 #12656 authorize evaluation of
+compact lossless fields at the existing format-selection milestones. WP1
+first completes standalone codec validation, then evaluates bounded varints,
+flags, immutable authenticated context and independent base-referenced deltas
+with full-value fallback within intent-stream integration. WP2 evaluates
+compact journal fields before its format freeze. WP3 retains complete-population
+retirement evidence. Measure the full capacity envelope and binding dimension
+before changing existing event, identity or receipt formats. The illustrative
+10/20/30% savings are sensitivities only. Preserve AES-256-GCM with 12-byte nonce
+and 16-byte tag, existing keys, exact reconstructed canonical identity, payload,
+HMAC and backend receipt obligations, and authenticated physical publication.
+General-purpose codecs remain deferred pending measured need. WP6 measures
+actual physical energy and wear using the selected WP2/3 representation.
+Existing format, signed-reader, migration, latency and commercial qualification
+requirements apply. Engineering Portal build-time configuration remains deferred
+under the existing owners and approved sequence.

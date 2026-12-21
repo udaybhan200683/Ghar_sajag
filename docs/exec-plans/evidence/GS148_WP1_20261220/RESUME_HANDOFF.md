@@ -339,3 +339,20 @@ atomically with the reducer, bounded processing, completion/reserve/copy
 accounting and alert-producing HIGH/compound validation. Reader eligibility
 precedes extended writer activation. WP2 starts only after applicable WP1
 software prerequisites; physical/signed qualifications remain distinct.
+
+### 2026-12-21 bounded intent codec resumed and validated
+
+Verified 206d2db direct remote/local HEAD and all four pinned hashes before
+editing. Standalone intent encode/decode now enforces 790B plaintext and 64B
+per Home/Hub authority field. Legacy v2–v6 reader acceptance and 32-intent
+writer retained. Tests reject oversized input and oversized authority in both
+encode and decode. Source-backed 552B and timer-only 501B framed measurements
+remain applicable. Normal C++ 1573 checks and checkpoint/replay PASS, pinned
+reader 28/28 checks across 14 states PASS with known historical rollback FAIL,
+ASan/UBSan leak detection PASS, canonical Engineering build PASS with 2,355,568B
+image SHA256 9bfca2807c52509c1ba50fa30c4776a66a4d35fdfa2cc4e491ecdb7c3343b4aa,
+existing dual4MiB OTA / 4MiB outbox / 256KiB state. Log copies normalize trailing
+whitespace. See intent_codec_bounded_validation/. WP1 remains open for applied
+schedule/shared reset accounting, extended selected intent stream, full envelope
+capacity and reader eligibility. WP2 unstarted. Owner lossless storage timing
+(#12650–12656) synchronized in architecture and decision log.
