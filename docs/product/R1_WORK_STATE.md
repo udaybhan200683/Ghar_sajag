@@ -15373,3 +15373,21 @@ capacity assumption. GS-148/178 remain In Progress, GS-117 remains open,
 GS-181 Done and WP2 has not started. Prior 15 findings, 167 traceability
 rows, U01–U76, A–M, TC-001/Phase2/Phase4, F01/F09 evidence and 96 unrelated
 worktree entries remain. No physical, signing or activation operation.
+
+### 2026-12-21 — GS-148/GS-178 daily Morning-Check identity (partial WP1)
+
+The runtime now constructs an authenticated Home/Hub/epoch, local-day and
+policy-version Morning-Check identity, preserves the selected same-day episode
+across retries and version changes, rejects backward day/authority mismatch,
+and restores the selected identity with existing checkpoint v6. Final normal
+host (1,573 C++ checks plus checkpoint/replay), affected ASan/UBSan with leak
+detection, and canonical Engineering build/partition checks passed. Image is
+2,355,728B; see [dated evidence](../exec-plans/evidence/GS148_WP1_20261220/DAILY_MORNING_IDENTITY_MILESTONE.md).
+The current target has no production Morning-Check scheduler or persisted
+desired schedule, and the shared reset-day record and scalable durable intent
+stream remain unimplemented. The 32-intent writer stays authoritative. A
+source-path record-size refinement gives 552B for the largest current
+registered-node source-backed intent, versus the retained 831B defensive
+format ceiling; this does not qualify capacity. WP1 remains incomplete, WP2
+unstarted, and the previous 4MiB/5MiB ordinary evidence and all physical,
+signed-reader and commercial gates remain unchanged.

@@ -140,6 +140,13 @@ public:
     // Replace the active window state; production must persist the transition and define mid-window
     // configuration policy.
     bool start_window(const RoutineConfig& config, HomeMode mode);
+    // The trusted-time owner supplies the local day for the applied Home
+    // timezone. The selected checkpoint identity binds Home/Hub/epoch, day
+    // and the policy version that opened this single Morning-Check episode.
+    // Later same-day policy retries preserve the selected configuration.
+    bool start_daily_morning_window(const RoutineConfig& config, HomeMode mode,
+                                    const CloudAuthorityBinding& authority,
+                                    std::uint64_t local_day);
     bool radio_callback(const DomainEvent& event);
     // Physical transport adapters validate/decode NodeMessage then enter the same generic event path.
     bool radio_message_callback(const NodeMessage& message, EpochSeconds hub_received_at);

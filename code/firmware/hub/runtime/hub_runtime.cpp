@@ -274,6 +274,50 @@ bool HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
     return applied;
 }
 
+bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
+        HomeMode mode, const CloudAuthorityBinding& authority,
+        std::uint64_t local_day) {
+    if (checkpoint_fault_ || !activity_authority_binding_ ||
+        !(*activity_authority_binding_ == authority) ||
+        activity_config_version_ == 0 || activity_timezone_.empty() ||
+        local_day == 0 || config.start_at <= 0 ||
+        config.end_at <= config.start_at ||
+        config.grace_end_at < config.end_at ||
+        static_cast<std::uint8_t>(mode) >
+            static_cast<std::uint8_t>(HomeMode::Privacy)) return false;
+    const auto prefix = std::string("morning-check:") +
+        std::to_string(authority.home_id.size()) + ":" + authority.home_id + ":" +
+        std::to_string(authority.hub_device_id.size()) + ":" +
+        authority.hub_device_id + ":" +
+        std::to_string(authority.ownership_epoch) + ":";
+    const auto& selected = routine_.state().window_id;
+    RoutineConfig candidate = config;
+    bool same_day = false;
+    if (!selected.empty()) {
+        if (routine_.config().window_id != selected ||
+            selected.compare(0, prefix.size(), prefix) != 0) return false;
+        const auto day_end = selected.find(':', prefix.size());
+        std::uint64_t selected_day = 0;
+        std::uint64_t selected_version = 0;
+        if (day_end == std::string::npos ||
+            !parse_unsigned(selected, prefix.size(), day_end, selected_day) ||
+            !parse_unsigned(selected, day_end + 1U, selected.size(),
+                            selected_version) ||
+            selected_day == 0 || selected_version == 0 ||
+            selected_version > activity_config_version_ ||
+            selected_day > local_day) return false;
+        same_day = selected_day == local_day;
+    }
+    candidate.window_id = same_day ? selected :
+        prefix + std::to_string(local_day) + ":" +
+            std::to_string(activity_config_version_);
+    // The decision key adds "missing-morning:" (16 bytes). Its existing
+    // maximum is 256 bytes; reject oversized authority fields before state
+    // mutation or checkpoint publication.
+    if (candidate.window_id.size() > 240U) return false;
+    return start_window(candidate, mode);
+}
+
 bool HubRuntime::durable_admission_open() const {
     if (runtime_state_ && !runtime_state_->healthy()) return false;
     {

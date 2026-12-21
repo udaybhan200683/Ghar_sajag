@@ -31,6 +31,7 @@ public:
     // still G06.
     IncidentDecision deadline(EpochSeconds now, bool clock_trusted);
     const RoutineState& state() const { return state_; }
+    const RoutineConfig& config() const { return config_; }
 
 private:
     friend class HubCheckpointCodec;

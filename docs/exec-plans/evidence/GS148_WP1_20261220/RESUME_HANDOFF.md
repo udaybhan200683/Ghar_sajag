@@ -243,3 +243,34 @@ reader matrix. Continue WP1 in the canonical worktree; WP2 has not begun.
 The target has no production Morning-Check start caller and the current
 versioned policy API has no trusted local-day input. Broader settings/AI
 features remain under GS-128/129/104/177/155.
+
+### 2026-12-21 source continuation after `b05479b`
+
+The [daily identity milestone](DAILY_MORNING_IDENTITY_MILESTONE.md) adds an
+authenticated Home/Hub/epoch, local-day and policy-version selected
+Morning-Check identity through the maintained HubRuntime/RoutineService path.
+Same-day retries and a newer policy version retain the selected episode;
+recovery, wrong authority, backward local-day and next-day cases pass.
+Source-backed intent-size inspection refines the current registered-node
+source-backed maximum to 552B while preserving the 831B defensive format
+ceiling; see the dated addendum to RULE_INTENT_OPTION1_BOUND.md.
+
+Final affected normal host: C++ 1,573 checks and checkpoint/replay PASS.
+ASan/UBSan with leak detection: checkpoint/replay PASS. Canonical Engineering
+build/partition: PASS, image 2,355,728B, existing dual4MiB OTA, 4MiB outbox,
+256KiB state layout. Exact retained logs are in daily_morning_validation/.
+No extended writer, target scheduler, signing, activation or physical action.
+
+WP1 remains incomplete. Existing v6 writer and its 32-intent bound remain
+authoritative. The next executable software work is the compatible selected
+state for applied morning schedule and shared one-reset-per-Home/day accounting,
+then authenticated intent-stream reader/transition and writer behind the
+eligible-reader activation boundary. Preserve legacy pending intents and
+source/timer-only obligations atomically with the reducer checkpoint; qualify
+ordinary/important reserves, future completion, copy workspace, mixed HIGH
+and compound outage, exact receipts, interruption and repeated restart.
+Current target has no production Morning-Check caller or persisted applied
+schedule; do not infer a zero window liability. WP2 is not started. Original
+96 unrelated dirty entries are to be preserved. Verify local/direct remote
+HEAD and status before continuing; milestone commit/push verification must be
+recorded separately after delivery.

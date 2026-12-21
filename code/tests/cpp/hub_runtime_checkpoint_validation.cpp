@@ -752,6 +752,60 @@ void configurable_morning_checkpoint_test() {
             timezone_recovered.activity_state().morning_seen_locations ==
                 std::vector<std::string>{"bedroom"},
             "timezone-only revision advances policy without rearming selected evidence");
+
+    gs::hub::HubRuntime daily(32, timezone_backend);
+    require(daily.configure_home_activity(policy, gs::HomeMode::Home,
+                                          binding, 9, "Etc/UTC"),
+            "daily Morning-Check fixture has authenticated Home policy");
+    gs::RoutineConfig daily_window;
+    daily_window.start_at = 100;
+    daily_window.end_at = 200;
+    daily_window.grace_end_at = 230;
+    require(daily.start_daily_morning_window(daily_window, gs::HomeMode::Home,
+                                             binding, 20000),
+            "trusted first local day selects an authenticated Morning-Check");
+    const auto selected_daily_id = daily.routine_state().window_id;
+    require(selected_daily_id.find("morning-check:") == 0 &&
+            selected_daily_id.find(":20000:9") != std::string::npos &&
+            daily.start_daily_morning_window(daily_window, gs::HomeMode::Home,
+                                             binding, 20000) &&
+            daily.routine_state().window_id == selected_daily_id,
+            "same-day retry preserves the original selected identity and version");
+    auto changed_window = daily_window;
+    changed_window.grace_end_at = 240;
+    require(!daily.start_daily_morning_window(changed_window, gs::HomeMode::Home,
+                                              binding, 20000) &&
+            daily.routine_state().window_id == selected_daily_id,
+            "changed same-day schedule cannot create another logical window");
+    gs::security::Bytes daily_checkpoint;
+    require(gs::hub::HubCheckpointCodec::encode(daily, daily_checkpoint),
+            "selected daily identity is checkpoint-encodable");
+    gs::hub::HubRuntime daily_recovered(32, timezone_backend);
+    require(gs::hub::HubCheckpointCodec::restore(daily_recovered, daily_checkpoint) &&
+            daily_recovered.routine_state().window_id == selected_daily_id &&
+            !daily_recovered.start_daily_morning_window(daily_window,
+                gs::HomeMode::Home, binding, 19999),
+            "recovery and clock rollback preserve the selected local-day floor");
+    const gs::hub::CloudAuthorityBinding wrong_epoch{
+        binding.home_id, binding.hub_device_id, binding.ownership_epoch + 1};
+    require(!daily_recovered.start_daily_morning_window(daily_window,
+                gs::HomeMode::Home, wrong_epoch, 20001) &&
+            daily_recovered.routine_state().window_id == selected_daily_id,
+            "changed Home epoch cannot inherit the selected window");
+    require(daily_recovered.configure_home_activity(
+                policy, gs::HomeMode::Home, binding, 10, "Etc/UTC") &&
+            daily_recovered.start_daily_morning_window(daily_window,
+                gs::HomeMode::Home, binding, 20000) &&
+            daily_recovered.routine_state().window_id == selected_daily_id,
+            "same-day policy-version advance retains the original episode");
+    require(daily_recovered.start_daily_morning_window(daily_window,
+                gs::HomeMode::Home, binding, 20001) &&
+            daily_recovered.routine_state().window_id != selected_daily_id &&
+            daily_recovered.routine_state().window_id.find(":20001:10") !=
+                std::string::npos &&
+            !daily_recovered.start_daily_morning_window(daily_window,
+                gs::HomeMode::Home, binding, 20000),
+            "next trusted local day opens once and rejects a late old day");
 }
 #endif
 void interruption_tests() {

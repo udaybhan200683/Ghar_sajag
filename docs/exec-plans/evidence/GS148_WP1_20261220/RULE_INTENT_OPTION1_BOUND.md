@@ -91,3 +91,26 @@ a raised same-version count. WP1 software DoD and WP2 prerequisites remain
 open. Physical F01, target allocator, six-node integration and signed F09 are
 specific later qualifications. All 15 findings, 167 trace rows, U01–U76,
 A–M and original TC-001/Phase2/Phase4 remain applicable.
+
+## 2026-12-21 source-attainable record-size refinement
+
+The earlier 831B ceiling remains the defensive decoder/field sensitivity. In
+the maintained registered-node publication path, `NodeRegistry::valid` bounds
+physical device ID to 64 bytes and logical ID to 24 bytes. A canonical physical
+`EventKey::str()` therefore has at most 138 bytes, counting the two 20-digit
+64-bit counters and length-prefix punctuation. The authenticated publication
+owner bounds Home and Hub identifiers to 64 bytes each. Current `RulesCore`
+literal reason strings are at most 36 bytes. The longest source-backed stable
+key at that reason maximum is `morning-complete:` plus the 138-byte EventKey,
+or 155 bytes. The existing codec contributes 54 fixed intent bytes, and its
+AES-GCM object frame contributes 41 bytes. A conservative maximum for this
+current source-backed kind is therefore `155+36+138+64+64+54+41 = 552B`.
+For a timer-only MissingMorningActivity, the accepted decision-key limit is
+256 bytes, the literal reason is 22 bytes and the source EventKey is empty,
+giving `256+22+64+64+54+41 = 501B`. These are source-path maxima under
+currently validated identity limits, before intent-stream index, completion,
+allocator rounding, copy workspace or other storage obligations. They are
+not measurements of a new stream, and must not be multiplied by the loose
+4x population as a final partition qualification. An extended reader must
+retain the 831B defensive ceiling for authenticated legacy or unsupported
+combinations until its exact compatibility contract is established.
