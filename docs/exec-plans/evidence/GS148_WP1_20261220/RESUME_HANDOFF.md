@@ -386,3 +386,85 @@ existing dual 4MiB OTA, 4MiB outbox, 256KiB state. Evidence in
 `daily_policy_candidate_validation/`. WP1 remains open for scalable intent
 stream, exact completion, reserve/copy accounting and full mixed-alert envelope.
 No target activation or layout change; WP2 unstarted.
+
+### 2026-12-21 owner pause — selected intent stream integration
+
+Owner requested a pause after two validated milestones were delivered:
+
+- `5bbae7c84df187155c8de1e8c730a98c6cc0d40e`: bounded standalone codec,
+  normal 1573 checks plus checkpoint, 28/28 pinned reader comparison,
+  ASan/UBSan and Engineering build PASS; GS-148 #12657 / GS-178 #12658.
+- `389a44ed687fd342060701106cb9ae8d129130c0`: v7 daily policy candidate,
+  normal 1573 checks, checkpoint/replay and policy publication cut PASS,
+  pinned pre-v7/current 40/40 checks, pre-v7 rollback availability FAIL for
+  selected v7, ASan/UBSan PASS, Engineering 2,356,848B existing 4MiB layout
+  PASS; GS-148 #12659 / GS-178 #12660. Target config remains legacy v6.
+
+The last validated implementation is `389a44ed687fd342060701106cb9ae8d129130c0`.
+Local and directly queried remote HEAD matched before pause documentation.
+Canonical branch `feature/r1-commercial-baseline`, same worktree. There were
+106 dirty entries before pause documentation: the original 96 unrelated
+entries and ten task-owned source/test paths (seven tracked, three new
+headers). Their exact bytes are pinned in
+`SELECTED_INTENT_STREAM_WORKING_SHA256_20261221.json`. No source is staged.
+No running task build remained at pause. No physical, signing, activation,
+protected-state or partition operation occurred.
+
+**Current uncommitted implementation is incomplete and NOT_RUN.** Do not
+mistake previous intermediate PASS for final source qualification. The new
+`rule_intent_record_codec.hpp` evaluates compact lossless integer/flag fields,
+exact stable-key/source reuse, reason dictionary, authenticated Home context
+and full-value fallback. `rule_intent_stream.hpp` stages AES-GCM chained
+frames in the existing RuntimeStateFiles adapter; a selected prefix carries
+bank, bytes, record count and final digest. The physical frame uses 4B length,
+1B kind, 8B ordinal, 12B nonce, 16B tag (41B), with predecessor in AAD. The
+new `rule_intent_ledger.hpp` reconstructs metadata, selected context, pending
+order and exact completion references, retains payloads on flash, and caps
+publication batches at 32. Its target metadata array uses PSRAM allocation.
+A context cap has full-value fallback; actual memory/lookup/CPU and complete
+source workload remain to be measured. The exact completion candidate uses
+40B ordinal+canonical payload HMAC plus 41B frame, 81B future escrow.
+RuntimeStateStore candidate wraps reducer plaintext with authenticated stream
+selection in the existing atomic application.head, retains legacy unwrapped
+checkpoint behavior, and stages/reads semantic intent batches and exact
+completion. LifecycleCapacity adds candidate intent-copy, future-completion
+and independent protected remaining accounting. Protected classification is
+candidate Concern/Expected, to reconcile with actual commercial class and
+joint capacity qualification. No stream compaction is implemented yet.
+
+Intermediate normal host checkpoint/stream-root cut tests PASS before
+semantic ledger integration. The two standalone compact/frame probes passed
+in their recorded intermediate scope. See `selected_stream_intermediate_validation/PROBE_RESULTS.md`
+for measured exact round trips and per-kind plaintext costs, logs and probe
+sources. Current final source has not been compiled: `HubRuntime.hpp` and
+`HubCheckpointCodec` declarations/preview calls have been extended but
+`HubRuntime.cpp` has not yet been updated for the additional `intent_workspace`
+argument or the new enable/pending/completion/checkpoint integration. This is
+an ordinary recoverable implementation task, not a verified product blocker.
+No current sanitizer/Engineering/reader PASS is claimed for the stream.
+
+**Exact next executable action:** verify all ten SHA-256 hashes, actual
+branch/HEAD/status. Finish `HubRuntime.cpp` integration: update
+`append_rule_decisions` definition; use selected stream lookup with exact
+payload/authority conflict checks; preserve legacy32 fallback and bounded
+staged additions. Pass preview intent workspace to the existing combined
+identity/body admission preflight before identity preparation. In
+`checkpoint_state` select the staged intents atomically with encoded reducer,
+clear temporary additions only after successful selection, and preserve
+existing recovery fault behavior. Implement the explicit host candidate
+`enable_rule_intent_stream` migration of existing legacy pending intents,
+stream-backed bounded `pending_hub_rule_decisions`, exact receipt selection
+in `acknowledge_hub_rule_decision`, and recovery validation that selected
+stream and legacy embedded pending representation never conflict. Preserve
+legacy target writer and existing reader eligibility restrictions. Correct
+compile/test failures, validate selected wrapper and ledger including torn
+and before/after publication, wrong/stale/duplicate completion, exact
+source/timer ledger, >32 pending, independent important reserve, full copy
+reclamation/compaction, recovery and repeated fill/drain/refill. Add actual
+pinned pre-stream/candidate reader comparison; fail-closed old reader is
+rollback availability FAIL. Rerun affected sanitizer/build after source
+stabilizes. Finish conservative mixed-alert NORMAL/HIGH/compound capacity,
+carry-in, source-attainable sizing, remaining schedule/episode and target
+integration dependencies, and actual performance measurement before layout
+selection and WP1 software DoD. WP2 remains unstarted. Future AI/APK/config
+framework features remain deferred under existing owners.

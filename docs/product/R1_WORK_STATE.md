@@ -15427,3 +15427,16 @@ fails closed on v7; rollback eligibility remains unqualified. Current target
 writer remains v6 until applicable integration and reader prerequisites pass.
 See GS148_WP1_20261220/RESUME_HANDOFF.md. WP1 extended intent storage and
 capacity remain open; WP2 unstarted.
+
+### 2026-12-21 — owner pause during GS-148/178 selected stream integration
+
+Validated implementation HEAD `389a44e` (candidate daily policy v7, 40/40
+pinned reader checks, prior v7 rollback unavailable, ASan/UBSan and Engineering
+build PASS). Ten task-owned intent-stream source/test files are uncommitted
+and pinned in `SELECTED_INTENT_STREAM_WORKING_SHA256_20261221.json`. Intermediate
+compact record/frame and atomic selected-prefix checkpoint probes passed;
+current semantic ledger and HubRuntime interface changes remain incomplete
+and NOT_RUN. Exact remaining source integration and validation steps are in
+GS148_WP1_20261220/RESUME_HANDOFF.md. Original 96 unrelated entries preserved.
+WP1 remains incomplete, GS-148/178 In Progress, WP2 unstarted. Existing target
+legacy writer and physical/signed qualification boundaries apply.

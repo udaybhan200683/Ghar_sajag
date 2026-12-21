@@ -1,0 +1,17 @@
+{
+  "branch": "feature/r1-commercial-baseline",
+  "files": {
+    "code/firmware/hub/runtime/hub_checkpoint_codec.cpp": "31783cef8b29f1a992aa4ca2df4344d30f5731f46aa4ed4c988b5e8ed700b917",
+    "code/firmware/hub/runtime/hub_checkpoint_codec.hpp": "479a189851027f8938550428b27283a72ce5abb87c94521cea54ac4c1cb6ea41",
+    "code/firmware/hub/runtime/hub_runtime.hpp": "3bc37b5d39448556ac45b41c1316c479a2cb4b4618c4403744e8aee5b4239b6b",
+    "code/firmware/hub/storage/lifecycle_capacity.hpp": "22ae49fd7ed637c2cf3815ee3b67a9437c2d1ef12d58498bcb35755555d6bf34",
+    "code/firmware/hub/storage/rule_intent_ledger.hpp": "bc7df40d54763109f8588bbd3034de55aea89d67bd0e97fbd83fe4b44c10ad8b",
+    "code/firmware/hub/storage/rule_intent_record_codec.hpp": "335d6d026ad632af8c7b7744b3747e515515ab4b7aeaf72e30984c2ae94616b6",
+    "code/firmware/hub/storage/rule_intent_stream.hpp": "4ef34c2d597994e0a852cf358d648424050dc63c90bbfb3ab3255abe7e2c42f2",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "db3aa7ba0e0ec0c93285514afeb4acde9d0d2c5e0854f5c4ff137bcc55e9140c",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "d74190bcb7905b5d8caf64bb40bcbf19b345bc2df270b80c05ef7b2c33beb548",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "cb6dbd886ea044dad5ab1d2d34a420abbc7c7fbccde9720880e94d6ebf18d2e9"
+  },
+  "implementation_head": "389a44ed687fd342060701106cb9ae8d129130c0",
+  "source_status": "UNCOMMITTED_PARTIAL_OWNER_PAUSE_NOT_VALIDATED"
+}
