@@ -146,7 +146,8 @@ public:
     // Later same-day policy retries preserve the selected configuration.
     bool start_daily_morning_window(const RoutineConfig& config, HomeMode mode,
                                     const CloudAuthorityBinding& authority,
-                                    std::uint64_t local_day);
+                                    std::uint64_t local_day,
+                                    EpochSeconds trusted_utc = 0);
     bool radio_callback(const DomainEvent& event);
     // Physical transport adapters validate/decode NodeMessage then enter the same generic event path.
     bool radio_message_callback(const NodeMessage& message, EpochSeconds hub_received_at);
@@ -199,6 +200,11 @@ public:
                                  const CloudAuthorityBinding& authority,
                                  std::uint32_t version,
                                  const std::string& timezone);
+    // Candidate checkpoint policy path. The trusted-time owner supplies UTC.
+    // Production configuration remains on the
+    // legacy path until the extended checkpoint reader is qualified.
+    bool apply_daily_home_policy(const HomeConfig&, const CloudAuthorityBinding&,
+                                 EpochSeconds trusted_utc);
     bool has_home_activity_configuration(const CloudAuthorityBinding& authority) const;
     bool home_activity_configuration_matches(const ActivityRuleConfig& config,
         HomeMode mode, const CloudAuthorityBinding& authority,
@@ -315,6 +321,11 @@ private:
     std::uint32_t activity_config_version_{0};
     std::string activity_timezone_;
     std::optional<CloudAuthorityBinding> activity_authority_binding_;
+    std::optional<RoutineConfig> applied_morning_schedule_;
+    std::uint64_t policy_day_floor_{0};
+    std::uint64_t policy_reset_day_{0};
+    EpochSeconds policy_reset_next_utc_{0};
+    EpochSeconds morning_next_utc_{0};
     std::map<std::string, NodePowerTelemetry> power_telemetry_;
     std::map<std::string, AuthenticatedNodeHealth> node_health_;
     std::map<std::string, std::uint64_t> last_authenticated_contact_ms_;

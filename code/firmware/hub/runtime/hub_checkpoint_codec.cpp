@@ -82,6 +82,27 @@ bool valid_stream_intent(const HubRuleDecisionIntent& intent) {
         intent.origin_hub_device_id.size() <= HubCheckpointCodec::maximum_intent_authority_bytes &&
         valid_intent(intent);
 }
+void policy_fields(Codec& c, RoutineConfig& schedule, std::uint64_t& day,
+                   std::uint64_t& reset_day, EpochSeconds& reset_next,
+                   EpochSeconds& morning_next) {
+    c.scalar(schedule.enabled);
+    c.scalar(schedule.start_at);
+    c.scalar(schedule.end_at);
+    c.scalar(schedule.grace_end_at);
+    c.strings(schedule.qualifying_locations, 64);
+    c.scalar(day);
+    c.scalar(reset_day);
+    c.scalar(reset_next);
+    c.scalar(morning_next);
+    if (!day || !reset_day || reset_day > day || schedule.start_at < 0 ||
+        reset_next <= 0 || morning_next < 0 ||
+        schedule.end_at < 0 || schedule.end_at >= 86400 ||
+        schedule.grace_end_at < 0 || schedule.grace_end_at > 172800 ||
+        (schedule.enabled && (schedule.end_at <= schedule.start_at ||
+                              schedule.grace_end_at < schedule.end_at))) c.ok = false;
+    for (const auto& location : schedule.qualifying_locations)
+        if (location.empty() || location.size() > 64) c.ok = false;
+}
 }
 bool HubCheckpointCodec::encode_intent(const HubRuleDecisionIntent& intent,
                                       security::Bytes& bytes) {
@@ -119,6 +140,11 @@ bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& ev
     preview->activity_config_version_ = r.activity_config_version_;
     preview->activity_timezone_ = r.activity_timezone_;
     preview->activity_authority_binding_ = r.activity_authority_binding_;
+    preview->applied_morning_schedule_ = r.applied_morning_schedule_;
+    preview->policy_day_floor_ = r.policy_day_floor_;
+    preview->policy_reset_day_ = r.policy_reset_day_;
+    preview->policy_reset_next_utc_ = r.policy_reset_next_utc_;
+    preview->morning_next_utc_ = r.morning_next_utc_;
     preview->power_telemetry_ = r.power_telemetry_;
     preview->pending_rule_decisions_ = r.pending_rule_decisions_;
     const auto signals = preview->apply_committed_event(event, minute);
@@ -149,6 +175,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         version = 4;
     else if (extended_rule_state)
         version = 3;
+    if (r.applied_morning_schedule_) version = 7;
     c.scalar(version);
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
@@ -284,12 +311,20 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         c.scalar(r.activity_timezone_);
         if (r.activity_timezone_.empty() || r.activity_timezone_.size() > 64) c.ok = false;
     }
+    if (version == 7) {
+        if (!r.activity_authority_binding_ || !r.activity_config_version_ ||
+            r.activity_authority_binding_->home_id.size() > 64 ||
+            r.activity_authority_binding_->hub_device_id.size() > 64 ||
+            (r.activity_timezone_ != "Etc/UTC" && r.activity_timezone_ != "Asia/Kolkata")) return false;
+        policy_fields(c, *r.applied_morning_schedule_, r.policy_day_floor_, r.policy_reset_day_,
+                      r.policy_reset_next_utc_, r.morning_next_utc_);
+    }
     return c.ok && bytes.size()<=64U*1024U;
 }
 bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& input) {
     if(input.size()>64U*1024U)return false;
     security::Bytes bytes=input; HubRuntime r(0,0); Codec c{bytes,true};
-    std::uint32_t version=0; c.scalar(version); if(version<1 || version>6)c.ok=false;
+    std::uint32_t version=0; c.scalar(version); if(version<1 || version>7)c.ok=false;
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
     c.scalar(r.routine_.config_.grace_end_at);
@@ -458,6 +493,15 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
                 })) c.ok = false;
     }
     r.activity_rules_configured_ = version >= 2;
+    if (version == 7) {
+        if (!r.activity_authority_binding_ || !r.activity_config_version_ ||
+            r.activity_authority_binding_->home_id.size() > 64 ||
+            r.activity_authority_binding_->hub_device_id.size() > 64 ||
+            (r.activity_timezone_ != "Etc/UTC" && r.activity_timezone_ != "Asia/Kolkata")) return false;
+        r.applied_morning_schedule_.emplace();
+        policy_fields(c, *r.applied_morning_schedule_, r.policy_day_floor_, r.policy_reset_day_,
+                      r.policy_reset_next_utc_, r.morning_next_utc_);
+    }
     if(!c.ok || c.at!=bytes.size() || r.routine_.config_.window_id!=r.routine_.state_.window_id ||
        static_cast<unsigned>(r.routine_.state_.mode)>static_cast<unsigned>(HomeMode::Privacy)||
        static_cast<unsigned>(r.routine_.state_.coverage)>static_cast<unsigned>(CoverageState::Fault)||
@@ -468,6 +512,11 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
     target.activity_config_version_=r.activity_config_version_;
     target.activity_timezone_=std::move(r.activity_timezone_);
     target.activity_authority_binding_=std::move(r.activity_authority_binding_);
+    target.applied_morning_schedule_=std::move(r.applied_morning_schedule_);
+    target.policy_day_floor_=r.policy_day_floor_;
+    target.policy_reset_day_=r.policy_reset_day_;
+    target.policy_reset_next_utc_=r.policy_reset_next_utc_;
+    target.morning_next_utc_=r.morning_next_utc_;
     target.power_telemetry_=std::move(r.power_telemetry_);
     target.pending_rule_decisions_=std::move(r.pending_rule_decisions_);
     // Hub boot ticks cannot refresh a Node lease from the previous boot.

@@ -432,6 +432,24 @@ gs::hub::durable::ReportSnapshotReference select_next_report(FirstFixture& f) {
 }
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
+#ifndef GS148_POLICY_V7_UNSUPPORTED
+    if (name == "policy-v7") {
+        require(f.boot(), "policy-v7 writer boot");
+        require(f.send(make_message(1))->ack == gs::AckClass::Durable,
+                "policy-v7 retains original source event");
+        gs::HomeConfig policy;
+        policy.version = 1;
+        policy.home_id = "home";
+        policy.timezone = "Etc/UTC";
+        policy.morning.start_at = 3600;
+        policy.morning.end_at = 7200;
+        policy.morning.grace_end_at = 7500;
+        require(f.runtime->apply_daily_home_policy(policy, {"home", "hub", 1},
+                    20000LL * 86400 + 3600), "policy-v7 selected application checkpoint");
+        snapshot(f, path, false);
+        return;
+    }
+#endif
     if (name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
         using namespace gs::hub::storage;
         DurableEventOutbox writer(f.files,f.crypto,f.key);
@@ -601,6 +619,20 @@ int main(int argc,char** argv) {
 #endif
             return f.boot(false);
         };
+        if (name == "policy-v7") {
+            const auto before = f.files.state.files.at("application.head");
+            const bool first = boot();
+            const bool second = boot();
+            require(first == second && f.files.state.files.at("application.head") == before,
+                    "policy-v7 repeated reader preserves selected checkpoint");
+            if (second) require(f.runtime->applied_home_configuration_version() == 1 &&
+                f.outbox->record_count() == 1 && f.state->identities() == 1,
+                "policy-v7 exact selected policy and source inventory");
+            std::cout << "GS148 READER " << name << " " << (second ? "READY" : "FAIL_CLOSED")
+                      << " public=" << (second ? 1 : 0) << " identities=" << (second ? 1 : 0)
+                      << " boots=2\n";
+            return second ? 0 : 2;
+        }
         if(name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
             using namespace gs::hub::storage;
             bool ready=false;

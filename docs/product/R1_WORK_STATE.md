@@ -15417,3 +15417,13 @@ Engineering build PASS. Image 2,355,568B; original partition layout. Legacy
 v2–v6 writer remains selected. WP1 shared reset accounting, scalable intent
 stream and complete mixed-alert capacity/reader qualification remain open.
 See GS148_WP1_20261220/RESUME_HANDOFF.md. WP2 unstarted.
+
+### 2026-12-21 — GS-148/178 selected daily policy candidate
+
+Host candidate checkpoint v7 selects applied morning schedule and shared reset
+accounting with trusted UTC boundaries. Normal, ASan/UBSan, pinned-reader
+40/40 and Engineering build/partition PASS (2,356,848B). The pre-v7 reference
+fails closed on v7; rollback eligibility remains unqualified. Current target
+writer remains v6 until applicable integration and reader prerequisites pass.
+See GS148_WP1_20261220/RESUME_HANDOFF.md. WP1 extended intent storage and
+capacity remain open; WP2 unstarted.

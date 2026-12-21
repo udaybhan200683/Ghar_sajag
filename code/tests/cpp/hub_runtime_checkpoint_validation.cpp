@@ -873,6 +873,107 @@ void rule_intent_field_codec_test() {
             decoded.source_event_key.empty(),
             "timer-only decision retains exact evidence within 501 framed bytes");
 }
+#ifndef GS148_POLICY_V7_UNSUPPORTED
+void daily_policy_checkpoint_test() {
+    gs::hub::HubRuntime runtime(32, 1024);
+    const gs::hub::CloudAuthorityBinding binding{"home", "hub", 1};
+    gs::HomeConfig policy;
+    policy.home_id = binding.home_id;
+    policy.version = 1;
+    policy.timezone = "Etc/UTC";
+    policy.morning.start_at = 3600;
+    policy.morning.end_at = 7200;
+    policy.morning.grace_end_at = 7500;
+    constexpr std::uint64_t day = 20000;
+    constexpr gs::EpochSeconds utc = day * 86400 + 3600;
+    require(runtime.apply_daily_home_policy(policy, binding, utc), "select daily policy");
+    auto next = policy;
+    next.version = 2;
+    ++next.activity_rules.door_open_timeout_seconds;
+    next.morning.grace_end_at += 60;
+    next.mode = gs::HomeMode::Privacy;
+    require(!runtime.apply_daily_home_policy(next, binding, utc) &&
+            runtime.applied_home_configuration_version() == 1 &&
+            runtime.routine_state().mode == gs::HomeMode::Privacy,
+            "same-day batch defers reset but applies privacy immediately");
+    gs::security::Bytes checkpoint;
+    require(gs::hub::HubCheckpointCodec::encode(runtime, checkpoint) && checkpoint[0] == 7,
+            "extended policy selects the versioned checkpoint");
+    gs::hub::HubRuntime recovered(32, 1024);
+    require(gs::hub::HubCheckpointCodec::restore(recovered, checkpoint) &&
+            !recovered.apply_daily_home_policy(next, binding, utc) &&
+            !recovered.apply_daily_home_policy(next, binding, utc - 86400),
+            "restore preserves shared reset budget and rejects rollback day");
+    require(!recovered.configure_home_activity(next.activity_rules, next.mode, binding,
+                                               next.version, next.timezone),
+            "legacy policy entry cannot bypass selected shared budget");
+    require(recovered.apply_daily_home_policy(next, binding, utc + 86400),
+            "new trusted day permits one batched revision");
+    auto non_reset = next;
+    ++non_reset.version;
+    require(recovered.apply_daily_home_policy(non_reset, binding, utc + 86400),
+            "non-reset version advances without another reset");
+    auto another = non_reset;
+    ++another.version;
+    ++another.activity_rules.daytime_inactivity_seconds;
+    require(!recovered.apply_daily_home_policy(another, binding, utc + 86400),
+            "different configurable rule shares the same reset budget");
+    auto window = next.morning;
+    const auto midnight = static_cast<gs::EpochSeconds>(day + 1) * 86400;
+    window.start_at += midnight;
+    window.end_at += midnight;
+    window.grace_end_at += midnight;
+    require(recovered.start_daily_morning_window(window, next.mode, binding, day + 1, utc + 86400),
+            "persisted schedule admits the exact daily window");
+    ++window.grace_end_at;
+    require(!recovered.start_daily_morning_window(window, next.mode, binding, day + 1, utc + 86400),
+            "changed schedule cannot rearm the selected window");
+    auto shifted = non_reset;
+    ++shifted.version;
+    shifted.timezone = "Asia/Kolkata";
+    require(recovered.apply_daily_home_policy(shifted, binding, utc + 2 * 86400),
+            "new day can select a timezone revision");
+    auto shifted_again = shifted;
+    ++shifted_again.version;
+    ++shifted_again.activity_rules.door_open_timeout_seconds;
+    const auto early_next_day = static_cast<gs::EpochSeconds>(day + 2) * 86400 + 19 * 3600;
+    require(!recovered.apply_daily_home_policy(shifted_again, binding, early_next_day),
+            "timezone advancement cannot spend another reset before original midnight");
+    require(gs::hub::HubCheckpointCodec::encode(recovered, checkpoint) &&
+            gs::hub::HubCheckpointCodec::restore(runtime, checkpoint) &&
+            !runtime.apply_daily_home_policy(shifted_again, binding, early_next_day),
+            "timezone reset boundary survives restart");
+    require(runtime.apply_daily_home_policy(shifted_again, binding, utc + 3 * 86400),
+            "natural next-day boundary permits the deferred revision");
+
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    MemorySegments segments(4U * 1024U * 1024U);
+    StateFiles files;
+    DurableEventOutbox outbox(segments, crypto, key);
+    require(outbox.recover() == OutboxRecovery::Empty, "daily policy durable fixture");
+    OutboxJournalBackend backend(outbox);
+    RuntimeStateStore store(files, crypto, key);
+    gs::hub::HubRuntime durable(32, backend);
+    durable.bind_runtime_state(store);
+    require(durable.restore_from_journal() && durable.apply_daily_home_policy(policy, binding, utc),
+            "persist selected applied policy through authenticated checkpoint owner");
+    const auto selected = files.files.at("application.head");
+    files.fail_replace = "application.head";
+    require(!durable.apply_daily_home_policy(next, binding, utc + 86400) &&
+            files.files.at("application.head") == selected,
+            "pre-publication cut retains selected applied policy bytes");
+    files.fail_replace.clear();
+    files.halted = false;
+    RuntimeStateStore reboot_store(files, crypto, key);
+    gs::hub::HubRuntime rebooted(32, backend);
+    rebooted.bind_runtime_state(reboot_store);
+    require(rebooted.restore_from_journal() && rebooted.applied_home_configuration_version() == 1 &&
+            !rebooted.apply_daily_home_policy(next, binding, utc) &&
+            rebooted.apply_daily_home_policy(next, binding, utc + 86400),
+            "recovery preserves prior reset charge and permits next-day retry");
+}
+#endif
 #endif
 void interruption_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;const auto key=storage_key();
@@ -4133,6 +4234,9 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
 #ifndef GS148_OLD_READER
         rule_decision_intent_crash_replay_test();
         rule_intent_field_codec_test();
+#ifndef GS148_POLICY_V7_UNSUPPORTED
+        daily_policy_checkpoint_test();
+#endif
         configured_activity_checkpoint_extension_test();
         configurable_morning_checkpoint_test();
         backend_completion_lifecycle_tests();

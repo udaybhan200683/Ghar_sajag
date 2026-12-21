@@ -26,11 +26,15 @@ def main():
                         help='also exercise snapshots written by the compatible reference binary')
     parser.add_argument('--transition', action='store_true',
                         help='exercise recovery-only startup and paired 819/818 snapshots')
+    parser.add_argument('--policy-v7-probe', action='store_true',
+                        help='compare selected policy v7 against its pinned pre-v7 reader')
     args=parser.parse_args()
     if args.transition and not (args.phase2_reader or args.compatible_reader):
         parser.error('--transition requires a pinned Phase 2 or compatible reader')
     if args.bidirectional and not args.compatible_reader:
         parser.error('--bidirectional requires --compatible-reader')
+    if args.policy_v7_probe and (not args.compatible_reader or args.bidirectional or args.transition):
+        parser.error('--policy-v7-probe requires --compatible-reader without transition/bidirectional')
     if args.compatible_reader:
         baseline=subprocess.check_output(['git','rev-parse','--verify','--end-of-options',
             args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
@@ -84,6 +88,8 @@ def main():
     # A compatible revision must instead exercise its corrected startup path.
     if not args.compatible_reader:
         flags.append('-DGS148_OLD_READER')
+    if args.policy_v7_probe:
+        flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
     def compile_one(name):
         obj=work/'objects'/(name+'.o');obj.parent.mkdir(parents=True,exist_ok=True)
@@ -132,6 +138,8 @@ def main():
             'legacy-819-bad-head': (False, False, 0, 0),
             'legacy-819-v5': (not args.phase2_reader, True, 819, 819),
         })
+    if args.policy_v7_probe:
+        cases['policy-v7']=(False,True,1,1)
     records=[];fixed=ROOT/'build/gs148_fixed_reader'
     native=run([str(fixed),'fd06-owner','unused','unused'])
     (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
@@ -195,7 +203,8 @@ def main():
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
         'phase2_prepublication_cut_availability':('FAIL_NON_IDEMPOTENT_REBOOT' if args.phase2_reader
                                                 else 'NOT_APPLICABLE'),
-        'old_reader_supported_availability':('PASS_HOST_COVERED_STATES' if args.compatible_reader
+        'old_reader_supported_availability':('FAIL_POLICY_V7_NOT_SUPPORTED' if args.policy_v7_probe
+                                             else 'PASS_HOST_COVERED_STATES' if args.compatible_reader
                                              else 'FAIL_V5_FORMAT_NOT_SUPPORTED' if args.phase2_reader
                                              else 'FAIL_KNOWN_FIRST_EVENT_LIMITATION'),
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}

@@ -114,3 +114,44 @@ not measurements of a new stream, and must not be multiplied by the loose
 4x population as a final partition qualification. An extended reader must
 retain the 831B defensive ceiling for authenticated legacy or unsupported
 combinations until its exact compatibility contract is established.
+
+## 2026-12-21 per-kind size sensitivities for stream format evaluation
+
+For the current standalone fixed-field codec, the frame budget is 95B
+(54B scalar/length fields plus 41B authenticated framing), plus the exact
+stable key, reason, source EventKey and two authority strings. At the existing
+registered-node 138B key and 64B per authority limit, the calculated
+conservative per-kind sizes are:
+
+| Decision | Stable key B | Reason B | Source B | Framed B |
+|---|---:|---:|---:|---:|
+| UnexpectedDoorOpen | 154 | 11 | 138 | 526 |
+| DoorLeftOpen | 153 | 17 | 138 | 531 |
+| DoorClosedAfterLongOpen | 153 | 11 | 138 | 525 |
+| DaytimeInactivity | 157 | 21 | 0 | 401 |
+| MorningRoutineCompleted | 155 | 36 | 138 | 552 |
+| UnusualNightBathroomActivity | 153 | 30 | 138 | 544 |
+| UnusualNightCommonActivity | 151 | 30 | 138 | 542 |
+| PostDoorInactivity | 41 | 35 | 0 | 299 |
+| MissingMorningActivity | 256 | 22 | 0 | 501 |
+
+The timer-only post-door timestamp uses a conservative 20-character signed
+integer bound. MissingMorning uses the legacy maximum accepted 240B window
+identifier, including legacy IDs; the new daily identity may be shorter.
+These are calculated budgets, not claims that every maximum co-occurs or
+that the complete mixed-alert capacity has been qualified. Existing host
+codec fixture measured 552B/501B framed costs for the specific field-bound
+source and timer cases. The 831B defensive ceiling remains in effect.
+
+Owner #12650–12656 selects evaluation during stream format finalization.
+Exact immutable Home/Hub/epoch context can remove repeated authority strings
+only if independently retained and authenticated for every pending intent.
+For source-backed kinds whose stable key is prefix + identical source key,
+store the key once and reconstruct the original canonical stable key. The
+DoorClosedAfterLongOpen stable key names the prior open and its source names
+the close, so those keys cannot be collapsed. Timer-only anchor and arbitrary
+legacy fields require independently recoverable full-value fallback. Fixed
+reason literals may use a versioned dictionary if the exact original reason
+is reconstructed. Compare actual encoded/allocated bytes and processing costs
+before selecting the representation. No savings are counted in a capacity
+claim yet.

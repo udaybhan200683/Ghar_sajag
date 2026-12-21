@@ -9,6 +9,7 @@
 
 #include "hub_runtime.hpp"
 #include "hub_checkpoint_codec.hpp"
+#include "lifecycle/configuration/config_service.hpp"
 #include "gs/logging.hpp"
 
 #include <algorithm>
@@ -22,6 +23,17 @@
 
 namespace gs::hub {
 namespace {
+EpochSeconds timezone_offset(const std::string& timezone) {
+    return timezone == "Asia/Kolkata" ? 19800 : 0;
+}
+std::uint64_t local_day_at(EpochSeconds utc, const std::string& timezone) {
+    if (utc <= 0 || utc > std::numeric_limits<EpochSeconds>::max() - 172800)
+        return 0;
+    return static_cast<std::uint64_t>((utc + timezone_offset(timezone)) / 86400);
+}
+EpochSeconds next_local_midnight(std::uint64_t day, const std::string& timezone) {
+    return static_cast<EpochSeconds>(day + 1) * 86400 - timezone_offset(timezone);
+}
 bool same_morning_policy(const ActivityRuleConfig& left, const ActivityRuleConfig& right) {
     if (left.morning_sequence_enabled != right.morning_sequence_enabled ||
         left.morning_start_minute != right.morning_start_minute ||
@@ -268,6 +280,7 @@ bool HubRuntime::node_online(const std::string& node_id,
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
 // The selected routine identity and its evidence are checkpointed together.
 bool HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
+    if (applied_morning_schedule_) return false;
     GS_TRACE(gs::log::Category::Hub, "H00", "start_window.enter", "-");
     const bool applied = routine_.start_window(config, mode);
     if (journal_replayed_ && !checkpoint_state()) return false;
@@ -276,7 +289,7 @@ bool HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
 
 bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
         HomeMode mode, const CloudAuthorityBinding& authority,
-        std::uint64_t local_day) {
+        std::uint64_t local_day, EpochSeconds trusted_utc) {
     if (checkpoint_fault_ || !activity_authority_binding_ ||
         !(*activity_authority_binding_ == authority) ||
         activity_config_version_ == 0 || activity_timezone_.empty() ||
@@ -315,6 +328,33 @@ bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
     // maximum is 256 bytes; reject oversized authority fields before state
     // mutation or checkpoint publication.
     if (candidate.window_id.size() > 240U) return false;
+    if (applied_morning_schedule_) {
+        const auto& schedule = *applied_morning_schedule_;
+        if (local_day_at(trusted_utc, activity_timezone_) != local_day ||
+            local_day < policy_day_floor_ || (!same_day && trusted_utc < morning_next_utc_) || local_day >
+            static_cast<std::uint64_t>(std::numeric_limits<EpochSeconds>::max() / 86400 - 2))
+            return false;
+        const auto offset = activity_timezone_ == "Asia/Kolkata" ? 19800 : 0;
+        const auto midnight = static_cast<EpochSeconds>(local_day) * 86400 - offset;
+        if (!schedule.enabled || candidate.start_at != midnight + schedule.start_at ||
+            candidate.end_at != midnight + schedule.end_at ||
+            candidate.grace_end_at != midnight + schedule.grace_end_at ||
+            candidate.qualifying_locations != schedule.qualifying_locations || !candidate.enabled)
+            return false;
+        if (!same_day && !selected.empty()) {
+            // Resolve the prior window before selecting its successor. In
+            // particular, a full intent queue cannot discard a due concern.
+            if (trusted_utc < routine_.config().grace_end_at) return false;
+            const auto previous = deadline(trusted_utc, true, &authority);
+            if (checkpoint_fault_ || previous.reason == "rule_publication_backpressure") return false;
+        }
+        const bool applied = routine_.start_window(candidate, mode);
+        if (applied) {
+            policy_day_floor_ = local_day;
+            if (!same_day) morning_next_utc_ = next_local_midnight(local_day, activity_timezone_);
+        }
+        return (!journal_replayed_ || checkpoint_state()) && applied;
+    }
     return start_window(candidate, mode);
 }
 
@@ -1277,6 +1317,7 @@ IncidentDecision HubRuntime::deadline(EpochSeconds now, bool clock_trusted,
 }
 
 void HubRuntime::configure_activity_rules(const ActivityRuleConfig& config) {
+    if (applied_morning_schedule_) return;
     if (activity_authority_binding_) {
         activity_state_ = ActivityRuleState{};
         activity_authority_binding_.reset();
@@ -1288,6 +1329,7 @@ void HubRuntime::configure_activity_rules(const ActivityRuleConfig& config) {
     if(journal_replayed_) (void)checkpoint_state();
 }
 bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeMode mode) {
+    if (applied_morning_schedule_) return false;
     if (checkpoint_fault_ || static_cast<std::uint8_t>(mode) >
             static_cast<std::uint8_t>(HomeMode::Privacy)) return false;
     if (activity_authority_binding_) {
@@ -1305,6 +1347,7 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeM
 }
 bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeMode mode,
         const CloudAuthorityBinding& authority) {
+    if (applied_morning_schedule_) return false;
     if (checkpoint_fault_ || static_cast<std::uint8_t>(mode) >
             static_cast<std::uint8_t>(HomeMode::Privacy) || authority.home_id.empty() ||
         authority.hub_device_id.empty() || authority.ownership_epoch == 0) return false;
@@ -1324,6 +1367,7 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeM
 bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         HomeMode mode, const CloudAuthorityBinding& authority,
         std::uint32_t version) {
+    if (applied_morning_schedule_) return false;
     if (version == 0 || checkpoint_fault_ ||
         static_cast<std::uint8_t>(mode) > static_cast<std::uint8_t>(HomeMode::Privacy) ||
         authority.home_id.empty() || authority.hub_device_id.empty() ||
@@ -1347,6 +1391,7 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
 bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         HomeMode mode, const CloudAuthorityBinding& authority,
         std::uint32_t version, const std::string& timezone) {
+    if (applied_morning_schedule_) return false;
     if (version == 0 || checkpoint_fault_ || timezone.empty() || timezone.size() > 64 ||
         !std::all_of(timezone.begin(), timezone.end(), [](unsigned char ch) {
             return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
@@ -1371,6 +1416,72 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
     activity_config_version_ = version;
     activity_timezone_ = timezone;
     routine_.set_mode(mode);
+    return !journal_replayed_ || checkpoint_state();
+}
+bool HubRuntime::apply_daily_home_policy(const HomeConfig& desired,
+        const CloudAuthorityBinding& authority, EpochSeconds trusted_utc) {
+    ConfigService validator;
+    const auto& schedule = desired.morning;
+    const auto trusted_local_day = local_day_at(trusted_utc,
+        activity_timezone_.empty() ? desired.timezone : activity_timezone_);
+    if (checkpoint_fault_ || !trusted_local_day || !desired.version ||
+        desired.home_id != authority.home_id || authority.home_id.empty() ||
+        authority.home_id.size() > 64 || authority.hub_device_id.empty() ||
+        authority.hub_device_id.size() > 64 || !authority.ownership_epoch ||
+        (desired.timezone != "Etc/UTC" && desired.timezone != "Asia/Kolkata") ||
+        static_cast<unsigned>(desired.mode) > static_cast<unsigned>(HomeMode::Privacy) ||
+        !schedule.window_id.empty() || schedule.start_at < 0 ||
+        schedule.end_at < 0 || schedule.end_at >= 86400 ||
+        schedule.grace_end_at < 0 || schedule.grace_end_at > 172800 ||
+        schedule.qualifying_locations.size() > 64 ||
+        !validator.apply(desired).applied ||
+        (activity_authority_binding_ && !(*activity_authority_binding_ == authority)) ||
+        desired.version < activity_config_version_) return false;
+    for (const auto& location : schedule.qualifying_locations)
+        if (location.empty() || location.size() > 64) return false;
+    const auto same_schedule = [&] {
+        if (!applied_morning_schedule_) return false;
+        const auto& old = *applied_morning_schedule_;
+        return old.enabled == schedule.enabled && old.start_at == schedule.start_at &&
+            old.end_at == schedule.end_at && old.grace_end_at == schedule.grace_end_at &&
+            old.qualifying_locations == schedule.qualifying_locations;
+    };
+    const bool same_rules = same_activity_config(activity_config_, desired.activity_rules);
+    const bool reset = !same_rules || !same_schedule() || activity_timezone_ != desired.timezone;
+    if (trusted_local_day < policy_day_floor_) return false;
+    if (applied_morning_schedule_ && desired.version == activity_config_version_)
+        return !reset && routine_.state().mode == desired.mode;
+    if (!applied_morning_schedule_ && desired.version == activity_config_version_ &&
+        (!same_rules || activity_timezone_ != desired.timezone)) return false;
+    if (reset && applied_morning_schedule_ &&
+        (policy_reset_day_ == trusted_local_day || trusted_utc < policy_reset_next_utc_ ||
+         local_day_at(trusted_utc, desired.timezone) != trusted_local_day)) {
+        // Immediate resident controls remain effective while monitoring policy
+        // stays selected at the prior version. No acknowledgement of the new
+        // version is permitted on this path.
+        if (desired.mode == HomeMode::Privacy || desired.mode == HomeMode::Away ||
+            desired.mode == HomeMode::Paused) {
+            routine_.set_mode(desired.mode);
+            if (journal_replayed_) (void)checkpoint_state();
+        }
+        return false;
+    }
+    if (activity_rules_configured_ && !same_morning_policy(activity_config_, desired.activity_rules))
+        reset_morning_progress(activity_state_);
+    activity_authority_binding_ = authority;
+    activity_config_ = desired.activity_rules;
+    activity_rules_configured_ = true;
+    activity_config_version_ = desired.version;
+    if (reset) {
+        policy_reset_day_ = trusted_local_day;
+        policy_reset_next_utc_ = std::max(next_local_midnight(trusted_local_day,
+            activity_timezone_.empty() ? desired.timezone : activity_timezone_),
+            next_local_midnight(trusted_local_day, desired.timezone));
+    }
+    activity_timezone_ = desired.timezone;
+    applied_morning_schedule_ = schedule;
+    policy_day_floor_ = trusted_local_day;
+    routine_.set_mode(desired.mode);
     return !journal_replayed_ || checkpoint_state();
 }
 bool HubRuntime::has_home_activity_configuration(

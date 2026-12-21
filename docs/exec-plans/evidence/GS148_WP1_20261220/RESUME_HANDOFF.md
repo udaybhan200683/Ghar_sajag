@@ -356,3 +356,33 @@ whitespace. See intent_codec_bounded_validation/. WP1 remains open for applied
 schedule/shared reset accounting, extended selected intent stream, full envelope
 capacity and reader eligibility. WP2 unstarted. Owner lossless storage timing
 (#12650–12656) synchronized in architecture and decision log.
+
+### 2026-12-21 selected daily policy candidate (WP1 partial)
+
+The next host-qualified candidate adds checkpoint v7 for applied morning
+schedule, shared reset day, monotonic trusted local-day floor and UTC boundary
+for reset/window rollover. Complete authenticated Home policy batches share
+one effective reset budget; policy version, authority, schedule and reducer
+latches are selected together. Same-day additional reset-producing revisions
+defer; Privacy/Away/Paused controls remain independently effective. Version
+advancement with identical monitoring fields does not consume another reset.
+Legacy policy entry points cannot bypass a selected v7 budget. Candidate
+schedule starts verify the exact applied schedule against trusted UTC and
+selected timezone. A prior due window is evaluated before rollover; rule
+publication backpressure retains that window. Production configuration callers
+remain v6, pending the applicable reader/activation qualification and complete
+scheduler integration. Natural-episode policy timing, legacy transition and
+full schedule integration still require qualification.
+
+Normal 1573 C++ checks and checkpoint/replay PASS, including authenticated
+application-head publication cut and restart. Actual pinned pre-v7 reader
+`5bbae7c84df187155c8de1e8c730a98c6cc0d40e` comparison 40/40 checks across
+20 states. Candidate reader restores v7 with one exact source event on two
+boots; prior reader rejects v7 both times while preserving selected checkpoint
+bytes. This is a known rollback availability FAIL for the v7 format.
+ASan/UBSan checkpoint/replay and canonical Engineering build PASS. Image
+2,356,848B, SHA256 4aea4e426fbbfe533fd5fac5ca3834177c2ed95f367d03aed203a8e9b099dc3e,
+existing dual 4MiB OTA, 4MiB outbox, 256KiB state. Evidence in
+`daily_policy_candidate_validation/`. WP1 remains open for scalable intent
+stream, exact completion, reserve/copy accounting and full mixed-alert envelope.
+No target activation or layout change; WP2 unstarted.
