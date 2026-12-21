@@ -313,12 +313,28 @@ void test_hub_modules() {
     check(!routine.deadline(230, true).create, "activity suppresses missing routine incident");
 
     gs::hub::RoutineService missing;
+    missing.set_coverage(gs::CoverageState::Covered);
+    check(!missing.deadline(230, true).create &&
+          missing.deadline(230, true).reason == "window_not_selected",
+          "unselected default routine cannot publish a phantom morning concern");
     missing.start_window(config, gs::HomeMode::Home);
     missing.set_coverage(gs::CoverageState::Covered);
     check(missing.deadline(230, true).create, "covered window without evidence creates incident");
     missing.start_window(config, gs::HomeMode::Home);
     check(!missing.deadline(230, true).create && missing.state().missing_incident_created,
           "repeated identical window retains the incident latch");
+    auto revised_window = config;
+    revised_window.grace_end_at = 240;
+    check(!missing.start_window(revised_window, gs::HomeMode::Home) &&
+          !missing.deadline(240, true).create &&
+          missing.state().missing_incident_created,
+          "changed policy for selected window defers without rearming concern");
+    auto unnamed_window = revised_window;
+    unnamed_window.window_id.clear();
+    check(!missing.start_window(unnamed_window, gs::HomeMode::Home) &&
+          missing.state().window_id == config.window_id &&
+          missing.state().missing_incident_created,
+          "unnamed routine request cannot replace selected durable identity");
     check(!missing.deadline(231, true).create, "stable window creates one incident");
 
     gs::hub::RoutineService unknown;
@@ -637,6 +653,12 @@ void test_protocol_and_generic_rules() {
     check(no_activity.size() == 1 && no_activity[0].kind == gs::RuleSignalKind::DaytimeInactivity &&
           no_activity[0].duration_seconds == 3600,
           "daytime inactivity works even when no activity event has occurred since monitoring began");
+    gs::RulesCore::start_activity_monitor(no_activity_state, 4700);
+    check(no_activity_state.monitoring_started_at == 1000 &&
+          no_activity_state.inactivity_alerted &&
+          gs::RulesCore::evaluate_activity_timers(
+              no_activity_state, policy, 4800, 11 * 60, eligible).empty(),
+          "restarted monitor resumes the durable inactivity episode without rearming its concern");
 
     const gs::RuleEvaluationContext away{gs::HomeMode::Away, gs::CoverageState::Covered, true};
     gs::ActivityRuleState away_state;

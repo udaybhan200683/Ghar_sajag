@@ -15351,3 +15351,25 @@ Existing selected32 writer remains authoritative. Jira GS-148 #12624,
 GS-178 #12625, GS-117 #12626, GS-179 #12627. WP1 In Progress; WP2 not
 started. Independent host work continues; target and signed gates remain
 operation-specific. All previous evidence and owner changes preserved.
+
+### 2026-12-20 — GS-148/GS-178 finite episode source milestone (partial)
+
+The approved six-node HIGH alert-producing minimum-48h contract and shared
+Home/local-day reset budget are recorded in the dated decision log and GS-181
+architecture. New task-owned source corrections preserve a selected
+Morning-Check identity/latch on identical and changed-policy retry, reject an
+empty identity and an unselected default deadline, resume an existing daytime
+inactivity monitor anchor, and retain morning-sequence evidence across a
+timezone-only policy revision. The normal C++ suite passed 1573 checks; final
+checkpoint, sanitizer and Engineering build evidence is in
+[the WP1 finite episode record](../exec-plans/evidence/GS148_WP1_20261220/FINITE_EPISODE_SOURCE_CORRECTIONS.md).
+
+The current source still limits selected exact intents to 32 in checkpoint
+v2–v6. Durable extended intent storage, source-enforced authenticated
+Home/day identity, a persisted shared reset budget, complete capacity and
+reader qualification remain WP1. The target has no production Morning-Check
+start caller; this is a specific rule integration gap, not a zero-liability
+capacity assumption. GS-148/178 remain In Progress, GS-117 remains open,
+GS-181 Done and WP2 has not started. Prior 15 findings, 167 traceability
+rows, U01–U76, A–M, TC-001/Phase2/Phase4, F01/F09 evidence and 96 unrelated
+worktree entries remain. No physical, signing or activation operation.

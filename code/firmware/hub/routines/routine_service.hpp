@@ -3,9 +3,9 @@
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
 // Requirement links identify design responsibility, not completed acceptance coverage.
 // See docs/progress/Requirement_Traceability.csv and the v2.0 LLD for boundaries.
-// RoutineService is the stateful shell around the pure RulesCore. start_window replaces configuration and
-// resets the caller-owned routine state. It is the natural owner for future persisted window checkpoints,
-// but the current code has no autonomous timer, calendar scheduler or prompt/grace coordinator.
+// RoutineService is the stateful shell around the pure RulesCore. A distinct
+// logical window replaces state; a selected identity is resumed without
+// rearming. The runtime checkpoint persists that selection.
 
 #pragma once
 
@@ -16,9 +16,10 @@ namespace gs::hub {
 class RoutineService {
 public:
     // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
-    // Replace the active window state; production must persist the transition and define mid-window
-    // configuration policy.
-    void start_window(const RoutineConfig& config, HomeMode mode);
+    // Replace the active window state only for a distinct logical identity.
+    // Returns false when a changed policy for the selected logical window is
+    // deferred. The selected window and its evidence remain authoritative.
+    bool start_window(const RoutineConfig& config, HomeMode mode);
     // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
     // Supply observation eligibility independently from activity; current coverage does not reconstruct
     // historical gaps.

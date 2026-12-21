@@ -2366,3 +2366,20 @@ events. C3 Hub-unavailable remains 30h; connected original creation-to-installed
 APK remains strictly below 10s. This supersedes earlier “48h only” wording.
 GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
+
+## 2026-12-20 GS-148/GS-178 finite rule-liability implementation decision
+
+Owner Jira #12628–#12636 fixes the current storage sizing contract: one
+Morning-Check logical window per authenticated Home and trusted local day,
+and one shared effective reset-producing routine/activity policy revision per
+Home/local day across currently supported rules. Duplicate and non-monitoring
+revisions do not consume it; additional reset-producing requests defer with
+truthful desired/applied status. Immediate safety/mode controls and independent
+P0 behavior remain. Use the unrestricted approved six-node HIGH event-class
+mix for the alert-producing minimum-48h capacity envelope, including a rolling
+interval that touches three dates. Do not use the missing target schedule caller
+as a zero-window liability. These approved requirements do not activate future
+AI, APK settings, multiple recurring windows or a general configuration
+framework. GS-128/129/104/177/155 retain that later scope and existing gates.
+Current GS-148/178 source and validation status is tracked in the WP1 evidence;
+this dated decision does not claim software or target qualification.

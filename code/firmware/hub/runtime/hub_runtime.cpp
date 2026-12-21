@@ -266,12 +266,12 @@ bool HubRuntime::node_online(const std::string& node_id,
 }
 
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
-// Replace the active window state; production must persist the transition and define mid-window
-// configuration policy.
-void HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
+// The selected routine identity and its evidence are checkpointed together.
+bool HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
     GS_TRACE(gs::log::Category::Hub, "H00", "start_window.enter", "-");
-    routine_.start_window(config, mode);
-    if (journal_replayed_) (void)checkpoint_state();
+    const bool applied = routine_.start_window(config, mode);
+    if (journal_replayed_ && !checkpoint_state()) return false;
+    return applied;
 }
 
 bool HubRuntime::durable_admission_open() const {
@@ -1316,8 +1316,10 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         return home_activity_configuration_matches(config, mode, authority, version, timezone);
     const bool authority_changed = !activity_authority_binding_ ||
         !(*activity_authority_binding_ == authority);
+    // A timezone-only revision changes future local-time evaluation. It does
+    // not create new source evidence or rearm an already selected episode.
     if (authority_changed || (activity_rules_configured_ &&
-            (!same_morning_policy(activity_config_, config) || activity_timezone_ != timezone)))
+            !same_morning_policy(activity_config_, config)))
         reset_morning_progress(activity_state_);
     activity_authority_binding_ = authority;
     activity_config_ = config;

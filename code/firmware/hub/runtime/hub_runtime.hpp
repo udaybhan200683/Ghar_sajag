@@ -139,7 +139,7 @@ public:
     // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
     // Replace the active window state; production must persist the transition and define mid-window
     // configuration policy.
-    void start_window(const RoutineConfig& config, HomeMode mode);
+    bool start_window(const RoutineConfig& config, HomeMode mode);
     bool radio_callback(const DomainEvent& event);
     // Physical transport adapters validate/decode NodeMessage then enter the same generic event path.
     bool radio_message_callback(const NodeMessage& message, EpochSeconds hub_received_at);

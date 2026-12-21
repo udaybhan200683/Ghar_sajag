@@ -623,6 +623,14 @@ void configured_activity_checkpoint_extension_test() {
     gs::hub::HubRuntime recovered(32, backend);
     require(gs::hub::HubCheckpointCodec::restore(recovered, encoded),
             "extended configured activity checkpoint restores");
+    runtime.start_activity_monitor(1000);
+    require(gs::hub::HubCheckpointCodec::encode(runtime, encoded) &&
+            gs::hub::HubCheckpointCodec::restore(recovered, encoded) &&
+            recovered.activity_state().monitoring_started_at == 1000,
+            "monitor anchor survives the selected checkpoint");
+    recovered.start_activity_monitor(2000);
+    require(recovered.activity_state().monitoring_started_at == 1000,
+            "rebooted monitor start cannot create a fresh timer anchor");
     gs::security::Bytes reencoded;
     require(gs::hub::HubCheckpointCodec::encode(recovered, reencoded) &&
             reencoded.size() >= 4 && reencoded[0] == 3 && reencoded[1] == 0 &&
@@ -703,15 +711,32 @@ void configurable_morning_checkpoint_test() {
             versioned_recovered.applied_home_configuration_version() == 5,
             "new authenticated policy version advances monotonically");
 
-    gs::hub::HubRuntime timezone_versioned(32, backend);
+    MemorySegments timezone_segments(4U * 1024U * 1024U);
+    DurableEventOutbox timezone_outbox(timezone_segments, crypto, key);
+    require(timezone_outbox.recover() == OutboxRecovery::Empty,
+            "timezone policy fixture starts with an independent empty outbox");
+    OutboxJournalBackend timezone_backend(timezone_outbox);
+    gs::hub::HubRuntime timezone_versioned(32, timezone_backend);
     require(timezone_versioned.configure_home_activity(
                 policy, gs::HomeMode::Home, binding, 6, "Asia/Kolkata"),
             "authenticated household timezone applies with policy version");
+    timezone_versioned.authorize_node("room1", 42, false);
+    auto timezone_first = event(3);
+    timezone_first.location = "bedroom";
+    timezone_first.occurred_at = 7 * 3600;
+    timezone_first.received_at = timezone_first.occurred_at;
+    require(timezone_versioned.radio_callback(timezone_first),
+            "timezone fixture admits a fresh source event");
+    require(timezone_versioned.run_state_once(7 * 60, &binding).has_value(),
+            "timezone fixture applies the fresh source event");
+    require(timezone_versioned.activity_state().morning_seen_locations ==
+                std::vector<std::string>{"bedroom"},
+            "timezone fixture retains an active source-backed morning episode");
     gs::security::Bytes timezone_checkpoint;
     require(gs::hub::HubCheckpointCodec::encode(timezone_versioned, timezone_checkpoint) &&
             timezone_checkpoint.size() >= 4 && timezone_checkpoint[0] == 6,
             "timezone-bound household policy uses checkpoint v6");
-    gs::hub::HubRuntime timezone_recovered(32, backend);
+    gs::hub::HubRuntime timezone_recovered(32, timezone_backend);
     require(gs::hub::HubCheckpointCodec::restore(timezone_recovered, timezone_checkpoint) &&
             timezone_recovered.applied_home_configuration_version() == 6 &&
             timezone_recovered.applied_home_timezone() == "Asia/Kolkata" &&
@@ -723,8 +748,10 @@ void configurable_morning_checkpoint_test() {
             "same version cannot change its applied timezone");
     require(timezone_recovered.configure_home_activity(
                 policy, gs::HomeMode::Home, binding, 7, "Etc/UTC") &&
-            timezone_recovered.applied_home_timezone() == "Etc/UTC",
-            "new authenticated version advances timezone policy");
+            timezone_recovered.applied_home_timezone() == "Etc/UTC" &&
+            timezone_recovered.activity_state().morning_seen_locations ==
+                std::vector<std::string>{"bedroom"},
+            "timezone-only revision advances policy without rearming selected evidence");
 }
 #endif
 void interruption_tests() {
@@ -834,12 +861,19 @@ void timer_and_scale_tests() {
     RuntimeStateStore recovered(files,crypto,key);gs::hub::HubRuntime reboot(32,backend);reboot.bind_runtime_state(recovered);
     require(reboot.restore_from_journal(),"timer checkpoint restore");
     require(!reboot.deadline(130,true).create,"deadline latch prevents repeated external effect");
+    auto revised = config;
+    revised.grace_end_at = 140;
+    require(!reboot.start_window(revised, gs::HomeMode::Home) &&
+            !reboot.deadline(140, true).create &&
+            reboot.routine_state().missing_incident_created,
+            "same selected window defers revised policy after restart");
     gs::hub::CoverageTracker coverage(300);coverage.require_node("room1");coverage.observe("room1",500);
     require(coverage.current(499)==gs::CoverageState::Unknown,"backward clock no invented coverage");
     require(coverage.current(801)==gs::CoverageState::Unknown,"stale coverage no activity claim");
     // No active evidence-collecting window: test scalable storage rather than
     // silently enlarge the bounded routine checkpoint schema.
-    config.enabled=false;runtime.start_window(config,gs::HomeMode::Home);
+    config.enabled=false;config.window_id="timer-next";
+    runtime.start_window(config,gs::HomeMode::Home);
     std::uint32_t identity_at_high_records=0;
     for(std::uint64_t i=2;i<=6556;++i) {
         auto e=event(i);require(runtime.radio_callback(e),"scale queues");

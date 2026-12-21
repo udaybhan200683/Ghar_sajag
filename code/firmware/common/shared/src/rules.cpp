@@ -53,6 +53,11 @@ IncidentDecision RulesCore::evaluate_deadline(
     IncidentDecision result;
     result.stable_key = "missing-morning:" + config.window_id;
 
+    if (config.window_id.empty() || state.window_id != config.window_id) {
+        result.reason = "window_not_selected";
+        return result;
+    }
+
     if (!config.enabled || now < config.grace_end_at) {
         result.reason = "window_not_due";
         return result;
@@ -93,6 +98,9 @@ bool RulesCore::minute_in_window(std::uint16_t minute, std::uint16_t start, std:
 
 void RulesCore::start_activity_monitor(ActivityRuleState& state, EpochSeconds at) {
     GS_TRACE(gs::log::Category::Rules, "S00", "start_activity_monitor.enter", "-");
+    // Reconnect, boot and configuration retry resume the selected monitoring
+    // episode. Only a new qualifying activity event can clear its alert latch.
+    if (state.monitoring_started_at.has_value()) return;
     state.monitoring_started_at = at;
     state.last_activity_at.reset();
     state.last_activity_time_trusted = true;

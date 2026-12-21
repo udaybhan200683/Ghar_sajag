@@ -3,9 +3,9 @@
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
 // Requirement links identify design responsibility, not completed acceptance coverage.
 // See docs/progress/Requirement_Traceability.csv and the v2.0 LLD for boundaries.
-// RoutineService is the stateful shell around the pure RulesCore. start_window replaces configuration and
-// resets the caller-owned routine state. It is the natural owner for future persisted window checkpoints,
-// but the current code has no autonomous timer, calendar scheduler or prompt/grace coordinator.
+// RoutineService is the stateful shell around the pure RulesCore. A distinct
+// logical window replaces state; a selected identity is resumed without
+// rearming. The runtime checkpoint persists that selection.
 
 #include "routines/routine_service.hpp"
 #include "gs/logging.hpp"
@@ -15,22 +15,23 @@
 namespace gs::hub {
 
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
-// Replace the active window state; production must persist the transition and define mid-window
-// configuration policy.
-void RoutineService::start_window(const RoutineConfig& config, HomeMode mode) {
+// Replace the active window state only for a distinct logical identity.
+bool RoutineService::start_window(const RoutineConfig& config, HomeMode mode) {
     GS_TRACE(gs::log::Category::Rules, "H05", "start_window.enter", "-");
-    if (!config.window_id.empty() && config.window_id == config_.window_id &&
-        config.start_at == config_.start_at && config.end_at == config_.end_at &&
-        config.grace_end_at == config_.grace_end_at &&
-        config.qualifying_locations == config_.qualifying_locations &&
-        config.enabled == config_.enabled) {
+    if (config.window_id.empty()) return false;
+    if (!config.window_id.empty() && config.window_id == config_.window_id) {
         state_.mode = mode;
-        return;
+        return config.start_at == config_.start_at &&
+            config.end_at == config_.end_at &&
+            config.grace_end_at == config_.grace_end_at &&
+            config.qualifying_locations == config_.qualifying_locations &&
+            config.enabled == config_.enabled;
     }
     config_ = config;
     state_ = RoutineState{};
     state_.window_id = config.window_id;
     state_.mode = mode;
+    return true;
 }
 
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01

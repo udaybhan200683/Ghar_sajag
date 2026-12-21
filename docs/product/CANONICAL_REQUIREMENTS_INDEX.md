@@ -601,3 +601,16 @@ deferred. Core 4–5s is optimization; strict connected installed APK <10s and
 original release acceptance preserved. Candidate layouts, counts, TX windows,
 resource budgets remain design selections pending qualification. Existing
 implementation and physical evidence statuses remain authoritative.
+
+## 2026-12-20 GS-148/GS-178 storage qualification scope
+
+The minimum-48h S3 outage envelope includes rule-generated alert obligations.
+The current Morning-Check is one logical Home/local-day window; supported
+routine/activity rules share one effective reset-producing policy revision per
+Home/local day. The approved six-node HIGH class mix is not narrowed for
+capacity sizing. GS-148/178 own source enforcement, compatible durable intent
+storage and software qualification. GS-128/129/104/177/155 retain broader
+caregiver configuration, AI and recurring check-in features under their
+existing approval and acceptance contracts. See the dated decision log and
+GS-181 architecture implementation clarification; original traceability and
+TC-001/Phase 2/Phase 4 criteria remain applicable.

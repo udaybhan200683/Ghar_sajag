@@ -402,3 +402,17 @@ Firmware validation includes the diagnostic Definition of Done in
 enable bounded diagnostic coverage of critical decisions and recovery paths.
 Release validation verifies essential errors, security diagnostics and
 operational health, and measures the resource impact of enabled diagnostics.
+
+## 2026-12-20 alert-producing retention clarification
+
+The mandatory minimum 48-hour S3 WAN/backend outage requirement covers exact
+accepted original events and all associated or independent accepted rule
+intents in the supported six-node HIGH workload with approved headroom.
+A daytime sensor-only fixture cannot qualify this requirement. A bounded
+processing window cannot silently discard an accepted alert. GS-148/178 WP1
+must establish the compatible durable backlog, exact completion liabilities,
+important-intent protection and finite source-enforced daily episode/reset
+contract before software qualification. Target resource, signed rollback,
+physical six-node delivery and original TC-001/Phase 2/Phase 4 acceptance
+remain distinct release gates. Future GS-104/177/128/129 features are not
+part of this WP1 software gate.

@@ -226,3 +226,20 @@ authoritative. GS-148 #12624, GS-178 #12625, GS-117 #12626 and GS-179 #12627
 record the exact dependency. This investigation made no source, partition,
 reader-writer, physical or signing change. WP1 stays incomplete and WP2 has
 not started. Independent host and reader work remains executable.
+
+### 2026-12-20 finite episode source continuation
+
+The dated owner contract now requires one authenticated Home/local-day
+Morning-Check and one shared effective reset-producing policy revision per
+Home/local day across supported rules. Approved six-node HIGH alert-producing
+retention remains unrestricted by an invented class mix. The current WP1
+source milestone modifies `RoutineService`, `RulesCore` and `HubRuntime` to
+preserve same-identity evidence on retry, reject empty/unselected default
+windows, keep monitor-start from rearming inactivity and preserve morning
+progress on a timezone-only revision. Tests and exact status are in
+`FINITE_EPISODE_SOURCE_CORRECTIONS.md`. This does not satisfy the durable daily
+identity, shared reset budget, extended intent stream, completion escrow or
+reader matrix. Continue WP1 in the canonical worktree; WP2 has not begun.
+The target has no production Morning-Check start caller and the current
+versioned policy API has no trusted local-day input. Broader settings/AI
+features remain under GS-128/129/104/177/155.

@@ -237,3 +237,26 @@ durable acknowledgement, Home/epoch isolation and truthful unknown coverage
 remain mandatory. See [GS-181 detailed design](../architecture/GS181_C3_S3_BACKEND_ENHANCED_DESIGN_20261220.md)
 for provisional capacity and implementation decisions and qualification owners.
 Original TC-001/Phase 2/Phase 4 remain applicable.
+
+## 2026-12-20 GS-148/GS-178 storage-contract refinement
+
+For the supported six-node HIGH workload, the mandatory minimum 48-hour S3
+WAN/backend outage retention includes exact unresolved rule decisions as well
+as original events. The current morning check-in has one scheduled logical
+window per authenticated Home and trusted local day. Repeated calls, reboot,
+clock correction and policy retry preserve its selected identity, evidence and
+missing-concern latch. One effective reset-producing routine/activity policy
+revision per Home and trusted local day is shared across the supported rules.
+Duplicate and non-reset revisions do not consume that budget. Additional
+ordinary reset-producing revisions defer with truthful desired/applied status.
+Immediate Privacy, Away, Paused and resident safety controls retain their
+applicable behavior. All accepted event and decision obligations remain exact.
+These are approved product requirements; implementation qualification is
+tracked under GS-148/178.
+
+Future manual and caregiver-confirmed AI suggestions use the same authenticated
+versioned desired configuration. The backend may suggest a morning window after
+at least 10 qualifying observation days, preferably 15, subject to GS-104
+R01–R09 and caregiver review. Suggested values cannot silently change the S3
+schedule. Additional check-in modes, recurring windows, voice enhancements and
+APK settings remain with GS-104/155/177/128/129 and are outside current WP1.

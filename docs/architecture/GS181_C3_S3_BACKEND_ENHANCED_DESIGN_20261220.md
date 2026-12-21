@@ -1093,3 +1093,30 @@ routine and intent reserve remain unqualified. A finite supported schedule and
 policy-change frequency must precede capacity sizing and a compatible extended
 writer. Current 4MiB/5MiB daytime results cannot establish the mixed-alert
 48h envelope. Preserve all 167 trace rows and the minimum-48h supersession.
+
+## 2026-12-20 implementation scope clarification — GS-148/GS-178
+
+The approved six-node HIGH and compound capacity envelope includes exact
+rule-generated obligations during the mandatory minimum 48-hour S3 outage.
+The current Morning-Check contributes one logical scheduled window per
+authenticated Home and trusted local day. All supported configurable activity
+rules share one effective reset-producing policy revision per Home/local day.
+A single batched revision may affect several rules; duplicate and non-reset
+versions do not consume the budget. This finite contract is an input to WP1
+source bounds and durable intent capacity, not a restriction of alert-producing
+sensor classes. A rolling 48-hour interval can touch three local dates.
+
+WP1 implements only the minimum source-enforced identity, reset and compatible
+storage foundations needed for exact durable obligations. The existing
+versioned JSON configuration, S3 reducer, v5 event outbox and CloudSync owners
+remain. Target daily scheduling and broader desired/applied delivery require
+their owning feature integration before product acceptance. Future caregiver
+settings, AI-assisted suggestions, recurring windows, learned profiles and
+voice enhancements remain under GS-128/129/104/177/155 and their established
+approval gates; they do not become WP1 implementation prerequisites.
+
+The 2026-12-20 source corrections in
+`docs/exec-plans/evidence/GS148_WP1_20261220/FINITE_EPISODE_SOURCE_CORRECTIONS.md`
+close selected retry, default-window and monitoring-restart rearm paths. Daily
+Home identity, shared persisted reset accounting and the extended intent
+stream remain unqualified until their source and compatibility tests pass.

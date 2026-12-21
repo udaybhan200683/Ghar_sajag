@@ -305,3 +305,23 @@ last authenticated Hub contact independently from the last resident activity
 event. For a rule that differs between simulator and target, confirm which
 adapter actually invoked `RulesCore`; identical policy source does not imply
 identical runtime integration.
+
+## 2026-12-20 finite episode and policy contract
+
+The current Morning-Check has one selected logical window per authenticated
+Home and trusted local day. Its identity, configured policy version, evidence
+and missing-concern latch persist. An identical start resumes the selected
+window. A changed policy for that same selected identity defers rather than
+resetting its evidence or creating another concern. Routine and activity rules
+share one effective reset-producing revision per Home and local day. Version
+increments without monitoring-semantic changes and duplicate requests do not
+consume it. Further reset-producing revisions defer until eligible. Mode and
+required safety controls remain immediate. This contract sizes the S3 alert
+backlog within the approved six-node HIGH outage envelope.
+
+Implementation status remains partial. The present source preserves an exactly
+identical selected window on retry and defers a changed configuration for that
+identity. Authenticated daily identity, shared policy budget, production
+schedule delivery and extended durable intent storage require further GS-148/
+GS-178 work. Future learning and caregiver settings remain under GS-104/177/
+128/129 and their existing approval and acceptance contracts.
