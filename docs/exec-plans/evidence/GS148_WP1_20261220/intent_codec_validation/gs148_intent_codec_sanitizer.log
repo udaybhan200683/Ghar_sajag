@@ -1,0 +1,4 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make: *** [Makefile:75: build/obj/base/af519fcb1bd6bf77/firmware/hub/runtime/hub_runtime.o] Terminated
+make: *** [Makefile:75: build/obj/base/af519fcb1bd6bf77/firmware/hub/storage/runtime_state_store.o] Terminated
+make: *** [Makefile:75: build/obj/base/af519fcb1bd6bf77/firmware/common/security/security.o] Terminated

@@ -1,0 +1,11 @@
+{
+  "branch": "feature/r1-commercial-baseline",
+  "files": {
+    "code/firmware/hub/runtime/hub_checkpoint_codec.cpp": "1da01574be3fa1fd303e9ef6a1d15e011f518d1e8d41c8be9a519d1e340abdd4",
+    "code/firmware/hub/runtime/hub_checkpoint_codec.hpp": "706430d25ca7d66dc2672efe1618950fce2270bf53b92aabc1704c76e4fae126",
+    "code/tests/cpp/hub_first_event_reader_validation.cpp": "58cb240d510eaebdb7bc1d3e35d56fa8a814f18da7b63fc76ad7d0945d5599ff",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "b34b8e7b562eff29415544ad6d18dcf00d06b7d394de453adb3ee5f1150edbf3"
+  },
+  "local_head": "b34ac0512fe87cc4f16cb507bdd7dbf96c4cb753",
+  "source_status": "UNCOMMITTED_PARTIAL_PAUSED"
+}

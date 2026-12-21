@@ -274,3 +274,68 @@ schedule; do not infer a zero window liability. WP2 is not started. Original
 96 unrelated dirty entries are to be preserved. Verify local/direct remote
 HEAD and status before continuing; milestone commit/push verification must be
 recorded separately after delivery.
+
+### 2026-12-21 owner pause during intent-codec continuation
+
+The owner requested a pause before WP1 completion. Canonical branch remains
+`feature/r1-commercial-baseline`. Last validated implementation/evidence commit
+`b34ac0512fe87cc4f16cb507bdd7dbf96c4cb753` was pushed and directly
+verified as remote HEAD before this pause. Its daily Morning-Check identity
+milestone passed normal host, ASan/UBSan and canonical Engineering build;
+GS-148 #12646 and GS-178 #12647 record that partial result. WP1 is still
+incomplete and WP2 has not started.
+
+After `b34ac05`, four task-owned source/test paths were modified but remain
+UNCOMMITTED and not fully validated: `hub_checkpoint_codec.cpp/.hpp`,
+`hub_runtime_checkpoint_validation.cpp` and
+`hub_first_event_reader_validation.cpp`. Exact SHA-256 values are in
+[the working source manifest](INTENT_CODEC_WORKING_SOURCE_SHA256_20261221.json).
+No other source path was modified by this continuation. Current dirty count
+before the pause documentation is 102 entries, comprising the original 96
+unrelated owner entries, these four source/test files, one new intent-codec
+evidence directory and the manifest. No staged source remains.
+
+The uncommitted work extracts the exact legacy v2–v6 single-intent field
+layout into `HubCheckpointCodec::encode_intent/decode_intent` for reuse by a
+future authenticated stream. The v6 checkpoint writer still caps 32 intents;
+no extended writer, stream or persistent format was enabled. A host fixture
+builds maximum registered-node MorningRoutineCompleted and timer-only
+MissingMorningActivity records and checks 552B and 501B including a modeled
+41B AES-GCM frame. It checks exact payload/authority round trips and rejects
+trailing bytes or an invalid rule enum. The standalone codec still needs an
+explicit 790B plaintext ceiling and 64B bound on each authenticated
+Home/Hub authority field before it can safely serve a stream. Keep legacy
+v2–v6 restore behavior distinct while applying those stream-facing bounds.
+
+Validation actually completed for this uncommitted source: final normal
+`cpp-test hub-runtime-checkpoint-host-test` PASS (1,573 C++ checks and
+checkpoint/replay). The first pinned-reader comparison failed to compile
+because two current test assertions used APIs absent from the pinned old
+reader. Tests were corrected without changing production reader behavior:
+the new boolean `start_window` assertion is current-reader-only, and an exact
+819-record EventKey/payload ledger uses the common `for_each` visitor plus
+two-argument `contains`. The final comparison PASS reports 28 checks over
+14 byte states and two readers, preserving the known old-reader commercial
+rollback availability FAIL. Retained normal, failed fixture build, final
+reader report and logs are in `intent_codec_validation/`.
+
+Affected ASan/UBSan and canonical Engineering build were in progress when
+the owner paused. Both build process groups were terminated without source
+or device mutation. Their logs are retained but the qualification status is
+NOT_RUN/INTERRUPTED, not PASS or a product failure. No image-size or partition
+claim is made for this uncommitted codec revision. The prior `b34ac05`
+Engineering image remains 2,355,728B with the existing 4MiB outbox layout.
+No physical operation, flashing, signing, activation or protected-state
+mutation occurred.
+
+On resume: verify branch, local/direct remote HEAD, status and every hash in
+the manifest. Preserve all owner changes. First bound the standalone stream
+codec without changing legacy selected-reader acceptance, then rerun affected
+normal host, pinned-reader comparison, ASan/UBSan and canonical Engineering
+build; commit/push/verify this source only after those gates pass. Continue
+the approved WP1 implementation: persisted applied morning schedule and
+shared reset-day accounting, compatible authenticated intent stream selected
+atomically with the reducer, bounded processing, completion/reserve/copy
+accounting and alert-producing HIGH/compound validation. Reader eligibility
+precedes extended writer activation. WP2 starts only after applicable WP1
+software prerequisites; physical/signed qualifications remain distinct.

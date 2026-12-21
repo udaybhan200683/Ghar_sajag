@@ -15391,3 +15391,20 @@ registered-node source-backed intent, versus the retained 831B defensive
 format ceiling; this does not qualify capacity. WP1 remains incomplete, WP2
 unstarted, and the previous 4MiB/5MiB ordinary evidence and all physical,
 signed-reader and commercial gates remain unchanged.
+
+### 2026-12-21 — owner pause during GS-148/GS-178 intent-codec work
+
+The validated `b34ac05` daily identity milestone remains local/direct-remote
+HEAD. The owner paused during the next WP1 source change. Four task-owned
+codec/host-fixture files are uncommitted with exact SHA-256 values in
+[the pause manifest](../exec-plans/evidence/GS148_WP1_20261220/INTENT_CODEC_WORKING_SOURCE_SHA256_20261221.json).
+Normal C++/checkpoint host and corrected pinned-reader comparison passed;
+the latter reports 28 checks and retains the known old-reader commercial
+rollback FAIL. The new source has not completed ASan/UBSan or Engineering
+build: both were owner-interrupted and are NOT_RUN for qualification. The
+legacy32 writer remains authoritative; no extended persistent format or
+physical action was enabled. Resume from the exact [WP1 handoff](../exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md), first bounding the
+standalone stream-facing codec while preserving legacy selected-reader
+acceptance, then finishing affected tests/build and WP1 durable backlog.
+GS-148/178 remain In Progress; WP2 has not started. Original 96 owner dirty
+entries are preserved.
