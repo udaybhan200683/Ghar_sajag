@@ -503,3 +503,37 @@ carry-in, source-attainable sizing, remaining schedule/episode and target
 integration dependencies, and actual performance measurement before layout
 selection and WP1 software DoD. WP2 remains unstarted. Future AI/APK/config
 framework features remain deferred under existing owners.
+
+### 2026-12-21 — selected intent copy-on-write compaction milestone
+
+Continued from the live worktree without reverting source against the older
+ten-file manifest. Implemented verified alternate-bank compaction with
+authenticated root publication, completion tombstones retaining keyed stable
+ID and canonical payload HMAC, startup cleanup of only the unselected bank,
+automatic compact-and-retry for intent admission/completion, protected intent
+reserve coverage and ESP32-S3 LittleFS intent path registration. GSI9 marks
+the tombstone-capable selected-root contract; current code accepts GSI8
+without compacted tombstones.
+
+Validation passed: normal runtime checkpoint/replay and stream/capacity suites;
+stream and runtime checkpoint ASan/UBSan with leak detection; the pinned
+current/pre-stream comparison (20 states, two boots per reader), where the
+pre-stream reader fails closed and rollback availability remains FAIL; and
+canonical Engineering ESP-IDF 6.0.3 build. The build retained dual4MiB OTA,
+4MiB outbox and256KiB state and produced 2,373,776B image SHA-256
+`92baafd789f421d8b81f835866f9b3263b78ad627381e05ab0dabac50f8c5c9c`.
+Capacity fixture: 4MiB accepted3447/refused3448; 5MiB accepted4708/refused4709.
+Those ordinary fixtures exclude complete extended-intent liability and do not
+establish 48-hour capacity. Exact results are in
+`SELECTED_INTENT_COMPACTION_MILESTONE_20261221.md`.
+
+WP1 is still In Progress and incomplete. Production writer remains v6/32;
+full source-derived mixed-alert population/carry-in, exact commercial
+important-intent mapping, complete joint capacity/layout, concurrent lifecycle
+and repeated fill/drain validation remain. Eligible rollback compatibility,
+actual target allocation/resources and physical acceptance remain separate
+gates. No hardware access, activation, signing, repartition or protected-state
+change occurred. Next source priority: complete a finite source-derived
+mixed-alert and initial-backlog envelope, then exercise that envelope through
+selected admission/completion/recovery and quantify all simultaneous storage
+liabilities. WP2 remains unstarted.

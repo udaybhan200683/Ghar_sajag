@@ -15457,3 +15457,21 @@ Compaction, complete mixed-alert48h capacity, important-intent reserve and
 full reader/rollback qualification remain. GS-148/178 In Progress; WP2
 unstarted. Evidence:
 `GS148_WP1_20261220/SELECTED_INTENT_RUNTIME_INTEGRATION_MILESTONE_20261221.md`.
+
+### 2026-12-21 — GS-148/178 selected intent compaction candidate validated
+
+Implemented copy-on-write alternate-bank compaction, authenticated selected
+root publication, compact completed-intent tombstones for exact duplicate and
+conflict checks, automatic compact-and-retry, and ESP32-S3 LittleFS `intent.a`
+and `intent.b` support. Normal stream/runtime/capacity tests, stream and
+runtime ASan/UBSan with leak detection, pinned current/pre-stream reader
+comparison and canonical Engineering build passed. Image 2,373,776B on the
+existing dual4MiB OTA /4MiB outbox /256KiB state layout. Existing ordinary
+host fixture accepted 3,447 events at4MiB and4,708 at5MiB; these exclude the
+complete intent envelope and are not retention qualification. Pre-stream
+reader fails closed on selected stream state, leaving rollback availability
+FAIL; production v6/32 writer remains authoritative. WP1 remains incomplete
+for conservative mixed-alert/carry-in capacity, actual protected intent
+classification, complete simultaneous storage liabilities, concurrency and
+repeated fill/drain qualification. WP2 remains unstarted. Evidence:
+`docs/exec-plans/evidence/GS148_WP1_20261220/SELECTED_INTENT_COMPACTION_MILESTONE_20261221.md`.

@@ -1604,11 +1604,10 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
             continue;
         }
         if (streamed) {
-            HubRuleDecisionIntent prior; bool found=false, completed=false;
-            if (!runtime_state_->lookup_rule_intent(id,prior,found,completed)) return false;
+            bool found=false, exact=false, completed=false;
+            if (!runtime_state_->match_rule_intent(intent,found,exact,completed)) return false;
             if (found) {
-                HubRuleDecisionRequest previous{prior.decision,prior.decided_at,prior.source_event_key};
-                if (previous.json_body()!=body || !(prior.origin_binding()==intent.origin_binding())) return false;
+                if (!exact) return false;
                 continue;
             }
         }

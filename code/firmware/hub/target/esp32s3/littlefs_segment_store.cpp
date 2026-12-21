@@ -431,7 +431,8 @@ bool overlap_archive_name(const char* name) {
 bool state_path(const char* name, char* path, std::size_t capacity) {
     if(!overlap_archive_name(name) && std::strcmp(name,"identity.log")!=0 &&
        std::strcmp(name,"identity.head")!=0 && std::strcmp(name,"application.head")!=0 &&
-       std::strcmp(name,"identity.a")!=0 && std::strcmp(name,"identity.b")!=0)return false;
+       std::strcmp(name,"identity.a")!=0 && std::strcmp(name,"identity.b")!=0 &&
+       std::strcmp(name,"intent.a")!=0 && std::strcmp(name,"intent.b")!=0)return false;
     const int n=std::snprintf(path,capacity,"/gsoutbox/%s",name);
     return n>0 && static_cast<std::size_t>(n)<capacity;
 }

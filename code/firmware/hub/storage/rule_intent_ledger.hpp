@@ -25,9 +25,10 @@ public:
     RuleIntentLedger(const RuleIntentLedger&) = delete;
     RuleIntentLedger& operator=(const RuleIntentLedger&) = delete;
 
-    bool recover(const IntentStreamReference& selected) {
+    bool recover(const IntentStreamReference& selected, bool allow_compacted_tombstones = true) {
         size_=0; pending_=0; contexts_.clear(); current_context_=no_context;
         selected_={}; selected_.bank=selected.bank;
+        allow_compacted_tombstones_=allow_compacted_tombstones;
         return advance(selected);
     }
     // The root is already authenticated and selected by RuntimeStateStore.
@@ -54,8 +55,37 @@ public:
         for (std::size_t n=0;n<size_;++n) {
             const auto& entry=entries_[n];
             if (entry.digest != digest) continue;
+            if (!entry.has_payload) {
+                found=true;completed=true;return false;
+            }
             if (!read(entry,selected_,intent) || intent.decision_id()!=id) return false;
             found=true;completed=entry.completed;return true;
+        }
+        return true;
+    }
+    // Exact replay matching remains possible after compaction has replaced a
+    // completed payload with keyed identity and payload digests. The canonical
+    // payload digest includes its original authority and timestamps.
+    bool matches(const HubRuleDecisionIntent& expected, bool& found,
+                 bool& exact, bool& completed) {
+        found=false;exact=false;completed=false;
+        const auto id=expected.decision_id();
+        security::Key32 id_hash{},payload_hash{};
+        Bytes canonical;
+        if (id.empty() || !id_digest(id,id_hash) ||
+            !HubCheckpointCodec::encode_intent(expected,canonical) ||
+            !crypto_.hmac_sha256(key_,canonical,payload_hash)) return false;
+        for (std::size_t n=0;n<size_;++n) {
+            const auto& entry=entries_[n];
+            if (entry.digest!=id_hash) continue;
+            found=true;completed=entry.completed;
+            if (!crypto_.constant_time_equal(entry.payload_digest.data(),payload_hash.data(),payload_hash.size()))
+                return true;
+            if (entry.has_payload) {
+                HubRuleDecisionIntent selected;
+                if (!read(entry,selected_,selected) || selected.decision_id()!=id) return false;
+            }
+            exact=true;return true;
         }
         return true;
     }
@@ -82,10 +112,9 @@ public:
         std::set<std::string> staged_ids;
         for (const auto& intent:additions) {
             const auto first_frame=frames.size();
-            HubRuleDecisionIntent prior;
-            bool found=false,completed=false;
+            bool found=false,exact=false,completed=false;
             if (!staged_ids.insert(intent.decision_id()).second ||
-                !find(intent.decision_id(),prior,found,completed) || found) return false;
+                !matches(intent,found,exact,completed) || found) return false;
             Bytes payload;
             RuleIntentRecordCodec::Encoding encoding;
             if (intent.origin_bound() && (!context || !(context->binding==intent.origin_binding())) &&
@@ -140,14 +169,84 @@ public:
         return false;
     }
 
+    bool compacted_size(std::uint64_t& bytes) {
+        bytes=0;
+        std::optional<security::Key32> active_context;
+        for(std::size_t n=0;n<size_;++n) {
+            const auto& entry=entries_[n];
+            std::uint64_t add=0;
+            if(entry.completed) {
+                add=RuleIntentStream::frame_overhead+64U;
+            } else {
+                IntentStreamKind kind{};Bytes payload;IntentStreamReference after;
+                if(!entry.has_payload || !stream_.read_next(entry.before,selected_,kind,payload,after) ||
+                   (kind!=IntentStreamKind::Full && kind!=IntentStreamKind::Compact)) return false;
+                if(kind==IntentStreamKind::Compact) {
+                    if(entry.context==no_context || entry.context>=contexts_.size()) return false;
+                    const auto& context=contexts_[entry.context];
+                    if(!active_context || *active_context!=context.digest) {
+                        Bytes context_bytes;
+                        if(!RuleIntentRecordCodec::encode_context(context,context_bytes)) return false;
+                        add+=RuleIntentStream::frame_overhead+context_bytes.size();
+                        active_context=context.digest;
+                    }
+                }
+                add+=RuleIntentStream::frame_overhead+payload.size();
+            }
+            if(bytes>UINT32_MAX-add)return false;
+            bytes+=add;
+        }
+        return true;
+    }
+
+    bool compact_to(std::uint8_t target_bank, std::uint32_t maximum_bytes,
+                    IntentStreamReference& compacted) {
+        if(target_bank>1 || target_bank==selected_.bank ||
+           !stream_.begin_compaction(selected_,target_bank)) return false;
+        IntentStreamReference candidate;candidate.bank=target_bank;
+        std::optional<security::Key32> active_context;
+        for(std::size_t n=0;n<size_;++n) {
+            const auto& entry=entries_[n];
+            IntentStreamFrame frame{IntentStreamKind::Completed,{}};
+            if(entry.completed) {
+                if(!entry.has_payload && !std::any_of(entry.payload_digest.begin(),entry.payload_digest.end(),
+                                                       [](auto value){return value!=0;})) return false;
+                frame.plaintext.insert(frame.plaintext.end(),entry.digest.begin(),entry.digest.end());
+                frame.plaintext.insert(frame.plaintext.end(),entry.payload_digest.begin(),entry.payload_digest.end());
+            } else {
+                IntentStreamKind kind{};IntentStreamReference after;
+                if(!entry.has_payload || !stream_.read_next(entry.before,selected_,kind,frame.plaintext,after) ||
+                   (kind!=IntentStreamKind::Full && kind!=IntentStreamKind::Compact)) return false;
+                frame.kind=kind;
+                if(kind==IntentStreamKind::Compact) {
+                    if(entry.context==no_context || entry.context>=contexts_.size()) return false;
+                    const auto& context=contexts_[entry.context];
+                    if(!active_context || *active_context!=context.digest) {
+                        Bytes encoded;
+                        if(!RuleIntentRecordCodec::encode_context(context,encoded)) return false;
+                        IntentStreamReference next;
+                        if(!stream_.stage(candidate,IntentStreamKind::Context,encoded,maximum_bytes,next)) return false;
+                        candidate=next;active_context=context.digest;
+                    }
+                }
+            }
+            IntentStreamReference next;
+            if(!stream_.stage(candidate,frame.kind,frame.plaintext,maximum_bytes,next)) return false;
+            candidate=next;
+        }
+        compacted=candidate;return true;
+    }
+
 private:
     using Bytes=security::Bytes;
     static constexpr std::uint32_t no_context=UINT32_MAX;
     struct Entry {
         IntentStreamReference before;
         security::Key32 digest{};
+        security::Key32 payload_digest{};
         std::uint32_t context{no_context};
         bool completed{false};
+        bool has_payload{true};
     };
     static void* allocate(std::size_t bytes) {
 #ifdef ESP_PLATFORM
@@ -203,6 +302,17 @@ private:
             contexts_.push_back(std::move(context));return true;
         }
         if (kind==IntentStreamKind::Completed) {
+            if(payload.size()==64 && allow_compacted_tombstones_) {
+                Entry entry;
+                std::copy_n(payload.begin(),32,entry.digest.begin());
+                std::copy_n(payload.begin()+32,32,entry.payload_digest.begin());
+                entry.completed=true;entry.has_payload=false;
+                if(!std::any_of(entry.digest.begin(),entry.digest.end(),[](auto value){return value!=0;}) ||
+                   !std::any_of(entry.payload_digest.begin(),entry.payload_digest.end(),[](auto value){return value!=0;}) ||
+                   !reserve(size_+1)) return false;
+                for(std::size_t n=0;n<size_;++n) if(entries_[n].digest==entry.digest) return false;
+                entries_[size_++]=entry;return true;
+            }
             if(payload.size()!=40) return false;
             std::uint64_t original=0;
             for(unsigned i=0;i<8;++i) original|=static_cast<std::uint64_t>(payload[i])<<(8U*i);
@@ -213,7 +323,7 @@ private:
                 if(entry.completed || !read(entry,selected,intent) ||
                    !HubCheckpointCodec::encode_intent(intent,exact) || !crypto_.hmac_sha256(key_,exact,digest) ||
                    !crypto_.constant_time_equal(digest.data(),payload.data()+8,digest.size())) return false;
-                entry.completed=true;--pending_;return true;
+                entry.payload_digest=digest;entry.completed=true;--pending_;return true;
             }
             return false;
         }
@@ -223,7 +333,10 @@ private:
         if(!RuleIntentRecordCodec::decode(kind==IntentStreamKind::Full?
             RuleIntentRecordCodec::Encoding::Full:RuleIntentRecordCodec::Encoding::Compact,payload,context,intent)) return false;
         Entry entry;entry.before=before;entry.context=kind==IntentStreamKind::Compact?current_context_:no_context;
-        if(!id_digest(intent.decision_id(),entry.digest) || !reserve(size_+1)) return false;
+        Bytes canonical;
+        if(!id_digest(intent.decision_id(),entry.digest) ||
+           !HubCheckpointCodec::encode_intent(intent,canonical) ||
+           !crypto_.hmac_sha256(key_,canonical,entry.payload_digest) || !reserve(size_+1)) return false;
         for(std::size_t n=0;n<size_;++n) if(entries_[n].digest==entry.digest) return false;
         entries_[size_++]=entry;++pending_;return true;
     }
@@ -235,6 +348,7 @@ private:
     std::uint32_t current_context_{no_context};
     Entry* entries_{nullptr};
     std::size_t size_{0},capacity_{0},pending_{0};
+    bool allow_compacted_tombstones_{true};
 };
 
 } // namespace gs::hub::storage

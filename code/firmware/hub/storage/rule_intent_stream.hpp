@@ -148,6 +148,24 @@ public:
         return discard_unselected_tail(selected);
     }
 
+    // Begin a copy-on-write replacement only in the bank which is not named
+    // by the authenticated selected root. The caller must keep the current
+    // selected bank intact until the replacement root has been published.
+    bool begin_compaction(const Reference& selected, std::uint8_t target_bank) {
+        if (!valid_ || !valid_reference(selected) || target_bank > 1 ||
+            target_bank == selected.bank || !scan(selected)) return false;
+        return files_.state_truncate(file(target_bank), 0);
+    }
+
+    // Once the selected root and its complete frame chain have been verified,
+    // the other bank is no longer authoritative and can be reclaimed. If
+    // publication was interrupted, recovery still names the old bank and this
+    // method removes only the incomplete candidate.
+    bool remove_unselected_bank(const Reference& selected) {
+        return valid_ && valid_reference(selected) && scan(selected) &&
+            files_.state_remove(file(static_cast<std::uint8_t>(1U-selected.bank)));
+    }
+
 private:
     static const char* file(std::uint8_t bank) { return bank == 0 ? "intent.a" : "intent.b"; }
     static bool valid_kind(Kind kind) {

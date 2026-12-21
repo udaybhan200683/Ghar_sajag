@@ -156,7 +156,7 @@ private:
     std::string path_for(const char* name) const {
         const std::string leaf=name?name:"";
         if(leaf!="identity.log" && leaf!="identity.head" && leaf!="application.head" &&
-           leaf!="identity.a" && leaf!="identity.b")return {};
+           leaf!="identity.a" && leaf!="identity.b" && leaf!="intent.a" && leaf!="intent.b")return {};
         return directory_+"/"+leaf;
     }
     std::uint64_t file_bytes() const {
@@ -1058,13 +1058,151 @@ void selected_intent_stream_checkpoint_test() {
             !second.complete_rule_intent(reducer,0,receipt) &&
             second.pending_rule_intents(32,pending) && pending.size()==1 && pending[0].decision_id()==next_intent.decision_id(),
             "exact completion releases only the matching selected obligation");
+    const auto before_compaction=second.selected_intent_reference();
+    require(before_compaction && second.compact_rule_intent_stream(),
+            "copy-on-write compaction selects a verified compacted bank");
+    const auto compacted=second.selected_intent_reference();
+    bool found_completed=false,exact_completed=false,completed=true;
+    require(compacted && compacted->bank!=before_compaction->bank && compacted->bytes<before_compaction->bytes &&
+            second.pending_rule_intents(32,pending) && pending.size()==1 &&
+            pending.front().decision_id()==next_intent.decision_id() &&
+            second.match_rule_intent(intent,found_completed,exact_completed,completed) &&
+            found_completed && exact_completed && completed &&
+            !second.complete_rule_intent(reducer,0,receipt),
+            "compaction preserves pending order and exact completed duplicate fence");
+    auto conflict=intent;conflict.decision.reason="conflicting-replay";
+    bool conflict_found=false,conflict_exact=true,conflict_completed=false;
+    require(second.match_rule_intent(conflict,conflict_found,conflict_exact,conflict_completed) &&
+            conflict_found && !conflict_exact && conflict_completed,
+            "completed compact tombstone rejects same-ID conflicting payload");
+    const auto compact_file=compacted->bank==0?"intent.a":"intent.b";
+    const auto obsolete_file=compacted->bank==0?"intent.b":"intent.a";
+    require(files.files.count(compact_file)!=0 && files.files.count(obsolete_file)==0,
+            "selected compaction reclaims only the obsolete alternate bank");
+    RuntimeStateStore compact_reboot(files,crypto,key);
+    require(compact_reboot.recover(0) && compact_reboot.pending_rule_intents(32,pending) &&
+            pending.size()==1 && pending.front().decision_id()==next_intent.decision_id() &&
+            compact_reboot.match_rule_intent(intent,found_completed,exact_completed,completed) &&
+            found_completed && exact_completed && completed,
+            "compacted pending and completion ledger survive restart");
     const auto stable=files.files.at("application.head");
-    require(second.save_checkpoint(reducer,0) && files.files.at("application.head")==stable,
+    require(compact_reboot.save_checkpoint(reducer,0) && files.files.at("application.head")==stable,
             "ordinary checkpoint retry preserves selected intent reference and bytes");
-    files.files.at("intent.a").back()^=1;
+    const auto before_preselection_cut=compact_reboot.selected_intent_reference();
+    files.fail_replace="application.head";
+    require(!compact_reboot.compact_rule_intent_stream() &&
+            files.files.at("application.head")==stable,
+            "compaction cut before root publication retains old selected authority");
+    files.fail_replace.clear();files.halted=false;
+    RuntimeStateStore preselection_reboot(files,crypto,key);
+    require(preselection_reboot.recover(0) &&
+            preselection_reboot.selected_intent_reference()==before_preselection_cut &&
+            preselection_reboot.pending_rule_intents(32,pending) && pending.size()==1 &&
+            pending.front().decision_id()==next_intent.decision_id(),
+            "recovery discards unselected compacted bank and preserves old obligations");
+    const gs::hub::HubRuleDecisionReceipt next_receipt{next_intent.decision_id(),binding.home_id,
+        binding.hub_device_id,binding.ownership_epoch};
+    require(preselection_reboot.complete_rule_intent(reducer,0,next_receipt),
+            "second exact completion establishes a fresh reclaimable frame");
+    const auto before_postselection_root=files.files.at("application.head");
+    files.persist_then_fail="application.head";
+    require(!preselection_reboot.compact_rule_intent_stream() &&
+            files.files.at("application.head")!=before_postselection_root,
+            "post-publication compaction interruption leaves new root durable");
+    files.persist_then_fail.clear();files.halted=false;
+    RuntimeStateStore postselection_reboot(files,crypto,key);
+    require(postselection_reboot.recover(0) &&
+            postselection_reboot.pending_rule_intents(32,pending) && pending.empty() &&
+            postselection_reboot.match_rule_intent(intent,found_completed,exact_completed,completed) &&
+            found_completed && exact_completed && completed &&
+            postselection_reboot.match_rule_intent(next_intent,found_completed,exact_completed,completed) &&
+            found_completed && exact_completed && completed,
+            "recovery after compacted root publication preserves exact ledger");
+    const auto compact_ref=postselection_reboot.selected_intent_reference();
+    const auto selected_file=compact_ref->bank==0?"intent.a":"intent.b";
+    files.files.at(selected_file).back()^=1;
+    const auto selected_after_cut=files.files.at("application.head");
     RuntimeStateStore corrupt(files,crypto,key);
-    require(!corrupt.recover(0) && files.files.at("application.head")==stable,
+    require(!corrupt.recover(0) && files.files.at("application.head")==selected_after_cut,
             "selected intent authentication failure preserves checkpoint");
+
+    StateFiles limited_files;
+    RuntimeStateStore limited(limited_files,crypto,key);
+    gs::hub::HubRuntime limited_runtime(32,1024);
+    Bytes limited_reducer;
+    require(limited.recover(0) && gs::hub::HubCheckpointCodec::encode(limited_runtime,limited_reducer) &&
+            limited.save_checkpoint(limited_reducer,0),"limited stream capacity fixture");
+    const gs::hub::CloudAuthorityBinding limited_binding{"home","hub",1};
+    const auto make_intent=[&](unsigned sequence) {
+        gs::hub::HubRuleDecisionIntent value;
+        value.source_event_key="timer-anchor-"+std::to_string(sequence);
+        value.decision={gs::RuleSignalKind::DoorLeftOpen,gs::RuleTone::Expected,
+            "door-left-open:"+value.source_event_key,"door_open_timeout",300,true,false};
+        value.decided_at=1700000000+sequence;
+        value.origin_home_id=limited_binding.home_id;
+        value.origin_hub_device_id=limited_binding.hub_device_id;
+        value.origin_ownership_epoch=limited_binding.ownership_epoch;
+        return value;
+    };
+    const auto one=make_intent(1),two=make_intent(2),three=make_intent(3);
+    const gs::hub::storage::IntentStreamLimits tight_limits{650,100};
+    require(limited.enable_rule_intent_stream(limited_reducer,0,{one},tight_limits) &&
+            limited.save_checkpoint_with_rule_intents(limited_reducer,0,{two}),
+            "bounded stream accepts selected intents and completion escrows");
+    const gs::hub::HubRuleDecisionReceipt one_receipt{one.decision_id(),limited_binding.home_id,
+        limited_binding.hub_device_id,limited_binding.ownership_epoch};
+    require(limited.complete_rule_intent(limited_reducer,0,one_receipt),
+            "bounded stream selects exact completion");
+    const auto before_auto_reclaim=limited.selected_intent_reference();
+    std::uint64_t admitted_workspace=0;
+    const bool automatic_workspace_ok=before_auto_reclaim &&
+        limited.rule_intent_admission_workspace({three},admitted_workspace);
+    const auto after_auto_reclaim=limited.selected_intent_reference();
+    std::cout << "WP1_INTENT_AUTO_RECLAIM workspace_ok=" << automatic_workspace_ok
+              << " before=" << (before_auto_reclaim?before_auto_reclaim->bytes:0)
+              << " after=" << (after_auto_reclaim?after_auto_reclaim->bytes:0)
+              << " workspace=" << admitted_workspace << '\n';
+    require(automatic_workspace_ok,"admission reclaims completed payload when shared stream limit binds");
+    require(after_auto_reclaim && after_auto_reclaim->bank!=before_auto_reclaim->bank &&
+            after_auto_reclaim->bytes<before_auto_reclaim->bytes && admitted_workspace>0,
+            "automatic compacted selection reduces stream before admission");
+    require(limited.save_checkpoint_with_rule_intents(limited_reducer,0,{three}),
+            "automatic reclamation is selected before admitting next obligation");
+    RuntimeStateStore limited_reboot(limited_files,crypto,key);
+    require(limited_reboot.recover(0) && limited_reboot.pending_rule_intents(32,pending) &&
+            pending.size()==2 && pending[0].decision_id()==two.decision_id() &&
+            pending[1].decision_id()==three.decision_id() &&
+            limited_reboot.match_rule_intent(one,found_completed,exact_completed,completed) &&
+            found_completed && exact_completed && completed,
+            "automatic reclamation preserves exact carry-in and admitted intent ledger");
+
+    StateFiles reserve_files;
+    RuntimeStateStore reserve_store(reserve_files,crypto,key);
+    gs::hub::HubRuntime reserve_runtime(32,1024);
+    Bytes reserve_reducer;
+    require(reserve_store.recover(0) && gs::hub::HubCheckpointCodec::encode(reserve_runtime,reserve_reducer) &&
+            reserve_store.save_checkpoint(reserve_reducer,0) &&
+            reserve_store.enable_rule_intent_stream(reserve_reducer,0,{},
+                gs::hub::storage::IntentStreamLimits{900,300}),
+            "ordinary and important intent reserve fixture");
+    unsigned ordinary_admitted=0;bool ordinary_refused=false;
+    for(unsigned sequence=10;sequence<18;++sequence) {
+        const auto ordinary=make_intent(sequence);
+        if(!reserve_store.save_checkpoint_with_rule_intents(reserve_reducer,0,{ordinary})) {
+            ordinary_refused=true;break;
+        }
+        ++ordinary_admitted;
+    }
+    auto important=make_intent(99);
+    important.decision.tone=gs::RuleTone::Concern;
+    important.decision.reason="important-door-concern";
+    require(ordinary_refused && ordinary_admitted>0 &&
+            reserve_store.save_checkpoint_with_rule_intents(reserve_reducer,0,{important}) &&
+            reserve_store.pending_rule_intents(32,pending) && pending.size()==ordinary_admitted+1 &&
+            pending.back().decision_id()==important.decision_id(),
+            "ordinary exhaustion preserves independent protected important-intent reserve");
+    std::cout << "WP1_INTENT_RESERVE PASS ordinary_admitted=" << ordinary_admitted
+              << " protected_concern=accepted\n";
 }
 #endif
 void interruption_tests() {

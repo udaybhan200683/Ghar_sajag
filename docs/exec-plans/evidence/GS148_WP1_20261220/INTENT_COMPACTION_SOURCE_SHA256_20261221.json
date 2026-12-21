@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-21",
+  "milestone": "selected intent copy-on-write compaction and shared reserve validation",
+  "base_commit": "4dcb4c096e951f3e1dbff5dcb15a610307a4827d",
+  "branch": "feature/r1-commercial-baseline",
+  "files": {
+    "code/firmware/hub/runtime/hub_runtime.cpp": "60e5890fc5c89f076ee2d0174877995b62dd7f2cf7fd5a8f1a566ee16b34c1b7",
+    "code/firmware/hub/storage/rule_intent_ledger.hpp": "309e95685911874920e71e28975a94b52ca2dc0ee579d834d11bc6b5f7887703",
+    "code/firmware/hub/storage/rule_intent_stream.hpp": "cfb5217ef95da2450bf9b5f6c748ea876dac30af362b89d5af5f7b5a8155cfb4",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "80b64c7c00b7aa9f6e2ab8770358731558407ccbac3b045b4176c9aa65ce1ff8",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "09e7be559baa495b588c711d5b66f81d14d785b6d9df3bf6f11c435ea879c2b1",
+    "code/firmware/hub/target/esp32s3/littlefs_segment_store.cpp": "31e784808d00bd9f237b29a710ad5069118df9fa210051ea35a171d69f59caf2",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "43114d2cec2a7194f45362c83f8419e0954c81c8e4585e4b40e975721cdaf833",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "7cbfc1aa092457bcdb90c45485d1e69ff22f2e6f2a21861248e7439019ff218e"
+  },
+  "validation": {
+    "runtime_checkpoint_normal": "PASS",
+    "storage_stream_normal": "PASS",
+    "storage_capacity_normal": "PASS",
+    "runtime_checkpoint_asan_ubsan_leaks": "PASS",
+    "storage_stream_asan_ubsan_leaks": "PASS",
+    "pinned_reader_matrix": "PASS for covered host states; pre-stream rollback unavailable",
+    "engineering_build": "PASS; software build only; no hardware access",
+    "wp1_definition_of_done": "INCOMPLETE"
+  }
+}

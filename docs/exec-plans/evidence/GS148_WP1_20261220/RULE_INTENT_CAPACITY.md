@@ -293,3 +293,40 @@ open. The measured daytime 5MiB sizing is provisional and cannot establish
 GS-148/GS-178 storage/publication contract, qualified alert envelope and exact
 reader-before-writer transition. WP2 has not started. No physical qualification
 or release acceptance is claimed.
+
+## 2026-12-21 selected-stream compaction and reserve validation
+
+The authenticated selected stream now uses copy-on-write alternate-bank
+compaction. Pending intents keep exact payload and order. Completed records may
+be reduced to a 64-byte keyed stable-ID/payload-HMAC tombstone, preserving
+exact retry versus conflicting same-ID payload detection after full payload
+reclamation. GSI9 selection permits these tombstones; GSI8 remains readable
+without them. The actual pre-stream reader rejects selected stream state
+closed, so rollback availability for extended writes is still FAIL and the
+production writer remains legacy v6/32.
+
+Final normal synthetic ordinary fixtures accepted 3,447 (4 MiB) and 4,708
+(5 MiB) before refusals at 3,448 and 4,709. At 5 MiB the fixture reached the
+945,664B ordinary identity ceiling with 945,660B present; 4 MiB remained bound
+by the shared prospective byte floor. The test preserved pending ledger and
+admitted one protected event after ordinary refusal. These fixture values
+exclude the full alert-intent population, future intent completion costs,
+actual LittleFS allocation/fragmentation and target resources; they do not
+qualify 48-hour retention or select a final partition.
+
+Intent compaction host measurements: 40 completed rows reduce selected stream
+bytes from 7,615 to 4,200. Tight 650B stream/100B reserve fixture compaction
+reduces selected bytes from 326 to 253 with 8,292B reported workspace. The
+candidate test admits three ordinary Expected intents and then a Concern intent
+after ordinary refusal; this is tone-class fixture evidence, not final
+commercial important-intent classification.
+
+Normal stream/runtime tests, stream and runtime ASan/UBSan leak-detection,
+pinned reader matrix (20 states, two boots per reader) and the canonical
+Engineering build passed. The S3 image is 2,373,776B with SHA-256
+`92baafd789f421d8b81f835866f9b3263b78ad627381e05ab0dabac50f8c5c9c`; the
+dual4MiB OTA /4MiB outbox /256KiB state layout is unchanged. Details and
+warnings are recorded in
+`SELECTED_INTENT_COMPACTION_MILESTONE_20261221.md`. WP1 remains open for the
+finite mixed-alert bound, complete joint capacity, concurrency/fill-drain,
+eligible rollback and target qualification.

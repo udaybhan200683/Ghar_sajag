@@ -399,6 +399,7 @@ void selected_rule_backlog_runtime_test() {
             after[31].source_event_key==event(33).key.str(),
             "restart preserves pending order exact payload authority and extended suffix");
     std::set<std::string> completed_sources{first[0].source_event_key};
+    std::vector<gs::hub::HubRuleDecisionIntent> completed_intents{first[0]};
     for(unsigned done=1;done<40;++done) {
         auto pending=reboot->pending_hub_rule_decisions(32);
         require(!pending.empty(),"bounded reader exposes the next durable intent");
@@ -408,6 +409,7 @@ void selected_rule_backlog_runtime_test() {
                     intent.source_event_key}.json_body().empty() &&
                 completed_sources.insert(intent.source_event_key).second,
                 "drained source intent is exact, unique and authority-bound");
+        completed_intents.push_back(intent);
         const gs::hub::HubRuleDecisionReceipt exact{intent.decision_id(),authority.home_id,
             authority.hub_device_id,authority.ownership_epoch};
         require(reboot->acknowledge_hub_rule_decision(exact) &&
@@ -425,6 +427,41 @@ void selected_rule_backlog_runtime_test() {
     }
     require(reboot->pending_hub_rule_decisions(32).empty() && completed_sources.size()==40,
             "all forty exact source obligations drain once through bounded batches");
+    const auto stream_before_compaction=recovered->selected_intent_reference();
+    require(stream_before_compaction && recovered->compact_rule_intent_stream(),
+            "fully drained stream compacts completed publication history");
+    const auto stream_after_compaction=recovered->selected_intent_reference();
+    require(stream_after_compaction && stream_after_compaction->bytes<stream_before_compaction->bytes,
+            "completed exact payloads are reclaimed while keyed tombstones remain");
+    RuntimeStateStore compacted_state(disk,crypto,key);
+    gs::hub::HubRuntime compacted_runtime(32,backend);
+    compacted_runtime.bind_runtime_state(compacted_state);
+    require(compacted_runtime.restore_from_journal() &&
+            compacted_runtime.pending_hub_rule_decisions(32).empty(),
+            "all completed obligations remain completed after compaction recovery");
+    for(const auto& intent:completed_intents) {
+        bool found=false,exact=false,completed=false;
+        require(compacted_state.match_rule_intent(intent,found,exact,completed) &&
+                found && exact && completed,
+                "compacted keyed completion matches its exact historical payload");
+    }
+    auto conflict=completed_intents.front();conflict.decision.reason="different-reason-same-stable-id";
+    bool found=false,exact=true,completed=false;
+    require(compacted_state.match_rule_intent(conflict,found,exact,completed) &&
+            found && !exact && completed,
+            "compacted tombstone rejects conflicting stable identity");
+    compacted_runtime.authorize_node("room1",42,true);
+    for(unsigned n=1;n<=40;++n) {
+        auto duplicate=event(n);duplicate.kind=gs::EventKind::DoorOpen;
+        require(compacted_runtime.radio_callback(duplicate),"completed original replay queues");
+        const auto retry=compacted_runtime.run_state_once(700+n);
+        require(retry && retry->ack==gs::AckClass::Durable && !retry->state_changed &&
+                retry->rule_signals.empty() && compacted_runtime.pending_hub_rule_decisions(32).empty(),
+                "completed original replay cannot recreate a published caregiver intent");
+    }
+    std::cout << "WP1_INTENT_COMPACTION PASS completed=40 bytes_before="
+              << stream_before_compaction->bytes << " bytes_after=" << stream_after_compaction->bytes
+              << " exact_tombstones=PASS duplicate_source_replay=blocked\n";
 }
 
 void lifecycle_capacity_test() {

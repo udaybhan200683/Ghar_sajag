@@ -139,6 +139,10 @@ public:
         const HubRuleDecisionReceipt&);
     bool rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>&, std::uint64_t&);
     bool lookup_rule_intent(const std::string&, HubRuleDecisionIntent&, bool& found, bool& completed);
+    bool match_rule_intent(const HubRuleDecisionIntent&, bool& found, bool& exact, bool& completed);
+    // Copy-on-write stream compaction. The old selected bank remains intact
+    // until the reducer checkpoint selects and verifies the replacement.
+    bool compact_rule_intent_stream();
     bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
     using IntentFrameVisitor = bool (*)(void*, std::uint64_t, IntentStreamKind,
                                         const security::Bytes&);

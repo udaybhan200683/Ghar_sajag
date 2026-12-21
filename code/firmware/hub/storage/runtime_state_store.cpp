@@ -27,7 +27,8 @@ std::uint32_t get32(const Bytes& b, std::size_t p) {
 constexpr const char* kIdentities="identity.log";
 constexpr const char* kHead="identity.head";
 constexpr const char* kCheckpoint="application.head";
-constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',8};
+constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV8{'G','S','I',8};
+constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',9};
 constexpr std::size_t kIntentSelectionBytes = 65;
 void* allocate_identity_index(std::size_t bytes) {
 #ifdef ESP_PLATFORM
@@ -214,8 +215,11 @@ void RuntimeStateStore::set_intent_selection(const IntentStreamReference& refere
         limits.maximum_bytes-reference.bytes-future_completion);
 }
 bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
-    if (plain.size() < kIntentSelectionMagic.size() ||
-        !std::equal(kIntentSelectionMagic.begin(), kIntentSelectionMagic.end(), plain.begin())) {
+    const bool v8 = plain.size() >= kIntentSelectionMagicV8.size() &&
+        std::equal(kIntentSelectionMagicV8.begin(), kIntentSelectionMagicV8.end(), plain.begin());
+    const bool v9 = plain.size() >= kIntentSelectionMagic.size() &&
+        std::equal(kIntentSelectionMagic.begin(), kIntentSelectionMagic.end(), plain.begin());
+    if (!v8 && !v9) {
         selected_intent_reference_.reset();
         intent_selected_bytes_ = 0;
         intent_completion_bytes_ = 0;
@@ -236,8 +240,12 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         reference.bytes > limits.maximum_bytes || future_completion > limits.maximum_bytes-reference.bytes ||
         !ensure_intent_stream() ||
         ((!selected_intent_reference_ || !(*selected_intent_reference_ == reference)) &&
-         !intent_ledger_->recover(reference)) || future_completion!=intent_ledger_->future_completion_bytes()) return fault();
+         !intent_ledger_->recover(reference,v9)) || future_completion!=intent_ledger_->future_completion_bytes()) return fault();
     set_intent_selection(reference,future_completion,limits);
+    // After the authenticated selected prefix has been reconstructed, only
+    // the other bank is unselected. This also reclaims a candidate left by an
+    // interruption before root publication, without touching the authority.
+    if (!inspection_only_ && !intent_stream_->remove_unselected_bank(reference)) return fault();
     plain.erase(plain.begin(), plain.begin()+kIntentSelectionBytes);
     return true;
 }
@@ -288,8 +296,9 @@ bool RuntimeStateStore::save_checkpoint(const Bytes& plain, std::uint64_t bounda
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     Bytes selected;
-    return encode_checkpoint_selection(plain, selected_intent_reference_, intent_completion_bytes_, intent_limits_, selected) &&
-        publish_checkpoint_object(selected,boundary);
+    if (!encode_checkpoint_selection(plain, selected_intent_reference_, intent_completion_bytes_, intent_limits_, selected) ||
+        !publish_checkpoint_object(selected,boundary)) return false;
+    return true;
 }
 bool RuntimeStateStore::intent_frame_budget(const std::vector<IntentStreamFrame>& frames,
         IntentStreamLimits limits, std::uint64_t future_completion_bytes,
@@ -379,6 +388,14 @@ bool RuntimeStateStore::save_checkpoint_with_rule_intents(const Bytes& plain,std
     if(additions.empty()) return save_checkpoint(plain,boundary);
     std::vector<IntentStreamFrame> frames;std::uint64_t ordinary=0;
     if (!intent_ledger_->prepare_additions(additions,frames,ordinary)) return false;
+    std::uint64_t workspace=0;
+    if (!intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
+            additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,workspace)) {
+        if (!compact_rule_intent_stream() ||
+            !intent_ledger_->prepare_additions(additions,frames,ordinary) ||
+            !intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
+                additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,workspace)) return false;
+    }
     return save_checkpoint_with_intent_frames(plain,boundary,frames,intent_limits_,
         intent_completion_bytes_+additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary);
 }
@@ -389,8 +406,13 @@ bool RuntimeStateStore::complete_rule_intent(const Bytes& plain,std::uint64_t bo
     if (!healthy() || !selected_intent_reference_ || intent_completion_bytes_<RuleIntentLedger::completion_frame_bytes) return false;
     IntentStreamFrame frame;
     if (!intent_ledger_->prepare_completion(receipt,frame)) return false;
-    return save_checkpoint_with_intent_frames(plain,boundary,{std::move(frame)},intent_limits_,
-        intent_completion_bytes_-RuleIntentLedger::completion_frame_bytes,0);
+    const auto future=intent_completion_bytes_-RuleIntentLedger::completion_frame_bytes;
+    std::uint64_t workspace=0;
+    if (!intent_frame_budget({frame},intent_limits_,future,0,workspace)) {
+        if (!compact_rule_intent_stream() || !intent_ledger_->prepare_completion(receipt,frame) ||
+            !intent_frame_budget({frame},intent_limits_,future,0,workspace)) return false;
+    }
+    return save_checkpoint_with_intent_frames(plain,boundary,{std::move(frame)},intent_limits_,future,0);
 }
 bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>& additions,
         std::uint64_t& workspace) {
@@ -400,7 +422,11 @@ bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRul
     if (!healthy() || !selected_intent_reference_ || additions.size()>8) return false;
     if (additions.empty()) return true;
     std::vector<IntentStreamFrame> frames;std::uint64_t ordinary=0;
-    return intent_ledger_->prepare_additions(additions,frames,ordinary) &&
+    if (!intent_ledger_->prepare_additions(additions,frames,ordinary)) return false;
+    if (intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
+            additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,workspace)) return true;
+    return compact_rule_intent_stream() &&
+        intent_ledger_->prepare_additions(additions,frames,ordinary) &&
         intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
             additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,workspace);
 }
@@ -408,6 +434,59 @@ bool RuntimeStateStore::lookup_rule_intent(const std::string& id,HubRuleDecision
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy() && selected_intent_reference_ && intent_ledger_->find(id,intent,found,completed);
+}
+bool RuntimeStateStore::match_rule_intent(const HubRuleDecisionIntent& intent,bool& found,
+        bool& exact,bool& completed) {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    return healthy() && selected_intent_reference_ &&
+        intent_ledger_->matches(intent,found,exact,completed);
+}
+bool RuntimeStateStore::compact_rule_intent_stream() {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    if (!healthy() || !selected_intent_reference_ || !ensure_intent_stream() ||
+        !intent_stream_->scan(*selected_intent_reference_)) return false;
+    const auto selected_before=*selected_intent_reference_;
+    Bytes plain;std::uint64_t boundary=0;bool found=false;
+    if (!read_checkpoint_object(plain,boundary,found) || !found ||
+        !decode_checkpoint_selection(plain) || !selected_intent_reference_ ||
+        !(*selected_intent_reference_==selected_before)) return fault();
+    const auto target_bank=static_cast<std::uint8_t>(1U-selected_before.bank);
+    std::uint64_t candidate_bytes=0;
+    if (!intent_ledger_->compacted_size(candidate_bytes) || candidate_bytes>=selected_before.bytes ||
+        candidate_bytes>UINT32_MAX ||
+        candidate_bytes+intent_completion_bytes_+intent_limits_.protected_bytes>intent_limits_.maximum_bytes)
+        return false;
+    // Truncating the inactive bank is safe while the authenticated old root
+    // still selects selected_before. It also removes a prior torn candidate.
+    if (!intent_stream_->begin_compaction(selected_before,target_bank)) return fault();
+    std::uint64_t total=0,used=0;
+    if (!files_.state_capacity(total,used) || used>total) return fault();
+    const auto candidate_allocation=LifecycleCapacity::rounded(candidate_bytes);
+    const auto shared_workspace=lifecycle_capacity_
+        ? std::max(candidate_allocation,lifecycle_capacity_->copy_bytes())
+        : candidate_allocation+16U*1024U;
+    if (lifecycle_capacity_) {
+        if (!lifecycle_capacity_->permits(total,used,shared_workspace,false,0,0,true,true)) return false;
+    } else if (shared_workspace>total-used) {
+        return false;
+    }
+    IntentStreamReference candidate;
+    if (!intent_ledger_->compact_to(target_bank,intent_limits_.maximum_bytes,candidate) ||
+        candidate.bytes!=candidate_bytes || !intent_stream_->scan(candidate)) return fault();
+    // Validate the new semantic ledger before allowing the root to select it.
+    RuleIntentLedger verification(*intent_stream_,crypto_,key_);
+    if (!verification.recover(candidate) ||
+        verification.future_completion_bytes()!=intent_completion_bytes_) return fault();
+    Bytes replacement;
+    if (!encode_checkpoint_selection(plain,candidate,intent_completion_bytes_,intent_limits_,replacement) ||
+        !publish_checkpoint_object(replacement,boundary)) return fault();
+    if (!intent_ledger_->recover(candidate) ||
+        intent_ledger_->future_completion_bytes()!=intent_completion_bytes_) return fault();
+    set_intent_selection(candidate,intent_completion_bytes_,intent_limits_);
+    if (!intent_stream_->remove_unselected_bank(candidate)) return fault();
+    return true;
 }
 bool RuntimeStateStore::pending_rule_intents(std::size_t limit,std::vector<HubRuleDecisionIntent>& out) {
     auto lifecycle_lock=lock_lifecycle();
