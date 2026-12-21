@@ -46,12 +46,13 @@ std::size_t OutboxJournalBackend::size() const {
 }
 
 bool OutboxJournalBackend::admission_ready(const DomainEvent& event, std::uint64_t workspace,
-                                          bool prepared_retry) {
+                                          bool prepared_retry,
+                                          std::uint64_t protected_intent_consumed) {
     security::Bytes payload;
     if (!HubJournal::encode_event_payload(event, payload)) return false;
     const bool ready = outbox_.admission_ready(event.key.str(), payload,
         is_ordinary_motion(event.kind) ? AdmissionClass::Ordinary : AdmissionClass::Protected,
-        workspace, prepared_retry);
+        workspace, prepared_retry, nullptr, nullptr, protected_intent_consumed);
     clear_plaintext(payload);
     return ready;
 }

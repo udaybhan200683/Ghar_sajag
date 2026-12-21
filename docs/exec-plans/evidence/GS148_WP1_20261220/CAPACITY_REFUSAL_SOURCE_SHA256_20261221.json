@@ -1,0 +1,22 @@
+{
+  "date_utc": "2026-12-21",
+  "base_head": "4a2da85234b479a6be36e63b634ea4099e3c00c4",
+  "branch": "feature/r1-commercial-baseline",
+  "source_sha256": {
+    "code/firmware/hub/runtime/hub_checkpoint_codec.cpp": "f3b073ea51dd6f521e071e3c1b46f5ecf38bcd96e80506f3ce6a2fb212579168",
+    "code/firmware/hub/runtime/hub_checkpoint_codec.hpp": "3aaf676273ffaea58e75ce41648897017ff22d0fb120fc3a85fcd783dc008134",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "8b833a18ba8c98c6da040e31a688475fb7c87e1e5c768b206b8dcee84f00603c",
+    "code/firmware/hub/runtime/hub_runtime.hpp": "95f3de45ab0f8c87e87ea10569f91e8505f6902d5ecc9110a723b0c4febbf950",
+    "code/firmware/hub/storage/durable_event_outbox.cpp": "961d3fac49e18f4c8e274b60775b906721471dfdb192a7d18e134ce1a48d383b",
+    "code/firmware/hub/storage/durable_event_outbox.hpp": "f2932b3ae629817ddab674581b25ca273faee2a9f570e00f847159e681c874a3",
+    "code/firmware/hub/storage/journal.cpp": "992d32d7f31f2d068bf7475d39322accae95283c84b3fd849930043f929634cf",
+    "code/firmware/hub/storage/journal.hpp": "fbf9e65e0525c650666aceaf9ef9abca2f6d59ff84b7b0cd3ed08a3f5a7b3a19",
+    "code/firmware/hub/storage/lifecycle_capacity.hpp": "5cf44b8d530cae2857bdba30ca878f1874139a9b828fc8007a3dfb959d64066c",
+    "code/firmware/hub/storage/outbox_journal_backend.cpp": "ce89cbd58921fbdef6561fafad05cd27c2eddbb0a1dd82f539557f73e0acf1a3",
+    "code/firmware/hub/storage/outbox_journal_backend.hpp": "5c078f1225e5fef6bdcb5c8bfc0445550f4dbbe019bac4a2ab4deaaca0c0d9c2",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "c2a85e072d8be91893b393353978cf2540bb50975c90f5fd2b0036ab16c6fab3",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "88903b72825b98076ab9d0d5a67428c8ce70710e36a371b48ea66e84190f4197",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "8dd2b4cbc735e84e33b7b1a194931fbae396115646e49ab77ef979fd15cb20e6",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "41c741e869ccd5a506941e17043ed706d59b73ac748ec175dde4474ea89b5311"
+  }
+}

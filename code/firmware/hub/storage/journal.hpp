@@ -39,7 +39,8 @@ public:
     virtual CommitResult commit(const DomainEvent& event, bool prepared_retry = false) = 0;
     // Serialized-owner preflight only: never establishes durability or an ACK.
     // Additional workspace belongs to the same immediate admission transaction.
-    virtual bool admission_ready(const DomainEvent&, std::uint64_t = 0, bool = false) { return healthy(); }
+    virtual bool admission_ready(const DomainEvent&, std::uint64_t = 0, bool = false,
+                                 std::uint64_t = 0) { return healthy(); }
     virtual bool contains(const EventKey& key) = 0;
     virtual bool matches_event(const DomainEvent& event);
     virtual bool for_each(EventVisitor visitor, void* context) = 0;
@@ -105,7 +106,8 @@ public:
     // and verifies a slot before Stored is returned.
     CommitResult commit(const DomainEvent& event, bool prepared_retry = false);
     bool admission_ready(const DomainEvent&, std::uint64_t additional_workspace_bytes = 0,
-                         bool prepared_retry = false);
+                         bool prepared_retry = false,
+                         std::uint64_t protected_intent_consumed = 0);
     // @requirements F05, F06, F07, E02, E03, E05, E10, NFR-03, NFR-05
     // Expose records without a backend application commit ACK; a transport PUBACK is insufficient.
     std::vector<DomainEvent> pending_cloud(std::size_t limit) const;

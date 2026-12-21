@@ -15,7 +15,8 @@ public:
     std::size_t size() const override;
     CommitResult commit(const DomainEvent& event, bool prepared_retry = false) override;
     bool admission_ready(const DomainEvent&, std::uint64_t additional_workspace_bytes = 0,
-                         bool prepared_retry = false) override;
+                         bool prepared_retry = false,
+                         std::uint64_t protected_intent_consumed = 0) override;
     bool contains(const EventKey& key) override;
     bool matches_event(const DomainEvent& event) override;
     bool for_each(EventVisitor visitor, void* context) override;

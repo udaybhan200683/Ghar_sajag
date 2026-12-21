@@ -15,7 +15,9 @@ public:
     static bool encode_after_event(HubRuntime&, const DomainEvent&,
                                   std::optional<std::uint16_t>,
                                   const CloudAuthorityBinding*, security::Bytes&,
-                                  std::uint64_t* intent_workspace = nullptr);
+                                  std::uint64_t* intent_workspace = nullptr,
+                                  bool* intent_capacity_exhausted = nullptr,
+                                  std::uint64_t* protected_intent_consumed = nullptr);
     static bool restore(HubRuntime&, const security::Bytes&);
 };
 }

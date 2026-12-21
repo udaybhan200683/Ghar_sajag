@@ -33,11 +33,23 @@
 
 namespace gs::hub {
 
+enum class AdmissionRefusalStage : std::uint8_t {
+    None,
+    IntentCapacity,
+    ReducerCheckpointPreview,
+    IdentityWorkspace,
+    WorkspaceOverflow,
+    OutboxWorkspace
+};
+
 struct ProcessResult {
     EventKey key;
     AckClass ack{AckClass::Rejected};
     bool state_changed{false};
     std::vector<RuleSignalDecision> rule_signals;
+    // Local diagnostic for durable admission refusals. It is not part of the
+    // wire ACK and does not alter the authenticated EventKey contract.
+    AdmissionRefusalStage refusal_stage{AdmissionRefusalStage::None};
 };
 
 struct AuthenticatedNodeHealth {
@@ -304,7 +316,8 @@ private:
                                const std::string& source_event_key,
                                const CloudAuthorityBinding* authority,
                                bool* capacity_exhausted = nullptr,
-                               std::uint64_t* intent_workspace = nullptr);
+                               std::uint64_t* intent_workspace = nullptr,
+                               std::uint64_t* protected_intent_consumed = nullptr);
     storage::RuntimeStateStore* runtime_state_{nullptr};
     std::atomic<bool> checkpoint_fault_{false};
     mutable std::mutex replay_gate_mutex_;

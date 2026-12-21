@@ -1908,14 +1908,26 @@ bool DurableEventOutbox::completion_admission_workspace(std::size_t key_bytes,
 
 bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         const security::Bytes& payload, AdmissionClass admission_class,
-        std::uint64_t workspace, bool prepared_retry) {
+        std::uint64_t workspace, bool prepared_retry,
+        OutboxAdmissionRefusal* refusal, std::uint8_t* failed_shared_charge,
+        std::uint64_t protected_intent_consumed) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (refusal) *refusal=OutboxAdmissionRefusal::Ready;
+    if (failed_shared_charge) *failed_shared_charge=UINT8_MAX;
+    const auto reject=[&](OutboxAdmissionRefusal reason) {
+        if (refusal) *refusal=reason;
+        return false;
+    };
     if (!healthy() || compacting_ || canonical_key.empty() ||
         canonical_key.size() > limits_.maximum_key_bytes ||
-        payload.size() > limits_.maximum_payload_bytes) return false;
+        payload.size() > limits_.maximum_payload_bytes)
+        return reject(OutboxAdmissionRefusal::InvalidOrUnavailable);
     std::uint8_t digest[32]{};
-    if (!digest_identity(canonical_key, digest)) { faulted_ = true; return false; }
+    if (!digest_identity(canonical_key, digest)) {
+        faulted_ = true;
+        return reject(OutboxAdmissionRefusal::IdentityDigest);
+    }
     const auto at = find_index(digest);
     const bool existing = at < index_size_ &&
         compare_digest(entry_at(at).identity_digest, digest) == 0;
@@ -1931,34 +1943,48 @@ bool DurableEventOutbox::admission_ready(const std::string& canonical_key,
         const bool matches = decoded && key == canonical_key && stored == payload;
         crypto_.secure_zero(stored.data(), stored.size());
         if (!decoded || key != canonical_key) faulted_ = true;
-        if (!matches) return false;
+        if (!matches) return reject(OutboxAdmissionRefusal::IdentityConflict);
         if (row.ordinal <= published_ordinal_) return true;
         if (row.ordinal != published_ordinal_ + 1U || next_ordinal_ != row.ordinal + 1U)
-            return false;
+            return reject(OutboxAdmissionRefusal::PendingOrdinal);
         // The complete unpublished body is already charged. Only its head and
         // the remaining runtime checkpoint need workspace for exact retry.
     } else {
-        if (next_ordinal_ != published_ordinal_ + 1U) return false;
+        if (next_ordinal_ != published_ordinal_ + 1U)
+            return reject(OutboxAdmissionRefusal::PendingOrdinal);
         const std::size_t frame_bytes = 54U + canonical_key.size() + payload.size();
         std::uint16_t segment = 0; std::uint32_t offset = 0; std::uint64_t charge = 0;
-        if (admission_position(frame_bytes, admission_class, segment, offset, charge) !=
-            OutboxAdmission::Committed) return false;
+        const auto position=admission_position(frame_bytes, admission_class, segment, offset, charge);
+        if (position!=OutboxAdmission::Committed)
+            return reject(position==OutboxAdmission::ReserveProtected
+                ? OutboxAdmissionRefusal::ProtectedBodyReserve
+                : OutboxAdmissionRefusal::BodyCapacity);
         body_growth = rounded(offset + frame_bytes) - rounded(offset);
         // An authenticated, already prepared identity must retain its exact
         // legacy retry path even if the new admission budget is exhausted.
         if (!prepared_retry && !completion_admission_workspace(
-                canonical_key.size(), admission_class, receipt_workspace)) return false;
-        if (!reserve_index(index_size_ + 1U)) return false;
+                canonical_key.size(), admission_class, receipt_workspace))
+            return reject(OutboxAdmissionRefusal::ReceiptCapacity);
+        if (!reserve_index(index_size_ + 1U))
+            return reject(OutboxAdmissionRefusal::IndexMemory);
     }
     std::uint64_t total = 0, used = 0;
-    if (!storage_.filesystem_usage(total, used) || used > total) return false;
+    if (!storage_.filesystem_usage(total, used) || used > total)
+        return reject(OutboxAdmissionRefusal::FilesystemUsage);
     // One replacement event head, plus future receipt frames and head space.
     const std::uint64_t own_workspace = body_growth + 4096U + receipt_workspace;
+    std::uint8_t failed_charge=UINT8_MAX;
     if (lifecycle_capacity_ && !existing && !prepared_retry &&
         !lifecycle_capacity_->permits(total, used, own_workspace + workspace,
             admission_class == AdmissionClass::Protected,
-            54U + canonical_key.size() + payload.size(), 0, false, false)) return false;
-    return own_workspace <= total - used && workspace <= total - used - own_workspace;
+            54U + canonical_key.size() + payload.size(), 0, false, false,
+            0,0,0,protected_intent_consumed,&failed_charge)) {
+        if (failed_shared_charge) *failed_shared_charge=failed_charge;
+        return reject(OutboxAdmissionRefusal::SharedLifecycleCapacity);
+    }
+    if (own_workspace > total-used || workspace > total-used-own_workspace)
+        return reject(OutboxAdmissionRefusal::FilesystemWorkspace);
+    return true;
 }
 
 OutboxAdmission DurableEventOutbox::append(

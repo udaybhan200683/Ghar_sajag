@@ -36,6 +36,23 @@ enum class OutboxAdmission : std::uint8_t {
     UnsupportedConfiguration,
 };
 
+// Optional local diagnostic for non-mutating admission preflight. It does not
+// change durable record or wire protocol semantics.
+enum class OutboxAdmissionRefusal : std::uint8_t {
+    Ready,
+    InvalidOrUnavailable,
+    IdentityDigest,
+    IdentityConflict,
+    PendingOrdinal,
+    ProtectedBodyReserve,
+    BodyCapacity,
+    ReceiptCapacity,
+    IndexMemory,
+    FilesystemUsage,
+    SharedLifecycleCapacity,
+    FilesystemWorkspace
+};
+
 enum class OutboxRecovery : std::uint8_t {
     Ready,
     Empty,
@@ -312,7 +329,10 @@ public:
         budget.body_segments = limits_.segment_count;
     }
     bool admission_ready(const std::string&, const security::Bytes&, AdmissionClass,
-                         std::uint64_t additional_workspace_bytes, bool prepared_retry = false);
+                         std::uint64_t additional_workspace_bytes, bool prepared_retry = false,
+                         OutboxAdmissionRefusal* refusal = nullptr,
+                         std::uint8_t* failed_shared_charge = nullptr,
+                         std::uint64_t protected_intent_consumed = 0);
     OutboxAdmission append(const std::string& canonical_event_key,
                            const security::Bytes& versioned_payload,
                            AdmissionClass admission_class, bool prepared_retry = false);

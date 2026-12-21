@@ -1190,9 +1190,10 @@ void selected_intent_stream_checkpoint_test() {
     require(limited.complete_rule_intent(limited_reducer,0,one_receipt),
             "bounded stream selects exact completion");
     const auto before_auto_reclaim=limited.selected_intent_reference();
-    std::uint64_t admitted_workspace=0;
+    std::uint64_t admitted_workspace=0, protected_intent_consumed=0;
     const bool automatic_workspace_ok=before_auto_reclaim &&
-        limited.rule_intent_admission_workspace({three},admitted_workspace);
+        limited.rule_intent_admission_workspace({three},admitted_workspace,
+                                                protected_intent_consumed);
     const auto after_auto_reclaim=limited.selected_intent_reference();
     std::cout << "WP1_INTENT_AUTO_RECLAIM workspace_ok=" << automatic_workspace_ok
               << " before=" << (before_auto_reclaim?before_auto_reclaim->bytes:0)

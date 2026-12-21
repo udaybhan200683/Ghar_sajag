@@ -1209,13 +1209,25 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                 decision_context_ptr = &decision_context;
             }
             std::uint64_t intent_workspace = 0;
+            std::uint64_t protected_intent_consumed = 0;
+            bool intent_capacity_exhausted = false;
             if (!HubCheckpointCodec::encode_after_event(*this, *event, local_minute,
-                    decision_authority, next_checkpoint, &intent_workspace) || !runtime_state_->admission_workspace(*event,
-                    journal_.size() + 1U, next_checkpoint.size(), workspace,
-                    decision_context_ptr) ||
-                intent_workspace > UINT64_MAX - workspace ||
-                !journal_.admission_ready(*event, workspace + intent_workspace, identity_already_prepared))
-                return ProcessResult{event->key, AckClass::Rejected, false, {}};
+                    decision_authority, next_checkpoint, &intent_workspace,
+                    &intent_capacity_exhausted, &protected_intent_consumed))
+                return ProcessResult{event->key, AckClass::Rejected, false, {},
+                    intent_capacity_exhausted ? AdmissionRefusalStage::IntentCapacity
+                                              : AdmissionRefusalStage::ReducerCheckpointPreview};
+            if (!runtime_state_->admission_workspace(*event, journal_.size() + 1U,
+                    next_checkpoint.size(), workspace, decision_context_ptr))
+                return ProcessResult{event->key, AckClass::Rejected, false, {},
+                    AdmissionRefusalStage::IdentityWorkspace};
+            if (intent_workspace > UINT64_MAX - workspace)
+                return ProcessResult{event->key, AckClass::Rejected, false, {},
+                    AdmissionRefusalStage::WorkspaceOverflow};
+            if (!journal_.admission_ready(*event, workspace + intent_workspace,
+                    identity_already_prepared, protected_intent_consumed))
+                return ProcessResult{event->key, AckClass::Rejected, false, {},
+                    AdmissionRefusalStage::OutboxWorkspace};
         }
         storage::IdentityDecisionAuthorityContext decision_context;
         const auto decision_time = event->received_at > 0
@@ -1548,9 +1560,11 @@ std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
 
 bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
         EpochSeconds decided_at, const std::string& source_event_key,
-        const CloudAuthorityBinding* authority, bool* capacity_exhausted, std::uint64_t* intent_workspace) {
+        const CloudAuthorityBinding* authority, bool* capacity_exhausted, std::uint64_t* intent_workspace,
+        std::uint64_t* protected_intent_consumed) {
     if (capacity_exhausted) *capacity_exhausted = false;
     if (intent_workspace) *intent_workspace = 0;
+    if (protected_intent_consumed) *protected_intent_consumed = 0;
     if (signals.empty()) return true;
     // Without a current authenticated publication binding, the reducer may
     // still update its checkpoint, but no cloud intent is created. The target
@@ -1618,12 +1632,13 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
         additions.push_back(std::move(intent));
     }
     if (streamed) {
-        std::uint64_t workspace=0;
-        if (!runtime_state_->rule_intent_admission_workspace(additions,workspace)) {
+        std::uint64_t workspace=0,protected_consumed=0;
+        if (!runtime_state_->rule_intent_admission_workspace(additions,workspace,protected_consumed)) {
             if (capacity_exhausted) *capacity_exhausted=true;
             return false;
         }
         if (intent_workspace) *intent_workspace=workspace;
+        if (protected_intent_consumed) *protected_intent_consumed=protected_consumed;
     }
     for (auto& intent : additions) pending_rule_decisions_.push_back(std::move(intent));
     return true;

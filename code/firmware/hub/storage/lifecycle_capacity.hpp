@@ -63,7 +63,9 @@ struct LifecycleCapacity {
                  std::uint64_t intent_growth = 0,
                  std::uint64_t intent_completion_growth = 0,
                  std::uint64_t intent_completion_release = 0,
-                 std::uint64_t intent_protected_consumed = 0) const {
+                 std::uint64_t intent_protected_consumed = 0,
+                 std::uint8_t* failed_charge = nullptr) const {
+        if (failed_charge) *failed_charge=UINT8_MAX;
         if (used > total) return false;
         auto free = total - used;
         const std::uint64_t charges[] = {
@@ -77,8 +79,12 @@ struct LifecycleCapacity {
                 std::min(protected_intent_remaining_bytes ? *protected_intent_remaining_bytes : 0,
                          intent_protected_consumed)
         };
-        for (const auto charge : charges) {
-            if (charge > free) return false;
+        for (std::size_t n=0;n<sizeof(charges)/sizeof(charges[0]);++n) {
+            const auto charge=charges[n];
+            if (charge > free) {
+                if (failed_charge) *failed_charge=static_cast<std::uint8_t>(n);
+                return false;
+            }
             free -= charge;
         }
         return true;

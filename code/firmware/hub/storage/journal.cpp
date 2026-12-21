@@ -331,9 +331,10 @@ bool HubJournal::attach_backend(JournalEventBackend& backend) {
 // @requirements F05, F06, F07, E02, E03, E05, E10, NFR-03, NFR-05
 // Persistent target writes and verifies a slot before returning Stored.
 bool HubJournal::admission_ready(const DomainEvent& event, std::uint64_t workspace,
-                                 bool prepared_retry) {
+                                 bool prepared_retry, std::uint64_t protected_intent_consumed) {
     if (storage_fault()) return false;
-    if (backend_) return backend_->admission_ready(event, workspace, prepared_retry);
+    if (backend_) return backend_->admission_ready(event, workspace, prepared_retry,
+                                                   protected_intent_consumed);
     return contains(event.key) || records_.size() < capacity_;
 }
 
