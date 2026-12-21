@@ -250,9 +250,11 @@ private:
     bool encode_checkpoint_selection(const security::Bytes&,
         const std::optional<IntentStreamReference>&, std::uint64_t, IntentStreamLimits, security::Bytes&);
     bool save_checkpoint_with_intent_frames(const security::Bytes&, std::uint64_t,
-        const std::vector<IntentStreamFrame>&, IntentStreamLimits, std::uint64_t, std::uint64_t);
+        const std::vector<IntentStreamFrame>&, IntentStreamLimits, std::uint64_t,
+        std::uint64_t, std::uint64_t);
     bool intent_frame_budget(const std::vector<IntentStreamFrame>&, IntentStreamLimits,
-        std::uint64_t future_completion, std::uint64_t ordinary_growth, std::uint64_t& workspace);
+        std::uint64_t future_completion, std::uint64_t ordinary_growth,
+        std::uint64_t protected_growth, std::uint64_t& workspace);
     void set_intent_selection(const IntentStreamReference&, std::uint64_t, IntentStreamLimits);
     std::unique_ptr<RuleIntentStream> intent_stream_;
     std::unique_ptr<RuleIntentLedger> intent_ledger_;

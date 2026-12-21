@@ -537,3 +537,39 @@ change occurred. Next source priority: complete a finite source-derived
 mixed-alert and initial-backlog envelope, then exercise that envelope through
 selected admission/completion/recovery and quantify all simultaneous storage
 liabilities. WP2 remains unstarted.
+
+### 2026-12-21 — protected ordinary/important intent accounting milestone
+
+The next selected-stream source increment now classifies current `Concern`
+outputs and all `resolves_prior` outputs as protected, including expected-tone
+door-close resolution; ordinary expected routine completion remains ordinary.
+The ledger charges selected storage, first-use shared authenticated context,
+and 81-byte future completion escrow by class. The 1,800-byte synthetic
+accounting fixture admitted five ordinary intents, refused the next ordinary,
+then admitted a concern and an expected-tone prior-alert resolution. Restart
+reconstructed the same order/class accounting and preserved protected admission.
+Automatic COW compaction remained successful (326-byte selected prefix to
+254-byte candidate, 8,242-byte modeled workspace). GSI10 tombstones add an
+authenticated class byte while GSI8/GSI9 roots remain readable; the pre-stream
+reader still fails closed on stream state, so rollback availability is FAIL.
+
+Revalidated after the final source edits: normal runtime checkpoint/replay,
+normal full storage correctness, runtime ASan/UBSan, storage ASan/UBSan, and
+the pinned reader comparison all PASS for their covered software states. The
+canonical Engineering ESP-IDF 6.0.3 build PASS produced 2,374,848 bytes with
+43% free in the smallest 4-MiB OTA application slot and retained the existing
+dual 4-MiB OTA / 4-MiB outbox / 256-KiB state layout. No physical operation or
+writer activation occurred. Exact commands, logs, hashes, fixture limits and
+scope are recorded in `IMPORTANT_INTENT_RESERVE_MILESTONE_20261221.md` and its
+matching source-hash manifest.
+
+WP1 remains incomplete. This fixture proves reserve-class separation and
+recovery behavior, not commercial reserve sizing or mixed-alert retention.
+Still required: finite source-derived mixed-alert counts and carry-in,
+full-envelope event/intent/receipt/workspace accounting, selected-stream
+concurrency and repeated fill/drain/reclaim validation, target allocation and
+resource qualification, and eligible rollback compatibility. Existing v6/32
+production writer remains authoritative; WP2 is unstarted. The next executable
+step is to add a capacity fixture that carries the source-derived alert mix,
+initial backlog and continuing arrivals through selected admission,
+completion, reclamation and restart, measuring the exact binding dimension.

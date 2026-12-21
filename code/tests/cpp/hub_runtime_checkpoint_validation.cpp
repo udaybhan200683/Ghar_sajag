@@ -7,6 +7,7 @@
 #include "storage/runtime_state_store.hpp"
 #ifndef GS_CHECKPOINT_EMBEDDED
 #include "storage/rule_intent_record_codec.hpp"
+#include "storage/rule_intent_ledger.hpp"
 #include "storage/rule_intent_stream.hpp"
 #endif
 #include <atomic>
@@ -997,6 +998,28 @@ void selected_intent_stream_checkpoint_test() {
     require(Codec::make_context(binding,crypto,key,context) &&
             Codec::make_context({"wrong",binding.hub_device_id,1},crypto,key,wrong),
             "independently authenticated compact contexts");
+    StateFiles tombstone_files;
+    gs::hub::storage::RuleIntentStream tombstone_stream(tombstone_files,crypto,key);
+    gs::hub::storage::IntentStreamReference tombstone_empty,tombstone_v9,tombstone_v10;
+    Bytes legacy_tombstone(64,0x11),classed_tombstone(65,0x33);
+    std::fill(legacy_tombstone.begin()+32,legacy_tombstone.end(),0x22);
+    std::fill(classed_tombstone.begin()+32,classed_tombstone.begin()+64,0x44);
+    classed_tombstone[64]=0;
+    require(tombstone_stream.stage(tombstone_empty,Kind::Completed,legacy_tombstone,1024,tombstone_v9) &&
+            tombstone_stream.stage(tombstone_v9,Kind::Completed,classed_tombstone,1024,tombstone_v10),
+            "legacy and classed tombstone stream fixture");
+    gs::hub::storage::RuleIntentLedger v9_tombstone_reader(tombstone_stream,crypto,key);
+    gs::hub::storage::RuleIntentLedger v10_tombstone_reader(tombstone_stream,crypto,key);
+    gs::hub::storage::RuleIntentLedger v8_tombstone_reader(tombstone_stream,crypto,key);
+    require(v9_tombstone_reader.recover(tombstone_v9,9) &&
+            v9_tombstone_reader.pending_count()==0 &&
+            v9_tombstone_reader.protected_selected_bytes()==105 &&
+            v10_tombstone_reader.recover(tombstone_v10,10) &&
+            v10_tombstone_reader.pending_count()==0 &&
+            v10_tombstone_reader.protected_selected_bytes()==105 &&
+            v10_tombstone_reader.ordinary_selected_bytes()==106 &&
+            !v8_tombstone_reader.recover(tombstone_v9,8),
+            "legacy v9 tombstones recover conservatively and v10 preserves explicit class");
     Bytes context_bytes;
     require(Codec::encode_context(context,context_bytes),"compact context record");
     gs::hub::HubRuleDecisionIntent intent;
@@ -1136,8 +1159,8 @@ void selected_intent_stream_checkpoint_test() {
     const auto make_intent=[&](unsigned sequence) {
         gs::hub::HubRuleDecisionIntent value;
         value.source_event_key="timer-anchor-"+std::to_string(sequence);
-        value.decision={gs::RuleSignalKind::DoorLeftOpen,gs::RuleTone::Expected,
-            "door-left-open:"+value.source_event_key,"door_open_timeout",300,true,false};
+        value.decision={gs::RuleSignalKind::MorningRoutineCompleted,gs::RuleTone::Expected,
+            "morning-complete:"+value.source_event_key,"configured_sequence_complete",300,true,false};
         value.decided_at=1700000000+sequence;
         value.origin_home_id=limited_binding.home_id;
         value.origin_hub_device_id=limited_binding.hub_device_id;
@@ -1145,9 +1168,22 @@ void selected_intent_stream_checkpoint_test() {
         return value;
     };
     const auto one=make_intent(1),two=make_intent(2),three=make_intent(3);
-    const gs::hub::storage::IntentStreamLimits tight_limits{650,100};
-    require(limited.enable_rule_intent_stream(limited_reducer,0,{one},tight_limits) &&
-            limited.save_checkpoint_with_rule_intents(limited_reducer,0,{two}),
+    const gs::hub::storage::IntentStreamLimits tight_limits{600,50};
+    Bytes one_plain;Codec::Encoding one_encoding{};Bytes one_record;
+    const bool one_valid=gs::hub::HubCheckpointCodec::encode_intent(one,one_plain) &&
+        Codec::encode(one,nullptr,one_encoding,one_record);
+    require(one_valid,"capacity fixture exact intent codec round trip input");
+    std::cout << "WP1_INTENT_LIMIT_CODEC valid=" << one_valid
+        << " canonical=" << one_plain.size() << " stored=" << one_record.size()
+        << " frame_total=" << one_record.size()+gs::hub::storage::RuleIntentStream::frame_overhead+81 << '\n';
+    const bool enabled_one=limited.enable_rule_intent_stream(limited_reducer,0,{one},tight_limits);
+    const bool admitted_two=enabled_one && limited.save_checkpoint_with_rule_intents(limited_reducer,0,{two});
+    const auto limited_after_two=limited.selected_intent_reference();
+    if(!admitted_two) std::cout << "WP1_INTENT_LIMIT first=" << enabled_one
+        << " selected_bytes=" << (limited_after_two?limited_after_two->bytes:0)
+        << " pending_ok=" << limited.pending_rule_intents(32,pending) << " pending=" << pending.size()
+        << " limit=" << tight_limits.maximum_bytes << '\n';
+    require(admitted_two,
             "bounded stream accepts selected intents and completion escrows");
     const gs::hub::HubRuleDecisionReceipt one_receipt{one.decision_id(),limited_binding.home_id,
         limited_binding.hub_device_id,limited_binding.ownership_epoch};
@@ -1183,10 +1219,10 @@ void selected_intent_stream_checkpoint_test() {
     require(reserve_store.recover(0) && gs::hub::HubCheckpointCodec::encode(reserve_runtime,reserve_reducer) &&
             reserve_store.save_checkpoint(reserve_reducer,0) &&
             reserve_store.enable_rule_intent_stream(reserve_reducer,0,{},
-                gs::hub::storage::IntentStreamLimits{900,300}),
+                gs::hub::storage::IntentStreamLimits{1800,800}),
             "ordinary and important intent reserve fixture");
     unsigned ordinary_admitted=0;bool ordinary_refused=false;
-    for(unsigned sequence=10;sequence<18;++sequence) {
+    for(unsigned sequence=10;sequence<80;++sequence) {
         const auto ordinary=make_intent(sequence);
         if(!reserve_store.save_checkpoint_with_rule_intents(reserve_reducer,0,{ordinary})) {
             ordinary_refused=true;break;
@@ -1194,15 +1230,40 @@ void selected_intent_stream_checkpoint_test() {
         ++ordinary_admitted;
     }
     auto important=make_intent(99);
+    important.decision.kind=gs::RuleSignalKind::DoorLeftOpen;
     important.decision.tone=gs::RuleTone::Concern;
+    important.decision.stable_key="door-left-open:important-99";
     important.decision.reason="important-door-concern";
+    auto resolution=make_intent(100);
+    resolution.decision.kind=gs::RuleSignalKind::DoorClosedAfterLongOpen;
+    resolution.decision.stable_key="door-left-open:prior-open-100";
+    resolution.decision.reason="door_closed";
+    resolution.decision.resolves_prior=true;
     require(ordinary_refused && ordinary_admitted>0 &&
             reserve_store.save_checkpoint_with_rule_intents(reserve_reducer,0,{important}) &&
-            reserve_store.pending_rule_intents(32,pending) && pending.size()==ordinary_admitted+1 &&
-            pending.back().decision_id()==important.decision_id(),
-            "ordinary exhaustion preserves independent protected important-intent reserve");
+            reserve_store.save_checkpoint_with_rule_intents(reserve_reducer,0,{resolution}) &&
+            reserve_store.pending_rule_intents(32,pending) && pending.size()==ordinary_admitted+2 &&
+            pending[pending.size()-2].decision_id()==important.decision_id() &&
+            pending.back().decision_id()==resolution.decision_id(),
+            "ordinary exhaustion preserves protected concern and expected-tone clear reserves");
+    RuntimeStateStore reserve_reboot(reserve_files,crypto,key);
+    require(reserve_reboot.recover(0) && reserve_reboot.pending_rule_intents(32,pending) &&
+            pending.size()==ordinary_admitted+2 && pending[pending.size()-2].decision_id()==important.decision_id() &&
+            pending.back().decision_id()==resolution.decision_id(),
+            "reserve class and exact decision order survive restart");
+    const auto ordinary_after_restart=make_intent(101);
+    auto protected_after_restart=make_intent(102);
+    protected_after_restart.decision.kind=gs::RuleSignalKind::UnusualNightBathroomActivity;
+    protected_after_restart.decision.tone=gs::RuleTone::Concern;
+    protected_after_restart.decision.stable_key="night-bathroom:protected-102";
+    protected_after_restart.decision.reason="night_visit_threshold_exceeded";
+    require(!reserve_reboot.save_checkpoint_with_rule_intents(reserve_reducer,0,{ordinary_after_restart}) &&
+            reserve_reboot.save_checkpoint_with_rule_intents(reserve_reducer,0,{protected_after_restart}) &&
+            reserve_reboot.pending_rule_intents(32,pending) && pending.size()==ordinary_admitted+3 &&
+            pending.back().decision_id()==protected_after_restart.decision_id(),
+            "restart reconstructs ordinary saturation while preserving important-intent admission");
     std::cout << "WP1_INTENT_RESERVE PASS ordinary_admitted=" << ordinary_admitted
-              << " protected_concern=accepted\n";
+              << " protected_concern=accepted expected_tone_clear=accepted\n";
 }
 #endif
 void interruption_tests() {

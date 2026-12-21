@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-21",
+  "milestone": "protected ordinary/important intent accounting and GSI10 classed tombstones",
+  "base_commit": "6ebfdd0ccd5976c21377743168697479874aca49",
+  "branch": "feature/r1-commercial-baseline",
+  "direct_remote_head_before_changes": "6ebfdd0ccd5976c21377743168697479874aca49",
+  "files": {
+    "code/firmware/hub/storage/rule_intent_ledger.hpp": "0f302c119d09e9a2190be55de8c882befd3e1230fdaad58b266242bc06eda2da",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "3f4e0d9895e91df66d2e959c0fa136711acff03ad82e77ebd8568c9495d81626",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "d9fd1b2cb2fc05fe843fa0b6f00c06bfbc6a3825082fb117003a277190d001fb",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "30f99f9e7061bbb28fdfc8e4741b8f9cd44d8ffd772031d4fd614b843ec31246",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/IMPORTANT_INTENT_RESERVE_MILESTONE_20261221.md": "a3271a5226ee834be5c06fb371f02135e33caf3e6eff88cec9f8a6cb061dcd33",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md": "b5a3738899b0c18dd6f6fd4ce0ff9dbdb4b7065ccb93fb046150e65e654b32e0",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/important_intent_runtime_normal_20261221.log": "6f0376cbab7f06a1584ae1c5d189655c9e5dc7bedf537767895c2fff96a6075d",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/important_intent_storage_normal_20261221.log": "019a9a56d7091528ee976bdab6bbc6c9e58bb2999f756ff1b962a0fc7e62226b",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/important_intent_runtime_sanitized_20261221.log": "679ef575a21253bf252347ead1a95b0380db09cc9f36808e5ad63a0d6df23950",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/important_intent_storage_sanitized_20261221.log": "939744085d11880814fb20e0fdd827a60b5e69f7577d1a81126c95c04d8ac594",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/important_intent_reader_normal_20261221.log": "8f23c652dea086624c22b1202a7553fadb484666bccf6bb509e4a3c75fdc7f04"
+  },
+  "engineering_build": {
+    "procedure": "code/firmware/hub/target/esp32s3/idf/build-outbox.sh engineering",
+    "idf_version": "6.0.3",
+    "isolated_build_directory": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/engineering/20261221T164954Z-65442-fNXUrA",
+    "application_bytes": 2374848,
+    "application_sha256": "c0785d6addf2f880041d2ea1d0f1f91d2b3dd866b06ac82b9f14d2d717ddbfd0",
+    "partition_table_sha256": "bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a",
+    "partitions": "dual 4 MiB OTA applications, 4 MiB LittleFS outbox, 256 KiB state",
+    "size_check": "PASS; 43% free in smallest 4 MiB application slot"
+  },
+  "validation": {
+    "runtime_checkpoint_normal": "PASS",
+    "storage_correctness_all_normal": "PASS",
+    "runtime_checkpoint_asan_ubsan_leak_detection": "PASS",
+    "storage_correctness_all_asan_ubsan_leak_detection": "PASS",
+    "pinned_reader_comparison": "PASS for covered 14 byte states and two boots per reader; pre-stream rollback remains unavailable",
+    "engineering_build": "PASS; software build only",
+    "commercial_capacity": "NOT_QUALIFIED",
+    "wp1_definition_of_done": "INCOMPLETE"
+  },
+  "worktree_note": "Original unrelated owner changes were preserved. The live tree contains unrelated dirty paths; only source/test paths and task evidence named above belong to this milestone."
+}
