@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-21",
+  "branch": "feature/r1-commercial-baseline",
+  "tested_base_head": "786ea2c70af4483822e78880ae306024600b6032",
+  "scope": "Six-node mixed-alert selected-intent synthetic capacity and protected identity-budget correction",
+  "files": {
+    "code/firmware/hub/storage/runtime_state_store.hpp": "631eda6f4ad55856c4d30559683d735b82ca9ee5c5c33590c1dabdd07d142b24",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "1661c3f798854dd8ede5bccc23ac8239d877138366e1fe7b6047a7019c244fd5",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "b09f5c74f969a8f0d6a153f68bd5ab4da5b248727755842ced35b2e3ff7ada0f"
+  },
+  "validation": {
+    "capacity": "PASS make -C code -j3 hub-storage-correctness-host-test GS148_CASE=capacity",
+    "capacity_asan_ubsan": "PASS with leak detection; see MIXED_ALERT_COMPOUND_CAPACITY_MILESTONE_20261221.md",
+    "runtime_checkpoint": "PASS make -C code -j3 hub-runtime-checkpoint-host-test",
+    "pinned_reader": "PASS 28 compatibility checks / 14 fixtures; rollback availability remains FAIL for the pre-stream reader",
+    "engineering_build": {
+      "command": "code/firmware/hub/target/esp32s3/idf/build-outbox.sh engineering",
+      "result": "PASS build verified only; no hardware access",
+      "app_image_bytes": 2374848,
+      "app_sha256": "b67eb2800174c5c3fb61980b099fbe5c20deceade40d161ec5053daf62e52698",
+      "partition_table": "PASS dual 4 MiB OTA / 4 MiB outbox / 256 KiB state"
+    }
+  },
+  "qualification_limit": "Synthetic capacity and host software evidence do not establish target LittleFS allocation, full source-derived commercial capacity, signed rollback, or WP1 acceptance."
+}

@@ -15475,3 +15475,49 @@ for conservative mixed-alert/carry-in capacity, actual protected intent
 classification, complete simultaneous storage liabilities, concurrency and
 repeated fill/drain qualification. WP2 remains unstarted. Evidence:
 `docs/exec-plans/evidence/GS148_WP1_20261220/SELECTED_INTENT_COMPACTION_MILESTONE_20261221.md`.
+
+### 2026-12-21 — GS-148/178 protected ordinary/important intent accounting
+
+Current source charges `Concern` rule outputs and `resolves_prior` outputs to
+protected intent capacity; an expected-tone prior-alert resolution is
+protected, while ordinary expected routine completion remains ordinary. The
+selected ledger classifies stored payload, shared context, and exact future
+completion escrow. Restart reconstructs order and class; GSI10 completion
+tombstones persist class and GSI8/GSI9 readers remain supported for their
+legacy states. The old pre-stream reader still fails closed on selected-stream
+state, so rollback availability is FAIL and the production v6/32 writer stays
+authoritative.
+
+Affected normal runtime, full storage, ASan/UBSan, pinned-reader and canonical
+Engineering build passed. The image is 2,374,848B on existing dual4MiB OTA,
+4MiB outbox and 256KiB state; the smallest app slot has 43% reported free.
+Synthetic reserve test: 5 ordinary intents admitted, next ordinary refused,
+then protected concern and expected-tone resolution accepted; restart preserved
+those obligations and protected admission. This small fixture proves class
+separation, not 48h commercial capacity. WP1 remains incomplete for source-bound
+mixed-alert population/carry-in, complete joint capacity, concurrency/refill,
+and target resource evidence. WP2 remains unstarted. See
+`docs/exec-plans/evidence/GS148_WP1_20261220/IMPORTANT_INTENT_RESERVE_MILESTONE_20261221.md`.
+
+### 2026-12-21 — GS-148/178 mixed-alert compound capacity characterization
+
+Raised the candidate identity budget from 1 MiB to 1.5 MiB after the prior
+source-confirmed identity predicate rejected the six-node synthetic compound
+profile at event 5,284. The existing protected identity reserve is unchanged.
+The focused synthetic 90% Motion/10% DoorOpen profile admitted 2,420, 3,696,
+6,252 and 6,550 events at 4, 5, 7 and 7.625 MiB respectively; the last reached
+the configured 6,550 independent-burst bound. It began with 32 migrated legacy
+intents plus one timer-only carry-in and retained exact event/intent ledgers
+across restart. Only the 7.625 MiB synthetic candidate reached the compound
+6,358-headroom-plus-bursts population; its remaining protected intent reserve
+was 3,911 bytes. This is a narrow lower-bound host fixture, not a final layout
+or target capacity qualification.
+
+Focused capacity and ASan/UBSan, runtime checkpoint/replay, 28/28 pinned-reader
+checks, and canonical Engineering build passed. The image is 2,374,848 bytes
+on the existing dual 4 MiB OTA / 4 MiB outbox / 256 KiB state layout. The
+pre-stream reader still fails closed on selected stream state, leaving rollback
+availability FAIL; the production v6/32-intent writer remains authoritative.
+WP1 remains incomplete; WP2 is unstarted. Detailed results and source hashes:
+`docs/exec-plans/evidence/GS148_WP1_20261220/MIXED_ALERT_COMPOUND_CAPACITY_MILESTONE_20261221.md`
+and `MIXED_ALERT_CAPACITY_SOURCE_SHA256_20261221.json`.

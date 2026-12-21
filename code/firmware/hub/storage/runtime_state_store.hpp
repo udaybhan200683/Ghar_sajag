@@ -108,7 +108,13 @@ class RuntimeStateStore {
 public:
     static constexpr std::size_t maximum_checkpoint_bytes = 64U * 1024U;
     // Candidate byte budget, not an identity expiration/event-count policy.
-    static constexpr std::uint32_t maximum_identity_bytes = 1024U * 1024U;
+    // The former 1 MiB cap rejected the modeled six-node compound HIGH
+    // envelope at 5,284 events while ordinary events were preserving the
+    // protected identity reserve. 1.5 MiB is calculated to cover 6,550
+    // arrivals plus the 32-entry carry-in at the measured mixed-profile row
+    // footprint with headroom, while keeping the existing protected reserve
+    // intact.
+    static constexpr std::uint32_t maximum_identity_bytes = 1536U * 1024U;
     static constexpr std::uint32_t minimum_compaction_safety_reserve_bytes = 16U * 1024U;
     RuntimeStateStore(RuntimeStateFiles&, security::CommissioningCrypto&, const security::Key32&);
     ~RuntimeStateStore();
@@ -148,6 +154,9 @@ public:
                                         const security::Bytes&);
     bool visit_selected_intent_frames(IntentFrameVisitor, void*);
     std::optional<IntentStreamReference> selected_intent_reference() const;
+    // Reconstructed selected-index allocation for resource qualification. This
+    // excludes decoded worker batches and allocator overhead outside the index.
+    std::size_t rule_intent_index_bytes() const;
     // Reserve the immediate identity/head/checkpoint workspace under the
     // existing single writer. Predictable refusal never publishes an identity.
     void bind_lifecycle_capacity(LifecycleCapacity& budget) {

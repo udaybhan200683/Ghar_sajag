@@ -521,6 +521,11 @@ std::optional<IntentStreamReference> RuntimeStateStore::selected_intent_referenc
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy()?selected_intent_reference_:std::nullopt;
 }
+std::size_t RuntimeStateStore::rule_intent_index_bytes() const {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    return healthy() && intent_ledger_ ? intent_ledger_->index_bytes() : 0;
+}
 bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
         std::string& key, std::optional<std::uint16_t>& minute, Bytes& frame,
         security::Key32* event_digest, IdentityOwnerEvidence* owner,

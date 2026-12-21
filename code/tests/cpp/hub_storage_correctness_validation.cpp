@@ -2,6 +2,7 @@
 // and mixed-body suites. No replica storage state machine.
 #define GS_CHECKPOINT_EMBEDDED
 #include "hub_runtime_checkpoint_validation.cpp"
+#include "firmware/hub/storage/rule_intent_ledger.hpp"
 
 namespace {
 class HaltedBlobStore final : public gs::hub::durable::BlobStore {
@@ -462,6 +463,411 @@ void selected_rule_backlog_runtime_test() {
     std::cout << "WP1_INTENT_COMPACTION PASS completed=40 bytes_before="
               << stream_before_compaction->bytes << " bytes_after=" << stream_after_compaction->bytes
               << " exact_tombstones=PASS duplicate_source_replay=blocked\n";
+}
+
+void selected_multi_rule_alert_test() {
+    const auto same_intent=[](const gs::hub::HubRuleDecisionIntent& left,
+                              const gs::hub::HubRuleDecisionIntent& right) {
+        return left.decision_id()==right.decision_id() &&
+            left.origin_binding()==right.origin_binding() &&
+            gs::hub::HubRuleDecisionRequest{left.decision,left.decided_at,left.source_event_key}.json_body()==
+            gs::hub::HubRuleDecisionRequest{right.decision,right.decided_at,right.source_event_key}.json_body();
+    };
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    CapacityFiles disk(4U*1024U*1024U);
+    gs::hub::storage::LifecycleCapacity budget;
+    OutboxLimits limits;
+    limits.completion_escrow_enabled=true;
+    limits.protected_completion_bytes=51200;
+    DurableEventOutbox outbox(disk,crypto,key,limits);
+    RuntimeStateStore state(disk,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);
+    state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty,"multi-rule stream outbox starts empty");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(),"multi-rule stream runtime recovers");
+    runtime.authorize_node("room1",42,true);
+
+    // Supported overlapping policy windows deliberately exercise every rule
+    // output that can coincide on one Motion plus the independently timed
+    // inactivity output. The source has no mutual-exclusion validation for
+    // these separate rule windows or location values.
+    gs::ActivityRuleConfig rules;
+    rules.morning_start_minute=0;
+    rules.morning_end_minute=60;
+    rules.morning_sequence_window_seconds=3600;
+    rules.morning_sequence_strict_order=true;
+    rules.morning_steps={{"bathroom",true,true}};
+    rules.night_start_minute=0;
+    rules.night_end_minute=60;
+    rules.night_bathroom_location="bathroom";
+    rules.night_common_location="bathroom";
+    rules.night_bathroom_visit_threshold=0;
+    rules.night_common_visit_threshold=0;
+    rules.night_visit_merge_seconds=0;
+    rules.daytime_start_minute=0;
+    rules.daytime_end_minute=60;
+    rules.daytime_inactivity_seconds=300;
+    runtime.configure_activity_rules(rules);
+    require(runtime.enable_rule_intent_stream({1024U*1024U,256U*1024U}),
+            "multi-rule fixture selects candidate stream");
+    const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
+    auto source=event(1);
+    source.kind=gs::EventKind::Motion;
+    source.location="bathroom";
+    source.occurred_at=1000;
+    source.received_at=1000;
+    require(runtime.radio_callback(source),"multi-rule source event queues");
+    const auto applied=runtime.run_state_once(10,&authority);
+    require(applied && applied->ack==gs::AckClass::Durable &&
+            applied->rule_signals.size()==3,
+            "one Motion selects morning completion and both overlapping night concerns");
+    const auto after_event=runtime.pending_hub_rule_decisions(32);
+    require(after_event.size()==3 &&
+            std::all_of(after_event.begin(),after_event.end(),[&](const auto& intent) {
+                return intent.source_event_key==source.key.str() &&
+                    intent.origin_binding()==authority;
+            }),"multi-rule batch retains source EventKey and original authority");
+    std::set<std::string> kinds;
+    for(const auto& intent:after_event) kinds.insert(std::to_string(static_cast<int>(intent.decision.kind)));
+    require(after_event[0].decision.kind==gs::RuleSignalKind::MorningRoutineCompleted &&
+            after_event[1].decision.kind==gs::RuleSignalKind::UnusualNightBathroomActivity &&
+            after_event[2].decision.kind==gs::RuleSignalKind::UnusualNightCommonActivity &&
+            kinds.size()==3,"multi-rule source outputs retain deterministic exact order");
+
+    require(runtime.observe_authenticated_contact("room1",42,1300000,1300),
+            "trusted covered contact refreshes before timer evaluation");
+    const auto timer=runtime.activity_timers(1300,10,true,&authority);
+    require(timer.size()==1 && timer.front().kind==gs::RuleSignalKind::DaytimeInactivity,
+            "the same source anchor creates its independent daytime timer decision");
+    const auto selected=runtime.pending_hub_rule_decisions(32);
+    require(selected.size()==4 && selected.back().decision.kind==gs::RuleSignalKind::DaytimeInactivity &&
+            selected.back().source_event_key.empty() && selected.back().origin_binding()==authority,
+            "timer-only liability is independently selected with exact authority");
+    const auto reference=state.selected_intent_reference();
+    const auto selected_index_bytes=state.rule_intent_index_bytes();
+    const auto exact_completion_bytes=selected.size()*
+        gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
+    require(reference && selected_index_bytes>0 && budget.future_intent_completion_bytes &&
+            *budget.future_intent_completion_bytes==exact_completion_bytes &&
+            budget.intent_completion_workspace()==
+                gs::hub::storage::LifecycleCapacity::rounded(reference->bytes+exact_completion_bytes)-
+                gs::hub::storage::LifecycleCapacity::rounded(reference->bytes),
+            "all four selected intents hold exact future completion escrow");
+
+    RuntimeStateStore recovered_state(disk,crypto,key);
+    recovered_state.bind_lifecycle_capacity(budget);
+    gs::hub::HubRuntime recovered(32,backend);
+    recovered.bind_runtime_state(recovered_state);
+    require(recovered.restore_from_journal(),"multi-rule stream recovery succeeds");
+    const auto after_restart=recovered.pending_hub_rule_decisions(32);
+    require(after_restart.size()==selected.size() &&
+            std::equal(selected.begin(),selected.end(),after_restart.begin(),same_intent) &&
+            recovered_state.rule_intent_index_bytes()==selected_index_bytes,
+            "multi-rule and timer-only exact payload order survives restart");
+    const gs::hub::HubRuleDecisionReceipt wrong{selected.front().decision_id(),
+        authority.home_id,"Hub-B",authority.ownership_epoch};
+    require(!recovered.acknowledge_hub_rule_decision(wrong) &&
+            recovered.pending_hub_rule_decisions(32).size()==selected.size(),
+            "wrong-authority completion cannot release a selected intent");
+    const gs::hub::HubRuleDecisionReceipt exact{selected.front().decision_id(),authority.home_id,
+        authority.hub_device_id,authority.ownership_epoch};
+    require(recovered.acknowledge_hub_rule_decision(exact) &&
+            !recovered.acknowledge_hub_rule_decision(exact) &&
+            recovered.pending_hub_rule_decisions(32).size()==selected.size()-1 &&
+            budget.future_intent_completion_bytes &&
+            *budget.future_intent_completion_bytes==exact_completion_bytes-
+                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+            "one exact completion releases only its matching selected intent");
+    std::cout << "WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS "
+              << "selected_bytes=" << reference->bytes
+              << " index_bytes=" << selected_index_bytes
+              << " future_completion_bytes=" << *budget.future_intent_completion_bytes << '\n';
+}
+
+void mixed_alert_outage_capacity_test() {
+    using gs::hub::HubRuleDecisionIntent;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    struct LayoutResult { double mib; std::uint64_t accepted; bool met_burst_envelope; };
+    std::vector<LayoutResult> results;
+    const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
+    constexpr std::uint64_t high_headroom_events=3946;
+    constexpr std::uint64_t compound_headroom_events=6358;
+    constexpr std::uint64_t compound_with_independent_bursts=6550;
+    constexpr std::uint64_t event_spacing_seconds=44;
+    const auto add_intents=[&](std::vector<HubRuleDecisionIntent>& ledger,
+            const std::vector<gs::RuleSignalDecision>& signals, gs::EpochSeconds decided_at,
+            const std::string& event_key) {
+        for(const auto& signal:signals) {
+            if(!signal.create) continue;
+            HubRuleDecisionIntent intent;
+            intent.decision=signal;
+            intent.decided_at=decided_at;
+            intent.source_event_key=event_key;
+            if(event_key.empty() && signal.kind==gs::RuleSignalKind::DoorLeftOpen) {
+                constexpr char prefix[]="door-left-open:";
+                if(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
+                    intent.source_event_key=signal.stable_key.substr(sizeof(prefix)-1);
+            }
+            intent.origin_home_id=authority.home_id;
+            intent.origin_hub_device_id=authority.hub_device_id;
+            intent.origin_ownership_epoch=authority.ownership_epoch;
+            ledger.push_back(std::move(intent));
+        }
+    };
+    const auto collect_event=[](void* opaque,std::uint64_t,const std::string& id,
+                                const Bytes& payload) {
+        return static_cast<std::map<std::string,Bytes>*>(opaque)->emplace(id,payload).second;
+    };
+
+    const std::vector<std::pair<double,std::uint64_t>> layouts{
+        {4.0,4ULL*1024ULL*1024ULL}, {5.0,5ULL*1024ULL*1024ULL},
+        {7.0,7ULL*1024ULL*1024ULL}, {7.625,7625ULL*1024ULL*1024ULL/1000ULL}};
+    for(const auto& layout:layouts) {
+        const auto mib=layout.first;
+        CapacityFiles disk(layout.second);
+        gs::hub::storage::LifecycleCapacity budget;
+        OutboxLimits limits;
+        limits.segment_bytes=128U*1024U;
+        limits.completion_escrow_enabled=true;
+        limits.body_retirement_enabled=true; // Host proof oracle only; no new report writer.
+        limits.protected_completion_bytes=51200;
+        if(mib>=5.0) limits.filesystem_workspace_bytes=768U*1024U;
+        DurableEventOutbox outbox(disk,crypto,key,limits);
+        RuntimeStateStore state(disk,crypto,key);
+        outbox.bind_lifecycle_capacity(budget);state.bind_lifecycle_capacity(budget);
+        require(outbox.recover()==OutboxRecovery::Empty,"mixed-alert outbox starts empty");
+        OutboxJournalBackend backend(outbox);
+        gs::hub::HubRuntime runtime(32,backend);
+        runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(),"mixed-alert runtime restores");
+        for(unsigned node=0;node<6;++node)
+            runtime.authorize_node("room"+std::to_string(node),42,true);
+        const auto refresh_coverage=[&](gs::EpochSeconds at) {
+            for(unsigned node=0;node<6;++node) {
+                const auto id="room"+std::to_string(node);
+                require(runtime.observe_authenticated_contact(id,42,
+                    static_cast<std::uint64_t>(at)*1000U,at),
+                    "all six required nodes retain explicit covered contact");
+            }
+        };
+
+        gs::ActivityRuleConfig rules;
+        rules.quiet_start_minute=0;rules.quiet_end_minute=1439;
+        rules.door_open_timeout_seconds=30;
+        rules.daytime_inactivity_enabled=false;
+        rules.morning_start_minute=0;rules.morning_end_minute=1439;
+        rules.morning_sequence_window_seconds=1;
+        rules.morning_sequence_strict_order=true;
+        rules.morning_steps={{"bathroom",true,true}};
+        rules.night_start_minute=0;rules.night_end_minute=1439;
+        rules.night_bathroom_location="bathroom";
+        rules.night_common_location="bathroom";
+        rules.night_bathroom_visit_threshold=0;
+        rules.night_common_visit_threshold=0;
+        rules.night_visit_merge_seconds=1;
+        rules.post_door_inactivity_enabled=false;
+        runtime.configure_activity_rules(rules);
+
+        std::array<std::uint64_t,6> next_sequence{};
+        std::map<std::string,Bytes> expected_events;
+        std::vector<HubRuleDecisionIntent> expected_intents;
+        gs::EpochSeconds now=1000000;
+        for(unsigned ordinal=0;ordinal<32;++ordinal) {
+            const auto node=ordinal%6;
+            auto value=event(++next_sequence[node]);
+            value.key.source_id="room"+std::to_string(node);
+            value.key.physical_device_id="device-room"+std::to_string(node);
+            value.kind=gs::EventKind::DoorOpen;
+            value.location="door";
+            value.occurred_at=now+event_spacing_seconds;
+            value.received_at=value.occurred_at;
+            value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
+            now=value.occurred_at;
+            refresh_coverage(now);
+            Bytes encoded;
+            require(gs::hub::HubJournal::encode_event_payload(value,encoded),
+                    "legacy carry-in event encodes exactly");
+            expected_events.emplace(value.key.str(),encoded);
+            require(runtime.radio_callback(value),"legacy alert carry-in queues");
+            const auto result=runtime.run_state_once(120,&authority);
+            require(result && result->ack==gs::AckClass::Durable &&
+                    result->rule_signals.size()==1 &&
+                    result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                    "32 accepted legacy alert obligations remain durable");
+            add_intents(expected_intents,result->rule_signals,value.received_at,value.key.str());
+        }
+        require(runtime.pending_hub_rule_decisions(32).size()==32,
+                "legacy32 initial pending carry-in remains selected before transition");
+        const gs::hub::storage::IntentStreamLimits intent_limits{
+            static_cast<std::uint32_t>(layout.second),256U*1024U};
+        require(runtime.enable_rule_intent_stream(intent_limits),
+                "atomic migration selects all legacy32 carry-in intents");
+        refresh_coverage(now+30);
+        const auto initial_timer=runtime.activity_timers(now+30,120,true,&authority);
+        require(initial_timer.size()==1 &&
+                initial_timer.front().kind==gs::RuleSignalKind::DoorLeftOpen,
+                "initial open anchor contributes one exact timer-only carry-in");
+        add_intents(expected_intents,initial_timer,now+30,{});
+
+        std::uint64_t accepted=0;
+        std::uint64_t max_event_us=0;
+        std::uint64_t refused_ordinal=0;
+        const auto started=std::chrono::steady_clock::now();
+        for(std::uint64_t ordinal=1;ordinal<=compound_with_independent_bursts;++ordinal) {
+            const auto node=static_cast<unsigned>((ordinal-1)%6);
+            auto value=event(++next_sequence[node]);
+            value.key.source_id="room"+std::to_string(node);
+            value.key.physical_device_id="device-room"+std::to_string(node);
+            value.kind=(ordinal%10==0)?gs::EventKind::DoorOpen:gs::EventKind::Motion;
+            value.location=value.kind==gs::EventKind::Motion?"bathroom":"door";
+            value.occurred_at=now+event_spacing_seconds;
+            value.received_at=value.occurred_at;
+            value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
+            const auto local_minute=value.kind==gs::EventKind::DoorOpen?120U:600U;
+            refresh_coverage(value.occurred_at);
+            Bytes encoded;
+            require(gs::hub::HubJournal::encode_event_payload(value,encoded),
+                    "HIGH alert event encodes exactly");
+            const auto prior_identities=state.identities();
+            require(runtime.radio_callback(value),"HIGH alert event enters bounded ingress");
+            const auto event_started=std::chrono::steady_clock::now();
+            const auto result=runtime.run_state_once(local_minute,&authority);
+            max_event_us=std::max<std::uint64_t>(max_event_us,
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now()-event_started).count());
+            require(result.has_value(),"HIGH alert event receives an explicit admission result");
+            if(result->ack!=gs::AckClass::Durable) {
+                refused_ordinal=ordinal;
+                const auto reference=state.selected_intent_reference();
+                std::cout<<"WP1_ALERT_REFUSAL mib="<<mib<<" ordinal="<<ordinal
+                         <<" ack="<<static_cast<unsigned>(result->ack)
+                         <<" identities="<<state.identities()
+                         <<" selected_intent_bytes="<<(reference?reference->bytes:0)
+                         <<" pending_expected="<<expected_intents.size()<<'\n';
+                require(state.identities()==prior_identities &&
+                        !state.has_prepared_identity() &&
+                        outbox.record_count()==32+accepted &&
+                        runtime.durable_admission_open() &&
+                        runtime.pending_hub_rule_decisions(32).size()==32,
+                        "intent capacity refusal is before identity and preserves accepted backlog");
+                break;
+            }
+            ++accepted;
+            now=value.occurred_at;
+            expected_events.emplace(value.key.str(),encoded);
+            add_intents(expected_intents,result->rule_signals,value.received_at,value.key.str());
+            if(value.kind==gs::EventKind::DoorOpen) {
+                refresh_coverage(now+30);
+                const auto timer=runtime.activity_timers(now+30,120,true,&authority);
+                require(timer.size()==1 && timer.front().kind==gs::RuleSignalKind::DoorLeftOpen,
+                        "each HIGH open has one separately persisted timer obligation");
+                add_intents(expected_intents,timer,now+30,{});
+            }
+        }
+
+        require(refused_ordinal!=0 || accepted==compound_with_independent_bursts,
+                "compound HIGH run ends only at actual safe refusal or its independent bursts");
+        const auto reference=state.selected_intent_reference();
+        require(reference && expected_intents.size()>32,
+                "extended stream retains more than legacy32 in the mixed workload");
+        std::set<std::string> ids;
+        std::size_t protected_count=0;
+        for(const auto& intent:expected_intents) {
+            require(ids.insert(intent.decision_id()).second,
+                    "mixed workload has no duplicate logical alert identity");
+            if(intent.decision.tone==gs::RuleTone::Concern || intent.decision.resolves_prior)
+                ++protected_count;
+        }
+        require(budget.future_intent_completion_bytes &&
+                *budget.future_intent_completion_bytes==expected_intents.size()*
+                    gs::hub::storage::RuleIntentLedger::completion_frame_bytes &&
+                budget.protected_intent_remaining_bytes &&
+                protected_count>0 &&
+                *budget.protected_intent_remaining_bytes<intent_limits.protected_bytes,
+                "completion escrow and protected/ordinary populations reconstruct exactly");
+        std::uint64_t total=0,used=0;
+        require(disk.filesystem_usage(total,used),"mixed workload shared allocation is measurable");
+        const auto index_bytes=state.rule_intent_index_bytes();
+        std::cout<<"WP1_MIXED_ALERT mib="<<mib<<" accepted="<<accepted
+                 <<" standalone_48h_headroom="<<high_headroom_events
+                 <<" compound_headroom="<<compound_headroom_events
+                 <<" independent_bursts="<<compound_with_independent_bursts
+                 <<" intents="<<expected_intents.size()
+                 <<" protected_intents="<<protected_count
+                 <<" protected_remaining="<<*budget.protected_intent_remaining_bytes
+                 <<" body="<<outbox.committed_frame_bytes()
+                 <<" identity="<<state.identity_bytes()
+                 <<" selected_intent="<<reference->bytes
+                 <<" future_intent_completion="<<*budget.future_intent_completion_bytes
+                 <<" index_ram_host="<<index_bytes<<" used="<<used<<" total="<<total
+                 <<" copy="<<budget.copy_bytes()
+                 <<" allocator_queries="<<disk.queries
+                 <<" allocator_query_ns="<<disk.query_nanoseconds
+                 <<" max_admission_us="<<max_event_us
+                 <<" elapsed_us="<<std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now()-started).count()<<'\n';
+
+        DurableEventOutbox restored_outbox(disk,crypto,key,limits);
+        gs::hub::storage::LifecycleCapacity recovered_budget;
+        RuntimeStateStore recovered_state(disk,crypto,key);
+        restored_outbox.bind_lifecycle_capacity(recovered_budget);
+        recovered_state.bind_lifecycle_capacity(recovered_budget);
+        require(restored_outbox.recover()==OutboxRecovery::Ready &&
+                recovered_state.recover(restored_outbox.record_count()),
+                "mixed alert outbox, identity and selected stream recover");
+        OutboxJournalBackend restored_backend(restored_outbox);
+        gs::hub::HubRuntime recovered(32,restored_backend);
+        recovered.bind_runtime_state(recovered_state);
+        require(recovered.restore_from_journal(),"mixed alert reducer recovery succeeds");
+        std::map<std::string,Bytes> selected_events;
+        require(restored_outbox.for_each_pending(collect_event,&selected_events) &&
+                selected_events==expected_events &&
+                recovered_state.rule_intent_index_bytes()==index_bytes &&
+                recovered_state.selected_intent_reference() &&
+                *recovered_state.selected_intent_reference()==*reference,
+                "restart preserves exact accepted EventKey payload ledger and selected root");
+        for(const auto& intent:expected_intents) {
+            bool found=false,exact=false,completed=false;
+            require(recovered_state.match_rule_intent(intent,found,exact,completed) &&
+                    found && exact && !completed,
+                    "restart preserves each exact unresolved source or timer intent");
+        }
+        const auto first=expected_intents.front();
+        const gs::hub::HubRuleDecisionReceipt wrong{first.decision_id(),authority.home_id,
+            "different-hub",authority.ownership_epoch};
+        require(!recovered.acknowledge_hub_rule_decision(wrong),
+                "wrong receipt cannot release a high-water obligation");
+        const gs::hub::HubRuleDecisionReceipt exact{first.decision_id(),authority.home_id,
+            authority.hub_device_id,authority.ownership_epoch};
+        require(recovered.acknowledge_hub_rule_decision(exact),
+                "one exact receipt durably completes only its matching intent");
+        bool found=false,exact_match=false,completed=false;
+        require(recovered_state.match_rule_intent(first,found,exact_match,completed) &&
+                found && exact_match && completed && recovered_budget.future_intent_completion_bytes &&
+                *recovered_budget.future_intent_completion_bytes==
+                    (expected_intents.size()-1)*
+                        gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+                "selected completion releases exactly one future liability");
+        results.push_back({mib,accepted,accepted>=compound_with_independent_bursts});
+        if(accepted>=compound_with_independent_bursts) break;
+    }
+    require(!results.empty() && results.back().met_burst_envelope,
+            "at least one measured layout supports the compound mixed-alert independent bursts");
+    const auto selected=std::find_if(results.begin(),results.end(),[](const auto& result) {
+        return result.met_burst_envelope;
+    });
+    require(selected!=results.end() && selected->accepted>=compound_headroom_events,
+            "the smallest measured layout supports compound HIGH headroom and identifies burst margin");
+    std::cout<<"WP1_MIXED_ALERT_LAYOUT selected_fresh_mib="<<selected->mib
+             <<" four_mib_accepted="<<results.front().accepted
+             <<" standalone_48h_headroom="<<high_headroom_events
+             <<" compound_headroom="<<compound_headroom_events
+             <<" independent_bursts="<<compound_with_independent_bursts<<'\n';
 }
 
 void lifecycle_capacity_test() {
@@ -1162,9 +1568,14 @@ int main(int argc, char** argv) {
         if (selected == "capacity") {
             rule_backlog_capacity_boundary_test();
             selected_rule_backlog_runtime_test();
+            selected_multi_rule_alert_test();
+            mixed_alert_outage_capacity_test();
             lifecycle_capacity_test();
         }
-        if (selected == "stream") selected_rule_backlog_runtime_test();
+        if (selected == "stream") {
+            selected_rule_backlog_runtime_test();
+            selected_multi_rule_alert_test();
+        }
         if (selected == "all" || selected == "roots") recovery_bank_test();
         if (selected == "all" || selected == "epoch") witness_epoch_test();
         if (selected == "all") {
