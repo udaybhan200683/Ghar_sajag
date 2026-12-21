@@ -17,7 +17,9 @@ public:
                                   const CloudAuthorityBinding*, security::Bytes&,
                                   std::uint64_t* intent_workspace = nullptr,
                                   bool* intent_capacity_exhausted = nullptr,
-                                  std::uint64_t* protected_intent_consumed = nullptr);
+                                  std::uint64_t* protected_intent_consumed = nullptr,
+                                  std::vector<HubRuleDecisionIntent>* planned_intents = nullptr,
+                                  storage::IntentAdmissionFailure* intent_admission_failure = nullptr);
     static bool restore(HubRuntime&, const security::Bytes&);
 };
 }

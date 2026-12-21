@@ -32,18 +32,13 @@ struct LifecycleCapacity {
     }
     std::uint64_t copy_bytes(std::uint64_t body_growth = 0,
                              std::uint64_t identity_growth = 0,
-                             std::uint64_t intent_growth = 0,
-                             std::uint64_t intent_completion_growth = 0,
-                             std::uint64_t intent_completion_release = 0) const {
+                             std::uint64_t intent_growth = 0) const {
         const auto body = body_bytes ? *body_bytes : 0;
         const auto identity = identity_bytes ? *identity_bytes : 0;
         const auto intents = intent_bytes ? *intent_bytes : 0;
-        const auto completion = future_intent_completion_bytes ? *future_intent_completion_bytes : 0;
-        const auto future = completion + intent_completion_growth -
-            std::min(completion + intent_completion_growth, intent_completion_release);
         return std::max({rounded(body + body_growth) +
                          static_cast<std::uint64_t>(body_segments) * 4096U,
-                         rounded(identity + identity_growth), rounded(intents + intent_growth + future)}) + 2U * 8192U;
+                         rounded(identity + identity_growth), rounded(intents + intent_growth)}) + 2U * 8192U;
     }
     std::uint64_t receipt_workspace() const {
         if (!receipt_bytes || !future_receipt_bytes) return 0;
@@ -71,8 +66,7 @@ struct LifecycleCapacity {
         const std::uint64_t charges[] = {
             growth, report_bytes, allocator_bytes, checkpoint_bytes, publication_bytes,
             important ? 0 : protected_bytes,
-            copying ? 0 : copy_bytes(body_growth, identity_growth, intent_growth,
-                                     intent_completion_growth,intent_completion_release),
+            copying ? 0 : copy_bytes(body_growth, identity_growth, intent_growth),
             include_receipts ? receipt_workspace() : 0,
             intent_completion_workspace(intent_growth,intent_completion_growth,intent_completion_release),
             (protected_intent_remaining_bytes ? *protected_intent_remaining_bytes : 0) -

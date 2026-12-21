@@ -8,7 +8,7 @@
 #include <optional>
 #include <string>
 
-namespace gs::hub { struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; }
+namespace gs::hub { class HubRuntime; struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; }
 namespace gs::hub::storage {
 enum class IntentStreamKind : std::uint8_t { Context = 1, Full = 2, Compact = 3, Completed = 4 };
 struct IntentStreamReference {
@@ -29,6 +29,31 @@ class RuleIntentLedger;
 struct IntentStreamLimits {
     std::uint32_t maximum_bytes{0};
     std::uint32_t protected_bytes{0};
+};
+enum class IntentSelectionFailure : std::uint8_t {
+    None,
+    Preconditions,
+    AdditionLedger,
+    Capacity,
+    CapacityStreamLimit,
+    CapacityCompletionReserve,
+    CapacityOrdinaryReserve,
+    CapacityProtectedReserve,
+    AppendPreparation,
+    FrameAppend,
+    SelectionEncoding,
+    SelectionPublication,
+    LedgerAdvance,
+    AccountingMismatch
+};
+enum class IntentAdmissionFailure : std::uint8_t {
+    None,
+    InvalidObligation,
+    StreamLimit,
+    CompletionReserve,
+    OrdinaryReserve,
+    ProtectedReserve,
+    SharedCapacity
 };
 struct IdentityOwnerEvidence {
     std::uint8_t enrollment_slot{0xff};
@@ -144,7 +169,9 @@ public:
     bool complete_rule_intent(const security::Bytes&, std::uint64_t boundary,
         const HubRuleDecisionReceipt&);
     bool rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>&,
-        std::uint64_t& workspace, std::uint64_t& protected_consumed);
+        std::uint64_t& workspace, std::uint64_t& protected_consumed,
+        std::uint8_t* failed_shared_charge = nullptr,
+        IntentAdmissionFailure* failure = nullptr);
     bool lookup_rule_intent(const std::string&, HubRuleDecisionIntent&, bool& found, bool& completed);
     bool match_rule_intent(const HubRuleDecisionIntent&, bool& found, bool& exact, bool& completed);
     // Copy-on-write stream compaction. The old selected bank remains intact
@@ -261,11 +288,20 @@ private:
         const std::optional<IntentStreamReference>&, std::uint64_t, IntentStreamLimits, security::Bytes&);
     bool save_checkpoint_with_intent_frames(const security::Bytes&, std::uint64_t,
         const std::vector<IntentStreamFrame>&, IntentStreamLimits, std::uint64_t,
-        std::uint64_t, std::uint64_t);
+        std::uint64_t, std::uint64_t, bool capacity_preflighted = false,
+        IntentSelectionFailure* failure = nullptr);
+    bool save_checkpoint_with_rule_intents_preflighted(const security::Bytes&, std::uint64_t,
+        const std::vector<HubRuleDecisionIntent>&, IntentSelectionFailure* failure);
+    bool save_checkpoint_with_rule_intents_impl(const security::Bytes&, std::uint64_t,
+        const std::vector<HubRuleDecisionIntent>&, bool capacity_preflighted,
+        IntentSelectionFailure* failure = nullptr);
+    friend class gs::hub::HubRuntime;
     bool intent_frame_budget(const std::vector<IntentStreamFrame>&, IntentStreamLimits,
         std::uint64_t future_completion, std::uint64_t ordinary_growth,
         std::uint64_t protected_growth, std::uint64_t& workspace,
-        std::uint64_t* protected_consumed = nullptr);
+        std::uint64_t* protected_consumed = nullptr,
+        std::uint8_t* failed_shared_charge = nullptr,
+        IntentAdmissionFailure* failure = nullptr);
     void set_intent_selection(const IntentStreamReference&, std::uint64_t, IntentStreamLimits);
     std::unique_ptr<RuleIntentStream> intent_stream_;
     std::unique_ptr<RuleIntentLedger> intent_ledger_;

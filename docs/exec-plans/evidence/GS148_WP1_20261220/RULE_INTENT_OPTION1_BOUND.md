@@ -191,3 +191,31 @@ reason literals may use a versioned dictionary if the exact original reason
 is reconstructed. Compare actual encoded/allocated bytes and processing costs
 before selecting the representation. No savings are counted in a capacity
 claim yet.
+
+## 2026-12-21 — protected-intent reserve correction and capacity supersession
+
+The previous 7.625 MiB 90% Motion / 10% DoorOpen result of 7,030 accepted
+events and refusal at event 7,031 on future-completion workspace is superseded.
+The protected-intent preflight had clamped protected usage at the quota when
+already-selected protected obligations plus new growth exceeded the quota.
+That permitted later admission decisions to proceed with no remaining reserve.
+The corrected calculation refuses at the protected-intent preflight and
+propagates its exact reason before identity preparation. No capacity limit or
+protected reserve was enlarged or borrowed.
+
+The same six-node synthetic fixture now accepts 2,473 / 3,830 / 6,510 / 6,659
+events at 4 / 5 / 7 / 7.625 MiB respectively. The 7.625 MiB case refuses the
+next event with 51 bytes remaining in its configured 256 KiB protected-intent
+reserve; the smaller layouts refuse at the shared protected-intent charge.
+The 7.625 MiB result crosses the configured 6,550 compound event-count point
+by 109, but is not qualified 48-hour capacity: its 90/10 rule/event schedule
+is a host characterization, not the source-derived maximum, an actual
+household mix, or target LittleFS allocation. The all-DoorOpen stress fixture
+refuses at event 670 with 1,371 protected obligations and 91 reserve bytes
+remaining; that scenario is explicitly not a commercial event-mix guarantee.
+
+Exact current measurements and test/build evidence are in
+`PROTECTED_INTENT_RESERVE_DIAGNOSTIC_MILESTONE_20261221.md`. The conservative
+source-derived population, initial carry-in and complete jointly allocated
+layout remain unresolved; no partition selection or commercial capacity PASS
+is made.

@@ -15521,3 +15521,64 @@ availability FAIL; the production v6/32-intent writer remains authoritative.
 WP1 remains incomplete; WP2 is unstarted. Detailed results and source hashes:
 `docs/exec-plans/evidence/GS148_WP1_20261220/MIXED_ALERT_COMPOUND_CAPACITY_MILESTONE_20261221.md`
 and `MIXED_ALERT_CAPACITY_SOURCE_SHA256_20261221.json`.
+
+### 2026-12-21 — GS-148/178 exact mixed-alert refusal and completion-workspace characterization
+
+Admission now records a local refusal stage and exact shared-capacity charge
+for host validation, without changing ACK wire semantics or authorization
+gates. The candidate selected-intent preview carries prospective protected
+intent consumption into combined event preflight. Normal and ASan/UBSan
+capacity runs found the exact mixed-profile binding: 4/5/7 MiB refuse at
+2,421/3,697/6,253 on protected-intent reserve charge 9; 7.625 MiB accepted
+7,030 and refused event 7,031 on future intent-completion workspace charge 8.
+The 7.625 MiB synthetic 90/10 profile passes the 6,550 burst point but then
+uses all protected-intent reserve. This is a synthetic bound, not the complete
+source-derived commercial envelope or target capacity. No reserve reduction
+or layout decision was made.
+
+Focused capacity normal/sanitized, full storage normal/sanitized, runtime
+checkpoint/replay, and pinned-reader checks passed. Pinned comparison covers
+14 selected byte states and two boots per reader; the pre-stream reader still
+fails closed on selected-stream state, so rollback availability is FAIL and
+the production v6/32 writer remains authoritative. Canonical Engineering
+build/partition check passed at 2,375,424B with dual 4MiB OTA, 4MiB outbox and
+256KiB state; 43% of the smallest OTA slot remains free. No physical action.
+Exact results and source hashes are in
+`docs/exec-plans/evidence/GS148_WP1_20261220/CAPACITY_REFUSAL_DIAGNOSTICS_20261221.md`
+and `CAPACITY_REFUSAL_SOURCE_SHA256_20261221.json`.
+
+WP1 is incomplete: source-derived intent population/carry-in, target routine
+integration, combined workload validity, lifecycle concurrency/refill,
+eligible rollback and target allocator/PSRAM/stack qualification remain.
+WP2 has not started.
+
+Validated source/test milestone commit `07dbb69be92a60563c362e9810edfc9fe2abca55`
+is pushed and direct-remote verified. GS-148 #12684 and GS-178 #12685 record
+the exact refusal charges and affected validation.
+
+### 2026-12-21 — protected intent preflight correction and revalidation
+
+Fixed the protected-intent admission calculation to reject when selected
+protected payload, exact future completion escrow and prospective protected
+growth exceed the configured quota. The previous 7.625 MiB 7,030-event
+synthetic result is superseded: it consumed the reserve because the prior
+calculation clamped protected usage rather than refusing. Admission now fails
+before identity preparation and carries the exact intent failure reason in
+local `ProcessResult` diagnostics; wire ACK and authorization behavior do not
+change.
+
+Focused capacity and full storage-correctness host suites passed. Focused
+capacity ASan/UBSan with leak detection passed. Pinned readers passed 14 byte
+states and two boots each; the old pre-stream reader still fails closed and
+rollback availability remains FAIL. Canonical ESP-IDF 6.0.3 Engineering build
+passed at 2,377,024 bytes (`37fbb5aebfbb34ba0e52992d411267ffa4f3bb0d048f0ed8f60d865c78099e34`)
+with dual 4 MiB OTA, 4 MiB outbox and 256 KiB state. No hardware operation.
+
+Synthetic mixed-alert fixture: 2,473/3,830/6,510/6,659 events accepted at
+4/5/7/7.625 MiB; the last refused on protected-intent reserve with 51 bytes
+remaining and crossed the 6,550 compound count by 109. The source-derived
+complete rule population and carry-in are still not qualified; these synthetic
+counts do not prove 48-hour product retention or select a partition. Existing
+v6/32 target writer remains authoritative. WP1 remains In Progress/incomplete;
+WP2 has not started. Details and logs:
+`docs/exec-plans/evidence/GS148_WP1_20261220/PROTECTED_INTENT_RESERVE_DIAGNOSTIC_MILESTONE_20261221.md`.

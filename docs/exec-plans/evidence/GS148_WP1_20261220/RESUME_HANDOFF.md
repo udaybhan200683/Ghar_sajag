@@ -606,3 +606,39 @@ still lacks a production daily Morning-Check caller and production extended
 intent writer. The legacy v6/32 writer stays authoritative; pre-stream
 selected-state rollback availability remains FAIL. WP1 is incomplete and WP2
 has not started.
+
+### 2026-12-21 — protected intent reserve correction, validated milestone
+
+Corrected `RuntimeStateStore::intent_frame_budget`: selected protected intent
+bytes + exact future completion escrow + prospective protected growth now must
+fit the protected quota; the function refuses before identity preparation when
+they do not. The old 7.625 MiB 7,030-event result (completion-workspace
+refusal at 7,031) is superseded because the prior protected-use clamp allowed
+the fixture to consume protected intent capacity. Local `ProcessResult` now
+preserves the exact intent-admission failure through checkpoint preflight;
+this does not alter ACK/wire semantics or authorization.
+
+After correction: focused capacity and full storage correctness normal suites
+PASS; focused capacity ASan/UBSan with leak detection PASS; pinned reader
+comparison PASS (14 states, two boots per reader), while historical pre-stream
+rollback availability remains FAIL; canonical Engineering build PASS at
+2,377,024B, SHA-256
+`37fbb5aebfbb34ba0e52992d411267ffa4f3bb0d048f0ed8f60d865c78099e34`, on the
+existing dual 4 MiB OTA / 4 MiB outbox / 256 KiB state layout. No physical
+action. Exact logs and measurements are in
+`PROTECTED_INTENT_RESERVE_DIAGNOSTIC_MILESTONE_20261221.md`.
+
+The updated 90% Motion / 10% DoorOpen synthetic fixture accepts
+2,473/3,830/6,510/6,659 events at 4/5/7/7.625 MiB. The 7.625 MiB case refuses
+at the protected quota with 51 B remaining after crossing the 6,550 event-count
+point by 109. This stress fixture is not a source-derived maximum or a timed
+48-hour target qualification. The all-DoorOpen stress case refuses at event
+670 with 1,371 protected intents. No reserve reduction or layout decision.
+
+Current WP1 remains incomplete. Next executable work: derive the complete
+supported rule-output/carry-in bound from `RulesCore` and the finite daily/reset
+contract; exercise it through stream admission, completion escrow, protected
+capacity, compaction and repeated recovery; then reassess the smallest
+economical layout. Existing production writer remains v6/32. Eligible
+rollback, target LittleFS/resources, physical F01/F09 and commercial acceptance
+remain separate gaps. WP2 has not started.

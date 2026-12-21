@@ -132,9 +132,13 @@ bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& ev
         std::optional<std::uint16_t> minute,
         const CloudAuthorityBinding* authority, security::Bytes& bytes,
         std::uint64_t* intent_workspace, bool* intent_capacity_exhausted,
-        std::uint64_t* protected_intent_consumed) {
+        std::uint64_t* protected_intent_consumed,
+        std::vector<HubRuleDecisionIntent>* planned_intents,
+        storage::IntentAdmissionFailure* intent_admission_failure) {
     if (intent_capacity_exhausted) *intent_capacity_exhausted = false;
     if (protected_intent_consumed) *protected_intent_consumed = 0;
+    if (intent_admission_failure) *intent_admission_failure = storage::IntentAdmissionFailure::None;
+    if (planned_intents) planned_intents->clear();
     // Keep the sizeable runtime object off the target owner's task stack.
     std::unique_ptr<HubRuntime> preview(new (std::nothrow) HubRuntime(0, 0));
     if (!preview) return false;
@@ -158,7 +162,10 @@ bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& ev
         ? event.received_at : event.occurred_at;
     if (!preview->append_rule_decisions(signals, decision_time,
             event.key.str(), authority, intent_capacity_exhausted, intent_workspace,
-            protected_intent_consumed)) return false;
+            protected_intent_consumed, nullptr, intent_admission_failure)) return false;
+    if (planned_intents && preview->runtime_state_ &&
+        preview->runtime_state_->selected_intent_reference())
+        *planned_intents = preview->pending_rule_decisions_;
     return encode(*preview, bytes);
 }
 

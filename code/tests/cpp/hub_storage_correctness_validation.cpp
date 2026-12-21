@@ -807,6 +807,7 @@ void mixed_alert_outage_capacity_test() {
                         case gs::hub::AdmissionRefusalStage::WorkspaceOverflow: return "workspace_overflow";
                         case gs::hub::AdmissionRefusalStage::OutboxWorkspace: return "outbox_workspace";
                         case gs::hub::AdmissionRefusalStage::None: return "unspecified";
+                        case gs::hub::AdmissionRefusalStage::CheckpointSelection: return "checkpoint_selection";
                     }
                     return "invalid_stage";
                 };
@@ -825,11 +826,25 @@ void mixed_alert_outage_capacity_test() {
                         default: return "none";
                     }
                 };
+                const auto intent_failure_name=[](gs::hub::storage::IntentAdmissionFailure failure) {
+                    using Failure=gs::hub::storage::IntentAdmissionFailure;
+                    switch(failure) {
+                        case Failure::None: return "none";
+                        case Failure::InvalidObligation: return "invalid_obligation";
+                        case Failure::StreamLimit: return "stream_limit";
+                        case Failure::CompletionReserve: return "completion_reserve";
+                        case Failure::OrdinaryReserve: return "ordinary_reserve";
+                        case Failure::ProtectedReserve: return "protected_reserve";
+                        case Failure::SharedCapacity: return "shared_capacity";
+                    }
+                    return "invalid_failure";
+                };
                 std::cout<<"WP1_ALERT_REFUSAL mib="<<mib<<" ordinal="<<ordinal
                          <<" ack="<<static_cast<unsigned>(result->ack)
                          <<" stage="<<refusal_stage(result->refusal_stage)
                          <<" preview="<<preview_ready
                          <<" intent_capacity="<<intent_capacity_exhausted
+                         <<" intent_failure="<<intent_failure_name(result->intent_admission_failure)
                          <<" identity_preflight="<<identity_ready
                          <<" outbox_preflight="<<outbox_ready
                          <<" outbox_reason="<<outbox_reason(outbox_refusal)
@@ -840,11 +855,17 @@ void mixed_alert_outage_capacity_test() {
                          <<" identities="<<state.identities()
                          <<" selected_intent_bytes="<<(reference?reference->bytes:0)
                          <<" pending_expected="<<expected_intents.size()<<'\n';
-                const auto expected_binding_charge=mib>=7.625?8U:9U;
-                require(!outbox_ready &&
-                        outbox_refusal==gs::hub::storage::OutboxAdmissionRefusal::SharedLifecycleCapacity &&
-                        failed_shared_charge==expected_binding_charge,
-                        "mixed alert refusal names its exact completion or protected-intent binding charge");
+                if(result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity) {
+                    require(intent_capacity_exhausted &&
+                            result->intent_admission_failure!=gs::hub::storage::IntentAdmissionFailure::None &&
+                            result->intent_admission_failure!=gs::hub::storage::IntentAdmissionFailure::InvalidObligation,
+                            "mixed alert refusal names its exact durable intent capacity constraint");
+                } else {
+                    require(!outbox_ready &&
+                            outbox_refusal==gs::hub::storage::OutboxAdmissionRefusal::SharedLifecycleCapacity &&
+                            failed_shared_charge==9U,
+                            "mixed alert refusal names its exact protected-intent shared-capacity charge");
+                }
                 require(state.identities()==prior_identities &&
                         !state.has_prepared_identity() &&
                         outbox.record_count()==32+accepted &&
@@ -965,6 +986,381 @@ void mixed_alert_outage_capacity_test() {
              <<" standalone_48h_headroom="<<high_headroom_events
              <<" compound_headroom="<<compound_headroom_events
              <<" independent_bursts="<<compound_with_independent_bursts<<'\n';
+}
+
+void all_door_alert_capacity_test() {
+    using gs::hub::HubRuleDecisionIntent;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    constexpr std::uint64_t mib_bytes=7625ULL*1024ULL*1024ULL/1000ULL;
+    constexpr std::uint64_t event_limit=7000;
+    constexpr std::uint64_t compound_headroom_events=6358;
+    constexpr std::uint64_t compound_burst_events=6550;
+    constexpr std::uint64_t event_spacing_seconds=43;
+    const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
+    CapacityFiles disk(mib_bytes);
+    gs::hub::storage::LifecycleCapacity budget;
+    OutboxLimits limits;
+    limits.segment_bytes=128U*1024U;
+    limits.completion_escrow_enabled=true;
+    limits.body_retirement_enabled=true; // Host proof oracle only; no new report writer.
+    limits.protected_completion_bytes=51200;
+    limits.filesystem_workspace_bytes=768U*1024U;
+    DurableEventOutbox outbox(disk,crypto,key,limits);
+    RuntimeStateStore state(disk,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty,"all-door outbox starts empty");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(),"all-door runtime restores");
+    for(unsigned node=0;node<6;++node)
+        runtime.authorize_node("room"+std::to_string(node),42,true);
+    const auto refresh_coverage=[&](gs::EpochSeconds at) {
+        for(unsigned node=0;node<6;++node) {
+            const auto id="room"+std::to_string(node);
+            require(runtime.observe_authenticated_contact(id,42,
+                static_cast<std::uint64_t>(at)*1000U,at),
+                "all-door workload retains explicit six-node coverage");
+        }
+    };
+    gs::ActivityRuleConfig rules;
+    rules.quiet_start_minute=0;rules.quiet_end_minute=0; // Existing all-day window semantics.
+    rules.door_open_timeout_seconds=30;
+    rules.daytime_inactivity_enabled=true;
+    rules.daytime_start_minute=0;rules.daytime_end_minute=0;
+    rules.daytime_inactivity_seconds=300;
+    rules.morning_sequence_enabled=false;
+    rules.night_activity_enabled=false;
+    runtime.configure_activity_rules(rules);
+
+    std::array<std::uint64_t,6> next_sequence{};
+    std::map<std::string,Bytes> expected_events;
+    std::vector<HubRuleDecisionIntent> expected_intents;
+    const auto add_intents=[&](const std::vector<gs::RuleSignalDecision>& signals,
+            gs::EpochSeconds decided_at,const std::string& event_key) {
+        for(const auto& signal:signals) {
+            HubRuleDecisionIntent intent;
+            intent.decision=signal;
+            intent.decided_at=decided_at;
+            intent.source_event_key=event_key;
+            if(event_key.empty() && signal.kind==gs::RuleSignalKind::DoorLeftOpen) {
+                constexpr char prefix[]="door-left-open:";
+                if(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
+                    intent.source_event_key=signal.stable_key.substr(sizeof(prefix)-1);
+            }
+            intent.origin_home_id=authority.home_id;
+            intent.origin_hub_device_id=authority.hub_device_id;
+            intent.origin_ownership_epoch=authority.ownership_epoch;
+            expected_intents.push_back(std::move(intent));
+        }
+    };
+
+    gs::EpochSeconds now=1000000;
+    for(unsigned ordinal=0;ordinal<32;++ordinal) {
+        const auto node=ordinal%6;
+        auto value=event(++next_sequence[node]);
+        value.key.source_id="room"+std::to_string(node);
+        value.key.physical_device_id="device-room"+std::to_string(node);
+        value.kind=gs::EventKind::DoorOpen;
+        value.location="door";
+        value.occurred_at=now+event_spacing_seconds;
+        value.received_at=value.occurred_at;
+        value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
+        now=value.occurred_at;
+        refresh_coverage(now);
+        Bytes encoded;
+        require(gs::hub::HubJournal::encode_event_payload(value,encoded),
+                "all-door legacy carry-in encodes exactly");
+        expected_events.emplace(value.key.str(),encoded);
+        require(runtime.radio_callback(value),"all-door legacy carry-in queues");
+        const auto result=runtime.run_state_once(0,&authority);
+        require(result && result->ack==gs::AckClass::Durable &&
+                result->rule_signals.size()==1 &&
+                result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                "legacy carry-in retains exact door concern intent");
+        add_intents(result->rule_signals,value.received_at,value.key.str());
+    }
+    require(runtime.pending_hub_rule_decisions(32).size()==32 &&
+            runtime.enable_rule_intent_stream({static_cast<std::uint32_t>(mib_bytes),
+                                               256U*1024U}),
+            "all-door profile migrates all legacy32 obligations before growth");
+    now+=30;
+    refresh_coverage(now);
+    const auto initial_timer=runtime.activity_timers(now,0,true,&authority);
+    require(initial_timer.size()==1 &&
+            initial_timer.front().kind==gs::RuleSignalKind::DoorLeftOpen,
+            "existing open-door anchor contributes one initial timer obligation");
+    add_intents(initial_timer,now,{});
+
+    const auto outage_start=now;
+    auto event_clock=now;
+    std::uint64_t accepted=0;
+    std::string refusal="event";
+    std::uint64_t refused_identity_count=0;
+    std::string refusal_stage="none";
+    std::string refusal_charge="none";
+    for(std::uint64_t ordinal=1;ordinal<=event_limit;++ordinal) {
+        const auto node=static_cast<unsigned>((ordinal-1)%6);
+        auto value=event(++next_sequence[node]);
+        value.key.source_id="room"+std::to_string(node);
+        value.key.physical_device_id="device-room"+std::to_string(node);
+        value.kind=gs::EventKind::DoorOpen;
+        value.location="door";
+        value.occurred_at=event_clock+event_spacing_seconds;
+        event_clock=value.occurred_at;
+        value.received_at=value.occurred_at;
+        value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
+        now=value.occurred_at;
+        refresh_coverage(now);
+        Bytes encoded;
+        require(gs::hub::HubJournal::encode_event_payload(value,encoded),
+                "all-door burst event encodes exactly");
+        const auto identities_before=state.identities();
+        require(runtime.radio_callback(value),"all-door event enters bounded ingress");
+        const auto result=runtime.run_state_once(0,&authority);
+        require(result.has_value(),"all-door event receives explicit admission result");
+        if(result->ack!=gs::AckClass::Durable) {
+            const auto stage_name=[](gs::hub::AdmissionRefusalStage stage) {
+                switch(stage) {
+                    case gs::hub::AdmissionRefusalStage::None: return "none";
+                    case gs::hub::AdmissionRefusalStage::IntentCapacity: return "intent_capacity";
+                    case gs::hub::AdmissionRefusalStage::ReducerCheckpointPreview: return "checkpoint_preview";
+                    case gs::hub::AdmissionRefusalStage::IdentityWorkspace: return "identity_workspace";
+                    case gs::hub::AdmissionRefusalStage::WorkspaceOverflow: return "workspace_overflow";
+                    case gs::hub::AdmissionRefusalStage::OutboxWorkspace: return "outbox_workspace";
+                    case gs::hub::AdmissionRefusalStage::CheckpointSelection: return "checkpoint_selection";
+                }
+                return "invalid";
+            };
+            const auto charge_name=[](std::uint8_t charge) {
+                switch(charge) {
+                    case 0: return "prospective_growth";
+                    case 1: return "future_report";
+                    case 2: return "allocator_allowance";
+                    case 3: return "checkpoint_workspace";
+                    case 4: return "publication_workspace";
+                    case 5: return "important_event_reserve";
+                    case 6: return "copy_workspace";
+                    case 7: return "event_receipt_workspace";
+                    case 8: return "intent_completion_workspace";
+                    case 9: return "important_intent_reserve";
+                    default: return "none";
+                }
+            };
+            const auto intent_failure_name=[](gs::hub::storage::IntentSelectionFailure failure) {
+                using Failure=gs::hub::storage::IntentSelectionFailure;
+                switch(failure) {
+                    case Failure::None: return "none";
+                    case Failure::Preconditions: return "preconditions";
+                    case Failure::AdditionLedger: return "addition_ledger";
+                    case Failure::Capacity: return "capacity";
+                    case Failure::CapacityStreamLimit: return "capacity_stream_limit";
+                    case Failure::CapacityCompletionReserve: return "capacity_completion_reserve";
+                    case Failure::CapacityOrdinaryReserve: return "capacity_ordinary_reserve";
+                    case Failure::CapacityProtectedReserve: return "capacity_protected_reserve";
+                    case Failure::AppendPreparation: return "append_preparation";
+                    case Failure::FrameAppend: return "frame_append";
+                    case Failure::SelectionEncoding: return "selection_encoding";
+                    case Failure::SelectionPublication: return "selection_publication";
+                    case Failure::LedgerAdvance: return "ledger_advance";
+                    case Failure::AccountingMismatch: return "accounting_mismatch";
+                }
+                return "invalid";
+            };
+            const auto intent_limit_name=[](gs::hub::storage::IntentAdmissionFailure failure) {
+                using Failure=gs::hub::storage::IntentAdmissionFailure;
+                switch(failure) {
+                    case Failure::None: return "none";
+                    case Failure::InvalidObligation: return "invalid_obligation";
+                    case Failure::StreamLimit: return "stream_limit";
+                    case Failure::CompletionReserve: return "completion_reserve";
+                    case Failure::OrdinaryReserve: return "ordinary_reserve";
+                    case Failure::ProtectedReserve: return "protected_reserve";
+                    case Failure::SharedCapacity: return "shared_capacity";
+                }
+                return "invalid";
+            };
+            refusal_stage=stage_name(result->refusal_stage);
+            auto reducer=runtime.activity_state();
+            const auto signals=gs::RulesCore::apply_activity_event(
+                reducer,rules,value,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+            require(signals.size()==1 &&
+                    signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                    "refused all-door event's exact source rule output is reproducible");
+            HubRuleDecisionIntent intent;
+            intent.decision=signals.front();
+            intent.decided_at=value.received_at;
+            intent.source_event_key=value.key.str();
+            intent.origin_home_id=authority.home_id;
+            intent.origin_hub_device_id=authority.hub_device_id;
+            intent.origin_ownership_epoch=authority.ownership_epoch;
+            std::uint64_t intent_workspace=0,protected_consumed=0;
+            std::uint8_t failed_charge=UINT8_MAX;
+            gs::hub::storage::IntentAdmissionFailure intent_limit_failure=
+                gs::hub::storage::IntentAdmissionFailure::None;
+            const bool intent_budget_ready=state.rule_intent_admission_workspace(
+                {intent},intent_workspace,protected_consumed,&failed_charge,&intent_limit_failure);
+            refusal_charge=charge_name(failed_charge);
+            std::uint64_t refusal_total=0,refusal_used=0;
+            require(disk.state_capacity(refusal_total,refusal_used),
+                    "all-door refusal filesystem counters remain readable");
+            const auto selected_intent=state.selected_intent_reference();
+            Bytes diagnostic_checkpoint;
+            const bool diagnostic_checkpoint_ok=gs::hub::HubCheckpointCodec::encode(
+                runtime,diagnostic_checkpoint);
+            bool exact_refusal=false;
+            if (!intent_budget_ready && intent_limit_failure==
+                    gs::hub::storage::IntentAdmissionFailure::ProtectedReserve &&
+                result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity) {
+                exact_refusal=true;
+            } else if (intent_budget_ready &&
+                       result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace) {
+                Bytes preview,refusal_payload;
+                std::uint64_t preview_workspace=0,preview_protected=0,identity_workspace=0;
+                bool intent_exhausted=false;
+                const bool preview_ready=gs::hub::HubCheckpointCodec::encode_after_event(
+                    runtime,value,0,&authority,preview,&preview_workspace,&intent_exhausted,
+                    &preview_protected);
+                gs::hub::storage::IdentityDecisionAuthorityContext decision_context;
+                decision_context.home_id=authority.home_id;
+                decision_context.hub_device_id=authority.hub_device_id;
+                decision_context.ownership_epoch=authority.ownership_epoch;
+                decision_context.decided_at_utc=value.received_at;
+                const bool identity_ready=preview_ready && state.admission_workspace(
+                    value,state.identities()+1U,preview.size(),identity_workspace,&decision_context);
+                gs::hub::storage::OutboxAdmissionRefusal outbox_refusal=
+                    gs::hub::storage::OutboxAdmissionRefusal::Ready;
+                failed_charge=UINT8_MAX;
+                const bool payload_ready=gs::hub::HubJournal::encode_event_payload(value,refusal_payload);
+                const bool outbox_ready=identity_ready && payload_ready && outbox.admission_ready(
+                    value.key.str(),refusal_payload,gs::hub::storage::AdmissionClass::Protected,
+                    identity_workspace+preview_workspace,false,&outbox_refusal,&failed_charge,
+                    preview_protected);
+                refusal_charge=charge_name(failed_charge);
+                exact_refusal=preview_ready && identity_ready && !intent_exhausted && !outbox_ready &&
+                    failed_charge!=UINT8_MAX &&
+                    outbox_refusal==gs::hub::storage::OutboxAdmissionRefusal::SharedLifecycleCapacity;
+            }
+            std::cout<<"WP1_ALL_DOOR_REFUSAL ordinal="<<ordinal
+                     <<" stage="<<refusal_stage
+                     <<" intent_failure="<<intent_failure_name(result->intent_selection_failure)
+                     <<" intent_budget_ready="<<intent_budget_ready
+                     <<" intent_limit="<<intent_limit_name(intent_limit_failure)
+                     <<" charge="<<refusal_charge
+                     <<" identities_before="<<identities_before
+                     <<" identities_now="<<state.identities()
+                     <<" prepared="<<state.has_prepared_identity()
+                     <<" body_records="<<outbox.record_count()
+                     <<" admission_open="<<runtime.durable_admission_open()
+                     <<" fs_total="<<refusal_total<<" fs_used="<<refusal_used
+                     <<" selected_intent_bytes="<<(selected_intent?selected_intent->bytes:0)
+                     <<" future_intent_completion="<<*budget.future_intent_completion_bytes
+                     <<" copy_workspace="<<budget.copy_bytes()
+                     <<" intent_completion_workspace="<<budget.intent_completion_workspace()
+                     <<" protected_intent_remaining="<<*budget.protected_intent_remaining_bytes
+                     <<" checkpoint_encode="<<diagnostic_checkpoint_ok
+                     <<" checkpoint_bytes="<<diagnostic_checkpoint.size()
+                     <<" exact_shared_refusal="<<exact_refusal<<'\n';
+            require(exact_refusal,
+                    "all-door refusal identifies its exact shared storage binding before identity preparation");
+            refused_identity_count=state.identities();
+            require(state.identities()==identities_before && !state.has_prepared_identity() &&
+                    outbox.record_count()==identities_before &&
+                    runtime.durable_admission_open(),
+                    "all-door refusal occurs before body or identity publication and leaves admission open");
+            break;
+        }
+        ++accepted;
+        expected_events.emplace(value.key.str(),encoded);
+        add_intents(result->rule_signals,value.received_at,value.key.str());
+        require(result->rule_signals.size()==1 &&
+                result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                "each accepted supported door event selects its source-backed concern");
+
+        now=value.occurred_at+30;
+        refresh_coverage(now);
+        const auto timer=runtime.activity_timers(now,0,true,&authority);
+        if(timer.empty()) {
+            refusal="timer";
+            require(!runtime.activity_state().door_left_open_alerted,
+                    "timer-capacity refusal preserves the unlatched timer obligation");
+            const auto retry=runtime.activity_timers(now,0,true,&authority);
+            require(retry.empty() && !runtime.activity_state().door_left_open_alerted,
+                    "timer obligation remains retryable under unchanged protected exhaustion");
+            break;
+        }
+        require(timer.size()==1 && timer.front().kind==gs::RuleSignalKind::DoorLeftOpen,
+                "each eligible open anchor emits one exact timed concern");
+        add_intents(timer,now,{});
+    }
+    if(accepted==event_limit && refusal=="event") refusal="characterization_limit";
+    const auto expected_count=32U+1U+2U*accepted-(refusal=="timer"?1U:0U);
+    require(expected_intents.size()==expected_count,
+            "all-door exact intent ledger accounts every accepted event and timer batch");
+    require(expected_intents.size()>32,"all-door profile exceeds the legacy intent population");
+    const auto expected_copy_floor=std::max({
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.body_bytes)+
+            static_cast<std::uint64_t>(budget.body_segments)*4096U,
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.identity_bytes),
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes)})+2U*8192U;
+    const auto expected_completion_reserve=
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes+
+            *budget.future_intent_completion_bytes)-
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes);
+    require(budget.copy_bytes()==expected_copy_floor &&
+            budget.intent_completion_workspace()==expected_completion_reserve,
+            "selected-stream copy and exact future-completion escrow are separately accounted");
+
+    DurableEventOutbox restored_outbox(disk,crypto,key,limits);
+    gs::hub::storage::LifecycleCapacity recovered_budget;
+    RuntimeStateStore recovered_state(disk,crypto,key);
+    restored_outbox.bind_lifecycle_capacity(recovered_budget);
+    recovered_state.bind_lifecycle_capacity(recovered_budget);
+    require(restored_outbox.recover()==OutboxRecovery::Ready &&
+            recovered_state.recover(restored_outbox.record_count()),
+            "all-door body and identity lifecycle recovers at safe capacity boundary");
+    OutboxJournalBackend restored_backend(restored_outbox);
+    gs::hub::HubRuntime recovered(32,restored_backend);
+    recovered.bind_runtime_state(recovered_state);
+    require(recovered.restore_from_journal(),"all-door reducer and intent ledger recover");
+    std::map<std::string,Bytes> selected_events;
+    require(restored_outbox.for_each_pending(
+                [](void* opaque,std::uint64_t,const std::string& id,const Bytes& payload) {
+                    return static_cast<std::map<std::string,Bytes>*>(opaque)->emplace(id,payload).second;
+                },&selected_events) && selected_events==expected_events,
+            "all-door restart preserves every accepted EventKey and exact payload");
+    for(const auto& intent:expected_intents) {
+        bool found=false,exact=false,completed=false;
+        require(recovered_state.match_rule_intent(intent,found,exact,completed) &&
+                found && exact && !completed,
+                "all-door restart preserves every unresolved exact decision");
+    }
+    const auto reference=recovered_state.selected_intent_reference();
+    require(reference && recovered.pending_hub_rule_decisions(32).size()==32 &&
+            recovered_budget.future_intent_completion_bytes &&
+            *recovered_budget.future_intent_completion_bytes==expected_intents.size()*
+                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+            "bounded publication and exact completion escrow reconstruct independently");
+    std::cout<<"WP1_ALL_DOOR_ALERT mib=7.625 accepted="<<accepted
+             <<" compound_headroom="<<compound_headroom_events
+             <<" compound_bursts="<<compound_burst_events
+             <<" headroom_met="<<(accepted>=compound_headroom_events)
+             <<" bursts_met="<<(accepted>=compound_burst_events)
+             <<" refused_at="<<(refusal=="characterization_limit"?0:accepted+1)
+             <<" refusal_kind="<<refusal
+             <<" refusal_stage="<<refusal_stage
+             <<" refusal_charge="<<refusal_charge
+             <<" pending="<<expected_intents.size()
+             <<" protected_intents="<<expected_intents.size()
+             <<" selected_bytes="<<reference->bytes
+             <<" future_completion_bytes="<<*recovered_budget.future_intent_completion_bytes
+             <<" copy_workspace="<<budget.copy_bytes()
+             <<" completion_reserve="<<budget.intent_completion_workspace()
+             <<" identities="<<recovered_state.identities()
+             <<" outage_hours="<<static_cast<double>(event_clock-outage_start)/3600.0
+             <<" refused_identity_count="<<refused_identity_count
+             <<" ledger_recovery=PASS\n";
 }
 
 void lifecycle_capacity_test() {
@@ -1667,8 +2063,10 @@ int main(int argc, char** argv) {
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
             mixed_alert_outage_capacity_test();
+            all_door_alert_capacity_test();
             lifecycle_capacity_test();
         }
+        if (selected == "all-door") all_door_alert_capacity_test();
         if (selected == "stream") {
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
@@ -1680,7 +2078,7 @@ int main(int argc, char** argv) {
             all_roots_and_conflict_test(); checkpoint_selection_crash_tests();
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
-        if (selected != "stream" && selected != "capacity" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
+        if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;

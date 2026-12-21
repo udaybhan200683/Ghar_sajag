@@ -39,7 +39,8 @@ enum class AdmissionRefusalStage : std::uint8_t {
     ReducerCheckpointPreview,
     IdentityWorkspace,
     WorkspaceOverflow,
-    OutboxWorkspace
+    OutboxWorkspace,
+    CheckpointSelection
 };
 
 struct ProcessResult {
@@ -50,6 +51,8 @@ struct ProcessResult {
     // Local diagnostic for durable admission refusals. It is not part of the
     // wire ACK and does not alter the authenticated EventKey contract.
     AdmissionRefusalStage refusal_stage{AdmissionRefusalStage::None};
+    storage::IntentSelectionFailure intent_selection_failure{storage::IntentSelectionFailure::None};
+    storage::IntentAdmissionFailure intent_admission_failure{storage::IntentAdmissionFailure::None};
 };
 
 struct AuthenticatedNodeHealth {
@@ -302,6 +305,9 @@ public:
     const RoutineState& routine_state() const { return routine_.state(); }
 
 private:
+    bool checkpoint_state_impl(bool event_capacity_preflighted,
+                               AdmissionRefusalStage* failure_stage = nullptr,
+                               storage::IntentSelectionFailure* intent_failure = nullptr);
     struct IngressIdentityOwner {
         std::string source_id;
         storage::IdentityOwnerEvidence evidence;
@@ -317,7 +323,9 @@ private:
                                const CloudAuthorityBinding* authority,
                                bool* capacity_exhausted = nullptr,
                                std::uint64_t* intent_workspace = nullptr,
-                               std::uint64_t* protected_intent_consumed = nullptr);
+                               std::uint64_t* protected_intent_consumed = nullptr,
+                               const std::vector<HubRuleDecisionIntent>* preflighted_intents = nullptr,
+                               storage::IntentAdmissionFailure* intent_admission_failure = nullptr);
     storage::RuntimeStateStore* runtime_state_{nullptr};
     std::atomic<bool> checkpoint_fault_{false};
     mutable std::mutex replay_gate_mutex_;

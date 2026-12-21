@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-21",
+  "base_head": "bdef128a8700da2a5f868a6eb2f4c42670621d65",
+  "files": {
+    "code/firmware/hub/runtime/hub_checkpoint_codec.cpp": "79127c4a753f820e0929e3a707b5a0c650a6b3a97f503a4176050f30f009bf93",
+    "code/firmware/hub/runtime/hub_checkpoint_codec.hpp": "6a9f5f52a7da758239ce25b46aa13002c9a16d5e036997f9709cbaaf2ee081d3",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "583e295bf4aaf43c05240a15289536b9a31f2729bc0bc73561ab8d88402f02c3",
+    "code/firmware/hub/runtime/hub_runtime.hpp": "a0b233146212f506697c344e9ca55b7686ed909150f6cabc2009f82a85866c71",
+    "code/firmware/hub/storage/lifecycle_capacity.hpp": "f3f9452d3a5961a9e8f8d7ce1b45886ad766f549c78bfce55c8b962cb91b485e",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "ddd575cf1d0e408b975f6bf4426cee3af560bda4089118f6b5db816fd3ba5f00",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "29ec0948f63ad37be2748996aaad6cbde219feaa6d0dbfb027624b39f1f098ce",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "b4c2559f715cf0454310f4c1ad8e3ddb5f9030d2cbb289b755693f01dd22a4a5"
+  }
+}

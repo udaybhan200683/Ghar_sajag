@@ -770,11 +770,27 @@ bool HubRuntime::authenticated_radio_message_callback(
 }
 
 bool HubRuntime::checkpoint_state() {
+    return checkpoint_state_impl(false);
+}
+
+bool HubRuntime::checkpoint_state_impl(bool event_capacity_preflighted,
+        AdmissionRefusalStage* failure_stage,
+        storage::IntentSelectionFailure* intent_failure) {
+    if (failure_stage) *failure_stage = AdmissionRefusalStage::CheckpointSelection;
+    if (intent_failure) *intent_failure = storage::IntentSelectionFailure::None;
     if (!runtime_state_) return true;
     security::Bytes bytes;
-    if (checkpoint_fault_ || !HubCheckpointCodec::encode(*this, bytes) ||
-        !(runtime_state_->selected_intent_reference() ?
-          runtime_state_->save_checkpoint_with_rule_intents(bytes, applied_boundary_, pending_rule_decisions_) :
+    if (checkpoint_fault_ || !HubCheckpointCodec::encode(*this, bytes)) {
+        if (failure_stage) *failure_stage = AdmissionRefusalStage::ReducerCheckpointPreview;
+        checkpoint_fault_ = true;
+        return false;
+    }
+    if (!(runtime_state_->selected_intent_reference() ?
+          (event_capacity_preflighted
+              ? runtime_state_->save_checkpoint_with_rule_intents_preflighted(
+                    bytes, applied_boundary_, pending_rule_decisions_, intent_failure)
+              : runtime_state_->save_checkpoint_with_rule_intents(
+                    bytes, applied_boundary_, pending_rule_decisions_)) :
           runtime_state_->save_checkpoint(bytes, applied_boundary_))) {
         checkpoint_fault_ = true;
         return false;
@@ -1114,6 +1130,7 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
     }
     bool duplicate = false;
     bool identity_already_prepared = false;
+    std::vector<HubRuleDecisionIntent> preflighted_intents;
     auto lifecycle_lock = runtime_state_ ? runtime_state_->lock_lifecycle()
         : std::unique_lock<std::recursive_mutex>();
 
@@ -1191,7 +1208,6 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
         // Check exact next reducer bounds, both indexes and complete immediate
         // workspace before publishing a new identity. Uncertain I/O still uses
         // the existing exact prepared retry; no identity abort/deletion is added.
-        std::uint64_t workspace = 0;
         {
             security::Bytes next_checkpoint;
             storage::IdentityDecisionAuthorityContext decision_context;
@@ -1209,14 +1225,19 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                 decision_context_ptr = &decision_context;
             }
             std::uint64_t intent_workspace = 0;
+            std::uint64_t workspace = 0;
             std::uint64_t protected_intent_consumed = 0;
             bool intent_capacity_exhausted = false;
+            storage::IntentAdmissionFailure intent_admission_failure=
+                storage::IntentAdmissionFailure::None;
             if (!HubCheckpointCodec::encode_after_event(*this, *event, local_minute,
                     decision_authority, next_checkpoint, &intent_workspace,
-                    &intent_capacity_exhausted, &protected_intent_consumed))
+                    &intent_capacity_exhausted, &protected_intent_consumed,
+                    &preflighted_intents, &intent_admission_failure))
                 return ProcessResult{event->key, AckClass::Rejected, false, {},
                     intent_capacity_exhausted ? AdmissionRefusalStage::IntentCapacity
-                                              : AdmissionRefusalStage::ReducerCheckpointPreview};
+                                              : AdmissionRefusalStage::ReducerCheckpointPreview,
+                    storage::IntentSelectionFailure::None, intent_admission_failure};
             if (!runtime_state_->admission_workspace(*event, journal_.size() + 1U,
                     next_checkpoint.size(), workspace, decision_context_ptr))
                 return ProcessResult{event->key, AckClass::Rejected, false, {},
@@ -1272,13 +1293,23 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
     auto signals = apply_committed_event(*event, local_minute);
     const auto decision_time = event->received_at > 0
         ? event->received_at : event->occurred_at;
+    bool intent_capacity_exhausted = false;
     if (!append_rule_decisions(signals, decision_time, event->key.str(),
-                               decision_authority)) {
+                               decision_authority, &intent_capacity_exhausted, nullptr,
+                               nullptr, runtime_state_ && runtime_state_->selected_intent_reference()
+                                   ? &preflighted_intents : nullptr)) {
         checkpoint_fault_ = true;
-        return ProcessResult{event->key, AckClass::Rejected, false, {}};
+        return ProcessResult{event->key, AckClass::Rejected, false, {},
+            intent_capacity_exhausted ? AdmissionRefusalStage::IntentCapacity
+                                      : AdmissionRefusalStage::ReducerCheckpointPreview};
     }
     applied_boundary_=journal_.size();
-    if (!checkpoint_state()) return ProcessResult{event->key,AckClass::Rejected,false,{}};
+    AdmissionRefusalStage checkpoint_failure=AdmissionRefusalStage::CheckpointSelection;
+    storage::IntentSelectionFailure intent_selection_failure=storage::IntentSelectionFailure::None;
+    if (!checkpoint_state_impl(runtime_state_ && runtime_state_->selected_intent_reference(),
+                               &checkpoint_failure,&intent_selection_failure))
+        return ProcessResult{event->key,AckClass::Rejected,false,{},
+            checkpoint_failure,intent_selection_failure};
     return ProcessResult{event->key, AckClass::Durable, committed == CommitResult::Stored, signals};
 }
 
@@ -1561,16 +1592,20 @@ std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
 bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
         EpochSeconds decided_at, const std::string& source_event_key,
         const CloudAuthorityBinding* authority, bool* capacity_exhausted, std::uint64_t* intent_workspace,
-        std::uint64_t* protected_intent_consumed) {
+        std::uint64_t* protected_intent_consumed,
+        const std::vector<HubRuleDecisionIntent>* preflighted_intents,
+        storage::IntentAdmissionFailure* intent_admission_failure) {
     if (capacity_exhausted) *capacity_exhausted = false;
     if (intent_workspace) *intent_workspace = 0;
     if (protected_intent_consumed) *protected_intent_consumed = 0;
-    if (signals.empty()) return true;
+    if (intent_admission_failure) *intent_admission_failure=storage::IntentAdmissionFailure::None;
+    if (signals.empty()) return preflighted_intents == nullptr || preflighted_intents->empty();
     // Without a current authenticated publication binding, the reducer may
     // still update its checkpoint, but no cloud intent is created. The target
     // composition supplies a binding only after trusted time and authority
     // verification; an unbound decision must never acquire a later Home.
-    if (authority == nullptr) return true;
+    if (authority == nullptr)
+        return preflighted_intents == nullptr || preflighted_intents->empty();
     if (authority->home_id.empty() || authority->hub_device_id.empty() ||
         authority->ownership_epoch == 0) return false;
     if (decided_at <= 0 ||
@@ -1634,13 +1669,30 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
         additions.push_back(std::move(intent));
     }
     if (streamed) {
-        std::uint64_t workspace=0,protected_consumed=0;
-        if (!runtime_state_->rule_intent_admission_workspace(additions,workspace,protected_consumed)) {
-            if (capacity_exhausted) *capacity_exhausted=true;
-            return false;
+        if (preflighted_intents) {
+            if (additions.size() != preflighted_intents->size()) return false;
+            for (std::size_t n=0;n<additions.size();++n) {
+                const HubRuleDecisionRequest actual{additions[n].decision,additions[n].decided_at,
+                                                    additions[n].source_event_key};
+                const HubRuleDecisionRequest expected{(*preflighted_intents)[n].decision,
+                    (*preflighted_intents)[n].decided_at,(*preflighted_intents)[n].source_event_key};
+                if (additions[n].decision_id() != (*preflighted_intents)[n].decision_id() ||
+                    actual.json_body() != expected.json_body() ||
+                    !(additions[n].origin_binding() == (*preflighted_intents)[n].origin_binding()))
+                    return false;
+            }
+        } else {
+            std::uint64_t workspace=0,protected_consumed=0;
+            if (!runtime_state_->rule_intent_admission_workspace(additions,workspace,protected_consumed,
+                    nullptr,intent_admission_failure)) {
+                if (capacity_exhausted) *capacity_exhausted=true;
+                return false;
+            }
+            if (intent_workspace) *intent_workspace=workspace;
+            if (protected_intent_consumed) *protected_intent_consumed=protected_consumed;
         }
-        if (intent_workspace) *intent_workspace=workspace;
-        if (protected_intent_consumed) *protected_intent_consumed=protected_consumed;
+    } else if (preflighted_intents && !preflighted_intents->empty()) {
+        return false;
     }
     for (auto& intent : additions) pending_rule_decisions_.push_back(std::move(intent));
     return true;
