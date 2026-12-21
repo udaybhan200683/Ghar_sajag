@@ -878,6 +878,69 @@ void rule_intent_field_codec_test() {
             decoded.source_event_key.empty(),
             "timer-only decision retains exact evidence within 501 framed bytes");
 }
+void rule_signal_batch_bound_test() {
+    gs::ActivityRuleConfig rules;
+    rules.morning_sequence_enabled = true;
+    rules.morning_start_minute = 0;
+    rules.morning_end_minute = 1439;
+    rules.morning_sequence_window_seconds = 1;
+    rules.morning_steps = {{"shared", true, true}};
+    rules.night_activity_enabled = true;
+    rules.night_start_minute = 0;
+    rules.night_end_minute = 1439;
+    rules.night_bathroom_location = "shared";
+    rules.night_common_location = "shared";
+    rules.night_bathroom_visit_threshold = 1;
+    rules.night_common_visit_threshold = 1;
+    rules.night_visit_merge_seconds = 1;
+
+    gs::ActivityRuleState event_state;
+    event_state.night_bathroom_visits = 1;
+    event_state.night_common_visits = 1;
+    auto motion = event(1);
+    motion.kind = gs::EventKind::Motion;
+    motion.location = "shared";
+    motion.occurred_at = 1000;
+    const auto event_decisions = gs::RulesCore::apply_activity_event(
+        event_state, rules, motion, 600,
+        {gs::HomeMode::Home, gs::CoverageState::Covered, true});
+    require(gs::RulesCore::maximum_decisions_per_call == 3 &&
+            event_decisions.size() == gs::RulesCore::maximum_decisions_per_call &&
+            event_decisions[0].kind == gs::RuleSignalKind::MorningRoutineCompleted &&
+            event_decisions[1].kind == gs::RuleSignalKind::UnusualNightBathroomActivity &&
+            event_decisions[2].kind == gs::RuleSignalKind::UnusualNightCommonActivity,
+            "one motion event is bounded at morning completion plus both night thresholds");
+
+    gs::ActivityRuleConfig timers;
+    timers.door_open_timeout_seconds = 30;
+    timers.daytime_inactivity_enabled = true;
+    timers.daytime_start_minute = 0;
+    timers.daytime_end_minute = 1439;
+    timers.daytime_inactivity_seconds = 300;
+    timers.post_door_inactivity_enabled = true;
+    timers.post_door_inactivity_seconds = 300;
+    gs::ActivityRuleState timer_state;
+    timer_state.door_opened_at = 1000;
+    timer_state.door_open_event_id = "p1:n1:1";
+    timer_state.monitoring_started_at = 1000;
+    timer_state.last_activity_at = 1000;
+    timer_state.last_activity_time_trusted = true;
+    timer_state.last_activity_event_id = "p1:n1:2";
+    timer_state.door_closed_at = 1000;
+    const auto timer_decisions = gs::RulesCore::evaluate_activity_timers(
+        timer_state, timers, 1300, 600,
+        {gs::HomeMode::Home, gs::CoverageState::Covered, true});
+    const auto repeated_timers = gs::RulesCore::evaluate_activity_timers(
+        timer_state, timers, 1300, 600,
+        {gs::HomeMode::Home, gs::CoverageState::Covered, true});
+    require(timer_decisions.size() == gs::RulesCore::maximum_decisions_per_call &&
+            timer_decisions[0].kind == gs::RuleSignalKind::DoorLeftOpen &&
+            timer_decisions[1].kind == gs::RuleSignalKind::DaytimeInactivity &&
+            timer_decisions[2].kind == gs::RuleSignalKind::PostDoorInactivity &&
+            repeated_timers.empty(),
+            "one timer pass is bounded at three anchored decisions and latches repeated evaluation");
+}
+
 #ifndef GS148_POLICY_V7_UNSUPPORTED
 void daily_policy_checkpoint_test() {
     gs::hub::HubRuntime runtime(32, 1024);
@@ -4526,6 +4589,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
 #ifndef GS148_OLD_READER
         rule_decision_intent_crash_replay_test();
         rule_intent_field_codec_test();
+        rule_signal_batch_bound_test();
 #ifndef GS148_POLICY_V7_UNSUPPORTED
         daily_policy_checkpoint_test();
 #endif

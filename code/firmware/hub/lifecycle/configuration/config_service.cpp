@@ -44,10 +44,23 @@ HomeConfigResult ConfigService::apply(const HomeConfig& desired) {
         if (!required_enabled)
             return {false, "morning_required_step_missing", active_ ? active_->version : 0};
     }
-    if (rules.quiet_start_minute >= 24U * 60U || rules.quiet_end_minute >= 24U * 60U ||
+    if (static_cast<std::uint8_t>(desired.mode) >
+            static_cast<std::uint8_t>(HomeMode::Privacy) ||
+        rules.quiet_start_minute >= 24U * 60U || rules.quiet_end_minute >= 24U * 60U ||
         rules.daytime_start_minute >= 24U * 60U || rules.daytime_end_minute >= 24U * 60U ||
+        rules.morning_start_minute >= 24U * 60U || rules.morning_end_minute >= 24U * 60U ||
+        rules.night_start_minute >= 24U * 60U || rules.night_end_minute >= 24U * 60U ||
         rules.door_open_timeout_seconds < 30 || rules.door_open_timeout_seconds > 86400 ||
-        rules.daytime_inactivity_seconds < 300 || rules.daytime_inactivity_seconds > 86400) {
+        rules.daytime_inactivity_seconds < 300 || rules.daytime_inactivity_seconds > 86400 ||
+        rules.morning_sequence_window_seconds <= 0 ||
+        rules.morning_sequence_window_seconds > 86400 ||
+        rules.night_bathroom_visit_threshold == 0 ||
+        rules.night_bathroom_visit_threshold > 32 ||
+        rules.night_common_visit_threshold == 0 ||
+        rules.night_common_visit_threshold > 32 ||
+        rules.night_visit_merge_seconds <= 0 || rules.night_visit_merge_seconds > 86400 ||
+        rules.post_door_inactivity_seconds < 300 ||
+        rules.post_door_inactivity_seconds > 86400) {
         return {false, "invalid_activity_rules", active_ ? active_->version : 0};
     }
     if (active_ && desired.version <= active_->version) return {false, "version_not_newer", active_->version};

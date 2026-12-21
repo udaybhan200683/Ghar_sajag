@@ -573,3 +573,36 @@ production writer remains authoritative; WP2 is unstarted. The next executable
 step is to add a capacity fixture that carries the source-derived alert mix,
 initial backlog and continuing arrivals through selected admission,
 completion, reclamation and restart, measuring the exact binding dimension.
+
+### 2026-12-21 — bounded rule batch and accepted-config bounds
+
+Added an explicit three-output maximum for one `RulesCore` activity/timer
+evaluation and enforced it in HubRuntime publication. The runtime regression
+forces the simultaneous morning-plus-two-night case and the three independently
+anchored timer case; repeated timer evaluation produces no duplicate. The
+shared ConfigService now enforces the same supported timer/threshold ranges as
+the existing GS-40 parser, including 1..32 night thresholds, minute bounds,
+positive bounded sequence/merge durations, post-door minimum, and valid
+HomeMode. This corrects a validation mismatch and leaves valid endpoints
+available. It does not change the total source event limit or make the loose
+48-hour `4M+3O+3C+T+W+P` population a completed commercial proof.
+
+Validation after these source changes: the runtime checkpoint suite passed
+1,573 checks normally and under ASan/UBSan; GS130 feature-boundary tests passed
+142 checks normally and under ASan/UBSan with leak detection; focused storage
+capacity passed for the synthetic mixed profile and ordinary capacity cases.
+The canonical Engineering build passed at 2,375,712 bytes on unchanged dual
+4-MiB OTA / 4-MiB outbox / 256-KiB state partitions, with 43% app-slot free.
+No hardware action occurred. Details, exact scope, limitations and source
+hashes are in `RULE_OUTPUT_BATCH_BOUND_MILESTONE_20261221.md` and
+`RULE_OUTPUT_BATCH_BOUND_SOURCE_SHA256_20261221.json`.
+
+The mixed 90% Motion / 10% DoorOpen fixture accepted 2,420/3,696/6,252/7,030
+events at 4/5/7/7.625 MiB. The 7.625-MiB run passed 6,550 and later refused at
+7,031 on future completion workspace; 4/5/7-MiB runs refused earlier on
+protected-intent reserve. These are synthetic lower-bound observations, not
+the full rule-derived event mix or a partition selection. The current target
+still lacks a production daily Morning-Check caller and production extended
+intent writer. The legacy v6/32 writer stays authoritative; pre-stream
+selected-state rollback availability remains FAIL. WP1 is incomplete and WP2
+has not started.

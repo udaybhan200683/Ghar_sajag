@@ -7,6 +7,7 @@
 
 #include "gs/domain.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -83,6 +84,11 @@ struct RuleSignalDecision {
 
 class RulesCore {
 public:
+    // One activity event can emit one morning completion and two independent
+    // night threshold decisions. A timer pass can emit three independently
+    // anchored decisions. Runtime admission relies on this bounded batch.
+    static constexpr std::size_t maximum_decisions_per_call = 3;
+
     static bool event_overlaps_window(const DomainEvent& event, const RoutineConfig& config);
     static void apply_event(RoutineState& state, const RoutineConfig& config, const DomainEvent& event);
     static IncidentDecision evaluate_deadline(

@@ -143,6 +143,42 @@ that the complete mixed-alert capacity has been qualified. Existing host
 codec fixture measured 552B/501B framed costs for the specific field-bound
 source and timer cases. The 831B defensive ceiling remains in effect.
 
+## 2026-12-21 runtime batch and accepted-policy bounds
+
+`RulesCore::maximum_decisions_per_call` is now 3. One activity event can
+select morning completion plus both night thresholds; one timer evaluation can
+select door-left-open, daytime-inactivity and post-door-inactivity. The Hub
+publication path rejects any larger source batch. A host regression exercises
+both simultaneous three-output cases and verifies timer latches prevent an
+immediate duplicate evaluation. This limits a single reducer operation; it
+does not by itself limit the 48-hour number of accepted source events.
+
+`ConfigService::apply` now enforces the same supported duration, minute and
+threshold bounds already enforced by the GS-40 configuration parser:
+sequence/merge/door/day/post timers are within their source-supported ranges,
+night thresholds are 1..32, and all configured local-time minute fields are
+below 1440. Unsupported HomeMode values are rejected atomically. The existing
+configuration defaults and valid endpoints remain accepted. This closes a
+validator mismatch; it does not add a caregiver setting or change rule ranges.
+
+The `4M+3O+3C+T+W+P` expression remains the conservative cross-event
+sensitivity. It charges at most three immediate Motion outputs plus one
+daytime timer per motion, one immediate DoorOpen output plus its door and
+daytime timers, and one DoorClosed resolution plus daytime and post-door
+timers. `T`, `W`, and `P` still require bounded initial timer state, one
+selected daily Morning-Check per local date, and actual carry-in. No new
+source-derived complete 48-hour total or layout is claimed by the per-call
+guard.
+
+The maintained synthetic 90% Motion / 10% DoorOpen capacity run remains a
+fixture, not the all-supported-rule envelope. At 4/5/7/7.625 MiB it accepted
+2,420/3,696/6,252/7,030 events; the largest case passed the 6,550 burst point
+and later refused at event 7,031 on future intent-completion workspace. The
+4/5/7 MiB mixed runs refused at 2,421/3,697/6,253 on protected-intent reserve.
+No reserve was reduced and no partition was selected. See
+`RULE_OUTPUT_BATCH_BOUND_MILESTONE_20261221.md` for current test and build
+results.
+
 Owner #12650–12656 selects evaluation during stream format finalization.
 Exact immutable Home/Hub/epoch context can remove repeated authority strings
 only if independently retained and authenticated for every pending intent.

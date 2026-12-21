@@ -116,6 +116,7 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     RuleEvaluationContext context) {
     GS_TRACE(gs::log::Category::Rules, "S00", "apply_activity_event.enter", "-");
     std::vector<RuleSignalDecision> result;
+    result.reserve(maximum_decisions_per_call);
     if (event.is_test || event.kind == EventKind::MotionSummary) return result;
     // Backlog remains chronological evidence in the journal/cloud, but must
     // not move live activity, morning or night state backwards.
@@ -353,6 +354,7 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
     RuleEvaluationContext context) {
     GS_TRACE(gs::log::Category::Rules, "S00", "evaluate_activity_timers.enter", "-");
     std::vector<RuleSignalDecision> result;
+    result.reserve(maximum_decisions_per_call);
 
     const bool rules_eligible = context.mode == HomeMode::Home &&
         context.coverage == CoverageState::Covered && context.clock_trusted;

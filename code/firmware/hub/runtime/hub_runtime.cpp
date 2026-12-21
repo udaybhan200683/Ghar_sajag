@@ -1573,7 +1573,9 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
     if (authority == nullptr) return true;
     if (authority->home_id.empty() || authority->hub_device_id.empty() ||
         authority->ownership_epoch == 0) return false;
-    if (decided_at <= 0 || signals.size() > 8 || pending_rule_decisions_.size() > 32)
+    if (decided_at <= 0 ||
+        signals.size() > RulesCore::maximum_decisions_per_call ||
+        pending_rule_decisions_.size() > 32)
         return false;
     // Stage one bounded evaluation batch. A failed multi-rule evaluation
     // must leave the prior complete queue intact.

@@ -62,6 +62,14 @@ void hub_config_boundaries(){
  bad=c;bad.version=2;bad.timezone.clear();require(!owner.apply(bad).applied,"timezone required");
  for(auto seconds:{29U,86401U}){bad=c;bad.version=2;bad.activity_rules.door_open_timeout_seconds=seconds;require(!owner.apply(bad).applied,"door timeout range rejects without mutation");}
  bad=c;bad.version=2;bad.activity_rules.quiet_start_minute=1440;require(!owner.apply(bad).applied,"minute boundary rejects");
+ for(auto seconds:{0LL,86401LL}){bad=c;bad.version=2;bad.activity_rules.morning_sequence_window_seconds=seconds;require(!owner.apply(bad).applied&&owner.active()->version==1,"morning sequence window range rejects atomically");}
+ bad=c;bad.version=2;bad.activity_rules.night_bathroom_visit_threshold=0;require(!owner.apply(bad).applied,"night threshold zero rejects");
+ bad=c;bad.version=2;bad.activity_rules.night_common_visit_threshold=33;require(!owner.apply(bad).applied,"night threshold above supported maximum rejects");
+ bad=c;bad.version=2;bad.activity_rules.night_visit_merge_seconds=0;require(!owner.apply(bad).applied,"night merge zero rejects");
+ bad=c;bad.version=2;bad.activity_rules.post_door_inactivity_seconds=299;require(!owner.apply(bad).applied,"post door timeout below supported minimum rejects");
+ bad=c;bad.version=2;bad.activity_rules.night_end_minute=1440;require(!owner.apply(bad).applied,"night minute boundary rejects");
+ bad=c;bad.version=2;bad.mode=static_cast<HomeMode>(255);require(!owner.apply(bad).applied,"unsupported home mode rejects atomically");
+ hub::ConfigService upper;auto maximum=c;maximum.activity_rules.morning_sequence_window_seconds=86400;maximum.activity_rules.night_bathroom_visit_threshold=32;maximum.activity_rules.night_common_visit_threshold=32;maximum.activity_rules.night_visit_merge_seconds=86400;maximum.activity_rules.post_door_inactivity_seconds=86400;require(upper.apply(maximum).applied,"supported upper timer and threshold bounds remain accepted");
  c.version=2;c.activity_rules.door_open_timeout_seconds=30;c.activity_rules.daytime_inactivity_seconds=300;require(owner.apply(c).applied,"minimum configured activity bounds");
  c.version=3;c.activity_rules.door_open_timeout_seconds=86400;c.activity_rules.daytime_inactivity_seconds=86400;require(owner.apply(c).applied&&!owner.apply(c).applied,"maximum bounds and stale version rejected");
 }

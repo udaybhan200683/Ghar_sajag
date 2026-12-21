@@ -1,0 +1,12 @@
+{
+  "base_head": "07dbb69be92a60563c362e9810edfc9fe2abca55",
+  "branch": "feature/r1-commercial-baseline",
+  "files": {
+    "code/firmware/common/shared/include/gs/rules.hpp": "8a237cdee0afe2f27711c6eac2d4d2e12a596a2ea599c2c1012e51efa975bc78",
+    "code/firmware/common/shared/src/rules.cpp": "f3e6c2eec780577c7f55926fd5e0878186e99f31b65829dfc6853eb162c96b36",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "19492eabdced2bc476a6a16521ed9834de31fe9225c98c9e94ed151b375ba59e",
+    "code/firmware/hub/lifecycle/configuration/config_service.cpp": "1e350d3c21ed712d341499a29d4b1a75cab7a832ee5f7df3068df526eddc69e7",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "ffc96221f7929b1a6086d6ceaec73d8a7af64a8d8c0b49d14ac76aa4386002c6",
+    "code/tests/cpp/feature_boundary_validation.cpp": "1a2bdba690a689bf63d865621db445dd7309622e74f70532950469dfdedc7c33"
+  }
+}
