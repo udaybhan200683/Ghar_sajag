@@ -27,7 +27,11 @@ public:
 
     bool recover(const IntentStreamReference& selected, std::uint8_t tombstone_version = 10) {
         if (tombstone_version < 8 || tombstone_version > 10) return false;
-        size_=0; pending_=0; contexts_.clear(); current_context_=no_context;
+        // Recovery can follow a compaction which removed many completed
+        // decisions. Drop the old high-water index before reconstructing the
+        // selected prefix so local metadata follows current obligations.
+        release(entries_);entries_=nullptr;size_=0;capacity_=0;pending_=0;
+        contexts_.clear(); current_context_=no_context;
         pending_context_frame_bytes_=0;
         selected_={}; selected_.bank=selected.bank;
         tombstone_version_=tombstone_version;
@@ -220,26 +224,28 @@ public:
         std::optional<security::Key32> active_context;
         for(std::size_t n=0;n<size_;++n) {
             const auto& entry=entries_[n];
+            // A completed frame has an exact authenticated backend COMMITTED
+            // receipt in selected state. The backend's durable unique
+            // decision identity/payload fingerprint remains the long-term
+            // duplicate/conflict authority, so local compaction need not keep
+            // an unbounded lifetime tombstone for it.
+            if(entry.completed) continue;
             std::uint64_t add=0;
-            if(entry.completed) {
-                add=RuleIntentStream::frame_overhead+65U;
-            } else {
-                IntentStreamKind kind{};Bytes payload;IntentStreamReference after;
-                if(!entry.has_payload || !stream_.read_next(entry.before,selected_,kind,payload,after) ||
-                   (kind!=IntentStreamKind::Full && kind!=IntentStreamKind::Compact)) return false;
-                if(kind==IntentStreamKind::Compact) {
-                    if(entry.context==no_context || entry.context>=contexts_.size()) return false;
-                    const auto& context=contexts_[entry.context];
-                    if(!active_context || *active_context!=context.digest) {
-                        Bytes context_bytes;
-                        if(!RuleIntentRecordCodec::encode_context(context,context_bytes)) return false;
-                        const auto context_frame=RuleIntentStream::frame_overhead+context_bytes.size();
-                        add+=context_frame;
-                        active_context=context.digest;
-                    }
+            IntentStreamKind kind{};Bytes payload;IntentStreamReference after;
+            if(!entry.has_payload || !stream_.read_next(entry.before,selected_,kind,payload,after) ||
+               (kind!=IntentStreamKind::Full && kind!=IntentStreamKind::Compact)) return false;
+            if(kind==IntentStreamKind::Compact) {
+                if(entry.context==no_context || entry.context>=contexts_.size()) return false;
+                const auto& context=contexts_[entry.context];
+                if(!active_context || *active_context!=context.digest) {
+                    Bytes context_bytes;
+                    if(!RuleIntentRecordCodec::encode_context(context,context_bytes)) return false;
+                    const auto context_frame=RuleIntentStream::frame_overhead+context_bytes.size();
+                    add+=context_frame;
+                    active_context=context.digest;
                 }
-                add+=RuleIntentStream::frame_overhead+payload.size();
             }
+            add+=RuleIntentStream::frame_overhead+payload.size();
             if(bytes>UINT32_MAX-add)return false;
             bytes+=add;
             if(entry.protected_intent) protected_bytes+=add;
@@ -256,28 +262,20 @@ public:
         std::optional<security::Key32> active_context;
         for(std::size_t n=0;n<size_;++n) {
             const auto& entry=entries_[n];
-            IntentStreamFrame frame{IntentStreamKind::Completed,{}};
-            if(entry.completed) {
-                if(!entry.has_payload && !std::any_of(entry.payload_digest.begin(),entry.payload_digest.end(),
-                                                       [](auto value){return value!=0;})) return false;
-                frame.plaintext.insert(frame.plaintext.end(),entry.digest.begin(),entry.digest.end());
-                frame.plaintext.insert(frame.plaintext.end(),entry.payload_digest.begin(),entry.payload_digest.end());
-                frame.plaintext.push_back(entry.protected_intent ? 1U : 0U);
-            } else {
-                IntentStreamKind kind{};IntentStreamReference after;
-                if(!entry.has_payload || !stream_.read_next(entry.before,selected_,kind,frame.plaintext,after) ||
-                   (kind!=IntentStreamKind::Full && kind!=IntentStreamKind::Compact)) return false;
-                frame.kind=kind;
-                if(kind==IntentStreamKind::Compact) {
-                    if(entry.context==no_context || entry.context>=contexts_.size()) return false;
-                    const auto& context=contexts_[entry.context];
-                    if(!active_context || *active_context!=context.digest) {
-                        Bytes encoded;
-                        if(!RuleIntentRecordCodec::encode_context(context,encoded)) return false;
-                        IntentStreamReference next;
-                        if(!stream_.stage(candidate,IntentStreamKind::Context,encoded,maximum_bytes,next)) return false;
-                        candidate=next;active_context=context.digest;
-                    }
+            if(entry.completed) continue;
+            IntentStreamFrame frame{};
+            IntentStreamReference after;
+            if(!entry.has_payload || !stream_.read_next(entry.before,selected_,frame.kind,frame.plaintext,after) ||
+               (frame.kind!=IntentStreamKind::Full && frame.kind!=IntentStreamKind::Compact)) return false;
+            if(frame.kind==IntentStreamKind::Compact) {
+                if(entry.context==no_context || entry.context>=contexts_.size()) return false;
+                const auto& context=contexts_[entry.context];
+                if(!active_context || *active_context!=context.digest) {
+                    Bytes encoded;
+                    if(!RuleIntentRecordCodec::encode_context(context,encoded)) return false;
+                    IntentStreamReference next;
+                    if(!stream_.stage(candidate,IntentStreamKind::Context,encoded,maximum_bytes,next)) return false;
+                    candidate=next;active_context=context.digest;
                 }
             }
             IntentStreamReference next;

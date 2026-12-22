@@ -676,6 +676,63 @@ completion escrow and copy workspace, then test stream fill, completion,
 compaction/reuse and repeated recovery under that bound. Do not infer a final
 layout from these synthetic results.
 
+### 2026-12-22 — completed-intent compaction and metadata reclamation checkpoint
+
+The selected intent stream no longer retains a local completed tombstone for
+each exact backend-COMMITTED decision after copy-on-write compaction. The
+candidate copies only unresolved records and required authenticated context;
+the previous selected bank remains authoritative until the compacted prefix is
+verified and the new checkpoint root is published. Recovery now releases the
+old high-water ledger allocation before reconstructing the selected prefix.
+Semantic verification is scoped so its temporary index is gone before the
+live index is rebuilt. Historical completed-record readers remain supported.
+
+Normal and sanitized validation for this revision completed:
+
+- `GS148_CASE=stream`: PASS; 40 completed records compact from 7,615 B to zero
+  stream bytes; index allocation falls from 8,704 B to zero. Source-event replay
+  remains blocked by the selected reducer/identity state.
+- Runtime checkpoint/replay: PASS; all nine maximum-field intent codecs,
+  selected v9/v10 compacted-prefix readers, exact completion and an 80-entry
+  complete/compact/restart cycle. The 80-entry index falls from 17,408 B to
+  zero after compaction/recovery. Runtime ASan/UBSan with leak detection PASS.
+- Capacity host test and ASan/UBSan with leak detection: PASS. Ordinary 4/5 MiB
+  fixtures accepted 3,447/5,036 events. In the synthetic 90%-Motion /
+  10%-DoorOpen selected-stream mix, 4/5/7/7.625 MiB accepted
+  2,473/3,830/6,510/6,659 events. The 7.625 MiB run crossed the 6,550 count
+  with 51 B left in protected intent reserve. An all-DoorOpen alert fixture
+  refused at event 670 on protected-intent capacity. These are synthetic host
+  measurements, not the source-attainable rule maximum or commercial retention
+  qualification. They show that the 90/10 row alone is insufficient to select
+  a layout.
+- GS-178 backend vertical test `NodeOriginVertical.test_13_hub_rule_receipt_
+  idempotency_conflict_and_revocation`: PASS for exact duplicate COMMITTED,
+  changed-payload conflict and revoked-owner rejection. The test endpoint is
+  test-composition gated; this does not establish production endpoint rollout.
+- Canonical Engineering build: PASS. Image 2,377,664 B, SHA-256
+  `332b4f383c464b13176749646417ab56b80a81f10aa61a651849b85ae472ac47`.
+  The seven-entry layout verified dual 4 MiB OTA slots, 4 MiB outbox and
+  256 KiB state; the smallest OTA slot retains 43% free. The build emitted the
+  existing unused legacy `retirement_ack_sent` warning and ESP-IDF Kconfig /
+  sdkconfig notes. No hardware, flash, signing or activation operation
+  occurred. Full build log:
+  `INTENT_COMPACTION_ENGINEERING_BUILD_20261222.log`.
+
+The backend's durable unique identity/payload fingerprint is the long-term
+authority for completed decisions; source replay is still blocked locally by
+selected reducer and event-identity state. This compaction change does not
+enable the extended production writer. The target remains on the v6/32 writer,
+the pre-stream rollback availability result remains FAIL, and production daily
+scheduler/config delivery is absent. WP1 and WP2 are still incomplete/not
+started respectively.
+
+Next executable work remains the full source-derived rule-output and carry-in
+bound, including important-intent capacity and completion escrow, followed by
+combined HIGH/compound fill, completion, compaction and repeated recovery. Then
+reassess 4/5 MiB and practical larger layouts against every binding dimension.
+Do not claim that 7.625 MiB is enough or start WP2 until applicable WP1
+software prerequisites are satisfied.
+
 ### 2026-12-22 — daily policy bypasses and max-field codec milestone
 
 The unscoped routine API now rejects starts for authenticated Home state or an

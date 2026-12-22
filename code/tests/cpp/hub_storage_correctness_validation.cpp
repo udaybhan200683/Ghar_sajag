@@ -429,28 +429,32 @@ void selected_rule_backlog_runtime_test() {
     require(reboot->pending_hub_rule_decisions(32).empty() && completed_sources.size()==40,
             "all forty exact source obligations drain once through bounded batches");
     const auto stream_before_compaction=recovered->selected_intent_reference();
+    const auto index_before_compaction=recovered->rule_intent_index_bytes();
     require(stream_before_compaction && recovered->compact_rule_intent_stream(),
             "fully drained stream compacts completed publication history");
     const auto stream_after_compaction=recovered->selected_intent_reference();
-    require(stream_after_compaction && stream_after_compaction->bytes<stream_before_compaction->bytes,
-            "completed exact payloads are reclaimed while keyed tombstones remain");
+    const auto index_after_compaction=recovered->rule_intent_index_bytes();
+    require(stream_after_compaction && stream_after_compaction->bytes==0 &&
+            stream_after_compaction->records==0 && index_before_compaction>index_after_compaction &&
+            index_after_compaction==0,
+            "completed exact records and their selected-index allocation are reclaimed");
     RuntimeStateStore compacted_state(disk,crypto,key);
     gs::hub::HubRuntime compacted_runtime(32,backend);
     compacted_runtime.bind_runtime_state(compacted_state);
     require(compacted_runtime.restore_from_journal() &&
             compacted_runtime.pending_hub_rule_decisions(32).empty(),
-            "all completed obligations remain completed after compaction recovery");
+            "all completed obligations remain absent from the bounded local stream after recovery");
     for(const auto& intent:completed_intents) {
         bool found=false,exact=false,completed=false;
         require(compacted_state.match_rule_intent(intent,found,exact,completed) &&
-                found && exact && completed,
-                "compacted keyed completion matches its exact historical payload");
+                !found && !exact && !completed,
+                "backend COMMITTED history owns the resolved decision after local compaction");
     }
     auto conflict=completed_intents.front();conflict.decision.reason="different-reason-same-stable-id";
     bool found=false,exact=true,completed=false;
     require(compacted_state.match_rule_intent(conflict,found,exact,completed) &&
-            found && !exact && completed,
-            "compacted tombstone rejects conflicting stable identity");
+            !found && !exact && !completed,
+            "resolved local history is released after exact backend COMMITTED");
     compacted_runtime.authorize_node("room1",42,true);
     for(unsigned n=1;n<=40;++n) {
         auto duplicate=event(n);duplicate.kind=gs::EventKind::DoorOpen;
@@ -462,7 +466,8 @@ void selected_rule_backlog_runtime_test() {
     }
     std::cout << "WP1_INTENT_COMPACTION PASS completed=40 bytes_before="
               << stream_before_compaction->bytes << " bytes_after=" << stream_after_compaction->bytes
-              << " exact_tombstones=PASS duplicate_source_replay=blocked\n";
+              << " index_before=" << index_before_compaction << " index_after=" << index_after_compaction
+              << " exact_backend_replay=required duplicate_source_replay=blocked\n";
 }
 
 void selected_multi_rule_alert_test() {

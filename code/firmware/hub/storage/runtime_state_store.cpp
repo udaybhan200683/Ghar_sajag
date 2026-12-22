@@ -641,9 +641,11 @@ bool RuntimeStateStore::compact_rule_intent_stream() {
     if (!intent_ledger_->compact_to(target_bank,intent_limits_.maximum_bytes,candidate) ||
         candidate.bytes!=candidate_bytes || !intent_stream_->scan(candidate)) return fault();
     // Validate the new semantic ledger before allowing the root to select it.
-    RuleIntentLedger verification(*intent_stream_,crypto_,key_);
-    if (!verification.recover(candidate) ||
-        verification.future_completion_bytes()!=intent_completion_bytes_) return fault();
+    {
+        RuleIntentLedger verification(*intent_stream_,crypto_,key_);
+        if (!verification.recover(candidate) ||
+            verification.future_completion_bytes()!=intent_completion_bytes_) return fault();
+    }
     Bytes replacement;
     if (!encode_checkpoint_selection(plain,candidate,intent_completion_bytes_,intent_limits_,replacement) ||
         !publish_checkpoint_object(replacement,boundary)) return fault();

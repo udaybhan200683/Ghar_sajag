@@ -1320,14 +1320,42 @@ void selected_intent_stream_checkpoint_test() {
             second.pending_rule_intents(32,pending) && pending.size()==1 &&
             pending.front().decision_id()==next_intent.decision_id() &&
             second.match_rule_intent(intent,found_completed,exact_completed,completed) &&
-            found_completed && exact_completed && completed &&
+            !found_completed && !exact_completed && !completed &&
             !second.complete_rule_intent(reducer,0,receipt),
-            "compaction preserves pending order and exact completed duplicate fence");
+            "compaction drops only the selected completed history and preserves pending order");
     auto conflict=intent;conflict.decision.reason="conflicting-replay";
     bool conflict_found=false,conflict_exact=true,conflict_completed=false;
     require(second.match_rule_intent(conflict,conflict_found,conflict_exact,conflict_completed) &&
-            conflict_found && !conflict_exact && conflict_completed,
-            "completed compact tombstone rejects same-ID conflicting payload");
+            !conflict_found && !conflict_exact && !conflict_completed,
+            "local completed history is absent after selected compaction");
+    gs::security::Key32 selected_runtime_key{};
+    const gs::security::Bytes runtime_label{'g','s','-','r','u','n','t','i','m','e','-','v','1'};
+    require(crypto.hkdf_sha256(key,runtime_label,runtime_label,selected_runtime_key),
+            "selected stream reader derives the runtime owner key");
+    gs::hub::storage::RuleIntentStream selected_reader_stream(files,crypto,selected_runtime_key);
+    gs::hub::storage::RuleIntentLedger prior_stream_reader(selected_reader_stream,crypto,selected_runtime_key);
+    gs::hub::storage::RuleIntentLedger current_stream_reader(selected_reader_stream,crypto,selected_runtime_key);
+    const bool selected_scan=selected_reader_stream.scan(*compacted);
+    const bool prior_reader_recovered=prior_stream_reader.recover(*compacted,9);
+    const bool prior_reader_pending=prior_reader_recovered && prior_stream_reader.pending(32,pending);
+    const bool current_reader_recovered=current_stream_reader.recover(*compacted,10);
+    std::cout<<"WP1_INTENT_COMPACT_READER v9="<<prior_reader_recovered
+        <<" pending_ok="<<prior_reader_pending<<" count="<<pending.size()
+        <<" v10="<<current_reader_recovered<<" scan="<<selected_scan
+        <<" selected_records="<<compacted->records<<" selected_bytes="<<compacted->bytes<<'\n';
+    require(selected_scan && current_reader_recovered && prior_reader_pending && pending.size()==1 &&
+            pending.front().decision_id()==next_intent.decision_id(),
+            "prior v9 stream reader preserves pending records when completed history is compacted away");
+    StateFiles corrupt_files=files;
+    const auto selected_before_restart=compacted->bank==0?"intent.a":"intent.b";
+    require(corrupt_files.files.count(selected_before_restart)!=0 &&
+            !corrupt_files.files[selected_before_restart].empty(),
+            "compacted pending stream remains available for authentication fault injection");
+    corrupt_files.files[selected_before_restart].back()^=1;
+    RuntimeStateStore corrupt(corrupt_files,crypto,key);
+    require(!corrupt.recover(0) && corrupt_files.files.at("application.head")==
+            files.files.at("application.head"),
+            "selected pending intent authentication failure preserves checkpoint authority");
     const auto compact_file=compacted->bank==0?"intent.a":"intent.b";
     const auto obsolete_file=compacted->bank==0?"intent.b":"intent.a";
     require(files.files.count(compact_file)!=0 && files.files.count(obsolete_file)==0,
@@ -1336,8 +1364,8 @@ void selected_intent_stream_checkpoint_test() {
     require(compact_reboot.recover(0) && compact_reboot.pending_rule_intents(32,pending) &&
             pending.size()==1 && pending.front().decision_id()==next_intent.decision_id() &&
             compact_reboot.match_rule_intent(intent,found_completed,exact_completed,completed) &&
-            found_completed && exact_completed && completed,
-            "compacted pending and completion ledger survive restart");
+            !found_completed && !exact_completed && !completed,
+            "compacted pending survives restart without permanent completed history");
     const auto stable=files.files.at("application.head");
     require(compact_reboot.save_checkpoint(reducer,0) && files.files.at("application.head")==stable,
             "ordinary checkpoint retry preserves selected intent reference and bytes");
@@ -1367,17 +1395,73 @@ void selected_intent_stream_checkpoint_test() {
     require(postselection_reboot.recover(0) &&
             postselection_reboot.pending_rule_intents(32,pending) && pending.empty() &&
             postselection_reboot.match_rule_intent(intent,found_completed,exact_completed,completed) &&
-            found_completed && exact_completed && completed &&
+            !found_completed && !exact_completed && !completed &&
             postselection_reboot.match_rule_intent(next_intent,found_completed,exact_completed,completed) &&
-            found_completed && exact_completed && completed,
-            "recovery after compacted root publication preserves exact ledger");
+            !found_completed && !exact_completed && !completed,
+            "recovery after compacted root publication keeps exact completion but no local tombstone");
     const auto compact_ref=postselection_reboot.selected_intent_reference();
-    const auto selected_file=compact_ref->bank==0?"intent.a":"intent.b";
-    files.files.at(selected_file).back()^=1;
-    const auto selected_after_cut=files.files.at("application.head");
-    RuntimeStateStore corrupt(files,crypto,key);
-    require(!corrupt.recover(0) && files.files.at("application.head")==selected_after_cut,
-            "selected intent authentication failure preserves checkpoint");
+    require(compact_ref && compact_ref->bytes==0 && compact_ref->records==0 &&
+            postselection_reboot.rule_intent_index_bytes()==0,
+            "all-completed compaction releases durable history and selected-index allocation");
+    require(postselection_reboot.save_checkpoint_with_rule_intents(reducer,0,{intent}) &&
+            postselection_reboot.pending_rule_intents(32,pending) && pending.size()==1 &&
+            pending.front().decision_id()==intent.decision_id() &&
+            postselection_reboot.complete_rule_intent(reducer,0,receipt) &&
+            postselection_reboot.compact_rule_intent_stream() &&
+            postselection_reboot.rule_intent_index_bytes()==0,
+            "exact duplicate can be retried through backend idempotency without unbounded local history");
+
+    StateFiles growth_files;
+    RuntimeStateStore growth(growth_files,crypto,key);
+    gs::hub::HubRuntime growth_runtime(32,1024);
+    Bytes growth_reducer;
+    require(growth.recover(0) && gs::hub::HubCheckpointCodec::encode(growth_runtime,growth_reducer) &&
+            growth.save_checkpoint(growth_reducer,0),"repeated-completion growth fixture initialized");
+    const gs::hub::CloudAuthorityBinding growth_binding{"growth-home","growth-hub",1};
+    std::vector<gs::hub::HubRuleDecisionIntent> growth_intents;
+    for(unsigned sequence=0;sequence<80;++sequence) {
+        gs::hub::HubRuleDecisionIntent value;
+        value.source_event_key="growth-source-"+std::to_string(sequence);
+        value.decision={gs::RuleSignalKind::MorningRoutineCompleted,gs::RuleTone::Expected,
+            "growth-intent-"+std::to_string(sequence),"configured_sequence_complete",60,true,false};
+        value.decided_at=1700000000+sequence;
+        value.origin_home_id=growth_binding.home_id;
+        value.origin_hub_device_id=growth_binding.hub_device_id;
+        value.origin_ownership_epoch=growth_binding.ownership_epoch;
+        growth_intents.push_back(std::move(value));
+    }
+    const gs::hub::storage::IntentStreamLimits growth_limits{256U*1024U,16U*1024U};
+    require(growth.enable_rule_intent_stream(growth_reducer,0,
+                std::vector<gs::hub::HubRuleDecisionIntent>(growth_intents.begin(),
+                    growth_intents.begin()+8),growth_limits),
+            "bounded first intent batch is selected");
+    for(std::size_t first=8;first<growth_intents.size();first+=8) {
+        const auto last=std::min(first+8,growth_intents.size());
+        require(growth.save_checkpoint_with_rule_intents(growth_reducer,0,
+                    std::vector<gs::hub::HubRuleDecisionIntent>(
+                        growth_intents.begin()+static_cast<std::ptrdiff_t>(first),
+                        growth_intents.begin()+static_cast<std::ptrdiff_t>(last))),
+                "bounded intent batch extends the selected population");
+    }
+    const auto index_with_pending=growth.rule_intent_index_bytes();
+    require(index_with_pending!=0,"pending intent index has bounded allocated bytes");
+    for(const auto& value:growth_intents) {
+        const gs::hub::HubRuleDecisionReceipt exact{value.decision_id(),growth_binding.home_id,
+            growth_binding.hub_device_id,growth_binding.ownership_epoch};
+        require(growth.complete_rule_intent(growth_reducer,0,exact),
+                "exact backend completion releases one selected obligation");
+    }
+    require(growth.compact_rule_intent_stream() && growth.rule_intent_index_bytes()==0 &&
+            growth.selected_intent_reference() && growth.selected_intent_reference()->bytes==0 &&
+            growth.pending_rule_intents(32,pending) && pending.empty(),
+            "eighty completion tombstones compact to an empty stream and release index memory");
+    RuntimeStateStore growth_reboot(growth_files,crypto,key);
+    require(growth_reboot.recover(0) && growth_reboot.rule_intent_index_bytes()==0 &&
+            growth_reboot.pending_rule_intents(32,pending) && pending.empty(),
+            "repeated completion compaction remains empty after restart");
+    std::cout<<"WP1_INTENT_TOMBSTONE_RECLAIM completed=80 index_before="<<index_with_pending
+        <<" index_after="<<growth_reboot.rule_intent_index_bytes()<<" stream_bytes_after="
+        <<growth_reboot.selected_intent_reference()->bytes<<'\n';
 
     StateFiles limited_files;
     RuntimeStateStore limited(limited_files,crypto,key);
@@ -1440,7 +1524,7 @@ void selected_intent_stream_checkpoint_test() {
             pending.size()==2 && pending[0].decision_id()==two.decision_id() &&
             pending[1].decision_id()==three.decision_id() &&
             limited_reboot.match_rule_intent(one,found_completed,exact_completed,completed) &&
-            found_completed && exact_completed && completed,
+            !found_completed && !exact_completed && !completed,
             "automatic reclamation preserves exact carry-in and admitted intent ledger");
 
     StateFiles reserve_files;
