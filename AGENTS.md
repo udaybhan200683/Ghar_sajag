@@ -139,6 +139,7 @@ Before planning, designing, coding, reviewing or resuming substantial work:
 
 1. Verify the current repository, worktree and branch.
 2. Verify local HEAD, remote HEAD and working-tree status.
+   Inspect staged, unstaged and untracked paths individually before starting or resuming; identify task ownership and overlapping edits explicitly. Preserve another task's unfinished changes. Unrelated dirty paths are not blockers and must not be staged with the active task.
 3. Read this `AGENTS.md` and applicable nested repository instructions.
 4. Read relevant canonical requirements, architecture, decisions, release contracts and engineering principles.
 5. Read `docs/product/R1_WORK_STATE.md`.
@@ -152,6 +153,8 @@ Prefer verified source and test evidence over outdated status statements.
 Run the repository's existing context preflight when applicable.
 
 **Keep context review focused on the active task. Do not repeatedly perform the same full investigation when existing evidence remains valid.**
+
+Register genuine project task-start/resumption activity in the shared project-active-day ledger using `python3 code/scripts/project_activity.py --mark`. This is an explicit workflow action, not background monitoring; unrelated sessions and housekeeping do not count.
 
 Do not restart from an old task prompt without reconciling the current project state.
 

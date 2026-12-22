@@ -77,6 +77,7 @@
       ],
       "inputs": [
         "tests/python/test_s3_fixture_commissioning.py",
+        "tools/local/gs117_tc001_serial_windows.py",
         "scripts/build_gs114_fixture_pair.py",
         "firmware/hub/target/esp32/fixture_commissioning_status.hpp",
         "firmware/hub/target/esp32/hil_c8_ack_drop_gate.hpp",
@@ -145,6 +146,28 @@
       "success": "Ran (\\d+) tests?",
       "timeout": 600,
       "count_kind": "tests"
+    },
+    {
+      "id": "managed-build-retention",
+      "components": ["tooling"],
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_*retention.py", "-v"],
+      "inputs": [
+        "scripts/managed_build_retention.py",
+        "scripts/build_validation_targets.py",
+        "scripts/host_cache_retention.py",
+        "firmware/hub/target/esp32s3/idf/build-outbox.sh",
+        "tools/local/gs180_firmware_build.py",
+        "validation/component_gate.py",
+        "tests/python/test_managed_build_retention.py",
+        "tests/python/test_gs116_build_retention.py",
+        "tests/python/test_host_cache_retention.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": ["^OK$"],
+      "timeout": 120,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true
     },
     {
       "id": "validation-impact-planner",
@@ -1018,7 +1041,9 @@
         "s3-durable-outbox-host-test"
       ],
       "inputs": [
-        "tests/cpp/durable_event_outbox_validation.cpp"
+        "tests/cpp/durable_event_outbox_validation.cpp",
+        "tests/cpp/legacy_transition_validation.cpp",
+        "tests/cpp/legacy_transition_entry_validation.cpp"
       ],
       "success": "^[^\\n]*\\bPASS\\b[^\\n]*$",
       "timeout": 600

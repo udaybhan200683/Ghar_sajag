@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Clean software-only C3/S3 production-profile build; never opens a serial port."""
 from pathlib import Path
-import csv, hashlib, json, os, shlex, subprocess, sys, tempfile
+import csv, fcntl, hashlib, json, os, shlex, shutil, stat, subprocess, sys, uuid
+from contextlib import contextmanager
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from validation.component_gate import source_fingerprint
+from scripts import managed_build_retention as retention
+from scripts.project_activity import register as register_project_activity
 
 def slot_size(project,sdkconfig):
     import re
@@ -32,13 +35,181 @@ def verify_s3_production_profile(build):
     if values.get("GS40_TEST_ONLY_CONFIG_ROOT_DER","").strip():
         raise ValueError("S3 production profile unexpectedly embeds a TEST_ONLY trust root")
 
+# The only automatically reusable tree belongs to this script. Never adopt or
+# prune legacy gs116-* trees; they can still be referenced by old receipts.
+COMPLETE = ".gs116-complete.json"
+
+def checked_directory(path):
+    path.mkdir(mode=0o700, exist_ok=True)
+    info=path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
+        raise ValueError("unexpected build directory: "+str(path))
+    return path
+
+def file_digest(path):
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+def tree_entries(root):
+    """Never traverse directory links or filesystem boundaries."""
+    root_info=root.lstat()
+    if not stat.S_ISDIR(root_info.st_mode):
+        raise ValueError("unexpected tree root: "+str(root))
+    device=root_info.st_dev
+    def failed(error):
+        raise error
+    for parent,dirs,files in os.walk(root,followlinks=False,onerror=failed):
+        for name in sorted(dirs+files):
+            path=Path(parent)/name
+            info=path.lstat()
+            if info.st_dev!=device or os.path.ismount(path):
+                raise ValueError("mount in managed tree: "+str(path))
+            if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)
+                    or stat.S_ISLNK(info.st_mode)):
+                raise ValueError("special entry in managed tree: "+str(path))
+            yield path,info
+
+def workspace_stamp(work):
+    # Exclude atime: audit scans themselves can change it. The marker is
+    # written after the snapshot and excluded from it.
+    rows=[]
+    for path,info in tree_entries(work):
+        rel=path.relative_to(work).as_posix()
+        if rel==COMPLETE:
+            continue
+        rows.append((rel,info.st_dev,info.st_ino,info.st_mode,info.st_size,
+                     info.st_mtime_ns,info.st_ctime_ns))
+    return hashlib.sha256(json.dumps(sorted(rows)).encode()).hexdigest()
+
+def archive_manifest(archive):
+    result={}
+    for path,info in tree_entries(archive):
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError("linked evidence: "+str(path))
+        if stat.S_ISREG(info.st_mode) and path not in (archive/"archive_sha256.json",archive/retention.MARKER):
+            result[path.relative_to(archive).as_posix()]=file_digest(path)
+    return result
+
+def write_new_json(path,data):
+    with path.open("x") as stream:
+        json.dump(data,stream,indent=2,sort_keys=True)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+def prepare_workspace(folder,archives):
+    work=folder/"gs116-current"
+    if work.exists() or work.is_symlink():
+        info=work.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
+            raise ValueError("refusing unowned validation workspace: "+str(work))
+        marker=work/COMPLETE
+        if marker.is_symlink() or not marker.is_file():
+            raise ValueError("previous validation incomplete/unowned; preserve for review: "+str(work))
+        saved=json.loads(marker.read_text())
+        run=saved.get("run_id","")
+        if len(run)!=32 or any(c not in "0123456789abcdef" for c in run):
+            raise ValueError("invalid previous evidence identity")
+        archive=archives/run
+        if archive.is_symlink() or not archive.is_dir():
+            raise ValueError("previous evidence archive missing")
+        manifest=archive/"archive_sha256.json"
+        if manifest.is_symlink() or not manifest.is_file():
+            raise ValueError("previous evidence manifest missing")
+        if (file_digest(manifest)!=saved.get("manifest_sha256") or
+                json.loads(manifest.read_text())!=archive_manifest(archive) or
+                not (archive/"report.json").is_file()):
+            raise ValueError("previous evidence archive changed; refusing cleanup")
+        if ([info.st_dev,info.st_ino]!=saved.get("workspace_identity") or
+                workspace_stamp(work)!=saved.get("workspace_stamp")):
+            raise ValueError("previous workspace changed; refusing cleanup")
+        if not shutil.rmtree.avoids_symlink_attacks:
+            raise ValueError("safe directory cleanup unavailable")
+        # Only this exact, previously completed, script-owned workspace.
+        # The caller holds the cooperating validation lock; other producers
+        # must not use this private scratch directory.
+        shutil.rmtree(work)
+    work.mkdir(mode=0o700)
+    return work
+
+@contextmanager
+def validation_workspace(root):
+    folder=checked_directory(checked_directory(root/"build")/"validation_targets")
+    archives=checked_directory(root/"build"/"validation_receipts")
+    fd=os.open(folder/".gs116-current.lock",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:
+            raise ValueError("invalid validation lock")
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError("GS116 validation workspace already in use") from error
+        yield prepare_workspace(folder,archives),archives,fd
+    finally:
+        os.close(fd)
+
+def copy_evidence(source,destination):
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("missing or linked validation evidence: "+str(source))
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(source,destination)
+
+def publish_evidence(work,archives,report):
+    """Keep immutable receipt paths separate from the reusable build tree."""
+    run=uuid.uuid4().hex
+    archive=archives/run
+    archive.mkdir(mode=0o700)
+    for name in ("c3.log","s3.log","package.log","c3-sdkconfig","s3-sdkconfig"):
+        copy_evidence(work/name,archive/name)
+    for directory in ("assets","bundle"):
+        for path,info in tree_entries(work/directory):
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            copy_evidence(path,archive/path.relative_to(work))
+    for name,binary in (("c3","gs_hw_m1_node"),("s3","gs_r1_s3_hub")):
+        build=work/name
+        if not stat.S_ISDIR(build.lstat().st_mode):
+            raise ValueError("unexpected build output root: "+str(build))
+        required=(binary+".bin",binary+".elf","project_description.json",
+                  "flasher_args.json","CMakeCache.txt")
+        for filename in required:
+            copy_evidence(build/filename,archive/name/filename)
+        for path in build.iterdir():
+            if path.suffix in (".bin",".elf",".map",".json",".csv") and path.is_file():
+                if path.name not in required:
+                    copy_evidence(path,archive/name/path.name)
+        if file_digest(archive/name/(binary+".bin"))!=report["images"][name]["sha256"]:
+            raise ValueError("archived image hash differs: "+name)
+        report["images"][name]["original_build_workspace"]=str(build)
+        report["images"][name]["build"]=str(archive/name)
+    report["archive_run_id"]=run
+    write_new_json(archive/"report.json",report)
+    manifest=archive/"archive_sha256.json"
+    write_new_json(manifest,archive_manifest(archive))
+    if json.loads(manifest.read_text())!=archive_manifest(archive):
+        raise ValueError("archive verification failed")
+    # No PASS or cleanup marker before successful publication. A failed or
+    # interrupted build is deliberately left intact for diagnosis.
+    info=work.lstat()
+    write_new_json(work/COMPLETE,{"run_id":run,"manifest_sha256":file_digest(manifest),
+        "workspace_identity":[info.st_dev,info.st_ino],"workspace_stamp":workspace_stamp(work)})
+    return archive/"report.json"
+
 def main():
+    register_project_activity()
     export=Path(os.environ.get("GS_IDF_EXPORT",str(Path.home()/".espressif/v6.0.3/esp-idf/export.sh")))
     if not export.is_file(): raise ValueError("missing ESP-IDF6.0.3 activation: "+str(export))
-    folder=ROOT/"build/validation_targets";folder.mkdir(parents=True,exist_ok=True)
-    work=Path(tempfile.mkdtemp(prefix="gs116-",dir=folder))
+    with validation_workspace(ROOT) as (work,archives,lock_fd):
+        return run_build(export,work,archives,lock_fd)
+
+def run_build(export,work,archives,lock_fd):
     fingerprint=source_fingerprint(extra=["validation/suites.json","validation/component_gate.py",
-        "scripts/build_validation_targets.py","tests/python/test_component_gate.py"])
+        "scripts/build_validation_targets.py","scripts/managed_build_retention.py",
+        "tests/python/test_component_gate.py"])
     head=subprocess.check_output(["git","rev-parse","--short=7","HEAD"],cwd=ROOT,text=True).strip()
     version=head+"-gs116-"+fingerprint[:8]
     records={}
@@ -67,7 +238,7 @@ def main():
             build_env["GS_NODE_FIRMWARE_ASSET"]=str(asset)
         with log.open("w") as f:
             rc=subprocess.run(["bash","-c",shell],cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,
-                env=build_env,timeout=1800).returncode
+                env=build_env,timeout=1800,pass_fds=(lock_fd,)).returncode
         if rc or "ESP-IDF v6.0.3" not in log.read_text(): raise ValueError(name+" build/version failed: "+str(log))
         if name=="s3": verify_s3_production_profile(build)
         image=build/(binary+".bin");data=image.read_bytes()
@@ -80,17 +251,23 @@ def main():
         if name=="c3": asset.write_bytes(data)
         print(name,"BUILD PASS",len(data),"bytes",flush=True)
     bundle=work/"bundle"
-    subprocess.run([sys.executable,"scripts/package_node_health_firmware.py","--c3-build",str(work/"c3"),
-        "--s3-build",str(work/"s3"),"--output",str(bundle)],cwd=ROOT,check=True,
-        stdout=(work/"package.log").open("w"))
+    with (work/"package.log").open("w") as log:
+        subprocess.run([sys.executable,"scripts/package_node_health_firmware.py","--c3-build",str(work/"c3"),
+            "--s3-build",str(work/"s3"),"--output",str(bundle)],cwd=ROOT,check=True,
+            stdout=log,pass_fds=(lock_fd,))
     report={"source_head":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
         "source_fingerprint":fingerprint,
         "profile":"production GS40_TEST_ONLY_CLOUDSYNC=OFF GS_HIL_BUILD=OFF GS_HIL_CONTROL=OFF GS_HIL_COMMISSIONING=OFF",
         "test_only_pathways":"VERIFIED_DISABLED",
         "idf_version":"6.0.3","images":records,"physical_status":"NOT_RUN",
         "hardware_actions":"NONE","qualification":"TARGET_COMPILED_ONLY"}
-    (work/"report.json").write_text(json.dumps(report,indent=2)+"\n")
-    print("TARGET REPORT",work/"report.json")
+    report_path=publish_evidence(work,archives,report)
+    try:
+        retention.successful_proof(report_path.parent,"target-receipt",
+            [image["sha256"] for image in report["images"].values()])
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
+        print("RETENTION HOLD:",error,file=sys.stderr)
+    print("TARGET REPORT",report_path)
     print("VALIDATION TARGET BUILDS PASS")
     return 0
 if __name__=="__main__":

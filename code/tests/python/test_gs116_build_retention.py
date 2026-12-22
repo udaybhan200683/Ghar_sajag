@@ -1,0 +1,101 @@
+"""Focused fixed-workspace and evidence-publication regression tests."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from scripts import build_validation_targets as build
+
+
+class RetentionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+
+    def populate(self,work):
+        for name in ('c3.log','s3.log','package.log','c3-sdkconfig','s3-sdkconfig'):
+            (work/name).write_text(name)
+        for name in ('assets','bundle'):
+            (work/name).mkdir()
+            (work/name/'file.bin').write_bytes(b'asset')
+        report={'images':{}}
+        for name,binary in (('c3','gs_hw_m1_node'),('s3','gs_r1_s3_hub')):
+            out=work/name
+            out.mkdir()
+            for filename in (binary+'.bin',binary+'.elf','project_description.json',
+                             'flasher_args.json','CMakeCache.txt',binary+'.map'):
+                (out/filename).write_text(filename)
+            (out/'discard.o').write_bytes(b'generated')
+            report['images'][name]={'sha256':hashlib.sha256((out/(binary+'.bin')).read_bytes()).hexdigest(),
+                                    'build':str(out),'command':['idf.py','-B',str(out)]}
+        return report
+
+    def completed(self):
+        with build.validation_workspace(self.root) as (work,archives,fd):
+            receipt=build.publish_evidence(work,archives,self.populate(work))
+        return work,receipt
+
+    def test_reuse_one_clean_workspace_and_preserve_receipts(self):
+        work,receipt=self.completed()
+        prior=receipt.read_bytes()
+        legacy=work.parent/'gs116-old-legacy'
+        legacy.mkdir(); (legacy/'keep').write_text('evidence')
+        with build.validation_workspace(self.root) as (next_work,archives,fd):
+            self.assertEqual(work,next_work)
+            self.assertEqual(list(next_work.iterdir()),[])
+            second=build.publish_evidence(next_work,archives,self.populate(next_work))
+        self.assertNotEqual(receipt,second)
+        self.assertEqual(receipt.read_bytes(),prior)
+        self.assertTrue((legacy/'keep').exists())
+        for item in json.loads(prior)['images'].values():
+            self.assertTrue(list(Path(item['build']).glob('*.bin')))
+        self.assertFalse((receipt.parent/'s3/discard.o').exists())
+
+    def test_failed_run_retained(self):
+        with build.validation_workspace(self.root) as (work,archives,fd):
+            (work/'failure.log').write_text('failure')
+        with self.assertRaisesRegex(ValueError,'incomplete/unowned'):
+            with build.validation_workspace(self.root): pass
+        self.assertEqual((work/'failure.log').read_text(),'failure')
+
+    def test_concurrent_run_rejected(self):
+        with build.validation_workspace(self.root):
+            with self.assertRaisesRegex(ValueError,'already in use'):
+                with build.validation_workspace(self.root): pass
+
+    def test_changed_archive_refuses_cleanup(self):
+        work,receipt=self.completed()
+        receipt.write_text('changed')
+        with self.assertRaisesRegex(ValueError,'archive changed'):
+            with build.validation_workspace(self.root): pass
+        self.assertTrue((work/'s3/discard.o').exists())
+
+    def test_changed_workspace_refuses_cleanup(self):
+        work,receipt=self.completed()
+        (work/'s3/extra.log').write_text('new evidence')
+        with self.assertRaisesRegex(ValueError,'workspace changed'):
+            with build.validation_workspace(self.root): pass
+        self.assertTrue((work/'s3/extra.log').exists())
+
+    def test_unowned_and_linked_workspace_rejected(self):
+        folder=self.root/'build/validation_targets';folder.mkdir(parents=True)
+        outside=self.root/'outside';outside.mkdir()
+        (outside/'keep').write_text('keep')
+        (folder/'gs116-current').symlink_to(outside,target_is_directory=True)
+        with self.assertRaisesRegex(ValueError,'unowned'):
+            with build.validation_workspace(self.root): pass
+        self.assertTrue((outside/'keep').exists())
+
+    def test_wrong_image_never_marks_completed(self):
+        with build.validation_workspace(self.root) as (work,archives,fd):
+            report=self.populate(work)
+            report['images']['s3']['sha256']='invalid'
+            with self.assertRaisesRegex(ValueError,'hash differs'):
+                build.publish_evidence(work,archives,report)
+            self.assertFalse((work/build.COMPLETE).exists())
+
+
+if __name__=='__main__':
+    unittest.main()

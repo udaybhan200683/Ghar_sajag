@@ -88,6 +88,7 @@ def source_fingerprint(root=ROOT, extra=()):
     files.update(extra)
     files.update(("validation/component_gate.py","validation/suites.json",
         "scripts/host_build_profile.py","scripts/build_validation_targets.py",
+        "scripts/managed_build_retention.py","scripts/host_cache_retention.py",
         "tests/python/test_component_gate.py","../../Makefile"))
     h=hashlib.sha256()
     for n in sorted(files):
@@ -162,12 +163,16 @@ def software_report_status(rows,physical="NOT_RUN"):
 def artifact_records(output,root=ROOT):
     names=set(re.findall(r'(?:^|\s)-o\s+([^\s]+)',output))
     for report_name in re.findall(r'^TARGET REPORT (.+)$',output,re.M):
-        report_path=Path(report_name)
-        if report_path.is_file():
-            names.add(str(report_path))
-            target_report=json.loads(report_path.read_text())
-            for image in target_report.get("images",{}).values():
-                names.update(str(p) for p in Path(image["build"]).glob("*.bin"))
+        report_path=root/Path(report_name)
+        if not report_path.is_file():
+            raise ValueError("STALE_ARTIFACT: missing or expired target report "+report_name)
+        names.add(str(report_path))
+        target_report=json.loads(report_path.read_text())
+        for image in target_report.get("images",{}).values():
+            binaries=list((root/Path(image["build"])).glob("*.bin"))
+            if not binaries:
+                raise ValueError("STALE_ARTIFACT: missing or expired target binaries")
+            names.update(str(p) for p in binaries)
     records={}
     for name in names:
         p=root/name
@@ -203,6 +208,9 @@ def build_profile(env):
     return profile
 
 def main(argv=None):
+    sys.path.insert(0, str(ROOT))
+    from scripts.project_activity import register as register_project_activity
+    register_project_activity()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--suite",required=True,choices=sorted(COMPONENTS|SPECIAL_SUITES))
     p.add_argument("--list",action="store_true")
@@ -268,10 +276,14 @@ def main(argv=None):
         log=campaign/(stage["id"]+".log");log.write_text(result.pop("output"))
         text=log.read_text();count_matches=list(re.finditer(stage["success"],text,re.M))
         count=sum(int(m.group(1)) if m.lastindex and m.group(1).isdigit() else 1 for m in count_matches)
+        try:
+            artifacts=artifact_records(text)
+        except (ValueError,OSError,KeyError) as error:
+            artifacts={};result["status"]="FAIL";result["artifact_error"]=str(error)
         result.update(id=stage["id"],command=stage["command"],count=count,
             count_kind=stage.get("count_kind","assertion_groups"),log=str(log.relative_to(ROOT)),
             log_sha256=hashlib.sha256(log.read_bytes()).hexdigest(),
-            artifacts=artifact_records(text),reused_from=reused,components=stage["components"])
+            artifacts=artifacts,reused_from=reused,components=stage["components"])
         if reused and result["status"]=="PASS": result["artifacts"]=row.get("artifacts",{})
         rows.append(result)
         print(result["status"],stage["id"],"exit="+str(result["exit_code"]),
@@ -297,6 +309,17 @@ def main(argv=None):
             report["software_status"] = "FAIL"
             report["reason"] = "STALE_ARTIFACT: impact baseline source changed"
     (campaign/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+    # Only ordinary successful generated software campaigns expire. Release,
+    # impact baselines, failures and canonical Markdown/evidence stay untouched.
+    if report["software_status"]=="PASS" and args.suite!="release" and not args.record_impact_baseline:
+        try:
+            sys.path.insert(0,str(ROOT))
+            from scripts import managed_build_retention as retention
+            retention.successful_proof(campaign,"campaign",
+                [digest for row in rows for digest in row.get("artifacts",{}).values()],
+                protected=[p.resolve() for p in args.reuse_report])
+        except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
+            print("BUILD RETENTION HOLD:",error,file=sys.stderr)
     print("SOFTWARE",report["software_status"],"PHYSICAL NOT_RUN",campaign/"report.json",flush=True)
     return 0 if report["software_status"]=="PASS" else 1
 

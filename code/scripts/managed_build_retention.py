@@ -1,0 +1,570 @@
+#!/usr/bin/env python3
+"""Bound successful engineering builds and generated validation proofs.
+
+The build/receipt paths are immutable. Only trees sealed by the revised
+producers are eligible. Local pins must be reviewed before enabling expiry.
+This is a cooperative lifecycle, not a filesystem sandbox for other writers.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+try:
+    from scripts.project_activity import inactivity, register, ZONE
+except ModuleNotFoundError:
+    from project_activity import inactivity, register, ZONE
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = Path.home() / '.config/ghar-sajag/build-retention.json'
+S3_BASE = Path.home() / 'projects/.ghar_sajag_s3_outbox_lifecycle_build'
+PORTAL_STATE = Path.home() / '.local/state/ghar-sajag/gs117-tc001/firmware-builds'
+MARKER = '.gs-build-retention-v1.json'
+RUN = re.compile(r'[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]+\Z')
+JOB = re.compile(r'job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z')
+RECEIPT = re.compile(r'[0-9a-f]{32}\Z')
+CAMPAIGN = re.compile(r'[a-z0-9-]+-[0-9]{15,22}\Z')
+HEX = re.compile(r'[0-9a-f]{64}\Z')
+DAY = 86400
+
+
+def plain_dir(path):
+    path = Path(path)
+    s = path.lstat()
+    if not stat.S_ISDIR(s.st_mode) or path.resolve() != path or s.st_uid != os.getuid():
+        raise ValueError('unsafe directory: ' + str(path))
+    return s
+
+
+def mounts():
+    result = []
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        fields = line.split()
+        mount = Path(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), fields[4]))
+        result.append((mount, set(fields[5].split(','))))
+    return result
+
+
+def snapshot(root):
+    """Fail closed on links, special files, nested/bind mounts or other owners."""
+    root = Path(root)
+    info = plain_dir(root)
+    for mount, _ in mounts():
+        if root == mount or root in mount.parents:
+            raise ValueError('mount within managed tree: ' + str(mount))
+    rows = {}
+    def failed(error):
+        raise error
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=failed):
+        for name in sorted(dirs + files):
+            path = Path(directory) / name
+            relative = path.relative_to(root).as_posix()
+            s = path.lstat()
+            if (s.st_dev != info.st_dev or s.st_uid != os.getuid() or
+                    not (stat.S_ISDIR(s.st_mode) or
+                         (stat.S_ISREG(s.st_mode) and s.st_nlink == 1))):
+                raise ValueError('unowned, linked or special entry: ' + str(path))
+            if relative == MARKER:
+                if not stat.S_ISREG(s.st_mode):
+                    raise ValueError('invalid marker')
+                continue
+            rows[relative] = s
+    return info, rows
+
+
+def signature(info, rows):
+    # Exclude directory and file access times: reading/listing is allowed.
+    values = [(name, s.st_dev, s.st_ino, s.st_mode, s.st_size,
+               s.st_mtime_ns, s.st_ctime_ns) for name, s in sorted(rows.items())]
+    return hashlib.sha256(json.dumps([info.st_dev, info.st_ino, values]).encode()).hexdigest()
+
+
+def read_noatime(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME | os.O_NONBLOCK)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_nlink != 1:
+            raise ValueError('unsafe metadata or artifact: ' + str(path))
+        return os.fdopen(fd, 'rb')
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with read_noatime(path) as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def json_read(path):
+    with read_noatime(path) as source:
+        return json.load(source)
+
+
+def write_marker(root, record):
+    # Do not replace a foreign temporary file or follow an existing link.
+    import tempfile
+    fd, name = tempfile.mkstemp(prefix='.retention-write-', dir=root)
+    try:
+        with os.fdopen(fd, 'w') as output:
+            json.dump(record, output, sort_keys=True)
+            output.write('\n')
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(name, root / MARKER)
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def policy(path=None):
+    path = POLICY if path is None else Path(path)
+    if not path.exists() and not path.is_symlink():
+        return None
+    s = path.lstat()
+    if (path.resolve() != path or not stat.S_ISREG(s.st_mode) or
+            s.st_uid != os.getuid() or s.st_nlink != 1 or s.st_mode & 0o022):
+        raise ValueError('unsafe retention policy')
+    result = json_read(path)
+    if (not isinstance(result, dict) or not {'enabled', 'auto_expire', 'pins', 'pin_sha256'} <= set(result) or
+            set(result) - {'enabled', 'auto_expire', 'pins', 'pin_sha256', 'evidence_days'} or
+            type(result['enabled']) is not bool or type(result['auto_expire']) is not bool or
+            ('evidence_days' in result and (type(result['evidence_days']) is not int or not 1 <= result['evidence_days'] <= 365)) or
+            not isinstance(result['pins'], list) or not isinstance(result['pin_sha256'], list)):
+        raise ValueError('invalid retention policy schema')
+    for name in result['pins']:
+        if (not isinstance(name, str) or not Path(name).is_absolute() or
+                Path(name).resolve() != Path(name)):
+            raise ValueError('pin must be a canonical absolute path')
+    if any(not isinstance(h, str) or not HEX.fullmatch(h) for h in result['pin_sha256']):
+        raise ValueError('invalid pinned SHA-256')
+    return result if result['enabled'] else None
+
+
+def allowed(root, kind):
+    if kind == 's3':
+        return root.parent.name == 'engineering' and RUN.fullmatch(root.name)
+    if kind == 'target-receipt':
+        return root.parent.name == 'validation_receipts' and RECEIPT.fullmatch(root.name)
+    if kind == 'portal-state':
+        return root.parent.name == 'firmware-builds' and JOB.fullmatch(root.name)
+    if kind == 'campaign':
+        return (root.parent.name == 'validation_framework' and CAMPAIGN.fullmatch(root.name)
+                and not root.name.startswith('release-'))
+    return False
+
+
+def mark(root, kind, *, compatibility='', image_hashes=()):
+    root = Path(root)
+    if not allowed(root, kind) or (root / MARKER).exists() or (root / MARKER).is_symlink():
+        raise ValueError('unexpected or already marked run')
+    info, rows = snapshot(root)
+    if not rows or any(not HEX.fullmatch(h) for h in image_hashes):
+        raise ValueError('empty run or invalid image hash')
+    record = dict(version=1, kind=kind, compatibility=compatibility,
+                  completed_ns=time.time_ns(), compact=False,
+                  image_hashes=list(image_hashes), stamp=signature(info, rows))
+    write_marker(root, record)
+    return record
+
+
+def checked(root, kind):
+    if not allowed(root, kind):
+        raise ValueError('outside managed namespace')
+    # Legacy and interrupted trees have no seal. Reject them before walking
+    # thousands of generated files; still reject linked/foreign roots first.
+    plain_dir(root)
+    record = json_read(root / MARKER)
+    if (not isinstance(record, dict) or record.get('version') != 1 or record.get('kind') != kind or
+            type(record.get('completed_ns')) is not int or
+            type(record.get('compact')) is not bool or
+            not isinstance(record.get('compatibility'), str) or
+            not isinstance(record.get('image_hashes'), list) or
+            any(not isinstance(h, str) or not HEX.fullmatch(h) for h in record['image_hashes']) or
+            not isinstance(record.get('stamp'), str) or not HEX.fullmatch(record['stamp'])):
+        raise ValueError('invalid managed tree seal')
+    info, rows = snapshot(root)
+    if record['stamp'] != signature(info, rows) or json_read(root / MARKER) != record:
+        raise ValueError('unverified or changed managed tree')
+    return record, rows
+
+
+def pinned(root, record, settings, protected):
+    return (any(root == p or root in p.parents or p in root.parents for p in
+                [*(Path(s) for s in settings['pins']), *(Path(p) for p in protected)]) or
+            bool(set(record['image_hashes']) & set(settings['pin_sha256'])))
+
+
+def generated_object(name):
+    path = Path(name)
+    prefixes = ('build/esp-idf/', 'build/bootloader/esp-idf/',
+                'build/CMakeFiles/', 'build/bootloader/CMakeFiles/')
+    return name.startswith(prefixes) and path.suffix in ('.o', '.obj', '.a', '.d')
+
+
+def compact(root, record, rows):
+    # Remove only known generated intermediate files. Preserve stable image,
+    # bootloader, partition, map/ELF, configuration, assets, logs and provenance.
+    for name, info in rows.items():
+        if not stat.S_ISREG(info.st_mode) or not generated_object(name):
+            continue
+        p = root / name
+        if p.parent.resolve() != p.parent:
+            raise ValueError('generated object parent changed')
+        s = p.lstat()
+        if (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) != (
+                info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+            raise ValueError('generated object changed during cleanup')
+        p.unlink()
+    info, remaining = snapshot(root)
+    write_marker(root, {**record, 'compact': True, 'stamp': signature(info, remaining)})
+
+
+def old_enough(root, record, rows, now_ns, *, days=15):
+    # Unknown legacy history is held. Retention inventory never registers use.
+    # atime is preserved by read-only maintenance via O_NOATIME, but a real
+    # artifact read/reuse advances it and therefore resets inactivity age.
+    last_ns = max([record['completed_ns'], *(max(s.st_mtime_ns, s.st_atime_ns)
+                                               for s in rows.values() if stat.S_ISREG(s.st_mode))])
+    last_day = __import__('datetime').datetime.fromtimestamp(last_ns / 1e9,
+        __import__('datetime').timezone.utc).astimezone(__import__('zoneinfo').ZoneInfo(ZONE)).date().isoformat()
+    age = inactivity(last_day)
+    return age is not None and age >= days
+
+
+def ignored_untracked(root):
+    if root.resolve() != root:
+        return False
+    repo = Path(subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--show-toplevel'], text=True).strip())
+    try:
+        rel = str(root.relative_to(repo))
+    except ValueError:
+        return False
+    if subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--', rel]):
+        return False
+    # An explicit negation in .gitignore must not turn a source/evidence file
+    # inside the generated tree into a deletion candidate.
+    if subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--others',
+                                '--exclude-standard', '--', rel]):
+        return False
+    return subprocess.run(['git', '-C', str(repo), 'check-ignore', '-q', rel + '/']).returncode == 0
+
+
+@contextlib.contextmanager
+def lock(parent):
+    plain_dir(parent)
+    fd = os.open(parent / '.gs-managed-retention.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_nlink != 1:
+            raise ValueError('unsafe maintenance lock')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
+          apply=False, allow_expiry=False, now_ns=None, proof_guard=ignored_untracked):
+    """A caller provides only the exact producer namespace; no arbitrary path CLI."""
+    if settings is None:
+        return []
+    now_ns = time.time_ns() if now_ns is None else now_ns
+    actions = []
+    with lock(parent):
+        groups = {}
+        for root in runs:
+            root = Path(root)
+            try:
+                root.relative_to(parent)
+                record, _ = checked(root, kind)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue  # Unknown, failed, interrupted or changed evidence is preserved.
+            group = record['compatibility'] if by_configuration else ''
+            groups.setdefault(group, []).append((root, record))
+        for entries in groups.values():
+            entries.sort(key=lambda item: (item[1]['completed_ns'], item[0].name), reverse=True)
+            retained = set(root for root, _ in entries[:2]) if kind == 's3' else set()
+            for root, old in entries:
+                if root in retained or pinned(root, old, settings, protected):
+                    continue
+                try:
+                    record, rows = checked(root, kind)
+                    if record != old:
+                        continue
+                    expiry = (allow_expiry and settings['auto_expire'] and
+                              old_enough(root, record, rows, now_ns, days=settings.get('evidence_days', 15)) and
+                              (kind == 's3' or proof_guard(root)))
+                    if expiry:
+                        if apply:
+                            if not shutil.rmtree.avoids_symlink_attacks:
+                                raise ValueError('safe rmtree unavailable')
+                            # The managed marker and exact file identities were checked above.
+                            shutil.rmtree(root)
+                        actions.append(('expire', str(root)))
+                    elif kind == 's3' and not record['compact']:
+                        if apply:
+                            compact(root, record, rows)
+                        actions.append(('compact', str(root)))
+                except (OSError, ValueError, TypeError, KeyError) as error:
+                    print('RETENTION HOLD:', root, error, file=sys.stderr)
+    return actions
+
+
+def report_actions(actions):
+    for action, path in actions:
+        print('BUILD RETENTION', action.upper(), path, file=sys.stderr)
+
+
+def s3_mark(run, image_sha, compatibility_args):
+    run = Path(run)
+    if digest(run / 'build/gs_r1_s3_hub.bin') != image_sha:
+        raise ValueError('S3 image hash changed before retention seal')
+    # Exact SDK config plus paired image/control/root/rollback settings. A
+    # differing configuration is not merged simply because its build succeeded.
+    key = hashlib.sha256(json.dumps([digest(run / 'sdkconfig'), *compatibility_args]).encode()).hexdigest()
+    mark(run, 's3', compatibility=key, image_hashes=[image_sha])
+
+
+def successful_s3(run, image_sha, compatibility_args):
+    run = Path(run)
+    if not (run.parent == S3_BASE / 'engineering' or
+            (run.parent.name == 'engineering' and JOB.fullmatch(run.parent.parent.name)
+             and run.parent.parent.parent == S3_BASE / 'portal-jobs')):
+        raise ValueError('custom S3 root is outside the automatic retention namespace')
+    s3_mark(run, image_sha, compatibility_args)
+    report_actions(sweep(run.parent, run.parent.iterdir(), 's3', policy(),
+                         protected=[run], apply=True, allow_expiry=True))
+
+
+def release_and_impact_artifacts():
+    """Protect exact artifacts referenced by release and impact-baseline proofs."""
+    parent = ROOT / 'evidence/validation_framework'
+    protected = []
+    if not parent.exists():
+        return protected
+    plain_dir(parent)
+    for campaign in parent.iterdir():
+        if not CAMPAIGN.fullmatch(campaign.name):
+            continue
+        try:
+            plain_dir(campaign)
+            report = json_read(campaign / 'report.json')
+            if not isinstance(report, dict):
+                raise ValueError('invalid campaign report')
+        except (OSError, ValueError, TypeError):
+            # An unfinished or unreadable release campaign is not evidence that
+            # its target receipt is disposable. Hold expiry until reviewed.
+            if campaign.name.startswith('release-'):
+                raise ValueError('unresolved release campaign: ' + str(campaign))
+            continue
+        if report.get('suite') != 'release' and 'impact_source' not in report:
+            continue
+        for row in report.get('stages', []):
+            for name in row.get('artifacts', {}):
+                protected.append((ROOT / name).absolute())
+            if row.get('reused_from'):
+                protected.append((ROOT / row['reused_from']).absolute())
+            if row.get('log'):
+                protected.append((ROOT / row['log']).absolute())
+    return protected
+
+
+def successful_proof(root, kind, image_hashes=(), protected=()):
+    root = Path(root)
+    mark(root, kind, image_hashes=image_hashes)
+    if kind in ('target-receipt', 'campaign'):
+        protected = [*protected, *release_and_impact_artifacts()]
+    report_actions(sweep(root.parent, root.parent.iterdir(), kind, policy(),
+                         protected=[root, *protected], apply=True, allow_expiry=True))
+
+
+def expire_portal_data(job, run, settings, *, now_ns=None):
+    """Drop only the generated snapshot and job log; keep the historical report.
+
+    Requires a managed external expiry, not simply a missing/moved image.
+    This is independent of browsing the small historical report.
+    """
+    record, rows = checked(job, 'portal-state')
+    if (record.get('expired_run') != str(run) or run.exists() or run.is_symlink() or
+            record.get('portal_data_expired') or pinned(job, record, settings, ()) or
+            pinned(run, record, settings, ())):
+        return False
+    data_rows = {n:s for n,s in rows.items() if n == 'build.log' or n.startswith('source/') or n == 'source'}
+    if not old_enough(job, record, data_rows, time.time_ns() if now_ns is None else now_ns):
+        return False
+    if not shutil.rmtree.avoids_symlink_attacks:
+        raise ValueError('safe directory cleanup unavailable')
+    source = job / 'source'
+    if source.exists():
+        plain_dir(source)
+        shutil.rmtree(source)
+    log = job / 'build.log'
+    if log.exists():
+        log.unlink()
+    info, rows = snapshot(job)
+    write_marker(job, {**record, 'portal_data_expired': True, 'stamp': signature(info, rows)})
+    return True
+
+
+def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True):
+    """Only portal PASS records with exact immutable, hash-matched run paths."""
+    build_root, state = Path(build_root), Path(state)
+    if build_root != S3_BASE or state != PORTAL_STATE:
+        raise ValueError('custom portal root is outside automatic retention namespace')
+    parent = build_root / 'portal-jobs'
+    if not parent.is_dir() or not state.is_dir():
+        return []
+    plain_dir(state)
+    settings = policy() if settings is None else settings
+    runs, job_by_run, expired = [], {}, []
+    for job in state.iterdir():
+        try:
+            if not JOB.fullmatch(job.name):
+                continue
+            plain_dir(job)
+            report = json_read(job / 'report.json')
+            if not isinstance(report, dict):
+                continue
+            root = Path(report['build_root'])
+            if (report.get('status') != 'PASS' or report.get('job_id') != job.name or
+                    root.parent != parent / job.name / 'engineering' or
+                    Path(report['image']) != root / 'build/gs_r1_s3_hub.bin'):
+                continue
+            if not root.exists() and not root.is_symlink():
+                metadata, _ = checked(job, 'portal-state')
+                if metadata.get('expired_run') == str(root):
+                    expired.append((job, root))
+                continue
+            record, _ = checked(root, 's3')
+            if record['image_hashes'] != [report['sha256']]:
+                continue
+            # Seal only the job we have just successfully completed. Never
+            # adopt a historical or interrupted job simply because it is old.
+            if apply and current_run and root == Path(current_run) and not (job / MARKER).exists():
+                try:
+                    mark(job, 'portal-state', compatibility=record['compatibility'],
+                         image_hashes=record['image_hashes'])
+                except (OSError, ValueError) as error:
+                    print('RETENTION HOLD: portal job state', job, error, file=sys.stderr)
+            runs.append(root)
+            job_by_run[root] = job
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    actions = sweep(parent, runs, 's3', settings, by_configuration=True,
+                    protected=[Path(current_run)] if current_run else [], apply=apply, allow_expiry=True)
+    if apply and settings and settings['auto_expire']:
+        with lock(state):
+            for action, name in actions:
+                root = Path(name)
+                if action != 'expire' or root not in job_by_run:
+                    continue
+                job = job_by_run[root]
+                try:
+                    record, _ = checked(job, 'portal-state')
+                    write_marker(job, {**record, 'expired_run': str(root)})
+                    expired.append((job, root))
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    print('RETENTION HOLD: portal expiry record', job, error, file=sys.stderr)
+            for job, root in expired:
+                try:
+                    if expire_portal_data(job, root, settings):
+                        actions.append(('expire-portal-data', str(job)))
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    print('RETENTION HOLD: portal job data', job, error, file=sys.stderr)
+    return actions
+
+
+def maintenance(settings, *, apply):
+    actions = []
+    engineering = S3_BASE / 'engineering'
+    if engineering.is_dir():
+        actions += sweep(engineering, engineering.iterdir(), 's3', settings,
+                         apply=apply, allow_expiry=True)
+    actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply)
+    archives = ROOT / 'build/validation_receipts'
+    workspace = ROOT / 'build/validation_targets/gs116-current'
+    protected = []
+    if archives.is_dir():
+        # Never expire the receipt needed to qualify cleaning the current scratch.
+        safe = True
+        if workspace.exists() or workspace.is_symlink():
+            try:
+                plain_dir(workspace)
+                run = json_read(workspace / '.gs116-complete.json')['run_id']
+                if not RECEIPT.fullmatch(run):
+                    raise ValueError('invalid current receipt')
+                protected.append(archives / run)
+            except (OSError, ValueError, KeyError, TypeError):
+                safe = False
+                print('RETENTION HOLD: incomplete/changed current validation workspace', file=sys.stderr)
+        if safe:
+            protected += release_and_impact_artifacts()
+            actions += sweep(archives, archives.iterdir(), 'target-receipt', settings,
+                             protected=protected, apply=apply, allow_expiry=True)
+    campaigns = ROOT / 'evidence/validation_framework'
+    if campaigns.is_dir():
+        actions += sweep(campaigns, campaigns.iterdir(), 'campaign', settings,
+                         protected=release_and_impact_artifacts(), apply=apply, allow_expiry=True)
+    return actions
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest='command', required=True)
+    seal = sub.add_parser('successful-s3')
+    seal.add_argument('run', type=Path)
+    seal.add_argument('sha256')
+    seal.add_argument('compatibility', nargs='*')
+    portal = sub.add_parser('portal-completed')
+    portal.add_argument('build_root', type=Path)
+    portal.add_argument('state', type=Path)
+    portal.add_argument('current_run', type=Path)
+    sub.add_parser('preview')
+    prune = sub.add_parser('prune')
+    prune.add_argument('--exclusive-workspace', action='store_true', required=True)
+    args = p.parse_args(argv)
+    if args.command == 'successful-s3':
+        successful_s3(args.run, args.sha256, args.compatibility)
+    elif args.command == 'portal-completed':
+        report_actions(portal_completed(args.build_root, args.state, args.current_run))
+    else:
+        settings = policy()
+        if settings is None:
+            if args.command == 'prune':
+                raise ValueError('reviewed enabled retention policy required')
+            print('Hypothetical preview only: no enabled policy; pins not reviewed.', flush=True)
+            settings = {'enabled': True, 'auto_expire': True, 'pins': [], 'pin_sha256': []}
+        if args.command == 'preview':
+            print('Checking managed seals; unsealed legacy trees are skipped.', flush=True)
+        actions = maintenance(settings, apply=args.command == 'prune')
+        report_actions(actions)
+        if args.command == 'preview':
+            print(f'Preview complete: {len(actions)} eligible actions; no artifacts removed.', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print('RETENTION HOLD:', error, file=sys.stderr)
+        raise SystemExit(1)

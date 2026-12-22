@@ -1,0 +1,226 @@
+"""Fixture-only lifecycle tests; no real build paths, boards or owner files."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from scripts import managed_build_retention as retention
+
+
+class ManagedRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.parent = self.root / 'engineering'
+        self.parent.mkdir()
+        self.settings = dict(enabled=True, auto_expire=True, pins=[], pin_sha256=[])
+        self.now = time.time_ns() + 62 * retention.DAY * 10**9
+
+    def run_tree(self, n, key='same', sealed=True, parent=None):
+        p = (parent or self.parent) / f'20261221T12000{n}Z-{n}-ABC123'
+        p.mkdir(parents=True)
+        files = {'build/gs_r1_s3_hub.bin': b'APP'+bytes([n]),
+                 'build/gs_r1_s3_hub.elf': b'ELF', 'build/gs_r1_s3_hub.map': b'MAP',
+                 'build/bootloader/bootloader.bin': b'BOOT',
+                 'build/partition_table/partition-table.bin': b'PART',
+                 'build/ota_data_initial.bin': b'OTA',
+                 'build/esp-idf/main/libmain.a': b'OBJECTS',
+                 'build/esp-idf/main/CMakeFiles/main.cpp.obj': b'OBJ',
+                 'build/esp-idf/main/gs40_test_config_root.der': b'DER',
+                 'sdkconfig': b'CONFIG', 'assets/node_firmware.bin': b'NODE',
+                 'idf-build.log': b'LOG'}
+        for name, data in files.items():
+            f = p / name
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(data)
+        if sealed:
+            retention.mark(p, 's3', compatibility=key,
+                           image_hashes=[hashlib.sha256(files['build/gs_r1_s3_hub.bin']).hexdigest()])
+        return p
+
+    def sweep(self, **kwargs):
+        return retention.sweep(self.parent, list(self.parent.iterdir()), 's3', self.settings, **kwargs)
+
+    def test_latest_two_and_compact_older_without_rewriting_image(self):
+        old = self.run_tree(1); middle = self.run_tree(2); newest = self.run_tree(3)
+        app = old / 'build/gs_r1_s3_hub.bin'
+        image_digest = retention.digest(app)
+        self.assertEqual(self.sweep(), [('compact', str(old))])
+        self.assertTrue((old / 'build/esp-idf/main/libmain.a').exists())
+        self.assertEqual(self.sweep(apply=True), [('compact', str(old))])
+        self.assertFalse((old / 'build/esp-idf/main/libmain.a').exists())
+        self.assertTrue((middle / 'build/esp-idf/main/libmain.a').exists())
+        self.assertTrue((newest / 'build/esp-idf/main/libmain.a').exists())
+        self.assertEqual(retention.digest(app), image_digest)
+        for name in ('build/gs_r1_s3_hub.elf','build/gs_r1_s3_hub.map','build/bootloader/bootloader.bin',
+                     'build/partition_table/partition-table.bin','build/ota_data_initial.bin',
+                     'sdkconfig','assets/node_firmware.bin','idf-build.log',
+                     'build/esp-idf/main/gs40_test_config_root.der'):
+            self.assertTrue((old / name).is_file(), name)
+        self.assertTrue(retention.checked(old, 's3')[0]['compact'])
+        self.assertEqual(self.sweep(apply=True), [])
+
+    def test_failure_legacy_changed_and_pins_preserved(self):
+        failed = self.run_tree(1,sealed=False)
+        changed = self.run_tree(2); (changed / 'idf-build.log').write_bytes(b'changed')
+        pin = self.run_tree(3); self.settings['pins'] = [str(pin / 'build/gs_r1_s3_hub.bin')]
+        hashpin = self.run_tree(4); self.settings['pin_sha256'] = retention.checked(hashpin,'s3')[0]['image_hashes']
+        self.run_tree(5); self.run_tree(6)
+        self.assertEqual(self.sweep(apply=True, allow_expiry=True, now_ns=self.now), [])
+        for p in (failed,changed,pin,hashpin):
+            self.assertTrue((p / 'build/esp-idf/main/libmain.a').exists())
+
+    def test_per_configuration_retention(self):
+        old = self.run_tree(1,'A'); self.run_tree(2,'A'); self.run_tree(3,'A')
+        b1 = self.run_tree(4,'B'); b2 = self.run_tree(5,'B')
+        self.assertEqual(self.sweep(apply=True,by_configuration=True), [('compact',str(old))])
+        self.assertTrue((b1 / 'build/esp-idf/main/libmain.a').exists())
+        self.assertTrue((b2 / 'build/esp-idf/main/libmain.a').exists())
+
+    def test_expiry_15_active_days_and_newest_two(self):
+        old = self.run_tree(1); middle = self.run_tree(2); newest = self.run_tree(3)
+        self.sweep(apply=True)  # compact, retain stable binary path
+        self.assertTrue(old.exists())
+        with patch.object(retention, 'inactivity', return_value=40):
+            self.assertEqual(self.sweep(allow_expiry=True,now_ns=self.now,apply=True), [('expire',str(old))])
+        self.assertFalse(old.exists()); self.assertTrue(middle.exists()); self.assertTrue(newest.exists())
+
+    def test_recent_activity_prevents_expiry(self):
+        old = self.run_tree(1); self.run_tree(2); self.run_tree(3)
+        # Real files are newly created, so the actual current clock is too early.
+        self.assertEqual(self.sweep(allow_expiry=True,now_ns=time.time_ns(),apply=True), [('compact',str(old))])
+        self.assertTrue(old.exists())
+        self.assertFalse(retention.old_enough(old,*retention.checked(old,'s3'),time.time_ns()))
+
+    def test_evidence_expiry_14_15_active_day_boundary(self):
+        old = self.run_tree(1)
+        record, rows = retention.checked(old, 's3')
+        with patch.object(retention, 'inactivity', return_value=14):
+            self.assertFalse(retention.old_enough(old, record, rows, self.now))
+        with patch.object(retention, 'inactivity', return_value=15):
+            self.assertTrue(retention.old_enough(old, record, rows, self.now))
+
+    def test_expiry_disabled_still_compacts(self):
+        old = self.run_tree(1); self.run_tree(2); self.run_tree(3)
+        self.settings['auto_expire'] = False
+        self.assertEqual(self.sweep(allow_expiry=True,now_ns=self.now,apply=True), [('compact',str(old))])
+        self.assertTrue(old.exists())
+
+    def test_policy_missing_and_invalid(self):
+        path = self.root / 'policy.json'
+        self.assertIsNone(retention.policy(path))
+        path.write_text(json.dumps(self.settings)); path.chmod(0o600)
+        self.assertEqual(retention.policy(path),self.settings)
+        path.write_text(json.dumps({**self.settings,'pins':['relative']}))
+        with self.assertRaises(ValueError): retention.policy(path)
+
+    def test_receipt_expiry_guard_current_and_release_protection(self):
+        parent = self.root / 'validation_receipts'; parent.mkdir()
+        old = parent / ('a'*32); old.mkdir(); (old/'report.json').write_text('{}')
+        current = parent / ('b'*32); current.mkdir(); (current/'report.json').write_text('{}')
+        for p in (old,current): retention.mark(p,'target-receipt')
+        args=dict(protected=[current],apply=True,allow_expiry=True,now_ns=self.now)
+        self.assertEqual(retention.sweep(parent,[old,current],'target-receipt',self.settings,proof_guard=lambda p:False,**args),[])
+        with patch.object(retention, 'inactivity', return_value=40):
+            self.assertEqual(retention.sweep(parent,[old,current],'target-receipt',self.settings,proof_guard=lambda p:True,**args),[('expire',str(old))])
+        self.assertFalse(old.exists()); self.assertTrue(current.exists())
+        release=self.root/'validation_framework'/('release-'+str(time.time_ns())); release.mkdir(parents=True)
+        (release/'report.json').write_text('{}')
+        with self.assertRaises(ValueError): retention.mark(release,'campaign')
+
+    def test_reject_links_and_changed_contents(self):
+        old=self.run_tree(1,sealed=False)
+        (old/'link').symlink_to(self.root)
+        with self.assertRaises(ValueError): retention.mark(old,'s3')
+        (old/'link').unlink(); os.link(old/'sdkconfig', old/'duplicate')
+        with self.assertRaises(ValueError): retention.mark(old,'s3')
+
+    def test_read_only_inventory_does_not_refresh_file_atime(self):
+        old=self.run_tree(1); self.run_tree(2); self.run_tree(3)
+        p=old/'build/gs_r1_s3_hub.bin'; stamp=p.stat().st_atime_ns
+        self.sweep(); retention.digest(p)
+        self.assertEqual(p.stat().st_atime_ns,stamp)
+
+    def test_lock_conflict_holds(self):
+        self.run_tree(1); self.run_tree(2); self.run_tree(3)
+        with retention.lock(self.parent):
+            with self.assertRaises(BlockingIOError): self.sweep(apply=True)
+
+    def test_release_references_pin_exact_proofs(self):
+        root = self.root/'code'; campaigns = root/'evidence/validation_framework'
+        release = campaigns/('release-'+str(time.time_ns())); release.mkdir(parents=True)
+        artifact = root/'build/validation_receipts'/('a'*32)/'report.json'
+        reused = campaigns/('fast-'+str(time.time_ns()))/'report.json'
+        (release/'report.json').write_text(json.dumps({'suite':'release','stages':[
+            {'artifacts':{str(artifact):'a'*64},'reused_from':str(reused)}]}))
+        with patch.object(retention,'ROOT',root):
+            self.assertEqual(set(retention.release_and_impact_artifacts()),{artifact,reused})
+            (release/'report.json').unlink()
+            with self.assertRaisesRegex(ValueError,'unresolved release'):
+                retention.release_and_impact_artifacts()
+
+    def test_expired_portal_data_retains_report_and_skips_unverified_missing_run(self):
+        job=self.root/'firmware-builds'/'job-20261221T120001Z-0123456789ab'
+        job.mkdir(parents=True); (job/'report.json').write_text('{"status":"PASS"}')
+        (job/'source').mkdir(); (job/'source/file.cpp').write_text('int a;')
+        (job/'build.log').write_text('PASS')
+        run=self.parent/'20261221T120001Z-1-ABC123'
+        retention.mark(job,'portal-state')
+        self.assertFalse(retention.expire_portal_data(job,run,self.settings,now_ns=self.now))
+        record,_=retention.checked(job,'portal-state')
+        retention.write_marker(job,{**record,'expired_run':str(run)})
+        with patch.object(retention, 'inactivity', return_value=40):
+            self.assertTrue(retention.expire_portal_data(job,run,self.settings,now_ns=self.now))
+        self.assertTrue((job/'report.json').is_file()); self.assertFalse((job/'build.log').exists())
+        self.assertFalse((job/'source').exists())
+
+    def test_unsealed_legacy_sweep_never_walks_tree(self):
+        old = self.run_tree(1, sealed=False)
+        with patch.object(retention, 'snapshot', side_effect=AssertionError('legacy tree traversed')):
+            self.assertEqual(self.sweep(), [])
+            self.assertEqual(self.sweep(apply=True, allow_expiry=True, now_ns=self.now), [])
+        self.assertTrue((old / 'build/esp-idf/main/libmain.a').exists())
+
+    def test_invalid_seal_rejected_without_tree_walk(self):
+        old = self.run_tree(1, sealed=False)
+        (old / retention.MARKER).write_text('{"version": 1, "kind": "s3"}')
+        with patch.object(retention, 'snapshot', side_effect=AssertionError('invalid tree traversed')):
+            self.assertEqual(self.sweep(apply=True), [])
+        self.assertTrue(old.exists())
+
+    def test_seal_change_during_snapshot_rejected(self):
+        old = self.run_tree(1)
+        original = retention.snapshot
+        def changing(root):
+            result = original(root)
+            record = retention.json_read(root / retention.MARKER)
+            retention.write_marker(root, {**record, 'compact': True})
+            return result
+        with patch.object(retention, 'snapshot', side_effect=changing):
+            with self.assertRaisesRegex(ValueError, 'changed managed tree'):
+                retention.checked(old, 's3')
+
+    def test_preview_prints_completion_when_no_candidates(self):
+        import contextlib
+        import io
+        output = io.StringIO()
+        with patch.object(retention, 'policy', return_value=None), \
+             patch.object(retention, 'maintenance', return_value=[]) as maintain, \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(retention.main(['preview']), 0)
+        self.assertFalse(maintain.call_args.kwargs['apply'])
+        self.assertIn('Preview complete: 0 eligible actions; no artifacts removed.', output.getvalue())
+
+    def test_custom_s3_root_not_adopted(self):
+        old=self.run_tree(1,sealed=False)
+        with self.assertRaisesRegex(ValueError,'outside'):
+            retention.successful_s3(old,retention.digest(old/'build/gs_r1_s3_hub.bin'),[])
+        self.assertFalse((old/retention.MARKER).exists())
+
+
+if __name__ == '__main__': unittest.main()
