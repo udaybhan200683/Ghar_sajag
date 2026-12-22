@@ -770,3 +770,11 @@ resource qualification are outstanding. Next, bound completed-intent ledger
 growth through copy-on-write compaction while retaining every unresolved
 accepted intent and relying only on the exact authenticated backend
 COMMITTED/idempotency contract for already completed records.
+
+The source/test/evidence checkpoint above is commit
+`f8cacc540f866bbb1ef3b12a12ed09e272dc08d9`; push succeeded and direct
+`ls-remote` reported the same hash. A final dated work-state synchronization
+records the checkpoint separately. At pause, unrelated owner modifications and
+untracked files remain preserved in the canonical worktree; no unrelated path
+was staged. The existing task-owned transient diagnostic logs also remain
+available uncommitted and are not acceptance evidence.

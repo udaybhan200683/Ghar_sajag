@@ -15582,3 +15582,11 @@ counts do not prove 48-hour product retention or select a partition. Existing
 v6/32 target writer remains authoritative. WP1 remains In Progress/incomplete;
 WP2 has not started. Details and logs:
 `docs/exec-plans/evidence/GS148_WP1_20261220/PROTECTED_INTENT_RESERVE_DIAGNOSTIC_MILESTONE_20261221.md`.
+
+### 2026-12-22 — GS-148/GS-178 WP1 compaction checkpoint
+
+Validated source, tests and evidence are committed as `f8cacc540f866bbb1ef3b12a12ed09e272dc08d9`, pushed to `feature/r1-commercial-baseline`, and direct remote HEAD matched. The change reclaims completed local intent tombstones after exact authenticated backend COMMITTED selection and rebuilds the compacted ledger index to selected unresolved population. It does not enable the extended writer.
+
+`GS148_CASE=stream`, runtime checkpoint/replay, `GS148_CASE=capacity`, affected runtime and capacity ASan/UBSan with leak detection, the GS-178 duplicate/conflict/revocation vertical test, and canonical ESP-IDF Engineering build passed. The image is 2,377,664 bytes on the dual 4 MiB OTA / 4 MiB outbox / 256 KiB state layout. The 90/10 synthetic fixture reached 6,659 events at 7.625 MiB with 51 bytes of protected intent reserve remaining, but the all-DoorOpen fixture refused at event 670. These are host characterizations and do not qualify the conservative alert envelope or select a commercial layout.
+
+GS-148/178 remain In Progress; WP1 is incomplete. The target remains v6/32-intent writer, eligible pre-stream rollback remains FAIL, and the production daily scheduler/configuration integration and source-derived alert/carry-in bound remain open. WP2 has not started. Next work is to finish the source-attainable rule-output/carry-in bound and qualify combined ordinary/important intent capacity, completion escrow, compaction and repeated recovery against HIGH and compound workloads. Original owner worktree changes remain preserved.
