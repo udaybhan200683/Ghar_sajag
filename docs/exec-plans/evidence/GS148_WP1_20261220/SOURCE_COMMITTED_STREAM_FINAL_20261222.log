@@ -1,0 +1,5 @@
+WP1_INTENT_COMPACTION PASS completed=40 bytes_before=7615 bytes_after=4240 exact_tombstones=PASS duplicate_source_replay=blocked
+WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS selected_bytes=488 index_bytes=8704 future_completion_bytes=243
+WP1_SOURCE_RECLAIM_DIAGNOSTIC result=0 retired=1 retained=0 published_highwater=1 body_boundary=1
+WP1_SOURCE_COMMITTED_GATE PASS waited=1 submitted_after_source_commit=1 source_retained_until_decision_completion=YES post_door_anchor=PASS synthetic_backend_receipt_only=YES
+PASS: GS148 bounded admission and recovery correctness

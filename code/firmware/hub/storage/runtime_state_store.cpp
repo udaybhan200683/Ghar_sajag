@@ -658,6 +658,15 @@ bool RuntimeStateStore::pending_rule_intents(std::size_t limit,std::vector<HubRu
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy() && selected_intent_reference_ && intent_ledger_->pending(limit,out);
 }
+bool RuntimeStateStore::has_pending_rule_intent_source(const std::string& source_event_key,
+        bool& pending) {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    pending=false;
+    if (!healthy()) return false;
+    if (!selected_intent_reference_) return true;
+    return intent_ledger_->has_pending_source(source_event_key,pending);
+}
 bool RuntimeStateStore::visit_selected_intent_frames(IntentFrameVisitor visitor, void* context) {
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);

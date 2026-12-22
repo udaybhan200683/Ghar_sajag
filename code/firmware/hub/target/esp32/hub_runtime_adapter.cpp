@@ -687,9 +687,14 @@ bool outbox_event_retired_by_node_report(void* opaque, std::uint64_t,
         context.runtime->identity_retirement_eligibility(event, binding.slot,
             binding.generation, binding.digest) !=
                 IdentityRetirementEligibility::EligibleWithDurableReplayFence) return false;
-    return durable::retirement_proves_node_durable_retirement(
+    if (!durable::retirement_proves_node_durable_retirement(
         *context.snapshot, binding.slot, binding.generation,
-        event.key.session_id, event.key.sequence);
+        event.key.session_id, event.key.sequence)) return false;
+    // The Hub's independent decision publication has its own COMMITTED
+    // obligation. Retain this source body until that exact decision is durably
+    // completed, otherwise the source-event completion lookup would disappear
+    // before the dependent decision can be retried after restart.
+    return !context.runtime->has_pending_hub_rule_decision_for_source(canonical_key);
 }
 #endif
 

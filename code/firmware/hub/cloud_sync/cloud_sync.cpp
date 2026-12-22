@@ -1118,6 +1118,10 @@ CloudWorkerSideChannelResult CloudSyncWorker::run_hub_rule_decision_once(
             ++result.refused_original;
             continue;
         }
+        if (!runtime_.rule_decision_source_committed(intent.source_event_key)) {
+            ++result.waiting_for_source_commit;
+            continue;
+        }
         HealthRetry retry;
         {
             std::lock_guard<std::mutex> lock(rule_decision_mutex_);

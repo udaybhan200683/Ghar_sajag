@@ -642,3 +642,36 @@ capacity, compaction and repeated recovery; then reassess the smallest
 economical layout. Existing production writer remains v6/32. Eligible
 rollback, target LittleFS/resources, physical F01/F09 and commercial acceptance
 remain separate gaps. WP2 has not started.
+
+### 2026-12-22 — source COMMITTED ordering and body lifetime milestone
+
+Delivered source-backed rule-decision gating: HubRuntime preserves source
+EventKeys for daytime/post-door inactivity decisions; CloudSync waits for the
+exact source event's durable backend COMMITTED state; S3 retirement refuses to
+reclaim a source body while the selected intent ledger has a pending dependent
+decision. Missing/invalid selected-ledger evidence fails closed. Timer-only
+decisions remain independent. The validated source/test milestone and evidence
+are recorded in `SOURCE_COMMIT_DEPENDENCY_MILESTONE_20261222.md`.
+
+Fresh `GS148_CASE=stream` and `GS148_CASE=capacity` passed. The affected
+capacity suite passed ASan/UBSan with leak detection. The canonical Engineering
+build passed with image size 2,377,680 bytes and SHA-256
+`0c6cecec14e3024c41b01689fdb1a7fc8fe38cfaa7e3a666222cf35d6af40f8a`; the
+existing dual-4-MiB-OTA / 4-MiB-outbox / 256-KiB-state partition table was
+verified. This is host/build validation only, not target runtime or product
+acceptance.
+
+Synthetic 90%-Motion/10%-DoorOpen event admission was 2,473/3,830/6,510/6,659
+for 4/5/7/7.625 MiB. The 7.625 MiB case reached 6,550 accepted events, then
+refused at its protected-intent quota with 51 bytes remaining. An all-DoorOpen
+fixture refused at event 670 with no identity preparation. These figures do
+not establish a complete source-derived 48-hour envelope or target filesystem
+capacity. Existing v6/32 production writer remains authoritative; candidate
+extended writes remain disabled and old-reader rollback availability remains
+FAIL. WP1 is incomplete and WP2 has not started.
+
+Next executable action: derive/validate the full supported rule-output and
+carry-in envelope against independent ordinary/important intent quotas,
+completion escrow and copy workspace, then test stream fill, completion,
+compaction/reuse and repeated recovery under that bound. Do not infer a final
+layout from these synthetic results.

@@ -545,8 +545,9 @@ void selected_multi_rule_alert_test() {
             "the same source anchor creates its independent daytime timer decision");
     const auto selected=runtime.pending_hub_rule_decisions(32);
     require(selected.size()==4 && selected.back().decision.kind==gs::RuleSignalKind::DaytimeInactivity &&
-            selected.back().source_event_key.empty() && selected.back().origin_binding()==authority,
-            "timer-only liability is independently selected with exact authority");
+            selected.back().source_event_key==source.key.str() &&
+            selected.back().origin_binding()==authority,
+            "source-anchored daytime timer retains the exact activity EventKey");
     const auto reference=state.selected_intent_reference();
     const auto selected_index_bytes=state.rule_intent_index_bytes();
     const auto exact_completion_bytes=selected.size()*
@@ -586,6 +587,160 @@ void selected_multi_rule_alert_test() {
               << "selected_bytes=" << reference->bytes
               << " index_bytes=" << selected_index_bytes
               << " future_completion_bytes=" << *budget.future_intent_completion_bytes << '\n';
+}
+
+void selected_intent_source_commit_gate_test() {
+    struct Authority final : gs::hub::CloudRuntimeAuthorityProvider {
+        gs::hub::CloudAuthorityBinding binding{"Home-A","Hub-A",7};
+        bool current_binding(gs::hub::CloudAuthorityBinding& out) override {
+            out=binding;return true;
+        }
+        bool original_event_owned(const gs::DomainEvent&,
+                                  const gs::hub::CloudAuthorityBinding&) override { return true; }
+        bool trusted_hub_time(gs::Milliseconds,
+                              gs::hub::TrustedHubTimeSnapshot&) override { return false; }
+        bool active_nodes(const gs::hub::CloudAuthorityBinding&,
+                          std::vector<gs::hub::CloudNodeEnrollment>& out) override {
+            out.clear();return true;
+        }
+    } provider;
+    struct Transport final : gs::hub::CloudBackendTransport {
+        std::size_t calls{0};
+        std::string source_key;
+        gs::hub::BackendCommitReply submit(const gs::hub::BackendCommitRequest&) override {
+            return {};
+        }
+        gs::hub::HubRuleDecisionReply submit_hub_rule_decision(
+                const gs::hub::CloudAuthorityBinding&,
+                const gs::hub::HubRuleDecisionRequest& request) override {
+            ++calls;source_key=request.source_event_key;
+            return {gs::hub::HubRuleDecisionReplyStatus::Committed,false};
+        }
+    } transport;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    CapacityFiles disk(4U*1024U*1024U);
+    gs::hub::storage::LifecycleCapacity budget;
+    OutboxLimits limits;limits.completion_escrow_enabled=true;
+    limits.body_retirement_enabled=true; // Synthetic eligible proof oracle below.
+    DurableEventOutbox outbox(disk,crypto,key,limits);
+    RuntimeStateStore state(disk,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty,"source-gate outbox opens");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(),"source-gate runtime restores");
+    runtime.authorize_node("room1",42,true);
+    gs::ActivityRuleConfig rules;runtime.configure_activity_rules(rules);
+    require(runtime.enable_rule_intent_stream({1024U*1024U,256U*1024U}),
+            "source-gate fixture selects bounded candidate stream");
+    auto source=event(1);source.kind=gs::EventKind::DoorOpen;
+    require(runtime.radio_callback(source),"source-backed intent event queues");
+    const auto admitted=runtime.run_state_once(100,&provider.binding);
+    require(admitted && admitted->ack==gs::AckClass::Durable &&
+            admitted->rule_signals.size()==1,
+            "source-backed intent and original event are selected atomically");
+    const auto pending=runtime.pending_hub_rule_decisions(32);
+    require(pending.size()==1 && pending.front().source_event_key==source.key.str(),
+            "rule intent records its exact source EventKey");
+    require(runtime.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "unresolved source-backed intent protects its source event from reclamation");
+
+    gs::hub::CloudRuntimeAuthoritySource authority(provider);
+    gs::hub::CloudSyncWorker worker(runtime.journal(),runtime,authority,transport);
+    require(worker.refresh_hub_rule_decision_snapshot(),"source-gate intent snapshot refreshes");
+    const auto waiting=worker.run_hub_rule_decision_once(true,0,2);
+    require(waiting.state==gs::hub::CloudWorkerState::Ready &&
+            waiting.waiting_for_source_commit==1 && waiting.submitted==0 && transport.calls==0 &&
+            runtime.pending_hub_rule_decisions(32).size()==1,
+            "source-backed decision waits while original event is not backend COMMITTED");
+
+    // This fixture writes the exact synthetic completion locally. It proves
+    // ordering only; it is not physical or backend delivery evidence.
+    require(outbox.mark_backend_completed(source.key.str()),
+            "synthetic exact event COMMITTED evidence is selected");
+    require(runtime.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "source COMMITTED alone does not release source-body retention");
+    struct RetirementProbe { gs::hub::HubRuntime* runtime; } retirement{&runtime};
+    gs::hub::storage::RetirementAuthorization authorization;
+    authorization.checkpoint_boundary=1;
+    authorization.authenticated_report_generation=1;
+    authorization.authenticated_report_digest[0]=0x5a;
+    authorization.post_sync_retention_satisfied=true;
+    authorization.context=&retirement;
+    authorization.authority_current=[](void* opaque) {
+        return static_cast<RetirementProbe*>(opaque)->runtime!=nullptr;
+    };
+    authorization.node_retired=[](void* opaque,std::uint64_t,const std::string& key,
+                                  const Bytes&) {
+        return !static_cast<RetirementProbe*>(opaque)->runtime->
+            has_pending_hub_rule_decision_for_source(key);
+    };
+    gs::hub::storage::BodyCompactionStats protected_stats;
+    require(outbox.compact_event_bodies(authorization,protected_stats)==
+                gs::hub::storage::ReclaimResult::NoRecords && outbox.record_count()==1,
+            "eligible body compaction retains source while its selected intent is pending");
+
+    RuntimeStateStore recovered_state(disk,crypto,key);
+    gs::hub::HubRuntime recovered_runtime(32,backend);
+    recovered_runtime.bind_runtime_state(recovered_state);
+    require(recovered_runtime.restore_from_journal() &&
+            recovered_runtime.rule_decision_source_committed(source.key.str()) &&
+            recovered_runtime.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "restart preserves exact source COMMITTED and pending decision dependency");
+    gs::hub::CloudSyncWorker recovered_worker(recovered_runtime.journal(),recovered_runtime,
+                                               authority,transport);
+    require(recovered_worker.refresh_hub_rule_decision_snapshot(),
+            "recovered source-backed intent snapshot refreshes");
+    const auto published=recovered_worker.run_hub_rule_decision_once(true,1,2);
+    require(published.state==gs::hub::CloudWorkerState::Ready && published.submitted==1 &&
+            published.completed==1 && published.waiting_for_source_commit==0 &&
+            transport.calls==1 && transport.source_key==source.key.str(),
+            "rule publication follows exact source event COMMITTED evidence");
+    std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
+    require(recovered_worker.take_hub_rule_decision_receipts(receipts) && receipts.size()==1 &&
+            recovered_runtime.acknowledge_hub_rule_decision(receipts.front()),
+            "exact decision COMMITTED receipt durably completes source-backed intent");
+    recovered_worker.finish_hub_rule_decision_receipt(receipts.front(),true);
+    require(recovered_runtime.pending_hub_rule_decisions(32).empty() &&
+            !recovered_runtime.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "completed source-backed intent no longer occupies pending window");
+    retirement.runtime=&recovered_runtime;
+    gs::hub::storage::BodyCompactionStats released_stats;
+    const auto released_result=outbox.compact_event_bodies(authorization,released_stats);
+    if (released_result!=gs::hub::storage::ReclaimResult::Reclaimed ||
+        released_stats.retired_records!=1 || outbox.record_count()!=0)
+        std::cout << "WP1_SOURCE_RECLAIM_DIAGNOSTIC result="
+                  << static_cast<unsigned>(released_result)
+                  << " retired=" << released_stats.retired_records
+                  << " retained=" << released_stats.retained_records
+                  << " published_highwater=" << outbox.record_count()
+                  << " body_boundary=" << outbox.body_retirement_boundary() << '\n';
+    require(released_result==gs::hub::storage::ReclaimResult::Reclaimed &&
+            released_stats.retired_records==1 && released_stats.retained_records==0 &&
+            outbox.record_count()==1 && outbox.body_retirement_boundary()==1,
+            "source body becomes reclaimable after dependent intent completion is selected");
+
+    rules.post_door_inactivity_enabled=true;
+    rules.post_door_inactivity_seconds=1;
+    recovered_runtime.configure_activity_rules(rules);
+    recovered_runtime.authorize_node("room1",42,true);
+    auto closed=event(2);closed.kind=gs::EventKind::DoorClosed;
+    require(recovered_runtime.radio_callback(closed),"post-door close event queues");
+    const auto close_result=recovered_runtime.run_state_once(102,&provider.binding);
+    require(close_result && close_result->ack==gs::AckClass::Durable,
+            "post-door source event is durably selected");
+    require(recovered_runtime.observe_authenticated_contact("room1",42,104000,104),
+            "post-door timer uses covered authenticated observation context");
+    const auto post_door=recovered_runtime.activity_timers(104,600,true,&provider.binding);
+    const auto after_post_door=recovered_runtime.pending_hub_rule_decisions(32);
+    require(post_door.size()==1 && post_door.front().kind==gs::RuleSignalKind::PostDoorInactivity &&
+            after_post_door.size()==1 &&
+            after_post_door.front().source_event_key==closed.key.str(),
+            "post-door timer decision retains its exact DoorClosed source EventKey");
+    std::cout << "WP1_SOURCE_COMMITTED_GATE PASS waited=1 submitted_after_source_commit=1 "
+                 "source_retained_until_decision_completion=YES post_door_anchor=PASS "
+                 "synthetic_backend_receipt_only=YES\n";
 }
 
 void mixed_alert_outage_capacity_test() {
@@ -2062,6 +2217,7 @@ int main(int argc, char** argv) {
             rule_backlog_capacity_boundary_test();
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
+            selected_intent_source_commit_gate_test();
             mixed_alert_outage_capacity_test();
             all_door_alert_capacity_test();
             lifecycle_capacity_test();
@@ -2070,6 +2226,7 @@ int main(int argc, char** argv) {
         if (selected == "stream") {
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
+            selected_intent_source_commit_gate_test();
         }
         if (selected == "all" || selected == "roots") recovery_bank_test();
         if (selected == "all" || selected == "epoch") witness_epoch_test();

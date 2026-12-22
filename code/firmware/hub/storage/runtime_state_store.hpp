@@ -178,6 +178,7 @@ public:
     // until the reducer checkpoint selects and verifies the replacement.
     bool compact_rule_intent_stream();
     bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
+    bool has_pending_rule_intent_source(const std::string&, bool& pending);
     using IntentFrameVisitor = bool (*)(void*, std::uint64_t, IntentStreamKind,
                                         const security::Bytes&);
     bool visit_selected_intent_frames(IntentFrameVisitor, void*);

@@ -368,6 +368,7 @@ struct CloudWorkerSideChannelResult {
     std::size_t submitted{0};
     std::size_t completed{0};
     std::size_t refused_original{0};
+    std::size_t waiting_for_source_commit{0};
     std::size_t node_health_submitted{0};
     std::size_t node_health_accepted{0};
 };

@@ -125,6 +125,25 @@ public:
         return true;
     }
 
+    // Body retirement must preserve the exact source event while any selected
+    // rule decision still depends on its COMMITTED evidence. This is a
+    // maintenance-path query, not part of per-event admission or publication.
+    bool has_pending_source(const std::string& source_event_key, bool& pending) {
+        pending=false;
+        if (source_event_key.empty()) return true;
+        for (std::size_t n=0;n<size_;++n) {
+            const auto& entry=entries_[n];
+            if (entry.completed) continue;
+            HubRuleDecisionIntent intent;
+            if (!entry.has_payload || !read(entry,selected_,intent)) return false;
+            if (intent.source_event_key==source_event_key) {
+                pending=true;
+                return true;
+            }
+        }
+        return true;
+    }
+
     bool prepare_additions(const std::vector<HubRuleDecisionIntent>& additions,
                            std::vector<IntentStreamFrame>& frames, std::uint64_t& ordinary_growth,
                            std::uint64_t& protected_growth) {

@@ -238,6 +238,14 @@ public:
         const CloudAuthorityBinding* decision_authority = nullptr);
     std::vector<HubRuleDecisionIntent> pending_hub_rule_decisions(
         std::size_t limit = 8) const;
+    // Empty source keys are timer-only obligations. A populated key is an
+    // exact previously accepted event whose backend COMMITTED receipt must
+    // exist before CloudSync may publish the dependent decision.
+    bool rule_decision_source_committed(const std::string& canonical_event_key) const;
+    // True while an unresolved selected decision still depends on the exact
+    // source event. Reclamation must retain that event's authenticated COMMITTED
+    // evidence until the dependent decision has its own durable completion.
+    bool has_pending_hub_rule_decision_for_source(const std::string& canonical_event_key) const;
     bool acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& receipt);
     // Host qualification entry point for the candidate stream. The maintained
     // target composition retains the legacy writer until reader eligibility.

@@ -1630,6 +1630,21 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
             constexpr char prefix[] = "door-left-open:";
             if (decision.stable_key.compare(0, sizeof(prefix) - 1, prefix) == 0)
                 intent.source_event_key = decision.stable_key.substr(sizeof(prefix) - 1);
+        } else if (source_event_key.empty() && decision.kind == RuleSignalKind::DaytimeInactivity) {
+            constexpr char prefix[] = "daytime-inactivity:";
+            if (decision.stable_key.compare(0, sizeof(prefix) - 1, prefix) == 0) {
+                const auto anchor = decision.stable_key.substr(sizeof(prefix) - 1);
+                constexpr char monitor_prefix[] = "monitor:";
+                if (anchor.compare(0, sizeof(monitor_prefix) - 1, monitor_prefix) != 0)
+                    intent.source_event_key = anchor;
+            }
+        } else if (source_event_key.empty() &&
+                   decision.kind == RuleSignalKind::PostDoorInactivity &&
+                   !activity_state_.last_activity_event_id.empty()) {
+            // RulesCore updates this anchor only for a qualifying accepted
+            // activity event. When a door-close timer fires, it is therefore
+            // the exact close EventKey; monitor-only timers remain unbound.
+            intent.source_event_key = activity_state_.last_activity_event_id;
         }
         intent.origin_home_id = authority->home_id;
         intent.origin_hub_device_id = authority->hub_device_id;
@@ -1709,6 +1724,29 @@ std::vector<HubRuleDecisionIntent> HubRuntime::pending_hub_rule_decisions(
     const auto count = std::min(limit, pending_rule_decisions_.size());
     return {pending_rule_decisions_.begin(),
             pending_rule_decisions_.begin() + static_cast<std::ptrdiff_t>(count)};
+}
+
+bool HubRuntime::rule_decision_source_committed(
+        const std::string& canonical_event_key) const {
+    if (canonical_event_key.empty()) return true;
+    EventKey key;
+    return parse_identity_event_key(canonical_event_key, key) &&
+        journal_.cloud_completed(key);
+}
+
+bool HubRuntime::has_pending_hub_rule_decision_for_source(
+        const std::string& canonical_event_key) const {
+    if (canonical_event_key.empty()) return false;
+    if (runtime_state_ && runtime_state_->selected_intent_reference()) {
+        bool pending=false;
+        // A damaged or unavailable selected intent state must fail closed for
+        // body retirement; it cannot authorize deletion of source evidence.
+        return !runtime_state_->has_pending_rule_intent_source(canonical_event_key,pending) || pending;
+    }
+    return std::any_of(pending_rule_decisions_.begin(),pending_rule_decisions_.end(),
+        [&](const HubRuleDecisionIntent& intent) {
+            return intent.source_event_key==canonical_event_key;
+        });
 }
 
 bool HubRuntime::acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& receipt) {
