@@ -675,3 +675,41 @@ carry-in envelope against independent ordinary/important intent quotas,
 completion escrow and copy workspace, then test stream fill, completion,
 compaction/reuse and repeated recovery under that bound. Do not infer a final
 layout from these synthetic results.
+
+### 2026-12-22 — daily policy bypasses and max-field codec milestone
+
+The unscoped routine API now rejects starts for authenticated Home state or an
+applied schedule. Daily Morning-Check selection validates trusted UTC against
+the supplied Home-local date and persisted day floor. A new day cannot replace
+an unresolved earlier grace interval; the old interval is evaluated first, and
+its identity remains selected if publication is blocked. Legacy policy setters
+cannot clear an authenticated Home binding or perform a semantic policy reset
+outside the one-per-Home/day dated policy owner. Unchanged policy still permits
+required immediate mode controls. Regressions cover same-day retries, clock
+rollback, day rollover, cross-day grace, a wrong local-date/UTC pair, legacy
+setter bypass and cross-rule reset exhaustion.
+
+Host codec validation now round-trips all nine supported rule kinds at field
+limits and checks exact canonical plaintext and HMAC reconstruction. Measured
+canonical plaintext sizes are 395–511 B; compact framed records are 227–382 B
+before the 81 B completion escrow. The shared authenticated context is 140 B
+plaintext / 181 B framed. Per-kind measurements and limitations are in
+`DAILY_POLICY_CODEC_MILESTONE_20261222.md` and
+`RULE_INTENT_OPTION1_BOUND.md`.
+
+Final-source focused runtime checkpoint/replay host suite PASS; its
+ASan/UBSan build with leak detection PASS. Canonical ESP-IDF Engineering build
+PASS at 2,377,728 B, SHA-256
+`c1bb281e104ff7027aa3502aa410d4a43e8cd68ea073a282c46e33a00a7a4c07`. The
+existing dual 4 MiB OTA / 4 MiB outbox / 256 KiB state partition table was
+verified. Build warnings are limited to the existing unused
+`retirement_ack_sent` variable in the legacy ESP32 adapter and two ESP-IDF
+Kconfig boolean-default notes. No hardware access or activation occurred.
+
+This milestone does not close WP1: target daily scheduling/configuration
+integration is absent; production remains on the v6/32 writer; pre-stream
+rollback availability remains FAIL; full alert-producing capacity and target
+resource qualification are outstanding. Next, bound completed-intent ledger
+growth through copy-on-write compaction while retaining every unresolved
+accepted intent and relying only on the exact authenticated backend
+COMMITTED/idempotency contract for already completed records.

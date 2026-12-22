@@ -128,11 +128,11 @@ conservative per-kind sizes are:
 | UnexpectedDoorOpen | 154 | 11 | 138 | 526 |
 | DoorLeftOpen | 153 | 17 | 138 | 531 |
 | DoorClosedAfterLongOpen | 153 | 11 | 138 | 525 |
-| DaytimeInactivity | 157 | 21 | 0 | 401 |
+| DaytimeInactivity (source-backed timer) | 157 | 21 | 138 | 539 |
 | MorningRoutineCompleted | 155 | 36 | 138 | 552 |
 | UnusualNightBathroomActivity | 153 | 30 | 138 | 544 |
 | UnusualNightCommonActivity | 151 | 30 | 138 | 542 |
-| PostDoorInactivity | 41 | 35 | 0 | 299 |
+| PostDoorInactivity (door-close timer) | 40 | 35 | 138 | 436 |
 | MissingMorningActivity | 256 | 22 | 0 | 501 |
 
 The timer-only post-door timestamp uses a conservative 20-character signed
@@ -142,6 +142,113 @@ These are calculated budgets, not claims that every maximum co-occurs or
 that the complete mixed-alert capacity has been qualified. Existing host
 codec fixture measured 552B/501B framed costs for the specific field-bound
 source and timer cases. The 831B defensive ceiling remains in effect.
+
+### 2026-12-22 — anchored timer fields and compact codec measurement
+
+The prior per-kind table omitted source EventKeys from two timer outputs. The
+maintained runtime now retains the authenticated activity anchor for a
+source-backed DaytimeInactivity decision and the exact qualifying door-close
+EventKey for PostDoorInactivity. Their source-attainable full-record budgets
+are therefore 539B and 436B respectively. A monitor-only DaytimeInactivity
+may have no EventKey and uses its shorter monitor anchor; the larger
+source-backed value is used for the conservative capacity ledger.
+
+An affected host fixture exercises all nine supported rule kinds using 64B
+Home/Hub identifiers, the maximum registered EventKey lengths, maximum
+accepted rule duration (seven days), maximum positive signed timestamp,
+source/latch semantics and exact canonical HMAC reconstruction. The measured
+compact payload/frame sizes are:
+
+| Decision kind | Canonical full frame B | Compact payload B | Compact frame B |
+|---|---:|---:|---:|
+| UnexpectedDoorOpen | 526 | 186 | 227 |
+| DoorLeftOpen | 531 | 186 | 227 |
+| DoorClosedAfterLongOpen | 525 | 341 | 382 |
+| DaytimeInactivity (source-backed) | 539 | 186 | 227 |
+| MorningRoutineCompleted | 552 | 186 | 227 |
+| UnusualNightBathroomActivity | 544 | 186 | 227 |
+| UnusualNightCommonActivity | 542 | 186 | 227 |
+| PostDoorInactivity (door-close anchored) | 436 | 227 | 268 |
+| MissingMorningActivity (256B stable identity) | 501 | 305 | 346 |
+
+Each accepted pending intent also retains its exact 81B future-completion
+escrow. With maximum Home/Hub/epoch fields, one separately authenticated
+shared context encodes to 140B plaintext and a 181B AES-GCM frame. These
+figures measure codec objects and frame sizes; they exclude filesystem block
+rounding, selected indexes, checkpoint objects, context reuse ordering,
+protected/global reserve, copy workspace and concurrent lifecycle costs. The
+all-kind round-trip test is a byte/HMAC integrity oracle, not a complete
+commercial capacity qualification. The source-derived population bound below
+still uses the full-record sizes, not the compact average.
+
+### 2026-12-22 — finite event-anchored source sensitivity
+
+The repeated-start bypass is closed in `HubRuntime`: a daily Morning-Check
+identity is validated against trusted UTC and the selected local-day floor;
+an unresolved earlier grace interval cannot be replaced by a later date.
+One `apply_daily_home_policy` reset-producing revision is selected per Home
+local day across all supported rules. Non-reset revisions remain eligible,
+and versions/authority stay under the existing authenticated checkpoint. The
+legacy configuration overloads without trusted local date reject subsequent
+semantic rule changes, so they cannot bypass the shared budget; target
+configuration delivery must route through the dated policy owner.
+
+For M motion events, O door-open events and C door-close events in the
+accepted population, N=M+O+C, and A=O+C, source paths give this conservative
+bound:
+
+`I <= 2M + 3O + 3C + 2R + T + W + P`
+
+The terms are: at most M morning-completion decisions; O quiet-hour door
+decisions; C door-close resolutions; at most N event-anchored daytime timers;
+O door-left-open timers; C post-door inactivity timers; two separately
+configured night-threshold decisions per bounded repeated episode; T initial
+timer liabilities not already charged to a new source anchor; W daily
+Morning-Check liabilities; and P exact initial pending decisions.
+
+For either night-threshold kind, an initial unlatched carry-in can emit once
+with one motion. Every repeat requires two qualifying nighttime motion visits
+after one latch reset. The reset needs either one accepted out-of-window
+activity event or a third Motion between the prior episode and the next
+two-visit episode. Thus a conservative per-kind episode count is:
+
+`R = 0 when M=0; otherwise 1 + min(floor((M-1)/2), floor((M-1+A)/3))`.
+
+This permits both night rules to fire on the same motion when their configured
+locations overlap, as existing configuration validation allows, and it does
+not assume their windows are mutually exclusive. T is bounded by the current
+three timer outputs (DoorLeftOpen, DaytimeInactivity, PostDoorInactivity),
+so T<=3 for timer obligations present at outage start. A rolling 48-hour
+interval may touch three local calendar dates, so W<=3 under the approved one
+Morning-Check per Home/day identity. P=32 is the minimum tested initial
+pending baseline, not a claim that 32 is the supported maximum carry-in.
+
+For the known workload counts, evaluating the formula over integer M/O/C
+populations and using the simultaneous two-night output yields these
+conservative counts for T=3, W=3 and P=32:
+
+| Accepted event population | Conservative intent count |
+|---:|---:|
+| 3,552 HIGH base | 10,695 |
+| 3,946 HIGH with headroom | 11,877 |
+| 5,772 compound base | 17,355 |
+| 6,358 compound with headroom | 19,113 |
+| 6,550 independent additional burst point | 19,689 |
+
+For comparison, the older loose sensitivity remains `4M+3O+3C+T+W+P`, or
+15,784 intents for 3,946 and 25,432 for 6,358 before T/W/P. The tighter
+formula is a source-derived upper sensitivity, not a measured alert rate or
+proof of a feasible partition. Initial timer state, at-least-32 pending
+carry-in, continuing arrivals, delayed inputs, bounded catch-up and protected
+important-intent reserves remain in every capacity case. No new unrestricted
+48-hour guarantee is made for a store already full at outage start.
+
+Current target composition still has no production caller of
+`start_daily_morning_window` or `apply_daily_home_policy`; this limits target
+feature integration and commercial qualification, not the independent host
+storage work. The legacy v6/32 writer remains authoritative, and the
+pre-stream reader still rejects the extended selected representation, so
+rollback availability remains FAIL and extended writes must remain disabled.
 
 ## 2026-12-21 runtime batch and accepted-policy bounds
 

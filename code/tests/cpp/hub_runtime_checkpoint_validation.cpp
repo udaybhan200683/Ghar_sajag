@@ -621,6 +621,11 @@ void configured_activity_checkpoint_extension_test() {
     gs::hub::HubRuntime runtime(32, backend);
     require(runtime.configure_home_activity(gs::ActivityRuleConfig{}, gs::HomeMode::Home),
             "unbound Home rule configuration accepted for local deterministic evaluation");
+    auto unbounded_reset = gs::ActivityRuleConfig{};
+    ++unbounded_reset.door_open_timeout_seconds;
+    require(!runtime.configure_home_activity(unbounded_reset, gs::HomeMode::Home) &&
+            runtime.configure_home_activity(gs::ActivityRuleConfig{}, gs::HomeMode::Paused),
+            "legacy unbound API cannot reset policy repeatedly and still accepts immediate mode control");
     gs::security::Bytes encoded;
     require(gs::hub::HubCheckpointCodec::encode(runtime, encoded) && encoded.size() >= 4 &&
             encoded[0] == 3 && encoded[1] == 0 && encoded[2] == 0 && encoded[3] == 0,
@@ -715,6 +720,29 @@ void configurable_morning_checkpoint_test() {
                 policy, gs::HomeMode::Home, binding, 5) &&
             versioned_recovered.applied_home_configuration_version() == 5,
             "new authenticated policy version advances monotonically");
+    auto reset_rules = policy;
+    ++reset_rules.door_open_timeout_seconds;
+    require(!versioned_recovered.configure_home_activity(
+                reset_rules, gs::HomeMode::Home, binding, 6) &&
+            versioned_recovered.applied_home_configuration_version() == 5,
+            "legacy versioned entry cannot bypass the trusted-day reset budget");
+    gs::HomeConfig reset_policy;
+    reset_policy.version = 6;
+    reset_policy.home_id = binding.home_id;
+    reset_policy.timezone = "Etc/UTC";
+    reset_policy.mode = gs::HomeMode::Home;
+    reset_policy.morning.enabled = false;
+    reset_policy.activity_rules = reset_rules;
+    constexpr gs::EpochSeconds reset_utc = static_cast<gs::EpochSeconds>(20000) * 86400 + 3600;
+    require(versioned_recovered.apply_daily_home_policy(reset_policy, binding, reset_utc),
+            "semantic rule revision applies through the shared daily policy owner");
+    auto second_reset_policy = reset_policy;
+    second_reset_policy.version = 7;
+    ++second_reset_policy.activity_rules.daytime_inactivity_seconds;
+    require(!versioned_recovered.apply_daily_home_policy(second_reset_policy, binding,
+                reset_utc + 3600) &&
+            versioned_recovered.applied_home_configuration_version() == 6,
+            "a different rule cannot consume a second same-day Home reset");
 
     MemorySegments timezone_segments(4U * 1024U * 1024U);
     DurableEventOutbox timezone_outbox(timezone_segments, crypto, key);
@@ -759,29 +787,42 @@ void configurable_morning_checkpoint_test() {
             "timezone-only revision advances policy without rearming selected evidence");
 
     gs::hub::HubRuntime daily(32, timezone_backend);
+    constexpr gs::EpochSeconds daily_utc = static_cast<gs::EpochSeconds>(20000) * 86400;
     require(daily.configure_home_activity(policy, gs::HomeMode::Home,
                                           binding, 9, "Etc/UTC"),
             "daily Morning-Check fixture has authenticated Home policy");
     gs::RoutineConfig daily_window;
-    daily_window.start_at = 100;
-    daily_window.end_at = 200;
-    daily_window.grace_end_at = 230;
+    daily_window.start_at = daily_utc + 100;
+    daily_window.end_at = daily_utc + 200;
+    daily_window.grace_end_at = daily_utc + 230;
+    auto unbudgeted_rules = policy;
+    ++unbudgeted_rules.daytime_inactivity_seconds;
+    daily.configure_activity_rules(unbudgeted_rules);
+    require(daily.home_activity_configuration_matches(policy, gs::HomeMode::Home,
+                binding, 9, "Etc/UTC") &&
+            !daily.start_window(daily_window, gs::HomeMode::Home) &&
+            daily.routine_state().window_id.empty(),
+            "legacy setters cannot unbind or mint episodes for an authenticated Home");
     require(daily.start_daily_morning_window(daily_window, gs::HomeMode::Home,
-                                             binding, 20000),
+                                             binding, 20000, daily_utc + 100),
             "trusted first local day selects an authenticated Morning-Check");
     const auto selected_daily_id = daily.routine_state().window_id;
     require(selected_daily_id.find("morning-check:") == 0 &&
             selected_daily_id.find(":20000:9") != std::string::npos &&
             daily.start_daily_morning_window(daily_window, gs::HomeMode::Home,
-                                             binding, 20000) &&
+                                             binding, 20000, daily_utc + 120) &&
             daily.routine_state().window_id == selected_daily_id,
             "same-day retry preserves the original selected identity and version");
     auto changed_window = daily_window;
-    changed_window.grace_end_at = 240;
+    changed_window.grace_end_at = daily_utc + 240;
     require(!daily.start_daily_morning_window(changed_window, gs::HomeMode::Home,
-                                              binding, 20000) &&
+                                              binding, 20000, daily_utc + 150) &&
             daily.routine_state().window_id == selected_daily_id,
             "changed same-day schedule cannot create another logical window");
+    require(!daily.start_daily_morning_window(daily_window, gs::HomeMode::Home,
+                binding, 20001, daily_utc + 200) &&
+            daily.routine_state().window_id == selected_daily_id,
+            "caller cannot pair a future local day with an earlier trusted clock");
     gs::security::Bytes daily_checkpoint;
     require(gs::hub::HubCheckpointCodec::encode(daily, daily_checkpoint),
             "selected daily identity is checkpoint-encodable");
@@ -789,28 +830,50 @@ void configurable_morning_checkpoint_test() {
     require(gs::hub::HubCheckpointCodec::restore(daily_recovered, daily_checkpoint) &&
             daily_recovered.routine_state().window_id == selected_daily_id &&
             !daily_recovered.start_daily_morning_window(daily_window,
-                gs::HomeMode::Home, binding, 19999),
+                gs::HomeMode::Home, binding, 19999, daily_utc - 1),
             "recovery and clock rollback preserve the selected local-day floor");
     const gs::hub::CloudAuthorityBinding wrong_epoch{
         binding.home_id, binding.hub_device_id, binding.ownership_epoch + 1};
     require(!daily_recovered.start_daily_morning_window(daily_window,
-                gs::HomeMode::Home, wrong_epoch, 20001) &&
+                gs::HomeMode::Home, wrong_epoch, 20001, daily_utc + 86400 + 1) &&
             daily_recovered.routine_state().window_id == selected_daily_id,
             "changed Home epoch cannot inherit the selected window");
     require(daily_recovered.configure_home_activity(
                 policy, gs::HomeMode::Home, binding, 10, "Etc/UTC") &&
             daily_recovered.start_daily_morning_window(daily_window,
-                gs::HomeMode::Home, binding, 20000) &&
+                gs::HomeMode::Home, binding, 20000, daily_utc + 150) &&
             daily_recovered.routine_state().window_id == selected_daily_id,
             "same-day policy-version advance retains the original episode");
-    require(daily_recovered.start_daily_morning_window(daily_window,
-                gs::HomeMode::Home, binding, 20001) &&
+    auto next_daily_window = daily_window;
+    next_daily_window.start_at += 86400;
+    next_daily_window.end_at += 86400;
+    next_daily_window.grace_end_at += 86400;
+    require(daily_recovered.start_daily_morning_window(next_daily_window,
+                gs::HomeMode::Home, binding, 20001, daily_utc + 86400 + 250) &&
             daily_recovered.routine_state().window_id != selected_daily_id &&
             daily_recovered.routine_state().window_id.find(":20001:10") !=
                 std::string::npos &&
             !daily_recovered.start_daily_morning_window(daily_window,
-                gs::HomeMode::Home, binding, 20000),
+                gs::HomeMode::Home, binding, 20000, daily_utc + 200),
             "next trusted local day opens once and rejects a late old day");
+
+    gs::hub::HubRuntime long_grace(32, timezone_backend);
+    require(long_grace.configure_home_activity(policy, gs::HomeMode::Home,
+            binding, 11, "Etc/UTC"), "long-grace window has authenticated policy");
+    auto extended_window = daily_window;
+    extended_window.grace_end_at = daily_utc + 172800;
+    require(long_grace.start_daily_morning_window(extended_window, gs::HomeMode::Home,
+                binding, 20000, daily_utc + 100),
+            "long-grace first daily identity is selected");
+    auto cross_day_window = extended_window;
+    cross_day_window.start_at += 86400;
+    cross_day_window.end_at += 86400;
+    cross_day_window.grace_end_at += 86400;
+    const auto long_grace_id = long_grace.routine_state().window_id;
+    require(!long_grace.start_daily_morning_window(cross_day_window, gs::HomeMode::Home,
+                binding, 20001, daily_utc + 86400 + 100) &&
+            long_grace.routine_state().window_id == long_grace_id,
+            "a later daily window cannot replace an unresolved earlier grace period");
 }
 void rule_intent_field_codec_test() {
     const auto maximum = std::numeric_limits<std::uint64_t>::max();
@@ -877,6 +940,110 @@ void rule_intent_field_codec_test() {
             decoded.decision_id() == timer.decision_id() &&
             decoded.source_event_key.empty(),
             "timer-only decision retains exact evidence within 501 framed bytes");
+#ifndef GS_CHECKPOINT_EMBEDDED
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key_material = storage_key();
+    const gs::hub::CloudAuthorityBinding binding{
+        std::string(64, 'h'), std::string(64, 'u'),
+        std::numeric_limits<std::uint64_t>::max()};
+    gs::hub::storage::RuleIntentRecordCodec::Context context;
+    require(gs::hub::storage::RuleIntentRecordCodec::make_context(
+                binding, crypto, key_material, context),
+            "maximum authenticated Home context is encodable");
+    gs::security::Bytes context_plain;
+    require(gs::hub::storage::RuleIntentRecordCodec::encode_context(context, context_plain),
+            "immutable authenticated Home context has an exact encoded size");
+    const gs::EventKey close_key{std::string(24, 'n'), maximum, maximum - 1,
+                                 std::string(64, 'q')};
+    const auto close_id = close_key.str();
+    const auto longest_time = std::numeric_limits<gs::EpochSeconds>::max();
+    constexpr gs::EpochSeconds maximum_rule_duration = 7 * 86400;
+    std::vector<gs::hub::HubRuleDecisionIntent> source_cases;
+    const auto add_case = [&](gs::RuleSignalKind kind, gs::RuleTone tone,
+                              std::string stable, std::string reason,
+                              std::string source_key, bool resolves_prior = false) {
+        gs::hub::HubRuleDecisionIntent intent;
+        intent.decision = {kind, tone, std::move(stable), std::move(reason),
+                           maximum_rule_duration, true, resolves_prior};
+        intent.decided_at = longest_time;
+        intent.source_event_key = std::move(source_key);
+        intent.origin_home_id = binding.home_id;
+        intent.origin_hub_device_id = binding.hub_device_id;
+        intent.origin_ownership_epoch = binding.ownership_epoch;
+        source_cases.push_back(std::move(intent));
+    };
+    const auto event_key = key.str();
+    add_case(gs::RuleSignalKind::UnexpectedDoorOpen, gs::RuleTone::Concern,
+        "unexpected-door:" + event_key, "quiet_hours", event_key);
+    add_case(gs::RuleSignalKind::DoorLeftOpen, gs::RuleTone::Concern,
+        "door-left-open:" + event_key, "door_open_timeout", event_key);
+    add_case(gs::RuleSignalKind::DoorClosedAfterLongOpen, gs::RuleTone::Expected,
+        "door-left-open:" + event_key, "door_closed", close_id, true);
+    add_case(gs::RuleSignalKind::DaytimeInactivity, gs::RuleTone::Concern,
+        "daytime-inactivity:" + close_id, "no_activity_threshold", close_id);
+    add_case(gs::RuleSignalKind::MorningRoutineCompleted, gs::RuleTone::Expected,
+        "morning-complete:" + event_key,
+        "configured_ordered_sequence_complete", event_key);
+    add_case(gs::RuleSignalKind::UnusualNightBathroomActivity, gs::RuleTone::Concern,
+        "night-bathroom:" + event_key, "night_visit_threshold_exceeded", event_key);
+    add_case(gs::RuleSignalKind::UnusualNightCommonActivity, gs::RuleTone::Concern,
+        "night-common:" + event_key, "night_visit_threshold_exceeded", event_key);
+    add_case(gs::RuleSignalKind::PostDoorInactivity, gs::RuleTone::Concern,
+        "post-door-inactivity:" + std::to_string(longest_time),
+        "no_indoor_activity_after_door_close", close_id);
+    add_case(gs::RuleSignalKind::MissingMorningActivity, gs::RuleTone::Concern,
+        "missing-morning:" + std::string(240, 'a'),
+        "no_qualifying_evidence", {});
+    require(source_cases.size() == 9, "all nine supported rule kinds have size fixtures");
+    for (const auto& intent : source_cases) {
+        gs::security::Bytes canonical, stored, reconstructed;
+        gs::hub::storage::RuleIntentRecordCodec::Encoding encoding;
+        gs::hub::HubRuleDecisionIntent roundtrip;
+        const bool canonical_ok = gs::hub::HubCheckpointCodec::encode_intent(intent, canonical);
+        const bool stored_ok = canonical_ok && gs::hub::storage::RuleIntentRecordCodec::encode(
+            intent, &context, encoding, stored);
+        const bool decoded_ok = stored_ok && gs::hub::storage::RuleIntentRecordCodec::decode(
+            encoding, stored, &context, roundtrip);
+        const bool reconstructed_ok = decoded_ok &&
+            gs::hub::HubCheckpointCodec::encode_intent(roundtrip, reconstructed);
+        gs::security::Key32 original_hmac{}, reconstructed_hmac{};
+        const bool hmac_ok = reconstructed_ok &&
+            crypto.hmac_sha256(key_material, canonical, original_hmac) &&
+            crypto.hmac_sha256(key_material, reconstructed, reconstructed_hmac) &&
+            crypto.constant_time_equal(original_hmac.data(), reconstructed_hmac.data(),
+                                       original_hmac.size());
+        if (!(canonical_ok && stored_ok && decoded_ok && reconstructed_ok &&
+              hmac_ok && canonical == reconstructed)) {
+            std::cerr << "WP1_INTENT_KIND_CODEC_FAILURE kind="
+                      << static_cast<unsigned>(intent.decision.kind)
+                      << " canonical_ok=" << canonical_ok
+                      << " stored_ok=" << stored_ok << " decoded_ok=" << decoded_ok
+                      << " reconstructed_ok=" << reconstructed_ok
+                      << " hmac_ok=" << hmac_ok
+                      << " canonical_bytes=" << canonical.size()
+                      << " stored_bytes=" << stored.size()
+                      << " reconstructed_bytes=" << reconstructed.size() << '\n';
+        }
+        require(canonical_ok && stored_ok && decoded_ok && reconstructed_ok &&
+                hmac_ok && canonical == reconstructed,
+                "maximum-field compact record reconstructs exact canonical bytes and HMAC");
+        std::cout << "WP1_INTENT_KIND_SIZE kind="
+                  << static_cast<unsigned>(intent.decision.kind)
+                  << " encoding=" << (encoding ==
+                      gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact
+                      ? "compact" : "full")
+                  << " canonical=" << canonical.size()
+                  << " stored=" << stored.size()
+                  << " framed=" << stored.size() +
+                      gs::hub::storage::RuleIntentStream::frame_overhead
+                  << " completion_escrow="
+                  << gs::hub::storage::RuleIntentLedger::completion_frame_bytes
+                  << " shared_context_plain=" << context_plain.size()
+                  << " shared_context_frame=" << context_plain.size() +
+                      gs::hub::storage::RuleIntentStream::frame_overhead
+                  << '\n';
+    }
+#endif
 }
 void rule_signal_batch_bound_test() {
     gs::ActivityRuleConfig rules;

@@ -280,7 +280,9 @@ bool HubRuntime::node_online(const std::string& node_id,
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
 // The selected routine identity and its evidence are checkpointed together.
 bool HubRuntime::start_window(const RoutineConfig& config, HomeMode mode) {
-    if (applied_morning_schedule_) return false;
+    // Authenticated Homes must select the trusted local-day identity path;
+    // this legacy unscoped entry point cannot mint additional windows.
+    if (applied_morning_schedule_ || activity_authority_binding_) return false;
     GS_TRACE(gs::log::Category::Hub, "H00", "start_window.enter", "-");
     const bool applied = routine_.start_window(config, mode);
     if (journal_replayed_ && !checkpoint_state()) return false;
@@ -296,6 +298,8 @@ bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
         local_day == 0 || config.start_at <= 0 ||
         config.end_at <= config.start_at ||
         config.grace_end_at < config.end_at ||
+        local_day_at(trusted_utc, activity_timezone_) != local_day ||
+        local_day < policy_day_floor_ ||
         static_cast<std::uint8_t>(mode) >
             static_cast<std::uint8_t>(HomeMode::Privacy)) return false;
     const auto prefix = std::string("morning-check:") +
@@ -321,6 +325,14 @@ bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
             selected_day > local_day) return false;
         same_day = selected_day == local_day;
     }
+    if (!same_day && !selected.empty()) {
+        // Do not replace an unfinished logical window with the next daily
+        // identity. Resolve its one due concern first, or preserve its state
+        // when time, coverage, or durable publication is unavailable.
+        if (trusted_utc < routine_.config().grace_end_at) return false;
+        const auto previous = deadline(trusted_utc, true, &authority);
+        if (checkpoint_fault_ || previous.reason == "rule_publication_backpressure") return false;
+    }
     candidate.window_id = same_day ? selected :
         prefix + std::to_string(local_day) + ":" +
             std::to_string(activity_config_version_);
@@ -341,13 +353,6 @@ bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
             candidate.grace_end_at != midnight + schedule.grace_end_at ||
             candidate.qualifying_locations != schedule.qualifying_locations || !candidate.enabled)
             return false;
-        if (!same_day && !selected.empty()) {
-            // Resolve the prior window before selecting its successor. In
-            // particular, a full intent queue cannot discard a due concern.
-            if (trusted_utc < routine_.config().grace_end_at) return false;
-            const auto previous = deadline(trusted_utc, true, &authority);
-            if (checkpoint_fault_ || previous.reason == "rule_publication_backpressure") return false;
-        }
         const bool applied = routine_.start_window(candidate, mode);
         if (applied) {
             policy_day_floor_ = local_day;
@@ -355,7 +360,13 @@ bool HubRuntime::start_daily_morning_window(const RoutineConfig& config,
         }
         return (!journal_replayed_ || checkpoint_state()) && applied;
     }
-    return start_window(candidate, mode);
+    const bool applied = routine_.start_window(candidate, mode);
+    if (applied) {
+        policy_day_floor_ = local_day;
+        morning_next_utc_ = next_local_midnight(local_day, activity_timezone_);
+    }
+    if (journal_replayed_ && !checkpoint_state()) return false;
+    return applied;
 }
 
 bool HubRuntime::durable_admission_open() const {
@@ -1368,11 +1379,11 @@ IncidentDecision HubRuntime::deadline(EpochSeconds now, bool clock_trusted,
 }
 
 void HubRuntime::configure_activity_rules(const ActivityRuleConfig& config) {
-    if (applied_morning_schedule_) return;
-    if (activity_authority_binding_) {
-        activity_state_ = ActivityRuleState{};
-        activity_authority_binding_.reset();
-    } else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
+    // This legacy setter is only for an unbound bootstrap. Once a Home policy
+    // is authenticated, clearing its owner or resetting rule state here would
+    // bypass the shared daily reset budget and durable episode identity.
+    if (applied_morning_schedule_ || activity_authority_binding_) return;
+    if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
         reset_morning_progress(activity_state_);
     activity_config_=config;
     activity_rules_configured_ = true;
@@ -1381,15 +1392,13 @@ void HubRuntime::configure_activity_rules(const ActivityRuleConfig& config) {
 }
 bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeMode mode) {
     if (applied_morning_schedule_) return false;
-    if (checkpoint_fault_ || static_cast<std::uint8_t>(mode) >
+    if (checkpoint_fault_ || activity_authority_binding_ || static_cast<std::uint8_t>(mode) >
             static_cast<std::uint8_t>(HomeMode::Privacy)) return false;
-    if (activity_authority_binding_) {
-        // An unbound configuration cannot retain state previously established
-        // under an authenticated Home authority.
-        activity_state_ = ActivityRuleState{};
-        activity_authority_binding_.reset();
-    } else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
-        reset_morning_progress(activity_state_);
+    // This legacy entry point has no trusted Home day. It may initialize the
+    // policy and apply immediate mode controls, but a later semantic policy
+    // change must use apply_daily_home_policy's shared reset budget.
+    if (activity_rules_configured_ && !same_activity_config(activity_config_, config))
+        return false;
     activity_config_ = config;
     activity_rules_configured_ = true;
     activity_config_version_ = 0;
@@ -1404,6 +1413,8 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeM
         authority.hub_device_id.empty() || authority.ownership_epoch == 0) return false;
     const bool authority_changed = !activity_authority_binding_ ||
         !(*activity_authority_binding_ == authority);
+    if (!authority_changed && activity_rules_configured_ &&
+        !same_activity_config(activity_config_, config)) return false;
     if (authority_changed)
         activity_state_ = ActivityRuleState{};
     else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
@@ -1428,6 +1439,8 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         return home_activity_configuration_matches(config, mode, authority, version);
     const bool authority_changed = !activity_authority_binding_ ||
         !(*activity_authority_binding_ == authority);
+    if (!authority_changed && activity_rules_configured_ &&
+        !same_activity_config(activity_config_, config)) return false;
     if (authority_changed) activity_state_ = ActivityRuleState{};
     else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
         reset_morning_progress(activity_state_);
@@ -1456,6 +1469,8 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         return home_activity_configuration_matches(config, mode, authority, version, timezone);
     const bool authority_changed = !activity_authority_binding_ ||
         !(*activity_authority_binding_ == authority);
+    if (!authority_changed && activity_rules_configured_ &&
+        !same_activity_config(activity_config_, config)) return false;
     // A timezone-only revision changes future local-time evaluation. It does
     // not create new source evidence or rearm an already selected episode.
     if (authority_changed || (activity_rules_configured_ &&
