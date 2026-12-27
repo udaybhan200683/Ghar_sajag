@@ -880,3 +880,12 @@ it is an upper sensitivity, not a selected reserve or capacity PASS. The
 2-output all-door test above remains a distinct measured workload. Next:
 finish the temporal joint bound and compare it against every storage charge,
 then continue selected-prefix completion and reclaim/catch-up validation.
+
+The expanded normal `GS148_CASE=capacity` suite passed after this change.
+Its separate 90% Motion / 10% DoorOpen synthetic runs accepted 2,473 / 3,830 /
+6,510 / 6,659 events at 4 / 5 / 7 / 7.625 MiB. The max-field all-door run
+accepted 1,533 new events, then refused event 1,534 before identity
+preparation and recovered exact event/intent ledgers. Ordinary 4/5 MiB
+capacity, protected-event admission and reclamation assertions passed. Only
+the focused max-field all-door path was rerun under ASan/UBSan with leak
+detection; the full capacity suite was not rerun under sanitizers.

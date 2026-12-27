@@ -139,6 +139,14 @@ materialized two-output capacity result and this three-output sensitivity.
 Normal and sanitizer runs verify the three-output RuleCore oracle and the
 two-output shared-storage safe-refusal/recovery oracle separately.
 
+After adding the source-maximum fixture, the broader normal
+`GS148_CASE=capacity` suite also passed. The unchanged 90% Motion / 10%
+DoorOpen profiles accepted 2,473 / 3,830 / 6,510 / 6,659 events at 4 / 5 / 7
+/ 7.625 MiB. The revised all-door source-maximum case accepted 1,533 new
+events and preserved exact recovery. The ordinary 4/5 MiB shared-capacity,
+protected-event admission and reclamation cases passed in the same run. This
+does not upgrade the mixed profile to full source-bound qualification.
+
 ## Next engineering action
 
 Calculate the joint per-kind rule-output, max event body, identity, receipt,

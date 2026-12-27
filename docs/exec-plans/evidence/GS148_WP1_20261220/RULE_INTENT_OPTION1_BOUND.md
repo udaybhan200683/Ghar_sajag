@@ -326,3 +326,38 @@ Exact current measurements and test/build evidence are in
 source-derived population, initial carry-in and complete jointly allocated
 layout remain unresolved; no partition selection or commercial capacity PASS
 is made.
+
+## 2026-12-27 — source-max event and three-output DoorOpen follow-up
+
+The focused all-door host fixture now uses registered field maxima accepted
+by the maintained source: 24-byte logical ID, 64-byte physical ID and
+location, and 20-digit session/sequence. `journal.cpp::encode_event` returns
+208 bytes for each generated event. Under the fixture's 4,051,862-byte
+two-output protected-intent envelope, the 7.625 MiB synthetic filesystem
+accepted 1,533 additional events after 32 legacy intents and one initial
+timer, then safely refused event 1,534 before identity preparation. At
+refusal: 1,565 exact identities; 3,099 pending intents; 627,088 body bytes;
+446,025 identity bytes; 678,736 selected stream bytes; 251,019 future intent
+completion bytes; 315,392 event receipt workspace; and 712,704 copy workspace.
+The exact event/intent ledger recovered. This is explicitly below the
+3,946 standalone-headroom, 6,358 compound-headroom and 6,550 burst counts.
+
+A direct RulesCore test now confirms the source term `3O`: a single DoorOpen
+anchor can produce quiet-hours Concern on admission, followed by independent
+DoorLeftOpen and DaytimeInactivity timers. All three compact frames are 227 B
+with 81 B exact future-completion escrow apiece. Applying this source upper
+count to 6,550 DoorOpen events, plus the same legacy carry-in and initial
+timer/daily-window allowances, is 6,069,262 B. This is a sensitivity before
+proving joint temporal attainability over the supported outage timeline; it
+is not the selected reserve. The two-output all-door storage run and the
+three-output source oracle are deliberately reported separately.
+
+`GS148_CASE=capacity` passed its normal run, including the unchanged synthetic
+90/10 results (2,473/3,830/6,510/6,659 accepted at 4/5/7/7.625 MiB), the
+max-field all-door refusal/recovery and the three-output rule oracle. The
+focused max-field all-door case also passed ASan/UBSan with leak detection.
+The prior mixed fixture crossing 6,550 is not source-maximum qualification;
+the max-field all-door run misses all three commercial count markers. These
+are synthetic host measurements, not LittleFS/ESP32-S3 capacity or a layout
+selection. Production firmware did not change, so the Engineering build was
+not rerun.
