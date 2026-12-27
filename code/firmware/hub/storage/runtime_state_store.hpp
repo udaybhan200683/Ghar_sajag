@@ -155,10 +155,11 @@ public:
     // Candidate byte budget, not an identity expiration/event-count policy.
     // The former 1 MiB cap rejected the modeled six-node compound HIGH
     // envelope at 5,284 events while ordinary events were preserving the
-    // protected identity reserve. 1.5 MiB is calculated to cover 6,550
-    // arrivals plus the 32-entry carry-in at the measured mixed-profile row
-    // footprint with headroom, while keeping the existing protected reserve
-    // intact.
+    // protected identity reserve. The 1.5 MiB value is the current bounded
+    // candidate quota, not a qualified 6,550-event maximum: the max-field
+    // HubRuntime fixture measures 285 B per row, so 6,550 inputs plus 32
+    // source-backed carry-in identities require 1,875,870 B. Keep this
+    // product quota until a separately qualified format/layout decision.
     static constexpr std::uint32_t maximum_identity_bytes = 1536U * 1024U;
     static constexpr std::uint32_t minimum_compaction_safety_reserve_bytes = 16U * 1024U;
     RuntimeStateStore(RuntimeStateFiles&, security::CommissioningCrypto&, const security::Key32&);
@@ -201,6 +202,10 @@ public:
     bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
     bool has_pending_rule_intent_source(const std::string&, bool& pending);
 #ifndef ESP_PLATFORM
+    // Host-only diagnostic override for isolating temporal/runtime limits from
+    // the production identity quota. It must be set before recovery and is
+    // never available to target firmware.
+    bool set_host_identity_limit_for_test(std::uint32_t bytes);
     // Produces a deterministic candidate proof only when the exact identity
     // and authority are selected beneath the authenticated reducer boundary.
     bool host_semantic_local_completion_proof(const HubRuleDecisionIntent& selected_intent,
@@ -309,7 +314,11 @@ public:
         return checkpoint_bytes_;
     }
 private:
+    std::uint32_t identity_limit_bytes() const;
     LifecycleCapacity* lifecycle_capacity_{nullptr};
+#ifndef ESP_PLATFORM
+    std::uint32_t host_identity_limit_bytes_{maximum_identity_bytes};
+#endif
 
     struct IdentityIndexEntry;
     bool recover_impl(std::uint64_t, InitialEmptyValidator, void*, bool inspection);

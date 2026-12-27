@@ -1225,3 +1225,51 @@ semantic normal and leak-enabled ASan/UBSan pass. Logs:
 `M4_PROOF_DIGEST_TAMPER_NORMAL_20261228.log` and
 `M4_PROOF_DIGEST_TAMPER_ASAN_UBSAN_20261228.log`. This proof remains host-only
 and does not authorize retirement of an uncommitted raw input.
+
+### 2026-12-28 — full temporal HubRuntime population diagnostic
+
+The maintained delayed HubRuntime fixture now has a host-only identity quota
+override so temporal reachability can be separated from the product identity
+ceiling. The original product-quota cases remain unchanged: the 7.625 MiB
+synthetic case selects 3,406 delayed outputs plus 32 carry-in intents before
+the protected-intent reserve refuses the next timer batch; the 64 MiB case
+selects 16,458 outputs plus 32 carry-in before the existing 1.5 MiB identity
+limit refuses the next row. Both recover their exact selected ledgers.
+
+With a test-only 2 MiB identity quota and 64 MiB synthetic filesystem,
+HubRuntime accepted all 6,550 delayed max-payload DoorOpen inputs and selected
+19,650 delayed outputs plus the same 32 source-backed carry-in intents. The
+exact 19,682-intent ledger recovered with the bounded 32-intent worker window.
+All timer outputs in this fixture retain source EventKeys. This establishes
+joint source-output attainability under the fixture's supported rules and
+chronology; it does not establish that the unchanged product quota, 4 MiB
+deployment or another partition meets this workload.
+
+Measured full-population fixture state: 2,632,800 B bodies; 1,875,870 B
+identity rows (285 B each with short Home/Hub IDs); 4,336,613 B selected
+intent stream; 1,594,242 B future completion escrow; 5,947,392 B copy
+workspace; 8,867,840 B synthetic filesystem usage before separately reserved
+workspace; 138,407 B protected-intent capacity remaining. The source-maximum
+402 B legacy / 370 B compact authority rows still exceed the 1.5 MiB product
+identity quota at 6,582 rows. No quota or format selection changed.
+
+Affected validation: temporal normal PASS; temporal ASan/UBSan with leak
+detection PASS; full normal capacity PASS; canonical Engineering build PASS.
+Image 2,378,656 B, SHA-256
+`7b55a44a47d4d6d2fecdc4f0dac4d17157115a326cda24434d0653cd12cc38d2`;
+ESP-IDF 6.0.3, dual 4 MiB OTA / 4 MiB outbox / 256 KiB state. No hardware
+operation. Detailed evidence and logs:
+`M2_FULL_TEMPORAL_POPULATION_20261228.md` and
+`M2_FULL_TEMPORAL_POPULATION_HOST_*_20261228.log`.
+
+#### Exact next implementation action
+
+Continue M5's authenticated authority-context reuse candidate and quantify
+both repeated-context savings and worst-case authority/epoch changes across
+identity compaction and recovery. Keep exact existing identity and raw
+reference behavior intact, and do not adopt a candidate format before its
+selected-root/reader/rollback consequences are measured. M4's semantic proof
+remains host-only; no server-verifiable versioned completion contract,
+production local input retirement, or eligible old-reader rollback is
+qualified. WP1 remains incomplete; the full 48-hour alert-producing storage
+layout and target resource envelope remain open. WP2 has not started.

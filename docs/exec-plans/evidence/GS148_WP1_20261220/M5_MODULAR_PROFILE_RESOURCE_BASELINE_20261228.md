@@ -177,3 +177,15 @@ No partition/layout selection, commercial retention PASS, target resource
 PASS, physical qualification, semantic production writer activation or
 existing-device migration claim follows from this baseline. WP1 remains
 incomplete; production v6/32 and raw-source-COMMITTED remain authoritative.
+
+### 2026-12-28 HubRuntime temporal diagnostic clarification
+
+A later host-only diagnostic raised the identity quota to 2 MiB (the product
+quota remains 1.5 MiB) and reached all 6,550 requested delayed inputs through
+HubRuntime, selecting 19,650 delayed outputs plus 32 source-backed carry-in
+intents. Restart preserved all 19,682 obligations with the 32-intent worker
+window. Under the unchanged product quota, the same 64 MiB diagnostic still
+stops at 5,486 inputs and 16,458 outputs at the identity limit. The expanded
+run verifies temporal source-output attainability, not product capacity,
+LittleFS behavior or a layout. Full evidence:
+`M2_FULL_TEMPORAL_POPULATION_20261228.md`.

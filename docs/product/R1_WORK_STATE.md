@@ -15645,3 +15645,28 @@ v6/32; extended writes stay disabled; WP2 has not started.
 ### GS-148/GS-178 WP1 — 2026-12-27 owner pause after M1 completion correction
 
 Commit `30d27eb7459f75d06f2a04ca710b851fd30e6f2b` was validated, pushed, and directly verified against remote HEAD. Future exact intent-completion frames now reserve their eventual alternate-bank copy and physical append separately; selected exact completion and preservation compaction can proceed after a protected source event uses its admission reserve. Normal stream/all-door/full-capacity and leak-enabled ASan/UBSan capacity pass. Canonical Engineering build/partition pass: 2,378,080-byte image, SHA-256 `056067ae7ba1a8c0faf95ae282fd9af5d763438db08c912726ba6717cef89fd1`. Corrected synthetic 7.625 MiB maximum-field all-door accepted 1,369 new events and completed two exact intents after safe refusal at event 1,370; this is not commercial capacity acceptance. Owner paused before HubRuntime temporal M2 implementation. WP1 remains incomplete, production v6/32 remains authoritative, and WP2 has not started. Next action and constraints: `docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md`.
+
+### 2026-12-28 — WP1 full temporal source-output diagnostic
+
+The HubRuntime temporal host case now reaches the complete 6,550-input /
+19,650-output source sensitivity using a host-only 2 MiB identity quota and
+64 MiB synthetic filesystem. It recovers the exact 19,682 selected intents,
+including 32 source-backed carry-in items, with a 32-intent worker window.
+The regular 1.5 MiB product-quota diagnostic still stops at 5,486 inputs;
+the 7.625 MiB synthetic profile still stops much earlier at the protected
+important-intent reserve. No product quota, format or partition changed.
+
+Temporal normal and leak-enabled ASan/UBSan, full normal capacity, and the
+canonical ESP-IDF 6.0.3 Engineering build passed. The build image is
+2,378,656 bytes; the verified map remains dual 4 MiB OTA, 4 MiB outbox and
+256 KiB state. These host/build results are not target allocator, 48-hour
+commercial retention or physical qualification. Exact evidence and logs:
+`docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_TEMPORAL_POPULATION_20261228.md`.
+
+WP1 remains In Progress and incomplete; production v6/32 and raw-source
+COMMITTED remain authoritative. Eligible old-reader rollback, complete
+alert-producing capacity/layout, server-verifiable semantic completion,
+target resources and physical gates remain open. GS-147 WP2 has not started.
+Next executable work is the bounded authenticated Home/Hub/epoch context-reuse
+candidate, including authority changes and identity compaction/recovery
+measurements, before any persistent identity format or layout selection.

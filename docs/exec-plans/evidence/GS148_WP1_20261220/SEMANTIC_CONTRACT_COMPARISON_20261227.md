@@ -255,6 +255,28 @@ target qualification. Final storage selection stays open pending the
 versioned implementation and complete-envelope qualification; the existing
 4 MiB deployment contract and production v6/32 writer remain unchanged.
 
+## 2026-12-28 full HubRuntime temporal diagnostic
+
+A separate host-only diagnostic raised the identity quota from 1.5 MiB to
+2 MiB and retained the 64 MiB synthetic filesystem so the identity ceiling
+would not stop the runtime before its full temporal sensitivity was exercised.
+The maintained HubRuntime accepted 6,550 delayed maximum-payload DoorOpen
+inputs, selected 19,650 rule outputs plus 32 source-backed carry-in intents,
+and recovered the exact 19,682-intent ledger. The worker window stayed at 32.
+All timer outputs retained source EventKeys; this run did not exercise
+timer-only output creation.
+
+The matching run under the current 1.5 MiB quota still stops at 5,486 inputs:
+the selected identities occupy 1,572,630 of 1,572,864 bytes, and the next
+285-byte row is refused. The 2 MiB override is excluded from firmware and is
+not a product capacity change. Thus the result establishes joint
+HubRuntime-level source-output attainability under the tested chronology and
+configuration, while also preserving the current identity-bound product
+failure. It does not prove the whole commercial outage envelope, a target
+LittleFS allocation, or a feasible partition. Exact results and separate
+normal/sanitizer/build logs are in
+`M2_FULL_TEMPORAL_POPULATION_20261228.md`.
+
 ## Host-only local-completion proof candidate — 2026-12-27
 
 After owner decision #12800, the host candidate now derives a versioned proof

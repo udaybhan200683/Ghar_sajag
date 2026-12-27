@@ -1917,7 +1917,8 @@ void maximum_identity_context_size_test() {
 
 void hub_runtime_delayed_temporal_bound_test(
         std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
-        bool expanded_storage_profile=false) {
+        bool expanded_storage_profile=false,
+        bool raised_host_identity_limit=false) {
     using gs::hub::HubRuleDecisionIntent;
     using gs::hub::storage::LifecycleCapacity;
     const auto mib_bytes=synthetic_capacity_bytes;
@@ -1945,6 +1946,11 @@ void hub_runtime_delayed_temporal_bound_test(
     limits.filesystem_workspace_bytes=expanded_storage_profile?8U*1024U*1024U:768U*1024U;
     DurableEventOutbox outbox(disk,crypto,key,limits);
     RuntimeStateStore state(disk,crypto,key);
+    if(raised_host_identity_limit) {
+        require(expanded_storage_profile &&
+                state.set_host_identity_limit_for_test(2U*1024U*1024U),
+                "full temporal diagnostic raises only the host fixture identity quota before recovery");
+    }
     outbox.bind_lifecycle_capacity(budget);
     state.bind_lifecycle_capacity(budget);
     require(outbox.recover()==OutboxRecovery::Empty,
@@ -2181,7 +2187,7 @@ void hub_runtime_delayed_temporal_bound_test(
     require(accepted_inputs<=requested_inputs && selected_delayed_outputs==
                 3U*accepted_inputs-(timer_deferred?2U:0U),
             "selected delayed outputs match the maintained runtime episode latches");
-    if(expanded_storage_profile) {
+    if(expanded_storage_profile && !raised_host_identity_limit) {
         const auto max_identity_bytes=RuntimeStateStore::maximum_identity_bytes;
         const auto max_identity_records=max_identity_bytes/285U;
         require(stop_reason=="event_refusal" &&
@@ -2194,6 +2200,16 @@ void hub_runtime_delayed_temporal_bound_test(
                 expected_intents.size()==32U+selected_delayed_outputs,
                 "expanded synthetic storage reaches the 1.5 MiB max-field identity limit and refuses before preparing the next identity");
     }
+    if(raised_host_identity_limit) {
+        require(expanded_storage_profile && stop_reason=="requested_population" &&
+                accepted_inputs==requested_inputs && selected_delayed_outputs==
+                    3U*requested_inputs && !timer_deferred &&
+                expected_intents.size()==32U+3U*requested_inputs &&
+                state.identities()==32U+requested_inputs &&
+                state.identity_bytes()==(32U+requested_inputs)*285U &&
+                state.identity_bytes()<=2U*1024U*1024U,
+                "host-only enlarged identity diagnostic reaches the full 6550-input runtime sensitivity without changing production quota");
+    }
     std::map<std::string,Bytes> recovered_payloads;
     require(outbox.for_each([](void* opaque,std::uint64_t,const std::string& event_key,
             const Bytes& payload) {
@@ -2203,6 +2219,10 @@ void hub_runtime_delayed_temporal_bound_test(
         "selected outbox preserves every exact delayed EventKey and payload");
 
     RuntimeStateStore recovered_state(disk,crypto,key);
+    if(raised_host_identity_limit) {
+        require(recovered_state.set_host_identity_limit_for_test(2U*1024U*1024U),
+                "recovery uses the same isolated host identity quota as the full temporal diagnostic");
+    }
     recovered_state.bind_lifecycle_capacity(budget);
     gs::hub::HubRuntime recovered(32,backend);
     recovered.bind_runtime_state(recovered_state);
@@ -2229,6 +2249,7 @@ void hub_runtime_delayed_temporal_bound_test(
             "delayed-runtime capacity counters remain readable after recovery");
     std::cout<<"WP1_HUB_RUNTIME_DELAYED_BOUND synthetic_capacity="<<mib_bytes
              <<" expanded_storage_profile="<<expanded_storage_profile
+             <<" raised_host_identity_limit="<<raised_host_identity_limit
              <<" body_segments="<<limits.segment_count
              <<" protected_outputs_per_event="<<protected_outputs_per_event
              <<" receipt_workspace_limit="<<limits.filesystem_workspace_bytes
@@ -3336,6 +3357,7 @@ int main(int argc, char** argv) {
             all_door_source_output_bound_test();
             hub_runtime_delayed_temporal_bound_test();
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
+            hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true,true);
         host_semantic_local_completion_proof_test();
             all_door_alert_capacity_test();
             lifecycle_capacity_test();
@@ -3344,6 +3366,7 @@ int main(int argc, char** argv) {
             maximum_identity_context_size_test();
             hub_runtime_delayed_temporal_bound_test();
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
+            hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true,true);
         }
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "all-door") {

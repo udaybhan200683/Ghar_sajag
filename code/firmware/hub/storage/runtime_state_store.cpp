@@ -898,6 +898,21 @@ std::size_t RuntimeStateStore::rule_intent_index_bytes() const {
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy() && intent_ledger_ ? intent_ledger_->index_bytes() : 0;
 }
+std::uint32_t RuntimeStateStore::identity_limit_bytes() const {
+#ifndef ESP_PLATFORM
+    return host_identity_limit_bytes_;
+#else
+    return maximum_identity_bytes;
+#endif
+}
+#ifndef ESP_PLATFORM
+bool RuntimeStateStore::set_host_identity_limit_for_test(std::uint32_t bytes) {
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    if (ready_ || bytes < maximum_identity_bytes) return false;
+    host_identity_limit_bytes_ = bytes;
+    return true;
+}
+#endif
 bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
         std::string& key, std::optional<std::uint16_t>& minute, Bytes& frame,
         security::Key32* event_digest, IdentityOwnerEvidence* owner,
@@ -907,7 +922,8 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
     if(!files_.state_read(file,offset,prefix,4)) return false;
     const std::uint32_t n=std::uint32_t(prefix[0])|(std::uint32_t(prefix[1])<<8)|
         (std::uint32_t(prefix[2])<<16)|(std::uint32_t(prefix[3])<<24);
-    if(n<44 || n>764 || offset>maximum_identity_bytes-n-4) return false;
+    const auto identity_limit=identity_limit_bytes();
+    if(n<44 || n>764 || offset>identity_limit-n-4) return false;
     frame.resize(n+4); std::copy_n(prefix,4,frame.begin());
     if(!files_.state_read(file,offset+4,frame.data()+4,n)) return false;
     std::uint64_t ordinal=0; Bytes plain;
@@ -1171,7 +1187,8 @@ bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
     if (!healthy() || ordinal == 0 || checkpoint_size > maximum_checkpoint_bytes)
         return false;
     const auto canonical = event.key.str();
-    if (canonical.empty() || canonical.size() > 256 || bytes_ > maximum_identity_bytes)
+    const auto identity_limit=identity_limit_bytes();
+    if (canonical.empty() || canonical.size() > 256 || bytes_ > identity_limit)
         return false;
     const auto rounded = [](std::uint64_t n) { return (n + 4095U) / 4096U * 4096U; };
     workspace = rounded(checkpoint_size + 41U);
@@ -1184,12 +1201,12 @@ bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
                          decision_authority->hub_device_id.size();
         }
         if (count_ == UINT64_MAX || ordinal != count_ + 1U ||
-            row_bytes > maximum_identity_bytes - bytes_ || row_bytes > 768U) return false;
+            row_bytes > identity_limit - bytes_ || row_bytes > 768U) return false;
         workspace += rounded(bytes_ + row_bytes) - rounded(bytes_) + 4096U;
         if (lifecycle_capacity_) {
             const bool important = !is_ordinary_motion(event.kind);
             if (!important && lifecycle_capacity_->protected_identity_bytes >
-                    maximum_identity_bytes - bytes_ - row_bytes) return false;
+                    identity_limit - bytes_ - row_bytes) return false;
             workspace += lifecycle_capacity_->copy_bytes(0, row_bytes) -
                          lifecycle_capacity_->copy_bytes();
         }
@@ -1282,9 +1299,10 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
                                      decision_authority->hub_device_id.size() : 0U);
         const bool important = !is_ordinary_motion(event.kind);
         std::uint64_t total = 0, used = 0;
-        if (bytes_ > maximum_identity_bytes || row_bytes > maximum_identity_bytes - bytes_ ||
+        const auto identity_limit=identity_limit_bytes();
+        if (bytes_ > identity_limit || row_bytes > identity_limit - bytes_ ||
             (!important && lifecycle_capacity_->protected_identity_bytes >
-                maximum_identity_bytes - bytes_ - row_bytes) ||
+                identity_limit - bytes_ - row_bytes) ||
             !files_.state_capacity(total, used) ||
             !lifecycle_capacity_->permits(total, used,
                 LifecycleCapacity::rounded(bytes_ + row_bytes) -
@@ -1304,7 +1322,7 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
     if(!seal(1,ordinal,plain,blob)) return fault();
     const auto n=blob.size(); frame={std::uint8_t(n),std::uint8_t(n>>8),std::uint8_t(n>>16),std::uint8_t(n>>24)};
     frame.insert(frame.end(),blob.begin(),blob.end());
-    if(frame.size()>768U || frame.size()>maximum_identity_bytes-bytes_) return false;
+    if(frame.size()>768U || frame.size()>identity_limit_bytes()-bytes_) return false;
     security::Key32 digest{}; Bytes head;
     if(!crypto_.hmac_sha256(key_,frame,digest)||
        !seal(2,ordinal,Bytes(digest.begin(),digest.end()),head)||
