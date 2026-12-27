@@ -1149,3 +1149,59 @@ full capacity run in `M2_FULL_ENVELOPE_CAPACITY_NORMAL_20261228.log` passed,
 including the expanded identity-bound case. Identity persistent reader/format
 compatibility is the next storage optimization investigation; no maximum or
 format change has been made.
+
+### 2026-12-28 — compact identity candidate and final affected qualification
+
+The source-bounded maximum canonical EventKey is 138 B under 24-byte source,
+64-byte physical-device, 64-byte Home and 64-byte Hub limits. The existing
+identity row is 402 B at those maxima. A host-only compact-key candidate stores
+the same EventKey components in 106 B and reduces that row to 370 B, preserving
+the exact canonical key, event-payload HMAC and decision authority. The
+maintained reader supports mixed legacy/candidate rows; normal and leak-enabled
+ASan/UBSan tests verify exact context across copy-on-write compaction and
+restart. No candidate writer is exposed on ESP_PLATFORM; normal production
+writes remain the existing row format.
+
+This candidate does not clear the conservative identity limit. 6,550 inputs
+plus 32 carry-in rows at 370 B require 2,435,340 B, 862,476 B above the
+1,572,864 B limit. The smaller 285 B runtime fixture row used by M2 is not the
+source maximum. No identity quota or partition increase is selected. A compact
+row also carries a new marker that the older pinned reader rejects; old-reader
+rollback availability remains FAIL. The actual current/pinned reader suite
+passed for the tested v1 states (2 readers, 14 byte states, two reboots per
+reader), which does not qualify rollback of candidate rows.
+
+Validation of commit `ae2b4b4bdde2fb09938889182aec0019440f6908`:
+
+- Full focused `GS148_CASE=capacity`: PASS.
+- Full focused capacity ASan/UBSan with leak detection: PASS.
+- Mixed legacy/candidate identity row, exact authority, copy compaction and
+  restart: PASS (402 B and 370 B rows).
+- Identity generation/replay compaction regression: PASS.
+- Current/pinned reader suite: PASS for covered existing states; known old
+  reader rollback limitation remains FAIL.
+- Canonical ESP-IDF 6.0.3 Engineering build: PASS, build-only. Image
+  2,378,656 B, SHA-256
+  `9490b95274238b17d20f9b54110006a2fa9cd8a4dec07991055386d201511288`;
+  dual 4 MiB OTA, 4 MiB outbox and 256 KiB state layout unchanged.
+- One existing unused-variable warning in `hub_runtime_adapter.cpp` did not
+  fail the build. No physical operation occurred.
+
+Full evidence is in `M5_COMPACT_IDENTITY_CANDIDATE_20261228.md` and the
+`M5_IDENTITY_CANDIDATE_*` / `M5_COMPACT_IDENTITY_*` logs in this directory.
+The task-owned source/tests/evidence are committed and pushed; local and
+direct remote HEAD both equal `ae2b4b4bdde2fb09938889182aec0019440f6908`.
+Unrelated owner/generated dirty paths remain unstaged and preserved.
+The milestone is recorded in GS-148 comment #12879 and GS-178 comment #12880.
+
+WP1 remains incomplete and GS-147 WP2 has not started. Keep production v6/32,
+the source-before-decision COMMITTED dependency, exact completion predicates,
+and current identity limit. Next continue the source-backed semantic
+comparison and identity proof/replay lifetime analysis, looking for a
+low-complexity authenticated context reuse that materially reduces the actual
+identity-bound dimension. Re-run affected source/reader/capacity gates for any
+resulting format change. Do not freeze a layout or activate the candidate
+writer from this measurement alone. The 48-hour alert-producing envelope,
+eligible rollback, target resources, production scheduler/configuration,
+physical F01, six-node, endurance and original product acceptance gates remain
+open.
