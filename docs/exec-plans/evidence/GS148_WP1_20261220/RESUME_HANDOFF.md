@@ -1143,8 +1143,11 @@ passed normal and leak-enabled ASan/UBSan. Logs:
 `M2_TEMPORAL_IDENTITY_BOUND_ASAN_UBSAN_20261228.log`.
 
 The 19,650-output sensitivity remains unsupported under the current
-max-field identity ceiling: 6,550 inputs plus 32 carry-in rows require
-1,875,870 B, which is 303,006 B above the existing 1.5 MiB limit. The final
+max-field identity ceiling: in this fixture, the 32 carry-in intents are each
+created by a distinct accepted source-backed DoorOpen event, so 6,550 delayed
+inputs plus 32 carry-in rows require 1,875,870 B at 285 B per row, which is
+303,006 B above the existing 1.5 MiB limit. Timer-only carry-in remains a
+separate intent/escrow liability and does not itself add identity rows. The final
 full capacity run in `M2_FULL_ENVELOPE_CAPACITY_NORMAL_20261228.log` passed,
 including the expanded identity-bound case. Identity persistent reader/format
 compatibility is the next storage optimization investigation; no maximum or
@@ -1205,3 +1208,20 @@ writer from this measurement alone. The 48-hour alert-producing envelope,
 eligible rollback, target resources, production scheduler/configuration,
 physical F01, six-node, endurance and original product acceptance gates remain
 open.
+
+### 2026-12-28 — semantic proof authenticator and carry-in accounting scope
+
+The M2 fixture's 32 carry-in intents are source-backed: the test first accepts
+32 distinct DoorOpen events and selects one immediate output for each. Their
+32 EventKey identity rows are therefore properly included in the 6,582-row
+capacity arithmetic. Timer-only carry-in obligations do not independently add
+identity rows and must instead be charged to selected intents and completion
+escrow. The M2/M4/M5 evidence now states this fixture-specific distinction.
+
+Added a focused negative regression that changes the semantic proof HMAC and
+checks rejection. The verifier already recomputes the selected proof and
+compares the HMAC in constant time; no production behavior changed. Focused
+semantic normal and leak-enabled ASan/UBSan pass. Logs:
+`M4_PROOF_DIGEST_TAMPER_NORMAL_20261228.log` and
+`M4_PROOF_DIGEST_TAMPER_ASAN_UBSAN_20261228.log`. This proof remains host-only
+and does not authorize retirement of an uncommitted raw input.

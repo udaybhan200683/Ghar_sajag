@@ -90,9 +90,13 @@ workspace and a three-output protected-intent envelope) accepted 5,486
 maximum-field inputs and selected 16,458 outputs plus 32 carry-in intents.
 The next input was refused at the existing identity workspace limit with
 1,572,630 B used of the 1,572,864 B ceiling; its next 285 B row would exceed
-the limit. Recovery preserved all 16,490 selected intents. The full 6,550
-inputs plus 32 carry-in require 1,875,870 B of identity records, 303,006 B
-above the current 1.5 MiB cap. Therefore 19,650 is not jointly accepted under
+the limit. Recovery preserved all 16,490 selected intents. In this fixture,
+the 32 carry-in intents are created by 32 separately accepted, source-backed
+DoorOpen events, so those carry-in events do own identity rows. The full 6,550
+delayed inputs plus those 32 source-backed rows require 1,875,870 B at the
+fixture's 285 B row size, 303,006 B above the current 1.5 MiB cap. Timer-only
+carry-in intents do not by themselves add EventKey identity rows and remain a
+separate intent/escrow liability. Therefore 19,650 is not jointly accepted under
 the current max-field identity contract, despite three outputs being produced
 for every input that is accepted in this fixture. The expanded fixture
 isolates this existing byte ceiling; it does not qualify a product layout or

@@ -102,10 +102,16 @@ DoorOpen reserve. It accepted 5,486 maximum-field delayed inputs and selected
 existing identity workspace limit: 5,518 selected identities occupied
 1,572,630 B of the 1,572,864 B maximum, so the next 285 B identity row did not
 fit. Recovery retained all 16,490 exact pending intents and the original event
-ledger. Supporting 6,550 inputs plus 32 carry-in at 285 B each requires
-1,875,870 B, 303,006 B above the current 1.5 MiB identity ceiling.
+ledger. In this fixture the 32 carry-in intents each have a distinct accepted
+source-backed DoorOpen row, so 6,550 inputs plus those 32 identity rows at
+285 B each require 1,875,870 B, 303,006 B above the current 1.5 MiB identity
+ceiling.
 
-The 19,650 count is a three-outputs-per-requested-input source sensitivity.
+In this fixture, each of the 32 carry-in intents was selected with its own
+accepted source-backed DoorOpen event; those 32 inputs therefore also occupy
+identity rows. Timer-only carry-in obligations would be charged to intent and
+completion storage without adding an EventKey row. The 19,650 count is a
+three-outputs-per-requested-input source sensitivity.
 RulesCore and the selected HubRuntime path demonstrate three outputs per
 accepted input in these supported timer/configuration conditions, but the
 current identity ceiling prevents all 6,550 maximum-field inputs from being
@@ -121,3 +127,14 @@ reference. Keep legacy v6/32 and raw COMMITTED authoritative until the reader,
 backend, migration and rollback contracts are qualified. Continue the GS-176
 M5 bounded modular feature/resource profile and historical finding/use-case
 reconciliation before persistent-format or layout freeze.
+
+### 2026-12-28 — proof-authenticator negative regression
+
+The semantic host proof suite now also mutates `proof_digest` and requires
+verification to fail. The verifier already recomputes the exact selected proof
+and compares this HMAC in constant time; this test closes a direct negative
+coverage gap without changing proof format or production behavior. Focused
+semantic normal and leak-enabled ASan/UBSan both pass. Logs:
+`M4_PROOF_DIGEST_TAMPER_NORMAL_20261228.log` and
+`M4_PROOF_DIGEST_TAMPER_ASAN_UBSAN_20261228.log`. The proof remains a host-only
+candidate and cannot authorize production input retirement.

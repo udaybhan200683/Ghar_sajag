@@ -32,19 +32,27 @@ ID, 24-byte source ID, 8-byte session and 8-byte sequence), producing:
 
 The measured saving is 32 bytes per maximum-authority row (7.96%). It is a
 lossless representation reduction, not enough to satisfy the current identity
-ceiling for the conservative temporal population. For 6,550 input identities
-plus 32 carry-in identities, 6,582 rows at 370 bytes require 2,435,340 bytes,
-862,476 bytes above the existing 1,572,864-byte identity limit. At the 402-byte
-legacy maximum the same population requires 2,645,964 bytes. Those products are
-source-bound storage calculations, not host allocator or commercial workload
-qualification.
+ceiling for the conservative temporal population. In the M2 fixture, the 32
+carry-in intents were created by 32 distinct accepted, source-backed DoorOpen
+events, so they add 32 identity rows. For those 6,550 delayed input identities
+plus 32 source-backed carry-in rows, 6,582 rows at 370 bytes require 2,435,340
+bytes, 862,476 bytes above the existing 1,572,864-byte identity limit. At the
+402-byte legacy maximum the same population requires 2,645,964 bytes.
+Timer-only carry-in obligations do not by themselves add EventKey identity
+rows; they remain separate intent and completion-escrow liabilities. These
+products are source-bound storage calculations, not host allocator or
+commercial workload qualification.
 
 The preceding 64 MiB temporal host profile uses 285-byte rows because that
-fixture has shorter authority strings. It selected 5,486 delayed inputs,
-16,458 rule outputs and 32 carry-in intents before refusing the next input at
-the existing identity ceiling (1,572,630 of 1,572,864 bytes). It recovered the
-exact 16,490 intent ledger. This result does not supersede the maximum-field
-402/370-byte analysis.
+fixture has shorter authority strings. Its 32 carry-in intents were each
+created with a distinct accepted source-backed DoorOpen, so those 32
+carry-in observations also own identity rows. The profile selected 5,486
+delayed inputs, 16,458 rule outputs and those 32 carry-in intents before
+refusing the next input at the existing identity ceiling (1,572,630 of
+1,572,864 bytes). It recovered the exact 16,490 intent ledger. Timer-only
+carry-in intents remain a separate intent/escrow liability and do not by
+themselves add EventKey identity rows. This result does not supersede the
+maximum-field 402/370-byte analysis.
 
 ## Implementation and compatibility boundary
 

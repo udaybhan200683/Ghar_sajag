@@ -2405,6 +2405,10 @@ void host_semantic_local_completion_proof_test() {
     tampered.selected_decision_payload_digest[0]^=0x01;
     require(!state.verify_host_semantic_local_completion_proof(tampered),
             "semantic local proof rejects exact decision payload substitution");
+    tampered=proof;
+    tampered.proof_digest[0]^=0x01;
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects proof authenticator substitution");
     auto altered_intent=pending.front();
     altered_intent.decision.reason+=" altered";
     HostSemanticLocalCompletionProof absent;
