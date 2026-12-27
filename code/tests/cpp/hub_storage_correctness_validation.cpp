@@ -2273,6 +2273,39 @@ void host_semantic_local_completion_proof_test() {
             !state.host_semantic_local_completion_proof(pending.front(),boundary+1U,absent),
             "semantic local proof refuses payload conflict and stale/future checkpoint boundary");
 
+    // A later durably selected input advances the reducer checkpoint while
+    // the first result remains unresolved. The old proof must fail closed;
+    // the same exact selected result can be rebound to the newer checkpoint
+    // without changing its source identity, owner or payload obligation.
+    auto later_message=make_message(2);
+    later_message.event_type=gs::EventKind::Motion;
+    later_message.sensor_type=gs::SensorType::Pir;
+    require(runtime.authenticated_radio_message_callback(later_message,"room1","device-room1",
+                42,1800000124,2000,0,10,owner_digest),
+            "later input enters through the same authenticated Node owner");
+    const auto later_result=runtime.run_state_once(240,&authority);
+    require(later_result && later_result->ack==gs::AckClass::Durable &&
+            later_result->rule_signals.empty() && state.identities()==boundary+1U,
+            "later no-output input advances selected reducer state without replacing the pending result");
+    require(!state.verify_host_semantic_local_completion_proof(proof),
+            "old local proof fails closed after its selected checkpoint advances");
+    const auto advanced_pending=runtime.pending_hub_rule_decisions(32);
+    Bytes original_intent_bytes,advanced_intent_bytes;
+    require(gs::hub::HubCheckpointCodec::encode_intent(pending.front(),original_intent_bytes) &&
+            advanced_pending.size()==1 &&
+            gs::hub::HubCheckpointCodec::encode_intent(advanced_pending.front(),advanced_intent_bytes),
+            "advanced checkpoint keeps one encodable exact pending result");
+    HostSemanticLocalCompletionProof advanced_proof;
+    require(advanced_intent_bytes==original_intent_bytes &&
+            state.host_semantic_local_completion_proof(advanced_pending.front(),boundary+1U,
+                advanced_proof) && state.verify_host_semantic_local_completion_proof(advanced_proof) &&
+            advanced_proof.event_ordinal==proof.event_ordinal &&
+            advanced_proof.canonical_event_key==proof.canonical_event_key &&
+            advanced_proof.selected_decision_id==proof.selected_decision_id &&
+            advanced_proof.checkpoint_boundary==boundary+1U &&
+            advanced_proof.selected_decision_payload_digest==proof.selected_decision_payload_digest,
+            "latest proof binds the unchanged exact result to the advanced selected checkpoint");
+
     struct Authority final : gs::hub::CloudAuthoritySource {
         gs::hub::CloudAuthorityBinding binding{"Home-A","Hub-A",7};
         bool current_binding(gs::hub::CloudAuthorityBinding& out) override {
@@ -2350,7 +2383,7 @@ void host_semantic_local_completion_proof_test() {
             runtime.pending_hub_rule_decisions(32).empty(),
             "semantic candidate completes the meaningful result without fabricating raw input COMMITTED");
     HostSemanticLocalCompletionProof post_receipt_proof;
-    require(state.host_semantic_local_completion_proof(pending.front(),boundary,post_receipt_proof) &&
+    require(state.host_semantic_local_completion_proof(pending.front(),boundary+1U,post_receipt_proof) &&
             state.verify_host_semantic_local_completion_proof(post_receipt_proof) &&
             post_receipt_proof.selected_decision_completed &&
             post_receipt_proof.selected_intents==state.selected_intent_reference(),
@@ -2368,7 +2401,7 @@ void host_semantic_local_completion_proof_test() {
     reboot.bind_runtime_state(reboot_state);
     require(reboot.restore_from_journal(),"semantic proof reducer recovers after restart");
     HostSemanticLocalCompletionProof recovered_proof;
-    require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary,
+    require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary+1U,
                 recovered_proof) &&
             reboot_state.verify_host_semantic_local_completion_proof(recovered_proof) &&
             recovered_proof.selected_decision_completed &&
