@@ -1,0 +1,12 @@
+test_16_door_left_open_then_close_clears_warning_without_erasing_history (test_gs178_vertical.NodeOriginVertical.test_16_door_left_open_then_close_clears_warning_without_erasing_history) ... {"event": "request", "method": "POST", "path": "/lite/v1/auth/login", "status": 200, "duration_ms": 160}
+{"event": "request", "method": "GET", "path": "/lite/v1/homes/gs177-test-product/incidents", "status": 200, "duration_ms": 5}
+{"event": "request", "method": "GET", "path": "/lite/v1/homes/gs177-test-product/incidents", "status": 200, "duration_ms": 4}
+{"event": "request", "method": "GET", "path": "/lite/v1/homes/gs177-test-product/overview", "status": 200, "duration_ms": 5}
+{"event": "request", "method": "GET", "path": "/lite/v1/homes/gs177-test-product/incidents", "status": 200, "duration_ms": 5}
+{"event": "request", "method": "GET", "path": "/lite/v1/homes/gs177-test-product/overview", "status": 200, "duration_ms": 4}
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.610s
+
+OK

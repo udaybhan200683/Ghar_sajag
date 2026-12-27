@@ -1,27 +1,31 @@
 # WP1 raw-reference and semantic contract comparison — 2026-12-27
 
-Status: scoped comparison in progress; no replacement contract, format freeze,
-partition selection or extended production writer activation. Governing inputs:
-GS-181 #12767/#12780, GS-148 #12768/#12781 and owner resume instruction.
+Status: owner decision #12800 selects semantic durable local processing as the
+commercial target. The host candidate, exact versioned contract, compatible
+readers, complete qualification, format/layout selection and production
+activation are still incomplete. Existing legacy accepted obligations and
+production v6/32 writer remain authoritative until those gates pass.
+Governing inputs: GS-181 #12767/#12780/#12800 and GS-148 #12768/#12781.
 
 ## Maintained reference and candidate
 
 | Obligation | Maintained reference | Candidate requiring contract disposition |
 |---|---|---|
-| Input ACK | Exact identity/body and reducer/output obligations selected before ACK | Exact identity, processing evidence, feature/episode contribution and outputs selected before ACK |
-| Source-backed output publication | Original event backend COMMITTED first | Authenticated selected processing provenance would replace this dependency only after an approved versioned contract |
-| Input body retirement | Exact backend completion plus applicable retirement/dependency proof | Qualified local processing completion plus replay/retirement proof; legacy accepted inputs retain their original promise |
+| Input ACK | Exact identity/body and reducer/output obligations selected before ACK | Exact identity/authority, processing proof, reducer/feature contribution, necessary outputs, chronology/coverage/configuration context and replay/retirement proof selected before local completion |
+| Source-backed output publication | Original event backend COMMITTED first | Selected local semantic proof is the dependency for new semantic inputs; each meaningful result still needs genuine exact authenticated backend COMMITTED |
+| Input body retirement | Exact backend completion plus applicable retirement/dependency proof | Eligible body may be reclaimed after qualified local completion and replay/retirement proof; legacy accepted inputs keep their original raw-upload promise through compatible drain/migration |
 | Output completion | Exact authenticated backend COMMITTED durably selected | Same exact requirement |
 | Offline monitoring | Local rules and selected outstanding outputs | Same, with bounded features/episodes and separately qualified inference |
 | Historical deletion | No expiry of accepted unresolved obligations | Eligible completed backend history may become 30-day rolling history; replay metadata/current state/unresolved obligations have separate lifetimes |
 
-The semantic candidate cannot promise storage savings merely by omitting raw
-uploads. During a 48-hour WAN outage it still needs every unresolved output,
-provenance and replay identity. Raw storage might be released only after an
-approved local-completion contract and the relevant C3/report proof. No
-current receipt predicate may be replaced with transport success or an
-invented backend completion. The TEST_ONLY original-event vertical and strict
-connected creation-to-installed APK latency below 10 seconds remain required.
+The selected semantic path does not promise storage savings merely by omitting
+raw uploads. During a 48-hour WAN outage it still needs every unresolved
+meaningful output, provenance and replay identity. Raw input bodies may be
+released only after the qualified local-completion proof and applicable
+retirement/report proof are selected. No result receipt predicate may be
+replaced with transport success or an invented backend completion. The
+TEST_ONLY original-event vertical and strict connected creation-to-installed
+APK latency below 10 seconds remain required.
 
 ## Comparison equations and measurements
 
@@ -69,21 +73,40 @@ time. A delayed source anchor can already be older than every applicable
 threshold when selected. Interleaved timer evaluation during catch-up can
 therefore produce more alerts than a wall-duration/threshold estimate.
 
-The added production RulesCore oracle feeds 6,550 chronological DoorOpen
-anchors, each followed by evaluation at one fixed trusted time after the last
-anchor plus 300 seconds. It checks one immediate concern and two timer
-outputs per anchor. This is a component attainability oracle, not a complete
-HubRuntime/capacity or physical workload qualification. Coverage, source
-chronology, processing cadence, policy/reset state and exact selected ledger
-must also be exercised through HubRuntime before selecting the joint bound.
+The production RulesCore oracle feeds 6,550 chronological DoorOpen anchors,
+each followed by evaluation at one fixed trusted time after the last anchor
+plus 300 seconds. It checks one immediate concern and two timer outputs per
+anchor. The follow-on HubRuntime host fixture uses six authenticated covered
+nodes, a trusted fixed evaluation time, maximum source payloads, exact
+selected intent stream, 32 existing carry-in intents, and chronological
+original occurrence times near 48 hours old at receipt. It accepts 1,136
+delayed inputs and selects 3,406 resulting obligations (3,438 including
+carry-in) before atomically deferring the next two-output timer batch at
+shared capacity charge 9, `important_intent_reserve`. No failed timer latch
+advances. Restart preserves the exact EventKey/payload ledger and all exact
+selected intent identities, authority, anchors and order; the due timer
+remains retryable. The full 6,550/19,650 source/runtime sensitivity is
+therefore jointly attainable in the tested rule chronology, but not within
+this synthetic 7.625 MiB host filesystem at maximum field sizes. See
+`M2_HUBRUNTIME_TEMPORAL_QUALIFICATION_20261227.md` and its retained logs.
+
+This is a source/runtime temporal result and synthetic host capacity result,
+not a physical LittleFS or commercial population qualification. It separates
+inputs, rule outputs, logical incidents and backend delivery obligations;
+the output count does not prove a caregiver notification count. The current
+fixture's timer outputs all retain source anchors (`timer_only_outputs=0`);
+other timer-only rule paths remain independently required.
 
 ## Required disposition and next implementation
 
-Continue existing exact storage correctness work while comparing candidates.
-Before semantic activation, approve the local input-completion proof, versioned
-backend source-dependency change, legacy drain/migration, replay horizon,
-authenticated provenance and eligible rollback matrix. These are specific
-contract changes, not a reason to halt independent host development.
+Implement and qualify the bounded versioned host semantic path selected by
+#12800, including exact local input-completion proof, meaningful-result
+receipt, legacy drain/migration, replay horizon, authenticated provenance and
+reader/rollback matrix. Keep the existing raw reference and TEST_ONLY
+original-key vertical. Product direction is approved; detailed persistent and
+backend contract behavior still needs implementation and qualification before
+any production activation. This is a specific WP1 path, not permission for a
+new service or broad backend/APK project.
 
 S3 owns essential/manual rule processing and future qualified lightweight
 learning; C3 stays sleep-first and performs sensing/durable delivery. GS-104
@@ -103,21 +126,129 @@ persistent representation; the previous validated Engineering build remains
 applicable. The affected all-door ASan/UBSan run with leak detection passed. Full HubRuntime temporal
 attainability and semantic capacity measurements remain incomplete.
 
-## First binding charge and an unresolved completion invariant
+## Completion-escrow interaction and current completion result
 
-The last validated fixture reports, after one event receipt, used allocation
-1,777,664 B / 7,995,392 B, selected intents 678,517 B, future output completion
-250,938 B and remaining protected intent capacity 3,122,407 B. The final
-shared charge (9) refuses exact output completion. Preserving the pending
-obligation prevents loss but does not satisfy the stronger requirement that
-accepted obligations can always complete within escrow. This remains an
-executable WP1 correctness investigation, not accepted steady-state behavior.
+The earlier 1,533-event boundary was not safe completion capacity: selected
+intent bytes were 678,517 B, future completion escrow 250,938 B and copy
+workspace 712,704 B. The corrected prospective copy floor includes selected
+intent bytes plus outstanding completion frames. The isolated 4 KiB-boundary
+fixture starts at selected byte 4,056 with two 81 B completion frames; both
+exact completions pass under the 32,768 B budget while retaining the complete
+future-copy floor. At the corrected 7.625 MiB all-door boundary, the first
+refusal is admission of the next event at 1,370, not completion of an already
+accepted intent. Two exact source-backed completions then pass, followed by
+selected compaction, eligible source-body retirement and recovery.
 
-`LifecycleCapacity::copy_bytes()` currently uses selected intent bytes,
-whereas `intent_completion_workspace()` includes selected plus future
-completion. Completion appends can increase the full-copy workspace even as
-the receipt escrow is consumed. Verify this prospective-copy interaction and
-class-reserve reconstruction with an isolated last-slot fixture before
-changing any reserve or allowing completion to borrow protected capacity.
-The previous safe-deferral test must remain a loss-prevention oracle; it is
-not completion-guarantee acceptance.
+The latest HubRuntime temporal fixture independently selects 3,438 exact
+intents including 32 carry-in, then refuses the next two-intent timer batch
+before selection at the protected-intent reserve. Those due obligations and
+their latches remain intact across restart. This is safe truthful deferral at
+the actual fixture boundary, not a claim that the 48-hour workload fits this
+layout. The original corrected completion evidence remains in
+`COMPLETION_COPY_ESCROW_CORRECTION_20261227.md`; the temporal evidence is in
+`M2_HUBRUNTIME_TEMPORAL_QUALIFICATION_20261227.md`.
+
+The protected-intent reserve remains independently enforced. No code bypasses
+it, borrows it for ordinary obligations or fabricates completion. The
+admission and timer deferral is deliberately preserved as a loss-prevention
+oracle alongside the accepted-obligation completion-at-capacity tests.
+
+## Existing incident identity and correlation behavior
+
+The maintained Hub decision path already provides exact idempotency and one
+specific resolution relationship. `HubRuleDecisionRequest::decision_id()`
+uses the stable key for an opening decision and appends `:clear` for
+`DoorClosedAfterLongOpen`. The authenticated request carries kind, tone,
+reason, decision time, duration, source EventKey and `resolves_prior_id`.
+Backend commit verifies current Hub ownership and, for source-backed rules,
+requires that the source event is already COMMITTED under that owner. The
+unique Home/Hub/epoch/decision ID plus payload fingerprint rejects duplicate
+effects and identity conflicts.
+
+For a concern, the current backend inserts one alert under that decision's
+own stable key. A `DoorClosedAfterLongOpen` resolves the matching
+`DoorLeftOpen` alert by its prior stable key. It does not resolve the distinct
+`UnexpectedDoorOpen` alert generated from the same DoorOpen source EventKey.
+The current model therefore treats these as separate concern identities even
+when their source observation is shared. It does not implement a general
+incident open/update/escalate/resolve lifecycle or merge decision records.
+
+This is a concrete M3 contract question, not evidence that the two concerns
+are duplicates. The semantic candidate may correlate `UnexpectedDoorOpen`,
+`DoorLeftOpen` and close-resolution into a single gate incident only if the
+owners define its identity, notification updates, delayed-history semantics
+and exact output completion. Independent inactivity/security/assistance
+concerns must remain distinct. No accepted decision is deduplicated or
+rewritten by this comparison; the current durable identity and backend
+COMMITTED contract remain authoritative. The backend behavior was source
+reviewed for this comparison; no new backend semantics or notification
+contract was implemented or physically delivered here.
+
+The existing GS-178 test-only vertical case
+`test_16_door_left_open_then_close_clears_warning_without_erasing_history`
+passed again on 2026-12-27. It verifies an open DoorLeftOpen concern, exact
+close-resolution, preservation of the historical decisions and resolution
+across backend restart. It does not generate and assert a simultaneous
+`UnexpectedDoorOpen` plus `DoorLeftOpen` lifecycle, and therefore does not
+settle whether those independently keyed concerns should share one future
+caregiver incident. Retained output:
+`M3_DOOR_INCIDENT_CORRELATION_GS178_TEST_20261227.log`.
+
+## Complete-envelope comparison at the current source-backed sensitivity
+
+The 6,550-anchor DoorOpen case is a conservative source/runtime sensitivity,
+not a measured household mix. At three outputs per anchor, the maintained
+compact-frame sensitivity is 19,650 * 227 B = 4,460,550 B; exact completion
+frames add 19,650 * 81 B = 1,591,650 B. The combined selected-output plus
+future-completion sensitivity is 6,052,200 B before any shared context,
+selection root, allocator, report, reserve or copy workspace. The prior
+all-door bound additionally included its 32-entry carry-in/window terms and
+reports 6,069,262 B; it remains a sensitivity, not a measured full allocation.
+
+The maximum-field all-door fixture measured 285 B per selected identity
+(399,285 B / 1,401 identities). Applying that existing exact identity layout
+to 6,550 inputs yields 1,866,750 B. Thus the candidate that retires input
+bodies locally but preserves the current exact identity and all current
+output/receipt obligations reaches a 7,918,950 B lower-bound sum for
+identity + selected output frames + completion frames. The 7.625 MiB
+synthetic partition is 7,995,392 B, leaving only 76,442 B before context,
+root/checkpoint, report, protected reserves, candidate input/receipt state,
+allocator rounding or full-copy workspace. This is not a feasible-layout
+claim; it shows that local input completion by itself does not make the
+source-backed maximum fit. Additional compact identity/output encoding or
+approved incident semantics would need exact lossless measurements and
+compatibility qualification. No 10–30% saving is assumed.
+
+For the maintained raw reference, add unresolved input bodies, event receipt
+escrow, and body/identity/output copy workspace to that already dominant
+identity + output liability. The latest 7.625 MiB synthetic mixed-alert run
+reached 6,659 observations at its characterization stop, while the
+maximum-field all-door fixture safely admitted 1,369 events and refused the
+next at charge 9. These are separate workloads: the mixed fixture is not the
+all-door maximum, and neither proves target LittleFS capacity. The M2 runtime
+fixture consumed 1,576,960/7,995,392 allocated host bytes at its 1,136-input
+boundary while separately retaining 1,052,672 B copy workspace and
+278,478 B future completion escrow. `used` excludes the separately reserved
+workspace and protected capacity by design.
+
+| Dimension | Maintained raw reference | Local semantic candidate | Evidence/disposition |
+|---|---|---|---|
+| Unresolved source bodies | Retained through exact source/dependency completion and authorized retirement | May be retired after approved local proof and replay/retirement contract | Candidate proof/version/rollback are not approved or implemented |
+| Input identity | Exact current identity ledger | Still required for exact replay and late duplicate/conflict handling | 285 B measured in the max-field fixture; lifetime/compaction contract remains open |
+| Rule outputs | Exact selected intent frames, no semantic merging | Same unless owners approve explicit incident lifecycle semantics | 227 B frame sensitivity, 81 B completion frame; actual allocations include context and rounding |
+| Completion | Exact backend COMMITTED receipt selected for each decision | Same backend completion for each meaningful output | Existing 552 B source-backed / 501 B timer-only canonical payload evidence and 831 B defensive format ceiling have different scopes from compact storage frames; averages are not a capacity oracle |
+| Fixed/protected storage | Event, intent and recovery reserves; report/checkpoint/publication | Same protected output/recovery requirements plus bounded features | No reserve reduction or borrowing authorized |
+| Transient storage | Body, identity and intent alternate-bank/full-copy workspace | Input/replay and feature/intent selection workspace until selected state is authoritative | M1 boundary correction reserves prospective intent copy; actual target overlap/resource qualification remains |
+| Runtime memory | Bounded processing window plus exact intent index | Same bounded worker window plus feature/episode state | Host ledger index is measured separately from target PSRAM/heap; learner memory is not yet sized |
+| Backend volume | At least N input commits plus I output commits, excluding retries/notifications | I output commits plus actual feature/health batches and replay/provenance operations | For this sensitivity N=6,550, I=19,650; no favorable I/N reduction or API batching is assumed |
+
+The conservative current comparison therefore finds that current exact output
+obligations, not just raw input bodies, bind this extreme supported sensitivity.
+Possible lossless encoding improvements and the incident lifecycle selected
+by owner decision #12800 can change that result, but neither has been
+demonstrated as a qualified capacity reduction here. The exact commercial
+rule mix and maximum joint population still need source-backed bounds, while
+the physical allocator, CPU, PSRAM, stack, flash wear and NVS costs remain
+target qualification. Final storage selection stays open pending the
+versioned implementation and complete-envelope qualification; the existing
+4 MiB deployment contract and production v6/32 writer remain unchanged.
