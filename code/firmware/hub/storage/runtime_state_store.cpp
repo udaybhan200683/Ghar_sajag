@@ -918,7 +918,8 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
     if (decision_authority != nullptr) *decision_authority = {};
     const bool owner_format = (plain[0] & 0x80U) != 0;
     const bool decision_context_format = (plain[0] & 0x40U) != 0;
-    if ((plain[0] & 0x3eU) != 0 || (decision_context_format && !owner_format))
+    const bool compact_key_format = (plain[0] & 0x20U) != 0;
+    if ((plain[0] & 0x1eU) != 0 || (decision_context_format && !owner_format))
         return false;
     const auto m=std::uint16_t(plain[1])|(std::uint16_t(plain[2])<<8);
     const bool has_minute = (plain[0] & 1U) != 0;
@@ -969,7 +970,31 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
     } else if (decision_authority != nullptr) {
         *decision_authority = {};
     }
-    key.assign(plain.begin()+key_offset,plain.end()); return !key.empty() && key.size()<=256;
+    if (!compact_key_format) {
+        key.assign(plain.begin()+key_offset,plain.end());
+        return !key.empty() && key.size()<=256;
+    }
+    // Compact candidate stores exact EventKey components rather than the
+    // longer decimal canonical spelling. Reconstruct through EventKey::str()
+    // so existing HMAC, dedupe and backend contracts still see identical bytes.
+    if (key_offset + 2U > plain.size()) return false;
+    const auto physical_size = plain[key_offset++];
+    if (physical_size > 64U || key_offset + physical_size + 1U > plain.size())
+        return false;
+    std::string physical(plain.begin() + key_offset,
+                         plain.begin() + key_offset + physical_size);
+    key_offset += physical_size;
+    const auto source_size = plain[key_offset++];
+    if (source_size == 0 || source_size > 24U || key_offset + source_size + 16U != plain.size())
+        return false;
+    std::string source(plain.begin() + key_offset,
+                       plain.begin() + key_offset + source_size);
+    key_offset += source_size;
+    const auto session = get(plain, key_offset);
+    const auto sequence = get(plain, key_offset + 8U);
+    if (session == 0 || sequence == 0) return false;
+    key = EventKey{std::move(source), session, sequence, std::move(physical)}.str();
+    return !key.empty() && key.size()<=256;
 }
 bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpoint,
         bool& checkpoint_found, IdentityOwnerEvidence& owner) {
@@ -1179,6 +1204,19 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                                          std::optional<std::uint16_t> minute,
                                          const IdentityOwnerEvidence* owner,
                                          const IdentityDecisionAuthorityContext* decision_authority) {
+    return prepare_identity_impl(event, ordinal, minute, owner, decision_authority, false);
+}
+#ifndef ESP_PLATFORM
+bool RuntimeStateStore::prepare_identity_compact_key_candidate(const DomainEvent& event,
+        std::uint64_t ordinal, std::optional<std::uint16_t> minute,
+        const IdentityOwnerEvidence* owner,
+        const IdentityDecisionAuthorityContext* decision_authority) {
+    return prepare_identity_impl(event, ordinal, minute, owner, decision_authority, true);
+}
+#endif
+bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uint64_t ordinal,
+        std::optional<std::uint16_t> minute, const IdentityOwnerEvidence* owner,
+        const IdentityDecisionAuthorityContext* decision_authority, bool compact_key_candidate) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     const auto& key=event.key;
@@ -1201,6 +1239,9 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
     if(ordinal!=count_+1) return fault();
     const auto canonical=key.str();
     if(canonical.empty() || canonical.size()>256) return false;
+    if (compact_key_candidate && (key.source_id.empty() || key.source_id.size() > 24 ||
+        key.physical_device_id.size() > 64 || key.session_id == 0 || key.sequence == 0))
+        return false;
     if(!reserve_identity_index(identity_index_size_ + 1U)) return false;
     const bool has_decision_authority = decision_authority != nullptr;
     const bool has_owner_format = true; // Preserve the established authenticated owner-row layout.
@@ -1208,6 +1249,7 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                     (has_decision_authority ? 0x40U : 0U) | (minute.has_value() ? 1U : 0U)),
                 std::uint8_t(minute.value_or(0)),
                 std::uint8_t(minute.value_or(0)>>8)},blob,frame;
+    if (compact_key_candidate) plain[0] |= 0x20U;
     Bytes payload;security::Key32 digest_of_event{};
     if(!HubJournal::encode_event_payload(event,payload)||
        !crypto_.hmac_sha256(key_,payload,digest_of_event))return fault();
@@ -1232,7 +1274,10 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
         u64(plain, static_cast<std::uint64_t>(decision_authority->decided_at_utc));
     }
     if (lifecycle_capacity_) {
-        const std::uint64_t row_bytes = 117U + canonical.size() +
+        const std::uint64_t key_bytes = compact_key_candidate
+            ? 2U + key.physical_device_id.size() + key.source_id.size() + 16U
+            : canonical.size();
+        const std::uint64_t row_bytes = 117U + key_bytes +
             (has_decision_authority ? 19U + decision_authority->home_id.size() +
                                      decision_authority->hub_device_id.size() : 0U);
         const bool important = !is_ordinary_motion(event.kind);
@@ -1246,7 +1291,16 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                 LifecycleCapacity::rounded(bytes_) + 4096U,
                 important, 0, row_bytes)) return false;
     }
-    plain.insert(plain.end(),canonical.begin(),canonical.end());
+    if (compact_key_candidate) {
+        plain.push_back(static_cast<std::uint8_t>(key.physical_device_id.size()));
+        plain.insert(plain.end(), key.physical_device_id.begin(), key.physical_device_id.end());
+        plain.push_back(static_cast<std::uint8_t>(key.source_id.size()));
+        plain.insert(plain.end(), key.source_id.begin(), key.source_id.end());
+        u64(plain, key.session_id);
+        u64(plain, key.sequence);
+    } else {
+        plain.insert(plain.end(),canonical.begin(),canonical.end());
+    }
     if(!seal(1,ordinal,plain,blob)) return fault();
     const auto n=blob.size(); frame={std::uint8_t(n),std::uint8_t(n>>8),std::uint8_t(n>>16),std::uint8_t(n>>24)};
     frame.insert(frame.end(),blob.begin(),blob.end());

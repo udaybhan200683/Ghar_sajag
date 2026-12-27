@@ -236,6 +236,14 @@ public:
                           std::optional<std::uint16_t> local_minute,
                           const IdentityOwnerEvidence* owner = nullptr,
                           const IdentityDecisionAuthorityContext* = nullptr);
+#ifndef ESP_PLATFORM
+    // Host-only format candidate. Production admission continues to write the
+    // legacy canonical-key row until the reader/rollback matrix qualifies it.
+    bool prepare_identity_compact_key_candidate(const DomainEvent&, std::uint64_t ordinal,
+                          std::optional<std::uint16_t> local_minute,
+                          const IdentityOwnerEvidence* owner = nullptr,
+                          const IdentityDecisionAuthorityContext* = nullptr);
+#endif
     bool identity_context(const EventKey&, std::uint64_t ordinal,
                           std::optional<std::uint16_t>& local_minute,
                           const DomainEvent* expected_event = nullptr,
@@ -313,6 +321,9 @@ private:
     bool read_checkpoint_object(security::Bytes&, std::uint64_t&, bool&);
     bool publish_checkpoint_object(const security::Bytes&, std::uint64_t);
     bool ensure_intent_stream();
+    bool prepare_identity_impl(const DomainEvent&, std::uint64_t,
+        std::optional<std::uint16_t>, const IdentityOwnerEvidence*,
+        const IdentityDecisionAuthorityContext*, bool compact_key_candidate);
     bool decode_checkpoint_selection(security::Bytes&);
     bool encode_checkpoint_selection(const security::Bytes&,
         const std::optional<IntentStreamReference>&, std::uint64_t, IntentStreamLimits, security::Bytes&);

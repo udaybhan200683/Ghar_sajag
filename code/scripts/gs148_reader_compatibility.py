@@ -9,6 +9,8 @@ import argparse, hashlib, json, os, re, subprocess, tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 REPO=ROOT.parent
+BUILD_DIR=(Path(os.environ['GS_PROJECT_BUILD_ROOT'])/'host'
+           if os.environ.get('GS_PROJECT_BUILD_ROOT') else ROOT/'build')
 BASELINE='371a560f04b99bce8fd86e58739a75184b555b55'
 PHASE2_READER='de8b33c6400377361271bf4c4c215e66c7df4cc3'
 
@@ -45,7 +47,8 @@ def main():
     # Direct invocations must use the current dependency-tracked reader too.
     # The make target also reaches this script, where this check is a no-op
     # when its inputs and host build profile are already current.
-    fixed_build=run(['make','build/gs148_fixed_reader'])
+    fixed_target=BUILD_DIR/'gs148_fixed_reader'
+    fixed_build=run(['make',str(fixed_target)])
     (work/'fixed-build.log').write_text(fixed_build.stdout+fixed_build.stderr)
     if fixed_build.returncode:
         raise RuntimeError(fixed_build.stdout+fixed_build.stderr)
@@ -75,15 +78,17 @@ def main():
     reader_inputs+=['tests/cpp/hub_first_event_reader_validation.cpp',
         'tests/cpp/hub_first_event_recovery_cases.inc','tests/cpp/hub_runtime_checkpoint_validation.cpp',
         'tests/cpp/hub_segmented_outbox_runtime_validation.cpp','Makefile',
-        'scripts/gs148_reader_compatibility.py',
-        'build/gs40_generated/gs/node_health_config.hpp']
+        'scripts/gs148_reader_compatibility.py']
     fixed_source_hashes={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest()
                          for name in reader_inputs}
+    generated_health_header=BUILD_DIR/'gs40_generated/gs/node_health_config.hpp'
+    fixed_source_hashes[str(generated_health_header)]=hashlib.sha256(
+        generated_health_header.read_bytes()).hexdigest()
     flags=['-B/usr/bin','-std=c++17','-O2','-Wall','-Wextra','-Werror','-pedantic',
         '-DGS_PRODUCT_AI=0','-DGS_ENABLE_TRACE=0',
         '-I'+str(source),'-I'+str(source/'firmware/common/shared/include'),
         '-I'+str(source/'firmware/node'),'-I'+str(source/'firmware/hub'),
-        '-I'+str(source/'firmware/common/security'),'-I'+str(ROOT/'build/gs40_generated'),'-I'+str(ROOT)]
+        '-I'+str(source/'firmware/common/security'),'-I'+str(BUILD_DIR/'gs40_generated'),'-I'+str(ROOT)]
     # Historical wiring deliberately reproduces the first-event limitation.
     # A compatible revision must instead exercise its corrected startup path.
     if not args.compatible_reader:
@@ -148,7 +153,7 @@ def main():
         })
     if args.policy_v7_probe:
         cases['policy-v7']=(False,True,1,1)
-    records=[];fixed=ROOT/'build/gs148_fixed_reader'
+    records=[];fixed=fixed_target
     native=run([str(fixed),'fd06-owner','unused','unused'])
     (work/'fd06-native-owner.log').write_text(native.stdout+native.stderr)
     if native.returncode or 'GS117 FD06 NATIVE_OWNER PASS' not in native.stdout:

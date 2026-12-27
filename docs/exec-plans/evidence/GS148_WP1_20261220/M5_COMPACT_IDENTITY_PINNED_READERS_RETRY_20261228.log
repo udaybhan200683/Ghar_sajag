@@ -1,0 +1,11 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+python3 scripts/gs148_reader_compatibility.py
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148-ARCH-049 PASS actual_readers=2 byte_states=14 reboot_per_reader=2 writers=1
+OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY=FAIL_KNOWN_FIRST_EVENT_LIMITATION
+GS148_READER_REPORT=build/gs148_reader_compatibility/reader-iqwsbwue/report.json
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: automatic retention disabled; no cache removed
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

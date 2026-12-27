@@ -1817,6 +1817,104 @@ void all_door_source_output_bound_test() {
              <<gs::hub::storage::RuleIntentLedger::completion_frame_bytes<<'\n';
 }
 
+void maximum_identity_context_size_test() {
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    StateFiles files;
+    RuntimeStateStore state(files, crypto, key);
+    require(state.recover(0), "maximum identity context store recovers empty");
+
+    auto source = event(1);
+    source.key.source_id = std::string(24, 'n');
+    source.key.physical_device_id = std::string(64, 'p');
+    source.key.session_id = UINT64_MAX;
+    source.key.sequence = UINT64_MAX;
+    const auto canonical = source.key.str();
+    require(canonical.size() == 138 && canonical.size() <= 256,
+            "EventKey source limits produce the exact canonical maximum");
+
+    gs::hub::storage::IdentityDecisionAuthorityContext authority;
+    authority.home_id = std::string(64, 'h');
+    authority.hub_device_id = std::string(64, 'b');
+    authority.ownership_epoch = UINT64_MAX;
+    authority.decided_at_utc = std::numeric_limits<gs::EpochSeconds>::max();
+    require(authority.bound(), "maximum identity authority remains valid under source bounds");
+
+    const auto maximum_row_bytes = 117U + canonical.size() + 19U +
+        authority.home_id.size() + authority.hub_device_id.size();
+    require(maximum_row_bytes == 402U,
+            "identity byte model includes full key and Home/Hub authority context");
+    auto compact_source = source;
+    --compact_source.key.sequence;
+    const auto compact_key_bytes = 2U + compact_source.key.physical_device_id.size() +
+        compact_source.key.source_id.size() + 16U;
+    const auto compact_row_bytes = 117U + compact_key_bytes + 19U +
+        authority.home_id.size() + authority.hub_device_id.size();
+    require(compact_row_bytes == 370U &&
+            state.prepare_identity(source, 1, 1439, nullptr, &authority) &&
+            files.files.at("identity.log").size() == maximum_row_bytes &&
+            state.confirm_event_publication(1) &&
+            state.prepare_identity_compact_key_candidate(compact_source, 2, 1438,
+                nullptr, &authority) &&
+            files.files.at("identity.log").size() == maximum_row_bytes + compact_row_bytes &&
+            state.confirm_event_publication(2) &&
+            state.save_checkpoint(Bytes{0x5a}, 2),
+            "legacy and compact identity rows are durably selected in one mixed ledger");
+
+    std::optional<std::uint16_t> minute;
+    gs::hub::storage::IdentityDecisionAuthorityContext selected_authority;
+    require(state.identity_context(source.key, 1, minute, &source, &selected_authority) &&
+            minute == 1439 && selected_authority.home_id == authority.home_id &&
+            selected_authority.hub_device_id == authority.hub_device_id &&
+            selected_authority.ownership_epoch == authority.ownership_epoch &&
+            selected_authority.decided_at_utc == authority.decided_at_utc,
+            "legacy maximum identity row preserves exact key, payload and authority");
+    require(state.identity_context(compact_source.key, 2, minute, &compact_source,
+                &selected_authority) && minute == 1438 &&
+            selected_authority.home_id == authority.home_id &&
+            selected_authority.hub_device_id == authority.hub_device_id &&
+            selected_authority.ownership_epoch == authority.ownership_epoch &&
+            selected_authority.decided_at_utc == authority.decided_at_utc,
+            "compact identity reconstructs the exact canonical key and authority");
+    const auto retain_all = [](void*, const gs::hub::storage::IdentityCompactionRecord&) {
+        return gs::hub::storage::IdentityCompactionDisposition::Retain;
+    };
+    const auto authority_current = [](void*) { return true; };
+    gs::security::Key32 replay_digest{};
+    replay_digest[0] = 0x38;
+    gs::hub::storage::IdentityCompactionPlan compacted;
+    require(state.compact_identity(retain_all, nullptr, Bytes{'R','F',1}, 7, 1, 0,
+                replay_digest, authority_current, nullptr, 4096, compacted) &&
+            compacted.retained_records == 2 && compacted.candidate_record_bytes ==
+                maximum_row_bytes + compact_row_bytes,
+            "identity copy-on-write compaction preserves both row encodings byte-exactly");
+
+    RuntimeStateStore recovered(files, crypto, key);
+    require(recovered.recover(2), "mixed identity rows survive restart");
+    selected_authority = {};
+    require(recovered.identity_context(source.key, 1, minute, &source,
+                &selected_authority) && minute == 1439 &&
+            selected_authority.home_id == authority.home_id &&
+            selected_authority.hub_device_id == authority.hub_device_id &&
+            selected_authority.ownership_epoch == authority.ownership_epoch &&
+            selected_authority.decided_at_utc == authority.decided_at_utc &&
+            recovered.identity_context(compact_source.key, 2, minute, &compact_source,
+                &selected_authority) && minute == 1438 &&
+            selected_authority.home_id == authority.home_id &&
+            selected_authority.hub_device_id == authority.hub_device_id &&
+            selected_authority.ownership_epoch == authority.ownership_epoch &&
+            selected_authority.decided_at_utc == authority.decided_at_utc &&
+            recovered.identity_bytes() == maximum_row_bytes + compact_row_bytes,
+            "restart reconstructs mixed v1/v2 keys and exact authority without substitution");
+    std::cout << "WP1_IDENTITY_MAX_ROW canonical_key_bytes=" << canonical.size()
+              << " home_bytes=" << authority.home_id.size()
+              << " hub_bytes=" << authority.hub_device_id.size()
+              << " legacy_row_bytes=" << maximum_row_bytes
+              << " compact_row_bytes=" << compact_row_bytes
+              << " savings_bytes=" << maximum_row_bytes-compact_row_bytes
+              << " selected_rows=2" << '\n';
+}
+
 void hub_runtime_delayed_temporal_bound_test(
         std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
         bool expanded_storage_profile=false) {
@@ -3225,6 +3323,7 @@ int main(int argc, char** argv) {
         }
         if (selected == "capacity") {
             intent_completion_copy_boundary_test();
+            maximum_identity_context_size_test();
             rule_backlog_capacity_boundary_test();
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
@@ -3238,6 +3337,7 @@ int main(int argc, char** argv) {
             lifecycle_capacity_test();
         }
         if (selected == "temporal") {
+            maximum_identity_context_size_test();
             hub_runtime_delayed_temporal_bound_test();
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
         }
