@@ -241,6 +241,18 @@ def real_build_arguments(command, env):
     return True
 
 
+def automatic_retention_enabled():
+    # Host caches share the same owner-local activation and age policy as all
+    # other generated evidence. A successful Make invocation is project
+    # activity, but it cannot authorize cleanup while retention is disabled.
+    try:
+        from scripts.managed_build_retention import policy
+    except ModuleNotFoundError:
+        from managed_build_retention import policy
+    settings = policy()
+    return bool(settings and settings.get("auto_expire"))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=14)
@@ -279,6 +291,9 @@ def main(argv=None):
                     return rc if rc > 0 else 128 - rc
                 if not real_build_arguments(command, os.environ):
                     print("HOST CACHE: automatic removal skipped for nonstandard make options")
+                    return 0
+                if not automatic_retention_enabled():
+                    print("HOST CACHE: automatic retention disabled; no cache removed")
                     return 0
                 if not claim_housekeeping():
                     print("HOST CACHE: daily housekeeping already completed or no active day")

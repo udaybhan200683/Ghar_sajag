@@ -87,6 +87,7 @@ class CacheRetentionTests(unittest.TestCase):
 
     def test_successful_managed_build_calls_prune(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
+                patch.object(cache, 'automatic_retention_enabled', return_value=True), \
                 patch.object(cache.build_storage_budget, 'inspect', return_value={'state':'NORMAL',
                     'allocated_bytes':0,'budget_bytes':1}), \
                 patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
@@ -94,6 +95,13 @@ class CacheRetentionTests(unittest.TestCase):
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
             prune.assert_called_once()
             self.assertTrue(prune.call_args.kwargs['apply'])
+
+    def test_disabled_automatic_retention_never_prunes_after_make(self):
+        with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
+                patch.object(cache, 'automatic_retention_enabled', return_value=False):
+            (self.root / 'Makefile').write_text('pass:\n\ttrue\n')
+            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
+            prune.assert_not_called()
 
     def test_pin(self):
         old = self.profile(1); self.profile(2, True); self.profile(3, True)
