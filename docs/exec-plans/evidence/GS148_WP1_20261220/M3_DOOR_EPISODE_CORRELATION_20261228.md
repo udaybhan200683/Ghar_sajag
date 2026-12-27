@@ -64,6 +64,16 @@ The test proves two exact rule-decision records share one incident when they
 reference one opening, the close decision resolves that incident, a different
 opening stays independent, and restart preserves the projected state.
 
+The adversarial ordering regression passed separately and with the existing
+receipt/idempotency and door lifecycle cases. It commits both raw door source
+events first, then commits the exact close decision before either opening
+concern. The two late concerns retain their separate IDs and source ownership,
+and both project onto the one already-resolved incident. An identical decision
+retry returns the prior COMMITTED result; changing its payload under the same
+ID is rejected. Restart preserves one resolved incident and all three exact
+decision records. The four-case run passed in 19.000 seconds; complete output
+is `M3_DOOR_OUT_OF_ORDER_REGRESSION_20261228.log`.
+
 ## Limits
 
 - The rule-decision test composition persists the alert projection and exposes
@@ -73,8 +83,9 @@ opening stays independent, and restart preserves the projected state.
 - The candidate does not migrate old per-decision alert rows. Production
   compatibility and a versioned transition are still required before use with
   existing backend state.
-- Resolution-before-late-concern publication is handled by a selected-resolve
-  lookup in the implementation but has not yet had an adversarial-order test.
+- The ordering case uses the explicit GS-178 test composition and authenticated
+  synthetic Hub mTLS requests. It does not prove production backend rollout or
+  caregiver push behavior.
 - This test-composition incident grouping does not combine durable rule
   decisions and does not reduce intent counts, completion receipts, completion
   escrow, or the conservative storage envelope.
@@ -83,8 +94,8 @@ opening stays independent, and restart preserves the projected state.
 
 ## Next executable work
 
-Add adversarial late/out-of-order resolution and independent same-source
-concern coverage, then continue the M4 production-proof/reader/retirement
+Add independent same-source concern coverage, then continue the M4
+production-proof/reader/retirement
 compatibility contract and GS-176 #12864 historical finding/test reconciliation.
 Keep the maintained raw-event reference and exact accepted-decision ledger as
 oracles. Do not activate the semantic writer or freeze a storage layout.

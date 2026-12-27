@@ -717,6 +717,97 @@ class NodeOriginVertical(unittest.TestCase):
                          ["OPEN", "RESOLVED"])
         self.save_report("M3-DOOR-EPISODE-CORRELATION", self.view("incidents"))
 
+    def test_20_late_door_concerns_cannot_reopen_an_already_committed_resolution(self):
+        # Keep this as a backend-ordering regression: both source observations
+        # are durably committed first, then the close decision is delivered
+        # before the two independently identified opening concerns.
+        opened = self.input(3, "door_open", minute=420)
+        self.assertEqual(opened["signals"], [], opened)
+        self.assertEqual(self.sync()["completed"], 1)
+        closed = self.input(3, "door_close", minute=420)
+        self.assertEqual(closed["signals"], [], closed)
+        self.assertEqual(self.sync()["completed"], 1)
+
+        opening_key = opened["event_key"]
+        closing_key = closed["event_key"]
+        prior = "door-left-open:" + opening_key
+        close_body = {
+            "decision_version": 1,
+            "decision_id": prior + ":clear",
+            "kind": "DOOR_CLOSED_AFTER_LONG_OPEN",
+            "tone": "EXPECTED",
+            "reason": "door closed after prolonged opening",
+            "decided_at": self.stack.domain_now,
+            "duration_seconds": 7200,
+            "source_event_key": closing_key,
+            "resolves_prior_id": prior,
+        }
+        path = f"/v1/homes/{HOME}/hub-rule-decisions"
+        status, response = self.stack.hub_request(path, close_body)
+        self.assertEqual(status, 201, response)
+        self.assertEqual(json.loads(response)["status"], "COMMITTED")
+        self.assertEqual(self.stack.durable.db.execute(
+            "SELECT COUNT(*) FROM alerts WHERE home_id=?", (HOME,)).fetchone()[0], 0)
+
+        concern_bodies = [
+            {
+                "decision_version": 1,
+                "decision_id": "door-left-open:" + opening_key,
+                "kind": "DOOR_LEFT_OPEN",
+                "tone": "CONCERN",
+                "reason": "door remained open beyond its configured threshold",
+                "decided_at": self.stack.domain_now,
+                "duration_seconds": 7200,
+                "source_event_key": opening_key,
+                "resolves_prior_id": None,
+            },
+            {
+                "decision_version": 1,
+                "decision_id": "unexpected-door-open:" + opening_key,
+                "kind": "UNEXPECTED_DOOR_OPEN",
+                "tone": "CONCERN",
+                "reason": "door opened during quiet hours",
+                "decided_at": self.stack.domain_now,
+                "duration_seconds": 0,
+                "source_event_key": opening_key,
+                "resolves_prior_id": None,
+            },
+        ]
+        for body in concern_bodies:
+            status, response = self.stack.hub_request(path, body)
+            self.assertEqual(status, 201, response)
+            self.assertEqual(json.loads(response)["status"], "COMMITTED")
+            alerts = self.stack.durable.db.execute(
+                "SELECT alert_id,stable_key,state FROM alerts WHERE home_id=?", (HOME,)
+            ).fetchall()
+            self.assertEqual(len(alerts), 1, alerts)
+            self.assertEqual(alerts[0][2], "RESOLVED", alerts)
+
+        replay_status, replay_response = self.stack.hub_request(path, concern_bodies[0])
+        self.assertEqual(replay_status, 200, replay_response)
+        self.assertTrue(json.loads(replay_response)["duplicate"])
+        conflict = {**concern_bodies[0], "reason": "different exact payload"}
+        self.assertEqual(self.stack.hub_request(path, conflict)[0], 409)
+
+        rows = self.stack.durable.db.execute(
+            "SELECT decision_id,kind,source_event_id,resolves_prior_id "
+            "FROM hub_rule_decisions ORDER BY decision_id").fetchall()
+        self.assertEqual(len(rows), 3, rows)
+        self.assertEqual({row[1] for row in rows}, {
+            "DOOR_CLOSED_AFTER_LONG_OPEN", "DOOR_LEFT_OPEN", "UNEXPECTED_DOOR_OPEN"})
+        source_ids = {row[2] for row in rows}
+        self.assertEqual(len(source_ids), 2, rows)
+        linked = self.view("routines")["decisions"]
+        incident_ids = {row["incident_id"] for row in linked}
+        self.assertEqual(len(incident_ids), 1, linked)
+        self.assertEqual({row["incident_transition"] for row in linked},
+                         {"OPEN", "UPDATE", "RESOLVE"})
+        self.stack.restart_backend()
+        incidents = self.view("incidents")["incidents"]
+        self.assertEqual(len(incidents), 1, incidents)
+        self.assertEqual(incidents[0]["state"], "RESOLVED", incidents)
+        self.save_report("M3-DOOR-RESOLUTION-BEFORE-LATE-CONCERNS", incidents)
+
     def test_17_hub_rule_endpoint_is_disabled_without_explicit_test_composition(self):
         from ghar_sajag.durable_api import open_durable_event_api
         from ghar_sajag.service import GharSajagService
