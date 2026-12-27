@@ -15640,3 +15640,8 @@ refusal/recovery oracle; focused selected-stream tests pass. Evidence:
 WP1 remains incomplete. Continue joint body/identity/receipt/intent/reserve
 qualification and independent software corrections. Target production remains
 v6/32; extended writes stay disabled; WP2 has not started.
+
+
+### GS-148/GS-178 WP1 — 2026-12-27 owner pause after M1 completion correction
+
+Commit `30d27eb7459f75d06f2a04ca710b851fd30e6f2b` was validated, pushed, and directly verified against remote HEAD. Future exact intent-completion frames now reserve their eventual alternate-bank copy and physical append separately; selected exact completion and preservation compaction can proceed after a protected source event uses its admission reserve. Normal stream/all-door/full-capacity and leak-enabled ASan/UBSan capacity pass. Canonical Engineering build/partition pass: 2,378,080-byte image, SHA-256 `056067ae7ba1a8c0faf95ae282fd9af5d763438db08c912726ba6717cef89fd1`. Corrected synthetic 7.625 MiB maximum-field all-door accepted 1,369 new events and completed two exact intents after safe refusal at event 1,370; this is not commercial capacity acceptance. Owner paused before HubRuntime temporal M2 implementation. WP1 remains incomplete, production v6/32 remains authoritative, and WP2 has not started. Next action and constraints: `docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md`.

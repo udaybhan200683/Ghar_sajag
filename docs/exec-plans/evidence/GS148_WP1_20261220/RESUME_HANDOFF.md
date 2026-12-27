@@ -999,3 +999,41 @@ Preserve the raw-reference source-before-decision contract until any semantic
 local-completion replacement is explicitly approved and reader-qualified.
 Production v6/32 remains authoritative; WP1 remains incomplete and WP2 has
 not started.
+
+### 2026-12-27 — owner pause after M1 delivery
+
+Owner requested a pause before M2 implementation. M1 source, tests and evidence
+were committed as `30d27eb7459f75d06f2a04ca710b851fd30e6f2b`, pushed to
+`feature/r1-commercial-baseline`, and direct remote HEAD matched. Jira
+GS-148 #12797 and GS-178 #12796 record the result. At pause, local and direct
+remote HEAD match; 132 pre-existing unrelated or owner-dirty paths remain,
+none staged. No M2 source edit was started and no M1 source remains uncommitted.
+
+Validated M1 evidence is in `COMPLETION_COPY_ESCROW_CORRECTION_20261227.md`:
+normal stream/all-door/full-capacity PASS, full-capacity ASan/UBSan with leak
+detection PASS, and canonical ESP-IDF 6.0.3 Engineering build/partition PASS
+(2,378,080-byte image, SHA-256
+`056067ae7ba1a8c0faf95ae282fd9af5d763438db08c912726ba6717cef89fd1`).
+The corrected 7.625 MiB maximum-field all-door fixture accepts 1,369 new
+events, safely refuses event 1,370, then selects two exact completions,
+compacts and recovers every remaining obligation. Mixed-alert synthetic
+7.625 MiB accepted 6,659; neither figure is target or commercial PASS.
+
+**Next executable action:** begin M2 in the maintained
+`hub_storage_correctness_validation.cpp` fixture. Drive chronological delayed
+DoorOpen observations through actual HubRuntime admission, a fixed trusted
+timer evaluation, six-node coverage and selected intent stream; first prove
+one immediate plus two timer outputs at a bounded population, then evaluate
+the 6,550-input/19,650-output compound sensitivity or record the exact first
+runtime/storage limit. Verify selected EventKey/intent payloads and restart;
+do not infer a smaller obligation bound from timer thresholds. Continue M3
+incident-correlation classification and M4/M5 raw-reference versus proposed
+semantic completion/storage comparison with source-backed measurements.
+
+WP1 is incomplete. The current source-before-decision backend COMMITTED
+dependency, exact receipts, protected reserves, v6/32 production writer and
+reader/rollback prerequisites remain binding. The semantic local-input
+completion proposal requires explicit contract disposition before any writer
+or layout freeze. WP2/GS-147 has not started. Target allocator/resources,
+physical F01, signed F09, six-node integration, battery/endurance and original
+TC-001/Phase2/Phase4 acceptance remain separate operation-specific gates.
