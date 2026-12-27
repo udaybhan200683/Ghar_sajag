@@ -15627,10 +15627,12 @@ pending carry-in, three timer liabilities and three daily-window liabilities.
 At 7.625 MiB synthetic capacity, 3,155 events were accepted before a timer
 intent safely refused at shared charge `important_intent_reserve`; the timer
 stayed unlatched and retryable. The selected stream was 702,783 B, future
-completion 513,702 B and copy workspace 720,896 B, with 2,835,377 B protected
-intent capacity remaining. Exact 6,342-intent and 3,187-identity state
-survived restart. This does not meet either 3,946 standalone HIGH or 6,550
-compound counts and is not target allocator evidence or a layout decision.
+completion 513,702 B, body bytes 515,688 B, identity bytes 566,638 B, future
+event receipt workspace 299,008 B (295,743 B outstanding) and copy workspace
+720,896 B, with 2,835,377 B protected intent capacity remaining. Exact
+6,342-intent and 3,187-identity state survived restart. This does not meet
+either 3,946 standalone HIGH or 6,550 compound counts and is not target
+allocator evidence or a layout decision.
 Normal and leak-enabled ASan/UBSan corrected all-door runs pass the safe
 refusal/recovery oracle; focused selected-stream tests pass. Evidence:
 `docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.

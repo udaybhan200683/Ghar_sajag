@@ -42,10 +42,13 @@ remains unlatched and retryable. At the boundary:
 | Required standalone HIGH headroom | 3,946 events — not met by this strict compound reserve |
 | Compound/high burst count | 6,550 events — not met |
 | Unresolved exact intent ledger | 6,342 |
+| Accepted event body bytes | 515,688 B |
+| Accepted identity ledger bytes | 566,638 B |
+| Current event completion receipt bytes | 0 B |
+| Future event receipt workspace | 299,008 B (295,743 B outstanding) |
 | Selected compact stream | 702,783 B |
 | Future intent completion escrow | 513,702 B |
 | Copy workspace | 720,896 B |
-| Future event receipt workspace | 299,008 B |
 | Other fixed protected/report/allocator/checkpoint/publication reserves | 1,822,720 B |
 | Protected intent capacity remaining | 2,835,377 B |
 | Filesystem used | 1,802,240 B |

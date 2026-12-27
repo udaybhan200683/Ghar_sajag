@@ -827,10 +827,11 @@ liabilities. The test reports rather than conceals the capacity shortfall.
 In a 7.625 MiB synthetic filesystem, timer-intent preflight safely refused
 after 3,155 events at `SharedCapacity`, charge 9 (`important_intent_reserve`);
 the timer remained unlatched and retryable. The selected stream was 702,783
-B, future completion 513,702 B, copy workspace 720,896 B, and 2,835,377 B of
-protected-intent capacity remained. Exact 6,342-intent and 3,187-identity
-ledgers recovered. The synthetic compound target is NOT met; this is not
-target LittleFS evidence. Full details:
+B, future completion 513,702 B, body bytes 515,688 B, identity bytes 566,638
+B, future event receipt workspace 299,008 B (295,743 B outstanding), and copy
+workspace 720,896 B; 2,835,377 B of protected-intent capacity remained.
+Exact 6,342-intent and 3,187-identity ledgers recovered. The synthetic
+compound target is NOT met; this is not target LittleFS evidence. Full details:
 `ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
 
 Corrected `GS148_CASE=all-door` normal and leak-enabled ASan/UBSan runs pass

@@ -1512,6 +1512,10 @@ void all_door_alert_capacity_test() {
              <<" stage="<<refusal_stage
              <<" charge="<<refusal_charge
              <<" fs_total="<<boundary_total<<" fs_used="<<boundary_used
+             <<" body_bytes="<<*budget.body_bytes
+             <<" identity_bytes="<<*budget.identity_bytes
+             <<" receipt_bytes="<<*budget.receipt_bytes
+             <<" future_receipt_bytes="<<*budget.future_receipt_bytes
              <<" intents="<<expected_intents.size()
              <<" selected_bytes="<<(boundary_reference?boundary_reference->bytes:0)
              <<" future_completion="<<*budget.future_intent_completion_bytes
