@@ -817,3 +817,25 @@ Next: qualify joint per-kind source-bound capacity and carry-in against all
 body/identity/receipt/intent/copy liabilities and retry the deferred timer
 after capacity returns. Production remains v6/32; eligible pre-stream rollback
 remains FAIL; WP1 is incomplete and WP2 has not started.
+
+### 2026-12-27 — compound all-door protected-reserve boundary
+
+The all-door fixture now reserves two intents/event for the 6,550
+compound/burst count: 4,051,862 B including exact 81 B completion escrow,
+the 32-intent carry-in, three timer liabilities and three daily-window
+liabilities. The test reports rather than conceals the capacity shortfall.
+In a 7.625 MiB synthetic filesystem, timer-intent preflight safely refused
+after 3,155 events at `SharedCapacity`, charge 9 (`important_intent_reserve`);
+the timer remained unlatched and retryable. The selected stream was 702,783
+B, future completion 513,702 B, copy workspace 720,896 B, and 2,835,377 B of
+protected-intent capacity remained. Exact 6,342-intent and 3,187-identity
+ledgers recovered. The synthetic compound target is NOT met; this is not
+target LittleFS evidence. Full details:
+`ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
+
+Corrected `GS148_CASE=all-door` normal and leak-enabled ASan/UBSan runs pass
+safe refusal, timer retryability and exact recovery. `GS148_CASE=stream` also
+passes legacy migration, multi-rule staging, exact restart, source COMMITTED
+gating and duplicate replay tests. WP1 remains incomplete. Continue with the
+joint event-body/identity/intent/reserve calculation and independent software
+qualification; production remains on v6/32 and WP2 has not started.

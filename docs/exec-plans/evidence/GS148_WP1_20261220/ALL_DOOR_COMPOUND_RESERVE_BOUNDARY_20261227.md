@@ -1,0 +1,100 @@
+# GS-148 WP1 all-door compound reserve boundary — 2026-12-27
+
+## Scope
+
+This is a synthetic host capacity characterization of the current compact
+intent stream, exact completion escrow and shared lifecycle reserve. It is not
+an ESP32-S3 LittleFS result, a household event-rate measurement, a selected
+partition, or commercial retention acceptance. It does not activate the
+extended target writer.
+
+The fixture starts with 32 source-backed legacy pending intents and one
+existing timer-only obligation, then admits six-node DoorOpen events. Each
+accepted event creates one protected immediate concern; after the configured
+door timeout, the open anchor can create one protected DoorLeftOpen intent.
+The event payload and all unresolved intent payloads are compared exactly
+after restart.
+
+## Reserve correction and result
+
+The previous all-door fixture reserved intent capacity for two outputs over
+3,946 events, which proved only the standalone HIGH headroom count. The
+compound/burst target in the same fixture is 6,550 events. The reserve now
+uses the source-derived two-output DoorOpen sensitivity for all 6,550:
+
+```text
+2 * 6,550 * (227-byte compact frame + 81-byte exact completion escrow)
++ 32 * (382-byte legacy carry-in frame + 81-byte completion escrow)
++ 2 * (227 + 81) + (268 + 81) initial timer liabilities
++ 3 * (346 + 81) daily-window liabilities
+= 4,051,862 bytes
+```
+
+With that reserve, the 7.625 MiB synthetic filesystem safely refuses the
+3,156th event during timer-intent admission. The exact preflight reports
+`SharedCapacity` at shared charge 9 (`important_intent_reserve`). The timer
+remains unlatched and retryable. At the boundary:
+
+| Measurement | Result |
+|---|---:|
+| Synthetic filesystem | 7,995,392 B (7.625 MiB) |
+| Accepted DoorOpen events | 3,155 |
+| Required standalone HIGH headroom | 3,946 events — not met by this strict compound reserve |
+| Compound/high burst count | 6,550 events — not met |
+| Unresolved exact intent ledger | 6,342 |
+| Selected compact stream | 702,783 B |
+| Future intent completion escrow | 513,702 B |
+| Copy workspace | 720,896 B |
+| Future event receipt workspace | 299,008 B |
+| Other fixed protected/report/allocator/checkpoint/publication reserves | 1,822,720 B |
+| Protected intent capacity remaining | 2,835,377 B |
+| Filesystem used | 1,802,240 B |
+| Synthetic event interval | 37.6847 h |
+
+At this refusal point the existing filesystem usage plus those outstanding
+reserves/workspaces totals 7,992,241 B, leaving only 3,151 B in the 7,995,392
+B fixture. The next rounded prospective intent admission cannot fit while
+preserving the complete protected reserve. The exact accounting charge is
+`important_intent_reserve`; it is the final shared-lifecycle charge, not an
+authorization, rule-latch or identity quota failure.
+
+The corrected test asserts safe, explicit refusal and retryable timer state;
+it does not assert that the current modeled layout supports the commercial
+envelope. The output flags the unmet counts. The refusal occurs while
+substantial protected-intent reserve remains because all other lifecycle
+charges must remain available too, including the independent important-event
+reserve, reports, allocator allowance, checkpoint/publication workspace,
+copy workspace and future completion escrow. The reserve is not borrowed to
+make the fixture reach its count.
+
+## Validation
+
+- Focused selected-stream regression `GS148_CASE=stream`: PASS. Legacy32
+  migration, multi-rule staging, exact restart, source COMMITTED gate and
+  duplicate source replay behavior passed.
+- Focused `GS148_CASE=capacity`: PASS before this stricter reserve change.
+  It measured the mixed 7.625 MiB fixture at 6,659 events and the older
+  standalone-reserve all-door fixture at 5,610; this does not supersede the
+  stricter corrected all-door result above.
+- Corrected normal all-door run: PASS for safe refusal and exact restart
+  ledger; commercial compound capacity is explicitly NOT MET in this host
+  model.
+- Corrected all-door ASan/UBSan with leak detection: PASS. The exact refusal
+  category and selected-state recovery oracle passed under instrumentation.
+
+The test uses synthetic file allocation and abbreviated fixture identifiers.
+It cannot establish target allocator behavior, source maximum allocation,
+mixed-rule joint maxima, six-node physical behavior, flash endurance, target
+timing, signed rollback availability, or a fresh-install layout. Existing
+4/5 MiB and 7.625 MiB results remain comparisons only. Do not claim 48-hour
+commercial qualification or select a layout from these results.
+
+## Next engineering action
+
+Finish the corrected sanitizer and canonical build check. Then derive the
+full joint intent/event-body/identity/receipt envelope from the supported
+source limits and test the shared-reserve accounting against that envelope.
+If the full conservative workload remains above the maximum practical N16R8
+outbox layout, preserve the exact binding dimensions and carry that as a
+product/hardware capacity decision while continuing independent WP1 software
+correctness work. The production v6/32 writer remains authoritative.

@@ -15618,3 +15618,23 @@ before a later timer-only obligation was safely deferred unlatched. This is
 not the joint rule maximum, compound qualification, target allocator evidence
 or a layout decision. Evidence:
 `docs/exec-plans/evidence/GS148_WP1_20261220/HIGH_HEADROOM_ALL_DOOR_CAPACITY_20261227.md`.
+
+### 2026-12-27 — compound all-door protected-reserve boundary
+
+The all-door fixture was corrected to reserve two intents/event for the 6,550
+compound/burst count: 4,051,862 B including 81 B completion escrow, 32
+pending carry-in, three timer liabilities and three daily-window liabilities.
+At 7.625 MiB synthetic capacity, 3,155 events were accepted before a timer
+intent safely refused at shared charge `important_intent_reserve`; the timer
+stayed unlatched and retryable. The selected stream was 702,783 B, future
+completion 513,702 B and copy workspace 720,896 B, with 2,835,377 B protected
+intent capacity remaining. Exact 6,342-intent and 3,187-identity state
+survived restart. This does not meet either 3,946 standalone HIGH or 6,550
+compound counts and is not target allocator evidence or a layout decision.
+Normal and leak-enabled ASan/UBSan corrected all-door runs pass the safe
+refusal/recovery oracle; focused selected-stream tests pass. Evidence:
+`docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
+
+WP1 remains incomplete. Continue joint body/identity/receipt/intent/reserve
+qualification and independent software corrections. Target production remains
+v6/32; extended writes stay disabled; WP2 has not started.

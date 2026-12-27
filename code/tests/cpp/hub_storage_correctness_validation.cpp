@@ -1161,7 +1161,7 @@ void all_door_alert_capacity_test() {
     constexpr std::uint64_t exact_completion_bytes=
         gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
     constexpr std::uint64_t protected_intent_envelope_bytes=
-        2U*high_headroom_events*(227U+exact_completion_bytes)+
+        2U*compound_burst_events*(227U+exact_completion_bytes)+
         32U*(382U+exact_completion_bytes)+
         2U*(227U+exact_completion_bytes)+(268U+exact_completion_bytes)+
         3U*(346U+exact_completion_bytes);
@@ -1455,6 +1455,42 @@ void all_door_alert_capacity_test() {
         const auto timer=runtime.activity_timers(now,0,true,&authority);
         if(timer.empty()) {
             refusal="timer";
+            auto timer_candidate=runtime.activity_state();
+            const auto timer_signals=gs::RulesCore::evaluate_activity_timers(
+                timer_candidate,rules,now,0,
+                {gs::HomeMode::Home,gs::CoverageState::Covered,true});
+            std::vector<HubRuleDecisionIntent> timer_intents;
+            for(const auto& signal:timer_signals) {
+                HubRuleDecisionIntent intent;
+                intent.decision=signal;
+                intent.decided_at=now;
+                constexpr char prefix[]="door-left-open:";
+                if(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
+                    intent.source_event_key=signal.stable_key.substr(sizeof(prefix)-1);
+                intent.origin_home_id=authority.home_id;
+                intent.origin_hub_device_id=authority.hub_device_id;
+                intent.origin_ownership_epoch=authority.ownership_epoch;
+                timer_intents.push_back(std::move(intent));
+            }
+            std::uint64_t timer_workspace=0,timer_protected_consumed=0;
+            std::uint8_t timer_failed_charge=UINT8_MAX;
+            gs::hub::storage::IntentAdmissionFailure timer_failure=
+                gs::hub::storage::IntentAdmissionFailure::None;
+            const bool timer_budget=state.rule_intent_admission_workspace(
+                timer_intents,timer_workspace,timer_protected_consumed,
+                &timer_failed_charge,&timer_failure);
+            std::cout<<"WP1_ALL_DOOR_TIMER_REFUSAL signals="<<timer_signals.size()
+                     <<" intent_budget="<<timer_budget
+                     <<" failure="<<static_cast<unsigned>(timer_failure)
+                     <<" charge="<<static_cast<unsigned>(timer_failed_charge)
+                     <<" workspace="<<timer_workspace
+                     <<" protected_remaining="<<*budget.protected_intent_remaining_bytes
+                     <<" selected="<<state.selected_intent_reference()->bytes
+                     <<" completion="<<*budget.future_intent_completion_bytes<<'\n';
+            require(!timer_budget &&
+                    timer_failure==gs::hub::storage::IntentAdmissionFailure::SharedCapacity &&
+                    timer_failed_charge==9,
+                    "all-door timer reports shared-capacity refusal at the protected-intent reserve");
             require(!runtime.activity_state().door_left_open_alerted,
                     "timer-capacity refusal preserves the unlatched timer obligation");
             const auto retry=runtime.activity_timers(now,0,true,&authority);
@@ -1466,8 +1502,26 @@ void all_door_alert_capacity_test() {
                 "each eligible open anchor emits one exact timed concern");
         add_intents(timer,now,{});
     }
-    require(accepted>=high_headroom_events,
-            "7.625 MiB synthetic candidate admits the 3,946-event all-door HIGH headroom population");
+    std::uint64_t boundary_total=0,boundary_used=0;
+    require(disk.state_capacity(boundary_total,boundary_used),
+            "all-door boundary filesystem counters remain readable");
+    const auto boundary_reference=state.selected_intent_reference();
+    std::cout<<"WP1_ALL_DOOR_BOUNDARY accepted="<<accepted
+             <<" target="<<compound_burst_events
+             <<" refusal="<<refusal
+             <<" stage="<<refusal_stage
+             <<" charge="<<refusal_charge
+             <<" fs_total="<<boundary_total<<" fs_used="<<boundary_used
+             <<" intents="<<expected_intents.size()
+             <<" selected_bytes="<<(boundary_reference?boundary_reference->bytes:0)
+             <<" future_completion="<<*budget.future_intent_completion_bytes
+             <<" copy_workspace="<<budget.copy_bytes()
+             <<" receipt_workspace="<<budget.receipt_workspace()
+             <<" fixed_reserves="<<(budget.report_bytes+budget.allocator_bytes+
+                budget.checkpoint_bytes+budget.publication_bytes+budget.protected_bytes)
+             <<" protected_remaining="<<*budget.protected_intent_remaining_bytes<<'\n';
+    require(accepted>32 && refusal=="timer",
+            "all-door pressure reaches truthful retryable protected-reserve exhaustion after legacy carry-in");
     if(accepted==event_limit && refusal=="event") refusal="characterization_limit";
     const auto expected_count=32U+1U+2U*accepted-(refusal=="timer"?1U:0U);
     require(expected_intents.size()==expected_count,
