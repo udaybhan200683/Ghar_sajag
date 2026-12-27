@@ -15670,3 +15670,25 @@ target resources and physical gates remain open. GS-147 WP2 has not started.
 Next executable work is the bounded authenticated Home/Hub/epoch context-reuse
 candidate, including authority changes and identity compaction/recovery
 measurements, before any persistent identity format or layout selection.
+
+### 2026-12-28 — WP1 M5 authority-context candidate measurement
+
+Current identity rows continue to store authenticated authority per row. New
+host coverage selects two rows at one Home/Hub/epoch, then a row after an
+authority change; a conflicting attempt to rebind the first EventKey fails,
+and compaction/restart preserve all three exact authorities. The measured
+candidate model accounts for an AES-GCM context frame, a 4-byte row reference,
+per-row decision time, and a 36-byte selected-root link. It uses full-value
+fallback for single-use contexts. Candidate savings are 50 B for the tested
+repeated pair and 884,030 B for the 6,550-row same-max-context sensitivity.
+Together with compact EventKey encoding, the 6,582-row short-context identity
+projection is 1,546,873 B, only 25,991 B below the current quota before index,
+rounding and copy-on-write overhead. This is a size model, not a format or
+capacity qualification. Temporal normal and leak-enabled ASan/UBSan pass;
+no firmware source or writer changed. Details:
+`docs/exec-plans/evidence/GS148_WP1_20261220/M5_AUTHORITY_CONTEXT_REUSE_CANDIDATE_20261228.md`.
+
+Next: compare raw-reference and semantic-local completion using this identity
+projection plus measured body, intent, future-completion and workspace costs.
+Production source-COMMITTED, v6/32 and current identity format remain
+authoritative; WP1 remains incomplete and WP2 has not started.

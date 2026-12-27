@@ -1273,3 +1273,39 @@ remains host-only; no server-verifiable versioned completion contract,
 production local input retirement, or eligible old-reader rollback is
 qualified. WP1 remains incomplete; the full 48-hour alert-producing storage
 layout and target resource envelope remain open. WP2 has not started.
+
+### 2026-12-28 — M5 authority-context reuse candidate
+
+The existing identity writer and selected format remain unchanged. The host
+identity regression now covers two rows under one maximum-length Home/Hub
+authority, a third row after Home/Hub/epoch change, conflicting EventKey
+authority rebinding, copy-on-write compaction and exact restart reconstruction.
+The candidate size model counts a 4-byte frame length, the existing 41-byte
+AES-GCM envelope, context fields, per-row 4-byte reference + 8-byte decision
+time and a modeled 36-byte selected-root link. Single-use contexts retain the
+existing full-value row.
+
+Measured candidate sensitivities: 50 B saved for the tested repeated max-field
+context pair plus one changed single-use fallback; 884,030 B for 6,550 rows
+sharing one max-length context. Combining the compact EventKey candidate and
+context reuse in the 6,582-row short-Home/Hub fixture projects 1,546,873 B
+for identity rows, only 25,991 B below the current identity quota before
+unmodeled index RAM, rounding, staging and compaction overlap. This is not a
+writer, allocated-byte result or complete-layout PASS. Intent and completion
+bytes remain 4,336,613 B and 1,594,242 B in the M2 full-population host case;
+raw-reference bodies add 2,632,800 B and copy workspace is 5,947,392 B.
+
+Temporal normal and leak-enabled ASan/UBSan pass after the authority-change
+test. This increment is test/evidence-only; no Engineering rebuild was needed.
+Full evidence: `M5_AUTHORITY_CONTEXT_REUSE_CANDIDATE_20261228.md`.
+
+#### Next executable action
+
+Continue M5 with a complete side-by-side raw-reference/local-completion
+envelope using the measured source-attainable full temporal population and
+candidate identity bytes, preserving all intent, completion, protected
+reserve and simultaneous workspace costs. Keep the local-completion path
+host-only until a server-verifiable proof, exact replay/retirement lifetime,
+reader and eligible rollback contract is implemented and qualified. Preserve
+the current production source-COMMITTED path and do not select a partition
+from the identity-only model. WP1 remains incomplete; WP2 has not started.

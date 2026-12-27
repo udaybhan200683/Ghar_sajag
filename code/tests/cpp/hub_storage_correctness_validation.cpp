@@ -1836,7 +1836,7 @@ void maximum_identity_context_size_test() {
     gs::hub::storage::IdentityDecisionAuthorityContext authority;
     authority.home_id = std::string(64, 'h');
     authority.hub_device_id = std::string(64, 'b');
-    authority.ownership_epoch = UINT64_MAX;
+    authority.ownership_epoch = 1;
     authority.decided_at_utc = std::numeric_limits<gs::EpochSeconds>::max();
     require(authority.bound(), "maximum identity authority remains valid under source bounds");
 
@@ -1857,9 +1857,26 @@ void maximum_identity_context_size_test() {
             state.prepare_identity_compact_key_candidate(compact_source, 2, 1438,
                 nullptr, &authority) &&
             files.files.at("identity.log").size() == maximum_row_bytes + compact_row_bytes &&
-            state.confirm_event_publication(2) &&
-            state.save_checkpoint(Bytes{0x5a}, 2),
+            state.confirm_event_publication(2),
             "legacy and compact identity rows are durably selected in one mixed ledger");
+
+    auto changed_context_source = compact_source;
+    changed_context_source.key.sequence -= 1U;
+    auto changed_authority = authority;
+    changed_authority.home_id = "Home-B";
+    changed_authority.hub_device_id = "Hub-B";
+    changed_authority.ownership_epoch = 2;
+    --changed_authority.decided_at_utc;
+    const auto changed_row_bytes = 117U + changed_context_source.key.str().size() +
+        19U + changed_authority.home_id.size() + changed_authority.hub_device_id.size();
+    require(changed_row_bytes == 285U &&
+            state.prepare_identity(changed_context_source, 3, 1437, nullptr,
+                &changed_authority) &&
+            files.files.at("identity.log").size() == maximum_row_bytes +
+                compact_row_bytes + changed_row_bytes &&
+            state.confirm_event_publication(3) &&
+            state.save_checkpoint(Bytes{0x5a}, 3),
+            "identity authority transition selects a distinct later row without rewriting prior context");
 
     std::optional<std::uint16_t> minute;
     gs::hub::storage::IdentityDecisionAuthorityContext selected_authority;
@@ -1876,6 +1893,15 @@ void maximum_identity_context_size_test() {
             selected_authority.ownership_epoch == authority.ownership_epoch &&
             selected_authority.decided_at_utc == authority.decided_at_utc,
             "compact identity reconstructs the exact canonical key and authority");
+    require(state.identity_context(changed_context_source.key, 3, minute,
+                &changed_context_source, &selected_authority) && minute == 1437 &&
+            selected_authority.home_id == changed_authority.home_id &&
+            selected_authority.hub_device_id == changed_authority.hub_device_id &&
+            selected_authority.ownership_epoch == changed_authority.ownership_epoch &&
+            selected_authority.decided_at_utc == changed_authority.decided_at_utc,
+            "post-transition authority remains independent from earlier identity context");
+    require(!state.prepare_identity(source, 1, 1439, nullptr, &changed_authority),
+            "same EventKey cannot be rebound to a different Home/Hub/epoch context");
     const auto retain_all = [](void*, const gs::hub::storage::IdentityCompactionRecord&) {
         return gs::hub::storage::IdentityCompactionDisposition::Retain;
     };
@@ -1885,12 +1911,12 @@ void maximum_identity_context_size_test() {
     gs::hub::storage::IdentityCompactionPlan compacted;
     require(state.compact_identity(retain_all, nullptr, Bytes{'R','F',1}, 7, 1, 0,
                 replay_digest, authority_current, nullptr, 4096, compacted) &&
-            compacted.retained_records == 2 && compacted.candidate_record_bytes ==
-                maximum_row_bytes + compact_row_bytes,
-            "identity copy-on-write compaction preserves both row encodings byte-exactly");
+            compacted.retained_records == 3 && compacted.candidate_record_bytes ==
+                maximum_row_bytes + compact_row_bytes + changed_row_bytes,
+            "identity copy-on-write compaction preserves mixed keys and authority epochs byte-exactly");
 
     RuntimeStateStore recovered(files, crypto, key);
-    require(recovered.recover(2), "mixed identity rows survive restart");
+    require(recovered.recover(3), "mixed identity rows survive restart");
     selected_authority = {};
     require(recovered.identity_context(source.key, 1, minute, &source,
                 &selected_authority) && minute == 1439 &&
@@ -1904,15 +1930,58 @@ void maximum_identity_context_size_test() {
             selected_authority.hub_device_id == authority.hub_device_id &&
             selected_authority.ownership_epoch == authority.ownership_epoch &&
             selected_authority.decided_at_utc == authority.decided_at_utc &&
-            recovered.identity_bytes() == maximum_row_bytes + compact_row_bytes,
-            "restart reconstructs mixed v1/v2 keys and exact authority without substitution");
+            recovered.identity_context(changed_context_source.key, 3, minute,
+                &changed_context_source, &selected_authority) && minute == 1437 &&
+            selected_authority.home_id == changed_authority.home_id &&
+            selected_authority.hub_device_id == changed_authority.hub_device_id &&
+            selected_authority.ownership_epoch == changed_authority.ownership_epoch &&
+            selected_authority.decided_at_utc == changed_authority.decided_at_utc &&
+            recovered.identity_bytes() == maximum_row_bytes + compact_row_bytes + changed_row_bytes,
+            "restart reconstructs mixed keys and both authority epochs without substitution");
+
+    // Candidate only: context is Home/Hub/epoch; decided_at_utc stays in each
+    // row. A separate authenticated context frame would be 4 B length prefix,
+    // the existing 41 B GCM envelope, and 11 B of context framing plus strings.
+    // The candidate root link is conservatively modeled as 4 B ordinal plus
+    // the exact 32 B frame digest. Single-use contexts retain the full value.
+    const auto full_context_bytes = 19U + authority.home_id.size() +
+        authority.hub_device_id.size();
+    const auto context_frame_bytes = 56U + authority.home_id.size() +
+        authority.hub_device_id.size();
+    constexpr std::uint64_t context_reference_and_time_bytes = 4U + 8U;
+    constexpr std::uint64_t candidate_root_link_bytes = 4U + 32U;
+    const auto repeated_context_current = 2U * full_context_bytes;
+    const auto repeated_context_candidate = context_frame_bytes +
+        2U * context_reference_and_time_bytes + candidate_root_link_bytes;
+    const auto mixed_context_current = repeated_context_current +
+        19U + changed_authority.home_id.size() + changed_authority.hub_device_id.size();
+    const auto mixed_context_candidate = repeated_context_candidate +
+        19U + changed_authority.home_id.size() + changed_authority.hub_device_id.size();
+    require(repeated_context_current == 294U && context_frame_bytes == 184U &&
+            repeated_context_candidate == 244U && mixed_context_current == 324U &&
+            mixed_context_candidate == 274U && mixed_context_current - mixed_context_candidate == 50U,
+            "authenticated context reuse candidate counts frame and root costs while retaining single-use fallback");
+
+    const std::uint64_t repeated_max_context_rows = 6550U;
+    const auto repeated_max_context_current = repeated_max_context_rows * full_context_bytes;
+    const auto repeated_max_context_candidate = repeated_max_context_rows *
+        context_reference_and_time_bytes + context_frame_bytes + candidate_root_link_bytes;
+    require(repeated_max_context_current == 962850U &&
+            repeated_max_context_candidate == 78820U &&
+            repeated_max_context_current - repeated_max_context_candidate == 884030U,
+            "maximum-field repeated-context sensitivity includes exact GCM frame and root-link cost");
     std::cout << "WP1_IDENTITY_MAX_ROW canonical_key_bytes=" << canonical.size()
               << " home_bytes=" << authority.home_id.size()
               << " hub_bytes=" << authority.hub_device_id.size()
               << " legacy_row_bytes=" << maximum_row_bytes
               << " compact_row_bytes=" << compact_row_bytes
               << " savings_bytes=" << maximum_row_bytes-compact_row_bytes
-              << " selected_rows=2" << '\n';
+              << " changed_authority_row_bytes=" << changed_row_bytes
+              << " selected_rows=3"
+              << " context_reuse_pair_saved_bytes=" <<
+                  repeated_context_current-repeated_context_candidate
+              << " maximum_6550_same_context_savings_bytes=" <<
+                  repeated_max_context_current-repeated_max_context_candidate << '\n';
 }
 
 void hub_runtime_delayed_temporal_bound_test(

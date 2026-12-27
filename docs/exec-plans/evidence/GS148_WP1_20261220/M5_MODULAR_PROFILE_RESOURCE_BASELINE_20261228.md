@@ -189,3 +189,55 @@ stops at 5,486 inputs and 16,458 outputs at the identity limit. The expanded
 run verifies temporal source-output attainability, not product capacity,
 LittleFS behavior or a layout. Full evidence:
 `M2_FULL_TEMPORAL_POPULATION_20261228.md`.
+
+### 2026-12-28 authenticated authority-context reuse candidate
+
+The maintained identity writer still stores and authenticates Home, Hub,
+ownership epoch and decision time in each row. A host regression now covers
+two rows sharing a maximum-length authority followed by a distinct Home/Hub/
+epoch row; it rejects rebinding the first EventKey, then copy-on-write
+compacts and recovers all three exact contexts and timestamps.
+
+A candidate context frame costs `56 + HomeBytes + HubBytes` (length prefix,
+existing 41-byte AES-GCM envelope and context framing), each row keeps its
+8-byte decision time and uses a 4-byte context ordinal, and the size model
+charges a 36-byte selected-root link. With exact single-use full-value
+fallback, the test model saves 50 B for the two repeated 64+64-byte contexts
+plus one changed single-use short context. A 6,550-row same-max-context
+sensitivity saves 884,030 B before index RAM, block rounding and compaction
+overlap. Combined with the independent compact EventKey candidate, the
+short-Home/Hub 6,582-row identity component projects to 1,546,873 B against
+the current 1,572,864 B quota, assuming one stable authority context.
+
+This is an identity-only encoding sensitivity, not a persistent implementation
+or capacity PASS. It does not remove event-body, exact intent, completion
+escrow, checkpoint/report, important-reserve or full-copy workspace costs.
+Any writer needs a new authenticated reader/root format and eligible rollback
+qualification; current production writer and quota remain unchanged. Detailed
+formula, fallback and acceptance limits:
+`M5_AUTHORITY_CONTEXT_REUSE_CANDIDATE_20261228.md`.
+
+For the M2 full temporal host population, the raw reference selected
+8,867,840 B of filesystem objects/metadata, with 1,594,242 B future intent
+completion and 5,947,392 B copy workspace separately charged by the lifecycle
+budget (16,409,474 B when these measured components are summed). Applying the
+identity-only projection reduces that sum by 328,997 B, but leaves bodies,
+selected intents, exact completion and workspace intact. A local-completion
+candidate could remove body bytes only after its production proof/retirement
+contract is qualified; even subtracting the measured 2,632,800 B body
+population leaves 13,447,677 B in this simple current-frame sensitivity.
+These sums use the measured host fixture and its representative intent frames,
+not source-maximum intent sizes, LittleFS allocation or a release layout.
+Future completion must still be budgeted against exact source-derived sizes;
+the established 552 B source-backed and 501 B timer-only canonical costs are
+not replaced by the observed 227 B representative frame. The M2 full
+population selected only source-backed outputs and no timer-only outputs.
+
+The current 7.625 MiB fixture binds much earlier at protected important-intent
+capacity (1,136 inputs); the 64 MiB fixture with the production identity quota
+binds at 5,486 inputs/1,572,630 B identities. Raising the identity quota only
+for host diagnosis reaches 6,550 inputs/19,650 outputs at 64 MiB. Thus the
+actual first binding resource depends on the profile: important-intent reserve
+in the candidate 7.625 MiB fixture, identity quota in the 64 MiB production
+quota fixture, and no refusal before the requested end in the host-only
+64 MiB/2 MiB diagnostic. No one count qualifies a commercial layout.

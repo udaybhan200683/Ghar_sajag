@@ -314,3 +314,36 @@ ESP-IDF 6.0.3 Engineering build passed with the unchanged dual 4 MiB OTA /
 script reports build-only/no hardware access. Sanitizer timings are not target
 timing evidence. The candidate does not close WP1; GS-147 WP2 remains
 unstarted.
+
+## 2026-12-28 authenticated authority-context reuse candidate
+
+The exact raw-reference and local-completion comparison now includes an
+identity-only context-sharing sensitivity. Existing rows carry Home, Hub,
+ownership epoch and decision time independently. A test confirms that the
+maintained format preserves two repeated authority rows and a later changed
+Home/Hub/epoch across copy-on-write compaction and recovery; it rejects an
+attempt to rebind an existing EventKey to the changed authority.
+
+A candidate authenticated shared frame stores only immutable Home/Hub/epoch;
+decision time stays per identity row. With a 4-byte context ordinal, existing
+41-byte AES-GCM envelope, 4-byte frame length and modeled 36-byte root link,
+the 6,582-row short-Home/Hub sensitivity (6,550 inputs +32 source-backed
+carry-in) projects to 1,546,873 identity bytes when combined with the
+independent 32-byte compact EventKey saving and one stable shared context.
+This is only 25,991 B below the existing identity quota before RAM index,
+block rounding, selection metadata, staging and copy-on-write overlap. It
+does not reduce bodies, selected intents, completion escrow, protected
+reserves or recovery workspace.
+
+In the M2 complete-population fixture, the current measured intent and future
+completion bytes remain 4,336,613 B and 1,594,242 B. The raw-reference path
+also retains 2,632,800 B input bodies. The semantic local-completion candidate
+may retire bodies only after a remotely verifiable selected proof, exact replay
+contract, compatible reader/eligible rollback and an explicitly selected
+backend completion contract; none is activated by this storage model. No
+output-reduction ratio is assumed. See
+`M5_AUTHORITY_CONTEXT_REUSE_CANDIDATE_20261228.md` for formulas and limits.
+
+The persistent context frame/root is not implemented. Existing format, exact
+source COMMITTED dependency, production v6/32 writer and current identity
+quota remain authoritative. Final storage layout stays open.
