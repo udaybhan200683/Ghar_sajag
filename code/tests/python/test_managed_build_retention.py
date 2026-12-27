@@ -46,16 +46,18 @@ class ManagedRetentionTests(unittest.TestCase):
     def sweep(self, **kwargs):
         return retention.sweep(self.parent, list(self.parent.iterdir()), 's3', self.settings, **kwargs)
 
-    def test_latest_two_and_compact_older_without_rewriting_image(self):
+    def test_latest_two_compact_packages_preserve_verified_outputs(self):
         old = self.run_tree(1); middle = self.run_tree(2); newest = self.run_tree(3)
         app = old / 'build/gs_r1_s3_hub.bin'
         image_digest = retention.digest(app)
-        self.assertEqual(self.sweep(), [('compact', str(old))])
+        expected = [('compact', str(path)) for path in (newest, middle, old)]
+        self.assertEqual(self.sweep(), expected)
         self.assertTrue((old / 'build/esp-idf/main/libmain.a').exists())
-        self.assertEqual(self.sweep(apply=True), [('compact', str(old))])
-        self.assertFalse((old / 'build/esp-idf/main/libmain.a').exists())
-        self.assertTrue((middle / 'build/esp-idf/main/libmain.a').exists())
-        self.assertTrue((newest / 'build/esp-idf/main/libmain.a').exists())
+        self.assertEqual(self.sweep(apply=True), expected)
+        for run in (old, middle, newest):
+            self.assertFalse((run / 'build/esp-idf/main/libmain.a').exists())
+            self.assertTrue((run / 'build/gs_r1_s3_hub.bin').is_file())
+            self.assertTrue(retention.checked(run, 's3')[0]['compact'])
         self.assertEqual(retention.digest(app), image_digest)
         for name in ('build/gs_r1_s3_hub.elf','build/gs_r1_s3_hub.map','build/bootloader/bootloader.bin',
                      'build/partition_table/partition-table.bin','build/ota_data_initial.bin',
@@ -70,17 +72,21 @@ class ManagedRetentionTests(unittest.TestCase):
         changed = self.run_tree(2); (changed / 'idf-build.log').write_bytes(b'changed')
         pin = self.run_tree(3); self.settings['pins'] = [str(pin / 'build/gs_r1_s3_hub.bin')]
         hashpin = self.run_tree(4); self.settings['pin_sha256'] = retention.checked(hashpin,'s3')[0]['image_hashes']
-        self.run_tree(5); self.run_tree(6)
-        self.assertEqual(self.sweep(apply=True, allow_expiry=True, now_ns=self.now), [])
+        newest = self.run_tree(5); latest = self.run_tree(6)
+        self.assertEqual(self.sweep(apply=True, allow_expiry=True, now_ns=self.now),
+                         [('compact', str(latest)), ('compact', str(newest))])
         for p in (failed,changed,pin,hashpin):
             self.assertTrue((p / 'build/esp-idf/main/libmain.a').exists())
 
     def test_per_configuration_retention(self):
         old = self.run_tree(1,'A'); self.run_tree(2,'A'); self.run_tree(3,'A')
         b1 = self.run_tree(4,'B'); b2 = self.run_tree(5,'B')
-        self.assertEqual(self.sweep(apply=True,by_configuration=True), [('compact',str(old))])
-        self.assertTrue((b1 / 'build/esp-idf/main/libmain.a').exists())
-        self.assertTrue((b2 / 'build/esp-idf/main/libmain.a').exists())
+        expected = [('compact',str(path)) for path in (
+                    self.parent/'20261221T120003Z-3-ABC123',
+                    self.parent/'20261221T120002Z-2-ABC123', old, b2, b1)]
+        self.assertCountEqual(self.sweep(apply=True,by_configuration=True), expected)
+        self.assertTrue(retention.checked(b1, 's3')[0]['compact'])
+        self.assertTrue(retention.checked(b2, 's3')[0]['compact'])
 
     def test_expiry_15_active_days_and_newest_two(self):
         old = self.run_tree(1); middle = self.run_tree(2); newest = self.run_tree(3)
@@ -93,7 +99,10 @@ class ManagedRetentionTests(unittest.TestCase):
     def test_recent_activity_prevents_expiry(self):
         old = self.run_tree(1); self.run_tree(2); self.run_tree(3)
         # Real files are newly created, so the actual current clock is too early.
-        self.assertEqual(self.sweep(allow_expiry=True,now_ns=time.time_ns(),apply=True), [('compact',str(old))])
+        self.assertEqual(self.sweep(allow_expiry=True,now_ns=time.time_ns(),apply=True),
+                         [('compact',str(self.parent/'20261221T120003Z-3-ABC123')),
+                          ('compact',str(self.parent/'20261221T120002Z-2-ABC123')),
+                          ('compact',str(old))])
         self.assertTrue(old.exists())
         self.assertFalse(retention.old_enough(old,*retention.checked(old,'s3'),time.time_ns()))
 
@@ -108,8 +117,27 @@ class ManagedRetentionTests(unittest.TestCase):
     def test_expiry_disabled_still_compacts(self):
         old = self.run_tree(1); self.run_tree(2); self.run_tree(3)
         self.settings['auto_expire'] = False
-        self.assertEqual(self.sweep(allow_expiry=True,now_ns=self.now,apply=True), [('compact',str(old))])
+        self.assertEqual(self.sweep(allow_expiry=True,now_ns=self.now,apply=True),
+                         [('compact',str(self.parent/'20261221T120003Z-3-ABC123')),
+                          ('compact',str(self.parent/'20261221T120002Z-2-ABC123')),
+                          ('compact',str(old))])
         self.assertTrue(old.exists())
+
+    def test_missing_activation_policy_preserves_direct_engineering_intermediates(self):
+        base = self.root / 'managed'; engineering = base / 'engineering'; engineering.mkdir(parents=True)
+        run = self.run_tree(1, sealed=False, parent=engineering)
+        app = run / 'build/gs_r1_s3_hub.bin'
+        with patch.object(retention, 'S3_BASE', base), patch.object(retention, 'policy', return_value=None):
+            self.assertEqual(retention.successful_s3(run, retention.digest(app), ['portal']), [])
+        self.assertTrue((run / 'build/esp-idf/main/libmain.a').exists())
+        self.assertFalse((run / retention.MARKER).exists())
+
+    def test_missing_activation_policy_preserves_portal_packages(self):
+        base = self.root / 'managed'; state = self.root / 'firmware-builds'
+        (base / 'portal-jobs').mkdir(parents=True); state.mkdir()
+        with patch.object(retention, 'S3_BASE', base), patch.object(retention, 'PORTAL_STATE', state), \
+             patch.object(retention, 'policy', return_value=None):
+            self.assertEqual(retention.portal_completed(base, state), [])
 
     def test_policy_missing_and_invalid(self):
         path = self.root / 'policy.json'

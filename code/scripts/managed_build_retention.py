@@ -22,12 +22,15 @@ import sys
 import time
 try:
     from scripts.project_activity import inactivity, register, claim_housekeeping, ZONE
+    from scripts import build_storage_budget
 except ModuleNotFoundError:
     from project_activity import inactivity, register, claim_housekeeping, ZONE
+    import build_storage_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = Path.home() / '.config/ghar-sajag/build-retention.json'
-S3_BASE = Path.home() / 'projects/.ghar_sajag_s3_outbox_lifecycle_build'
+S3_BASE = Path(os.environ.get('GS_PROJECT_BUILD_ROOT',
+    str(Path.home() / 'projects/.ghar_sajag_s3_outbox_lifecycle_build')))
 PORTAL_STATE = Path.home() / '.local/state/ghar-sajag/gs117-tc001/firmware-builds'
 MARKER = '.gs-build-retention-v1.json'
 RUN = re.compile(r'[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]+\Z')
@@ -257,7 +260,9 @@ def ignored_untracked(root):
     try:
         rel = str(root.relative_to(repo))
     except ValueError:
-        return False
+        # Managed evidence is outside the checkout under the configured common
+        # root. It is eligible only when it is the exact target receipt store.
+        return root == S3_BASE / 'evidence' / 'validation_receipts'
     if subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--', rel]):
         return False
     # An explicit negation in .gitignore must not turn a source/evidence file
@@ -304,7 +309,7 @@ def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
             entries.sort(key=lambda item: (item[1]['completed_ns'], item[0].name), reverse=True)
             retained = set(root for root, _ in entries[:2]) if kind == 's3' else set()
             for root, old in entries:
-                if root in retained or pinned(root, old, settings, protected):
+                if pinned(root, old, settings, protected):
                     continue
                 try:
                     record, rows = checked(root, kind)
@@ -313,7 +318,7 @@ def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
                     expiry = (allow_expiry and settings['auto_expire'] and
                               old_enough(root, record, rows, now_ns, days=settings.get('evidence_days', 15)) and
                               (kind == 's3' or proof_guard(root)))
-                    if expiry:
+                    if expiry and root not in retained:
                         if apply:
                             if not shutil.rmtree.avoids_symlink_attacks:
                                 raise ValueError('safe rmtree unavailable')
@@ -350,12 +355,18 @@ def successful_s3(run, image_sha, compatibility_args):
             (run.parent.name == 'engineering' and JOB.fullmatch(run.parent.parent.name)
              and run.parent.parent.parent == S3_BASE / 'portal-jobs')):
         raise ValueError('custom S3 root is outside the automatic retention namespace')
-    s3_mark(run, image_sha, compatibility_args)
     settings = policy()
-    portal_build = bool(compatibility_args and compatibility_args[-1] == 'portal')
-    if settings is not None and not portal_build and claim_housekeeping():
-        report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
-                             by_configuration=True, protected=[run], apply=True, allow_expiry=True))
+    # Disabled policy means no mutation at all. In particular, a routine S3
+    # Engineering build may be an active GS-117 artifact, whose generated
+    # intermediates are explicitly protected. Do not adopt or compact it just
+    # because its producer verified the image. Activation requires reviewed
+    # owner-local pins and protection classification first.
+    if settings is None:
+        return []
+    s3_mark(run, image_sha, compatibility_args)
+    allow_expiry = bool(settings.get('auto_expire') and claim_housekeeping())
+    report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
+                         by_configuration=True, apply=True, allow_expiry=allow_expiry))
 
 
 def release_and_impact_artifacts():
@@ -438,8 +449,12 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
         return []
     plain_dir(state)
     settings = policy() if settings is None else settings
-    if apply and settings is not None and not claim_housekeeping():
+    if settings is None:
+        # Portal jobs can still carry TC-001 and other protected task evidence.
+        # Keep them intact until the configured protection pins have been
+        # reviewed and automatic retention is explicitly enabled.
         return []
+    allow_expiry = bool(apply and settings.get('auto_expire') and claim_housekeeping())
     runs, job_by_run, expired = [], {}, []
     for job in state.iterdir():
         try:
@@ -474,9 +489,12 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
             job_by_run[root] = job
         except (OSError, ValueError, KeyError, TypeError):
             continue
+    # The current package is retained by the newest-two rule and still needs
+    # generated-intermediate compaction. Protecting the whole run here would
+    # leave the just-built Portal artifact unnecessarily uncompact.
     actions = sweep(parent, runs, 's3', settings, by_configuration=True,
-                    protected=[Path(current_run)] if current_run else [], apply=apply, allow_expiry=True)
-    if apply and settings and settings['auto_expire']:
+                    apply=apply, allow_expiry=allow_expiry)
+    if apply and allow_expiry:
         with lock(state):
             for action, name in actions:
                 root = Path(name)
@@ -507,8 +525,8 @@ def maintenance(settings, *, apply):
         actions += sweep(engineering, engineering.iterdir(), 's3', settings, by_configuration=True,
                          apply=apply, allow_expiry=True)
     actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply)
-    archives = ROOT / 'build/validation_receipts'
-    workspace = ROOT / 'build/validation_targets/gs116-current'
+    archives = S3_BASE / 'evidence/validation_receipts'
+    workspace = S3_BASE / 'c3/validation_targets/gs116-current'
     protected = []
     if archives.is_dir():
         # Never expire the receipt needed to qualify cleaning the current scratch.
@@ -531,6 +549,12 @@ def maintenance(settings, *, apply):
     if campaigns.is_dir():
         actions += sweep(campaigns, campaigns.iterdir(), 'campaign', settings,
                          protected=release_and_impact_artifacts(), apply=apply, allow_expiry=True)
+    if apply:
+        budget = build_storage_budget.inspect(S3_BASE, portal_state=PORTAL_STATE)
+        print('BUILD STORAGE', budget['state'], budget['allocated_bytes'],
+              '/', budget['budget_bytes'], 'bytes')
+        if budget['state'] == 'CLEANUP_REQUIRED':
+            print('BUILD STORAGE overage remains after eligible active-day cleanup; protected and unexpired data held.')
     return actions
 
 
