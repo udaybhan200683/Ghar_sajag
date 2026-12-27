@@ -614,3 +614,33 @@ caregiver configuration, AI and recurring check-in features under their
 existing approval and acceptance contracts. See the dated decision log and
 GS-181 architecture implementation clarification; original traceability and
 TC-001/Phase 2/Phase 4 criteria remain applicable.
+
+
+## 2026-12-27 — S3-first product direction and WP1 contract boundary
+
+Owner-approved direction (GS-181 #12767/#12780): lightweight sensing/durable
+C3 delivery; S3 essential/manual monitoring and future qualified intelligence;
+commercial routine/incident/OK/resolution/health reporting; minimized recurring
+backend processing and storage. Manual rules and future learning complement
+each other. GS-104 10 qualifying days / preferred 15, coverage/confidence and
+R01–R09 gates remain applicable. No learner or new APK feature is activated.
+
+The existing raw original-event vertical, source-before-decision backend
+COMMITTED, exact accepted obligations and strict connected original-to-installed
+APK delivery below 10 seconds remain binding. A proposed local semantic
+processing-completion contract requires versioned provenance, atomic selection,
+replay/retirement proof, legacy drain/migration and eligible-reader disposition
+before changing those obligations. Production v6/32 remains authoritative.
+No final storage layout or persistent-format freeze is selected from current
+synthetic capacity results.
+
+The future default rolling 30-day history applies only to eligible completed
+backend history. Current state/configuration, unresolved incidents, undelivered
+obligations and required replay/receipt/authority metadata need separate
+lifetimes; no purge is authorized here. Future care/security/Away/combined
+profiles require explicit consent, occupancy, configuration and coverage.
+
+Current scoped comparison and measured reference costs:
+[WP1 semantic contract comparison](../exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md).
+This addition records direction and proposals without superseding existing
+acceptance, security, compatibility or retention obligations.

@@ -1774,6 +1774,30 @@ void all_door_source_output_bound_test() {
             timers[0].kind==gs::RuleSignalKind::DoorLeftOpen &&
             timers[1].kind==gs::RuleSignalKind::DaytimeInactivity,
             "one DoorOpen anchor can produce both independent eligible timer outputs");
+    // Delayed chronological inputs can each be old enough for both timers
+    // at the same trusted evaluation time. Threshold / outage arithmetic
+    // alone must not reduce the durable alert population.
+    gs::ActivityRuleState delayed_state;
+    constexpr unsigned delayed_population=6550;
+    const auto evaluation_time=value.occurred_at+delayed_population+300;
+    unsigned delayed_outputs=0;
+    for(unsigned n=0;n<delayed_population;++n) {
+        auto delayed=value;
+        delayed.key.sequence=n+1;
+        delayed.occurred_at=value.occurred_at+n;
+        delayed.received_at=evaluation_time;
+        const auto outputs=gs::RulesCore::apply_activity_event(delayed_state,rules,
+            delayed,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+        const auto due=gs::RulesCore::evaluate_activity_timers(delayed_state,rules,
+            evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+        require(outputs.size()==1 && due.size()==2,
+                "delayed chronological DoorOpen retains all three source outputs");
+        delayed_outputs+=static_cast<unsigned>(outputs.size()+due.size());
+    }
+    require(delayed_outputs==3U*delayed_population,
+            "timer thresholds alone do not reduce delayed-source output liability");
+    std::cout<<"WP1_DELAYED_RULE_BOUND inputs="<<delayed_population
+             <<" outputs="<<delayed_outputs<<" same_timer_evaluation_time=1\n";
     std::cout<<"WP1_RULE_OUTPUT_BOUND door_open=3 immediate=1 timer=2"
              <<" compact_frame_bytes_each=227 completion_bytes_each="
              <<gs::hub::storage::RuleIntentLedger::completion_frame_bytes<<'\n';

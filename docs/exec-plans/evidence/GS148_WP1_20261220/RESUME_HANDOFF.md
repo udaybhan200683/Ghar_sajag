@@ -955,3 +955,19 @@ integration, target LittleFS/NVS/PSRAM/timing/stack and flash-wear evidence,
 six-node integration, F01/F09 operation-specific qualification, and original
 TC-001/Phase 2/Phase 4 acceptance. Host PASS is not target or commercial PASS.
 GS-117 remains open; GS-181 remains Done.
+
+
+### 2026-12-27 — resumed with semantic contract comparison
+
+Owner resumed WP1; GS-148 and GS-178 transitioned from OnHold to In Progress,
+Highest unchanged. Starting local/direct remote HEAD matched 6448a469.
+The production-rule temporal oracle now exercises 6,550 delayed chronological
+DoorOpen anchors and 19,650 immediate/timer outputs at a fixed evaluation time.
+Normal all-door host validation passed. This is RulesCore attainability only;
+HubRuntime timing/coverage/selection qualification remains necessary.
+See SEMANTIC_CONTRACT_COMPARISON_20261227.md for current versus candidate
+ownership/storage/transaction equations, approved product-direction boundary
+and the specific prospective-copy/intent-completion accounting investigation.
+Final layout and persistent-format selection remain open. Existing raw/source
+COMMITTED contracts remain binding and production v6/32 stays authoritative.
+WP1 is incomplete; WP2 has not started. Owner dirty paths are preserved.
