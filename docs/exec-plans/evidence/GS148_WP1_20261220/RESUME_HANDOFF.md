@@ -926,7 +926,9 @@ MiB. These are not complete source-bound capacity or target qualification.
 Evidence: `ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
 
 Jira GS-148 #12790 and GS-178 #12791 record this commit, results and remaining
-limits. Both remain In Progress. Production still uses the v6/32 writer; the
+limits. The owner then explicitly paused this implementation; GS-148 and
+GS-178 are now OnHold at Highest priority, without changing acceptance or
+closing either issue. Production still uses the v6/32 writer; the
 intent-stream extension remains a host candidate. Pre-stream eligible-reader
 rollback availability remains FAIL. WP1 is incomplete and WP2 has not
 started. Preserve the original 96-entry owner baseline and subsequent owner
