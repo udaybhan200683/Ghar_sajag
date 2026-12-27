@@ -152,7 +152,8 @@ void receipt_admission_refusal_test() {
 // oracle charges blocks, replacement objects and all retained state together.
 class CapacityFiles final : public MemorySegments, public StateFiles {
 public:
-    explicit CapacityFiles(std::uint64_t capacity) : MemorySegments(capacity) {}
+    explicit CapacityFiles(std::uint64_t capacity,std::size_t segment_count=32)
+        : MemorySegments(capacity,segment_count) {}
     bool filesystem_usage(std::uint64_t& total, std::uint64_t& used) override {
         const auto started = std::chrono::steady_clock::now();
         ++queries;
@@ -1816,30 +1817,34 @@ void all_door_source_output_bound_test() {
              <<gs::hub::storage::RuleIntentLedger::completion_frame_bytes<<'\n';
 }
 
-void hub_runtime_delayed_temporal_bound_test() {
+void hub_runtime_delayed_temporal_bound_test(
+        std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
+        bool expanded_storage_profile=false) {
     using gs::hub::HubRuleDecisionIntent;
     using gs::hub::storage::LifecycleCapacity;
-    constexpr std::uint64_t mib_bytes=7625ULL*1024ULL*1024ULL/1000ULL;
+    const auto mib_bytes=synthetic_capacity_bytes;
     constexpr std::uint64_t maximum_counter=std::numeric_limits<std::uint64_t>::max();
     constexpr std::uint64_t requested_inputs=6550;
     constexpr std::uint64_t evaluation_time=2000000;
     constexpr std::uint64_t completion_bytes=
         gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
-    constexpr std::uint64_t protected_intent_envelope_bytes=
-        2U*requested_inputs*(227U+completion_bytes)+
+    const std::uint64_t protected_outputs_per_event=expanded_storage_profile?3U:2U;
+    const std::uint64_t protected_intent_envelope_bytes=
+        protected_outputs_per_event*requested_inputs*(227U+completion_bytes)+
         32U*(382U+completion_bytes)+2U*(227U+completion_bytes)+
         (268U+completion_bytes)+3U*(346U+completion_bytes);
     const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
-    CapacityFiles disk(mib_bytes);
+    CapacityFiles disk(mib_bytes,expanded_storage_profile?64U:32U);
     LifecycleCapacity budget;
     OutboxLimits limits;
     limits.segment_bytes=128U*1024U;
+    limits.segment_count=expanded_storage_profile?32U:16U;
     limits.completion_escrow_enabled=true;
     limits.body_retirement_enabled=true; // Host recovery oracle only.
     limits.protected_completion_bytes=51200;
-    limits.filesystem_workspace_bytes=768U*1024U;
+    limits.filesystem_workspace_bytes=expanded_storage_profile?8U*1024U*1024U:768U*1024U;
     DurableEventOutbox outbox(disk,crypto,key,limits);
     RuntimeStateStore state(disk,crypto,key);
     outbox.bind_lifecycle_capacity(budget);
@@ -1971,6 +1976,27 @@ void hub_runtime_delayed_temporal_bound_test() {
             else if(result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace)
                 refusal_charge="shared_outbox_capacity";
             else refusal_charge="runtime_stage_"+refusal_stage;
+            if(expanded_storage_profile &&
+                    result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace) {
+                gs::hub::storage::OutboxAdmissionRefusal direct_refusal=
+                    gs::hub::storage::OutboxAdmissionRefusal::Ready;
+                std::uint8_t direct_shared_charge=UINT8_MAX;
+                const bool direct_ready=outbox.admission_ready(value.key.str(),payload,
+                    gs::hub::storage::AdmissionClass::Protected,0,false,&direct_refusal,
+                    &direct_shared_charge,0);
+                std::uint64_t total=0,used=0;
+                const bool capacity_readable=disk.filesystem_usage(total,used);
+                std::cout<<"WP1_HUB_RUNTIME_OUTBOX_REFUSAL_DIAGNOSTIC direct_ready="
+                         <<direct_ready<<" direct_refusal="
+                         <<static_cast<unsigned>(direct_refusal)
+                         <<" direct_shared_charge="<<static_cast<unsigned>(direct_shared_charge)
+                         <<" records="<<outbox.record_count()
+                         <<" body_frame_bytes="<<outbox.committed_frame_bytes()
+                         <<" outbox_index_bytes="<<outbox.index_memory_bytes()
+                         <<" identity_bytes="<<state.identity_bytes()
+                         <<" capacity_readable="<<capacity_readable
+                         <<" filesystem_used="<<used<<" filesystem_total="<<total<<'\n';
+            }
             require(state.identities()==identities_before &&
                     !state.has_prepared_identity() &&
                     outbox.record_count()==accepted_payloads.size() &&
@@ -2057,6 +2083,19 @@ void hub_runtime_delayed_temporal_bound_test() {
     require(accepted_inputs<=requested_inputs && selected_delayed_outputs==
                 3U*accepted_inputs-(timer_deferred?2U:0U),
             "selected delayed outputs match the maintained runtime episode latches");
+    if(expanded_storage_profile) {
+        const auto max_identity_bytes=RuntimeStateStore::maximum_identity_bytes;
+        const auto max_identity_records=max_identity_bytes/285U;
+        require(stop_reason=="event_refusal" &&
+                refusal_stage==std::to_string(static_cast<unsigned>(
+                    gs::hub::AdmissionRefusalStage::IdentityWorkspace)) &&
+                !timer_deferred && state.identities()==max_identity_records &&
+                state.identity_bytes()==max_identity_records*285U &&
+                state.identity_bytes()+285U>max_identity_bytes &&
+                selected_delayed_outputs==3U*accepted_inputs &&
+                expected_intents.size()==32U+selected_delayed_outputs,
+                "expanded synthetic storage reaches the 1.5 MiB max-field identity limit and refuses before preparing the next identity");
+    }
     std::map<std::string,Bytes> recovered_payloads;
     require(outbox.for_each([](void* opaque,std::uint64_t,const std::string& event_key,
             const Bytes& payload) {
@@ -2090,7 +2129,12 @@ void hub_runtime_delayed_temporal_bound_test() {
     std::uint64_t filesystem_total=0,filesystem_used=0;
     require(disk.state_capacity(filesystem_total,filesystem_used),
             "delayed-runtime capacity counters remain readable after recovery");
-    std::cout<<"WP1_HUB_RUNTIME_DELAYED_BOUND requested_inputs="<<requested_inputs
+    std::cout<<"WP1_HUB_RUNTIME_DELAYED_BOUND synthetic_capacity="<<mib_bytes
+             <<" expanded_storage_profile="<<expanded_storage_profile
+             <<" body_segments="<<limits.segment_count
+             <<" protected_outputs_per_event="<<protected_outputs_per_event
+             <<" receipt_workspace_limit="<<limits.filesystem_workspace_bytes
+             <<" requested_inputs="<<requested_inputs
              <<" accepted_inputs="<<accepted_inputs
              <<" carry_in=32 selected_delayed_outputs="<<selected_delayed_outputs
              <<" timer_only_outputs="<<timer_only_outputs
@@ -3188,9 +3232,14 @@ int main(int argc, char** argv) {
             mixed_alert_outage_capacity_test();
             all_door_source_output_bound_test();
             hub_runtime_delayed_temporal_bound_test();
+            hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
         host_semantic_local_completion_proof_test();
             all_door_alert_capacity_test();
             lifecycle_capacity_test();
+        }
+        if (selected == "temporal") {
+            hub_runtime_delayed_temporal_bound_test();
+            hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
         }
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "all-door") {
@@ -3214,7 +3263,7 @@ int main(int argc, char** argv) {
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
-            selected != "epoch") throw std::runtime_error("unknown correctness case");
+            selected != "epoch" && selected != "temporal") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;
     } catch (const std::exception& e) {

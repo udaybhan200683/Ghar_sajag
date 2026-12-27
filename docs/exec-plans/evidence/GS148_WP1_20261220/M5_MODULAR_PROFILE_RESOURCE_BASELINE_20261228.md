@@ -80,14 +80,34 @@ different populations and boundaries. These counts cannot be added together
 or used as an ESP32 LittleFS allocation or commercial-retention result.
 
 The source-output sensitivity of 6,550 delayed DoorOpen inputs at up to three
-outputs per input is 19,650, but the full-capacity HubRuntime fixture did not
-select that population. It accepted 1,136 maximum-field inputs, selected
-3,406 delayed outputs plus 32 carry-in intents, then atomically refused the
-next timer batch at the important-intent reserve. Recovery preserved the exact
-selected ledger. The 19,650 count remains a source-derived sensitivity, not a
-runtime accepted/persisted population or proven jointly attainable selected
-population. Current maintained runtime capacity does not meet the full
+outputs per input is 19,650. In the existing 7.625 MiB synthetic profile,
+HubRuntime accepted 1,136 maximum-field inputs, selected 3,406 outputs plus 32
+carry-in intents, then atomically refused the next timer batch at the
+important-intent reserve. Recovery preserved the exact selected ledger.
+
+An expanded 64 MiB host diagnostic (32 body segments, 8 MiB completion
+workspace and a three-output protected-intent envelope) accepted 5,486
+maximum-field inputs and selected 16,458 outputs plus 32 carry-in intents.
+The next input was refused at the existing identity workspace limit with
+1,572,630 B used of the 1,572,864 B ceiling; its next 285 B row would exceed
+the limit. Recovery preserved all 16,490 selected intents. The full 6,550
+inputs plus 32 carry-in require 1,875,870 B of identity records, 303,006 B
+above the current 1.5 MiB cap. Therefore 19,650 is not jointly accepted under
+the current max-field identity contract, despite three outputs being produced
+for every input that is accepted in this fixture. The expanded fixture
+isolates this existing byte ceiling; it does not qualify a product layout or
+target allocation. Current maintained runtime storage does not meet the full
 HIGH/compound max-field envelope.
+
+The expanded fixture also isolated the prior artificial caps: with 32 body
+segments but the original 768 KiB completion workspace, event admission first
+stopped at exact future event-receipt capacity (3,900 inputs;
+`OutboxAdmissionRefusal::ReceiptCapacity`, retained diagnostic
+`M2_FULL_POPULATION_64M_REFUSAL_DIAG_20261228.log`). Raising that host-only
+diagnostic workspace to 8 MiB exposed the existing identity byte ceiling as
+the next binding dimension. Neither value changes the current product
+configuration; the experiment establishes which accounting layer binds before
+attributing failure to filesystem size.
 
 For the 19,650-output sensitivity, prior exact host measurements give a
 285 B selected identity record per maximum-field input, a 227 B compact output

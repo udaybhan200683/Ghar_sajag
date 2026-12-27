@@ -1127,3 +1127,25 @@ with M4 proof/replay identity lifetime and eligible reader behavior, then M5's
 minimal capability profile/resource work and historical acceptance-ledger
 reconciliation. Keep raw source COMMITTED, production v6/32, and WP2 sequencing
 unchanged.
+
+### 2026-12-28 continuation — expanded temporal identity bound
+
+The maintained temporal host case now runs both the existing 7.625 MiB
+safe-refusal fixture and an expanded synthetic profile that isolates the
+identity limit: 64 MiB filesystem, 32 body segments, 8 MiB completion
+workspace, and three protected intent outputs per requested DoorOpen. This
+profile accepted 5,486 max-field inputs, selected 16,458 delayed outputs plus
+32 carry-in intents, and refused before preparing the next identity. The
+1,572,630 B selected identity ledger is 234 B below the existing 1,572,864 B
+ceiling; the next 285 B row crosses it. Exact recovery of all 16,490 intents
+passed normal and leak-enabled ASan/UBSan. Logs:
+`M2_TEMPORAL_IDENTITY_BOUND_NORMAL_20261228.log` and
+`M2_TEMPORAL_IDENTITY_BOUND_ASAN_UBSAN_20261228.log`.
+
+The 19,650-output sensitivity remains unsupported under the current
+max-field identity ceiling: 6,550 inputs plus 32 carry-in rows require
+1,875,870 B, which is 303,006 B above the existing 1.5 MiB limit. The final
+full capacity run in `M2_FULL_ENVELOPE_CAPACITY_NORMAL_20261228.log` passed,
+including the expanded identity-bound case. Identity persistent reader/format
+compatibility is the next storage optimization investigation; no maximum or
+format change has been made.

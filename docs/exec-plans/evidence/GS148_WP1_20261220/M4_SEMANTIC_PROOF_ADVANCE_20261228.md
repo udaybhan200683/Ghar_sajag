@@ -51,8 +51,9 @@ oracle only; it is not a backend delivery or notification qualification.
 - Final normal `GS148_CASE=capacity` after the stale-proof/lost-reply change:
   PASS. It includes M1 completion-copy
   boundary, mixed-alert capacity, M2 delayed HubRuntime output/recovery,
-  semantic proof, exact high-water completion/compaction/recovery and 4/5 MiB
-  ordinary cases. The current mixed-alert host fixture accepted 2,420 / 3,696 /
+  the expanded 64 MiB synthetic identity-bound case, semantic proof, exact
+  high-water completion/compaction/recovery and 4/5 MiB ordinary cases. The
+  current mixed-alert host fixture accepted 2,420 / 3,696 /
   6,252 / 6,659 at 4 / 5 / 7 / 7.625 MiB; it did not meet the 3,946 HIGH
   headroom or 6,358 compound envelope at 4/5/7 MiB. These synthetic results
   are not target allocation or commercial retention qualification.
@@ -76,6 +77,10 @@ Complete logs:
 - `M4_STALE_PROOF_LOST_REPLY_NORMAL_20261228.log`
 - `M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log`
 - `M4_STALE_PROOF_CAPACITY_NORMAL_20261228.log`
+- `M2_TEMPORAL_IDENTITY_BOUND_NORMAL_20261228.log`
+- `M2_TEMPORAL_IDENTITY_BOUND_ASAN_UBSAN_20261228.log`
+- `M2_FULL_ENVELOPE_CAPACITY_NORMAL_20261228.log`
+- `M2_FULL_POPULATION_64M_REFUSAL_DIAG_20261228.log`
 
 ## Limits and next work
 
@@ -85,16 +90,29 @@ legacy worker, create a raw-event receipt or establish a compatible production
 writer. The proof is Hub-local HMAC evidence and is not yet a server-verifiable
 wire contract. Historical incompatible-reader rollback remains FAIL.
 
-The full-capacity delayed HubRuntime fixture accepted 1,136 of 6,550 requested
+The 7.625 MiB delayed HubRuntime fixture accepted 1,136 of 6,550 requested
 maximum-field DoorOpen inputs, selected 3,406 delayed outputs plus the 32
 carried intents, then atomically refused the next two-intent timer batch at
 the important-intent reserve. Recovery preserved the exact selected ledger.
-The printed 19,650 value is a three-outputs-per-requested-input source
-sensitivity, not a runtime accepted or persisted population. The current
-runtime/partition fixture therefore does not prove that all 19,650 obligations
-fit or were jointly selected. A larger synthetic run or a source-backed tighter
-bound is still needed before treating that sensitivity as the commercial
-capacity population.
+
+A second diagnostic used a 64 MiB synthetic filesystem, 32 body segments,
+8 MiB completion workspace and a conservative three-protected-outputs-per-
+DoorOpen reserve. It accepted 5,486 maximum-field delayed inputs and selected
+16,458 outputs plus 32 carry-in intents. It then refused the next input at the
+existing identity workspace limit: 5,518 selected identities occupied
+1,572,630 B of the 1,572,864 B maximum, so the next 285 B identity row did not
+fit. Recovery retained all 16,490 exact pending intents and the original event
+ledger. Supporting 6,550 inputs plus 32 carry-in at 285 B each requires
+1,875,870 B, 303,006 B above the current 1.5 MiB identity ceiling.
+
+The 19,650 count is a three-outputs-per-requested-input source sensitivity.
+RulesCore and the selected HubRuntime path demonstrate three outputs per
+accepted input in these supported timer/configuration conditions, but the
+current identity ceiling prevents all 6,550 maximum-field inputs from being
+accepted together. The 64 MiB diagnostic expands host segment and receipt
+workspace settings only to isolate the binding identity dimension; it is not
+the current product profile, target allocation evidence or commercial
+capacity PASS. The complete commercial population/layout remains unqualified.
 
 Next: specify and implement the smallest versioned selected proof/replay
 lifetime and reader behavior required for eligible local input completion;
