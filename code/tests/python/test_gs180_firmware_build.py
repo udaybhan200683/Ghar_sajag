@@ -23,6 +23,8 @@ echo "S3_BUILD_ROOT=$run"
 echo "[4/10] fake compiler step"
 echo "S3_IMAGE_SHA256=$(sha256sum "$run/build/gs_r1_s3_hub.bin" | cut -d ' ' -f 1)"
 echo 'S3_IMAGE_TARGET=ESP32-S3'
+echo 'S3_IDF_VERSION=ESP-IDF v6.0.3'
+echo 'S3_COMPILER_IDENTITY=xtensa-esp32s3-elf-gcc 15.2.0'
 echo 'BUILD_PROFILE=engineering'
 echo "S3_PROJECT_VERSION=$GS_S3_OUTBOX_PROJECT_VER"
 echo 'DEPLOYMENT_STATUS=BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS'
@@ -126,6 +128,8 @@ class BuildManagerTests(unittest.TestCase):
         self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/build_storage_budget.py").is_file())
         self.assertEqual(self.manager.artifact_bytes(done["job_id"]), b"synthetic")
         self.assertEqual(done["provenance"]["builder_git_blob"], self.git("rev-parse", self.sha + ":" + SCRIPT))
+        self.assertEqual(done["provenance"]["idf_version"], "ESP-IDF v6.0.3")
+        self.assertEqual(done["provenance"]["compiler_identity"], "xtensa-esp32s3-elf-gcc 15.2.0")
         Path(done["image"]).write_bytes(b"changed")
         self.assertEqual(self.manager.artifacts([]), [])
         with self.assertRaises(ValueError):

@@ -452,7 +452,7 @@ class BuildManager:
                 if sep and key in {"S3_BUILD_ROOT", "S3_IMAGE_SHA256", "S3_IMAGE_TARGET",
                                    "DEPLOYMENT_STATUS", "BUILD_PROFILE", "S3_PROJECT_VERSION",
                                    "S3_PAIRED_C3_SHA256", "S3_CONTROL_TRANSPORT", "S3_PARTITION_PROFILE",
-                                   "PARTITION_TABLE"}:
+                                   "S3_IDF_VERSION", "S3_COMPILER_IDENTITY", "PARTITION_TABLE"}:
                     markers[key] = value
         run = Path(markers.get("S3_BUILD_ROOT", ""))
         parent = self.build_root / "portal-jobs" / directory.name / "engineering"
@@ -468,6 +468,8 @@ class BuildManager:
                 digest(image) != markers.get("S3_IMAGE_SHA256")):
             raise ValueError("Build image or SHA-256 could not be verified.")
         provenance = {"builder_git_blob": self.git("rev-parse", revision + ":" + SCRIPT),
+                      "idf_version": markers.get("S3_IDF_VERSION"),
+                      "compiler_identity": markers.get("S3_COMPILER_IDENTITY"),
                       "paired_c3_sha256": markers.get("S3_PAIRED_C3_SHA256"),
                       "control_transport": markers.get("S3_CONTROL_TRANSPORT"),
                       "partition_profile": markers.get("S3_PARTITION_PROFILE"),
@@ -475,11 +477,6 @@ class BuildManager:
         for name, path in (("sdkconfig_sha256", run / "sdkconfig"),
                            ("partition_table_sha256", run / "build/partition_table/partition-table.bin")):
             provenance[name] = digest(path) if path.is_file() else None
-        try:
-            description = json.loads((run / "build/project_description.json").read_text())
-            provenance["idf_version"] = description.get("idf_ver")
-        except (OSError, ValueError, AttributeError):
-            provenance["idf_version"] = None
         return {"image": str(image), "sha256": markers["S3_IMAGE_SHA256"],
                 "bytes": image.stat().st_size, "build_root": str(run),
                 "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE",

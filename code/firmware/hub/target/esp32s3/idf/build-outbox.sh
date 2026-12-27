@@ -311,7 +311,10 @@ echo "S3_SDKCONFIG=$SDKCONFIG"
 echo "S3_PARTITION_PROFILE=partitions.s3-outbox-candidate.csv"
 
 source "$IDF_PATH/export.sh" >/dev/null
-workspace_identity="$(printf '%s\n' "$profile" "$source_class" "$IDF_PATH" "$(idf.py --version)" \
+idf_version="$(idf.py --version)"
+compiler_path="$(command -v xtensa-esp32s3-elf-gcc)"
+compiler_identity="$("$compiler_path" --version | head -n 1)"
+workspace_identity="$(printf '%s\n' "$profile" "$source_class" "$IDF_PATH" "$idf_version" \
     "$control_transport" "$signed_requests" "${GS_F09_ROLLBACK_IMAGE_SHA256:-}" \
     "$(sha256sum "$node_asset" | cut -d ' ' -f 1)" "$(sha256sum "$config_root" | cut -d ' ' -f 1)" \
     "$(sha256sum "$script_dir"/sdkconfig*.defaults | sha256sum | cut -d ' ' -f 1)" \
@@ -504,6 +507,8 @@ cp -- "$SDKCONFIG" "$build_root/sdkconfig"
 cp -- "$staged_node_asset" "$build_root/assets/node_firmware.bin"
 echo "S3_IMAGE_TARGET=ESP32-S3"
 echo "C3_ASSET_TARGET=ESP32-C3"
+echo "S3_IDF_VERSION=$idf_version"
+echo "S3_COMPILER_IDENTITY=$compiler_identity"
 echo "S3_IMAGE_SHA256=$(sha256sum "$app_binary" | cut -d ' ' -f 1)"
 echo "S3_IMAGE_BYTES=$(stat -c '%s' "$app_binary")"
 # Do not mark a run successful before the complete original target/partition/
