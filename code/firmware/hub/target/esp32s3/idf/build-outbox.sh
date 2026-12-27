@@ -198,7 +198,7 @@ fi
 # Each run still starts with a clean isolated SDK configuration. Verified
 # Engineering trees are compacted by the retention helper after success;
 # Release and unsuccessful/unmanaged runs are never automatically retired.
-build_base="${GS_S3_OUTBOX_BUILD_ROOT:-/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build}"
+build_base="${GS_PROJECT_BUILD_ROOT:-${GS_S3_OUTBOX_BUILD_ROOT:-/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build}}"
 build_base="$(mkdir -p -- "$build_base" && cd -- "$build_base" && pwd -P)"
 case "$build_base/" in
     "$script_dir/"*)
@@ -206,16 +206,29 @@ case "$build_base/" in
         exit 2
         ;;
 esac
-build_parent="$build_base/$profile"
-mkdir -p -- "$build_parent"
-# Serialize cooperating Engineering producers in the same build namespace.
-# Keep this separate from the post-build metadata/retention lock.
+# Portal receipts live under their immutable job ID; compilation still uses
+# the one fixed source-class workspace below. Direct builds keep the compact
+# engineering package namespace.
+if [[ "$source_class" == "portal" ]]; then
+    portal_job_id="${GS_S3_OUTBOX_JOB_ID:-}"
+    if [[ ! "$portal_job_id" =~ ^job-[0-9]{8}T[0-9]{6}([0-9]{6})?Z-[0-9a-f]{12}$ ]]; then
+        echo "Portal build requires a validated immutable job ID." >&2
+        exit 2
+    fi
+    build_parent="$build_base/portal-jobs/$portal_job_id/$profile"
+else
+    build_parent="$build_base/$profile"
+fi
+mkdir -p -- "$build_parent" "$build_base/engineering"
+# Serialize all Engineering builds sharing the managed root. Keep this
+# separate from the post-build metadata/retention lock.
 if [[ "$profile" == engineering ]]; then
-    if [[ -L "$build_parent" || -L "$build_parent/.gs-s3-build.lock" ]]; then
+    lock_parent="$build_base/engineering"
+    if [[ -L "$lock_parent" || -L "$lock_parent/.gs-s3-build.lock" ]]; then
         echo "Unsafe Engineering build namespace" >&2
         exit 2
     fi
-    exec {s3_build_lock}>>"$build_parent/.gs-s3-build.lock"
+    exec {s3_build_lock}>>"$lock_parent/.gs-s3-build.lock"
     flock -x "$s3_build_lock"
 fi
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"

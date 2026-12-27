@@ -153,14 +153,18 @@
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_*retention.py", "-v"],
       "inputs": [
         "scripts/managed_build_retention.py",
+        "scripts/build_storage_budget.py",
         "scripts/build_validation_targets.py",
         "scripts/host_cache_retention.py",
+        "scripts/host_build_profile.py",
         "firmware/hub/target/esp32s3/idf/build-outbox.sh",
+        "Makefile",
         "tools/local/gs180_firmware_build.py",
         "validation/component_gate.py",
         "tests/python/test_managed_build_retention.py",
         "tests/python/test_gs116_build_retention.py",
-        "tests/python/test_host_cache_retention.py"
+        "tests/python/test_host_cache_retention.py",
+        "tests/python/test_build_storage_budget_retention.py"
       ],
       "success": "Ran (\\d+) tests?",
       "required_success": ["^OK$"],

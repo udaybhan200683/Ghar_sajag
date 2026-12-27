@@ -430,7 +430,7 @@ class ComponentGateTest(unittest.TestCase):
             self.assertNotEqual(before,source_signature(root,['code.cpp']))
     def test_cached_host_objects_keep_generated_and_header_dependencies(self):
         mk=(ROOT/'Makefile').read_text()
-        self.assertIn('$(HOST_TEST_OBJECTS): Makefile build/gs40_generated/gs/node_health_config.hpp',mk)
+        self.assertIn('$(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp',mk)
         self.assertIn('-include $(HOST_TEST_OBJECTS:.o=.d)',mk)
         self.assertIn('-MMD -MP',mk)
     def test_special_fake_idf_include_recipe_is_not_shared_cached(self):

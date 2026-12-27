@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Separate host object caches by compiler identity and every compile flag."""
 import hashlib, json, shutil, subprocess, sys
+import os
 from pathlib import Path
 
 def source_signature(root,names=None):
@@ -8,7 +9,8 @@ def source_signature(root,names=None):
         names=subprocess.check_output(["git","ls-files","--cached","--others","--exclude-standard","--",
             "firmware","shared","host","config","scripts/generate_node_health_config.py",
             "backend/ghar_sajag/node_health_policy.py"],cwd=root,text=True).splitlines()
-        names.append("build/gs40_generated/gs/node_health_config.hpp")
+        generated = Path(os.environ.get("GS_HOST_BUILD_DIR", "build")) / "gs40_generated/gs/node_health_config.hpp"
+        names.append(str(generated))
     h=hashlib.sha256()
     for name in sorted(set(names)):
         p=root/name

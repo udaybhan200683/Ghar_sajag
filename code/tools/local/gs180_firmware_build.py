@@ -21,7 +21,8 @@ BRANCH = "refs/heads/feature/r1-commercial-baseline"
 SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
 SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
-                "code/backend/ghar_sajag", RETENTION_SCRIPT)
+                "code/backend/ghar_sajag", RETENTION_SCRIPT,
+                "code/scripts/project_activity.py", "code/scripts/build_storage_budget.py")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 UNIT = "gs180-firmware-build.service"
 JOB = re.compile(r"job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z")
@@ -388,9 +389,13 @@ class BuildManager:
         source_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         snapshot = source_parent / "s3-portal"
         archive = directory / "source.tar"
+        available = set(self.git("ls-tree", "-r", "--name-only", revision).splitlines())
+        source_paths = [path for path in SOURCE_PATHS if
+                        path in available or any(name.startswith(path.rstrip("/") + "/")
+                                                 for name in available)]
         with archive.open("wb") as output:
             subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", revision,
-                            *SOURCE_PATHS], stdout=output, stderr=subprocess.DEVNULL,
+                            *source_paths], stdout=output, stderr=subprocess.DEVNULL,
                            check=True, timeout=120)
         temp_snapshot = source_parent / (".s3-portal-" + secrets.token_hex(8))
         temp_snapshot.mkdir(mode=0o700)
@@ -418,7 +423,9 @@ class BuildManager:
         if self.build_root.is_symlink():
             raise ValueError("Canonical build directory must not be a symlink.")
         env = {key: value for key, value in os.environ.items() if key in ENV_KEYS}
-        env.update(GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
+        env.update(GS_PROJECT_BUILD_ROOT=str(self.build_root),
+                   GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
+                   GS_S3_OUTBOX_JOB_ID=directory.name,
                    GS_S3_OUTBOX_PROJECT_VER="gs180-" + revision[:12] + "-engineering")
         log_path = directory / "build.log"
         with log_path.open("wb") as log:
@@ -448,7 +455,7 @@ class BuildManager:
                                    "PARTITION_TABLE"}:
                     markers[key] = value
         run = Path(markers.get("S3_BUILD_ROOT", ""))
-        parent = self.build_root / "engineering"
+        parent = self.build_root / "portal-jobs" / directory.name / "engineering"
         if (not run.is_absolute() or run.parent != parent or not RUN.fullmatch(run.name) or
                 run.is_symlink() or (run / "build").is_symlink() or
                 markers.get("S3_IMAGE_TARGET") != "ESP32-S3" or

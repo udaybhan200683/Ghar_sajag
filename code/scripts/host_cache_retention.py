@@ -18,13 +18,16 @@ import sys
 import time
 try:
     from scripts.project_activity import inactivity, register, claim_housekeeping
+    from scripts import build_storage_budget
 except ModuleNotFoundError:
     from project_activity import inactivity, register, claim_housekeeping
+    import build_storage_budget
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = re.compile(r"[0-9a-f]{16}\Z")
 PRODUCTS = ("base", "ai")
 DAY = 86400
+DEFAULT_MANAGED_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
 
 
 def git(root, *args):
@@ -40,7 +43,16 @@ def cache_root(root):
     repo = Path(git(root, "rev-parse", "--show-toplevel").strip())
     if root != repo / "code" or not plain_dir(root):
         raise ValueError("expected canonical repository code directory")
-    base = root / "build" / "obj"
+    if root == ROOT:
+        shared = Path(os.environ.get("GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT)))
+        owner_path = shared if shared.exists() else shared.parent
+        if (shared.is_symlink() or shared.resolve() != shared or
+                owner_path.owner() != root.owner()):
+            raise ValueError("unsafe project build root: " + str(shared))
+        base = shared / "host" / "obj"
+    else:
+        # Isolated test repositories retain their own local fixture layout.
+        base = root / "build" / "obj"
     for parent in (root / "build", base):
         if parent.exists() or parent.is_symlink():
             if not plain_dir(parent):
@@ -98,11 +110,16 @@ def last_activity(rows):
 
 
 def prove_regenerable(root, path, rows):
-    rel = str(path.relative_to(root))
-    if git(root, "ls-files", "--", rel).strip():
+    if path.is_symlink() or path.resolve() != path:
+        raise ValueError("unsafe object cache path")
+    repo = Path(git(root, "rev-parse", "--show-toplevel").strip())
+    try:
+        cache_relative = str(path.relative_to(repo))
+    except ValueError:
+        cache_relative = None
+    if cache_relative and subprocess.check_output(
+            ["git", "-C", str(repo), "ls-files", "--", cache_relative], text=True).strip():
         raise ValueError("Git-tracked cache content")
-    if subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--", rel + "/"]).returncode != 0:
-        raise ValueError("cache is not ignored")
     files = {n for n, v in rows.items() if stat.S_ISREG(v[2])}
     if not files or not any(n.endswith(".o") for n in files):
         raise ValueError("no complete object pairs")
@@ -112,15 +129,28 @@ def prove_regenerable(root, path, rows):
         if other not in files:
             raise ValueError("missing object/dependency pair")
         if p.suffix == ".o":
-            src = p.with_suffix(".cpp")
-            if not (root / src).is_file() or not git(root, "ls-files", "--", str(src)).strip():
+            src = Path(root) / p.with_suffix(".cpp")
+            # Object tree paths are relative to the external shared root, while
+            # generated dependency files prove which tracked source produced it.
+            dep = path / p.with_suffix(".d")
+            try:
+                fd = os.open(dep, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME)
+                with os.fdopen(fd, "r") as stream:
+                    dep_text = stream.read()
+            except OSError as error:
+                raise ValueError("cannot verify generated dependency file") from error
+            source_names = re.findall(r"(?:^|\s)([^\s\\]+\.cpp)(?:\s|$)", dep_text)
+            tracked_source = next((Path(root) / name for name in source_names
+                                   if (Path(root) / name).is_file() and
+                                   git(root, "ls-files", "--", name).strip()), None)
+            if tracked_source is None:
                 raise ValueError("missing tracked C++ source")
             fd = os.open(path / p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME)
             with os.fdopen(fd, "rb") as f:
                 h = f.read(20)
             if len(h) < 20 or h[:4] != b"\x7fELF" or h[5] not in (1, 2) or int.from_bytes(h[16:18], "little" if h[5] == 1 else "big") != 1:
                 raise ValueError("not an ELF relocatable object")
-            if (path / p.with_suffix(".d")).stat().st_size == 0:
+            if dep.stat().st_size == 0:
                 raise ValueError("empty dependency file")
 
 
@@ -183,13 +213,32 @@ def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None):
 def real_build_arguments(command, env):
     # Only a small unambiguous subset of make options is eligible for automatic
     # removal. Other invocations still execute normally without pruning.
-    if any(env.get(k) for k in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKELEVEL")):
+    # MAKELEVEL is expected because supported direct Make entry points route
+    # through this wrapper. Jobserver/silent flags are harmless; dry-run,
+    # question and touch modes are not real successful builds.
+    flags = " ".join(env.get(k, "") for k in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS"))
+    if re.search(r"(?:^|\s|-)\s*[nqt](?:\s|$)", flags):
         return False
-    return len(command) > 1 and all(
-        (not x.startswith("-") and x != "clean" and
-         not re.match(r"(?:MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKELEVEL)\s*[:+?]?=", x)) or
-        re.fullmatch(r"-j[1-9][0-9]*|--jobs=[1-9][0-9]*|-s|--silent", x)
-        for x in command[1:])
+    if len(command) <= 1:
+        return False
+    args = command[1:]
+    i = 0
+    while i < len(args):
+        x = args[i]
+        if x == "clean" or re.match(r"(?:MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKELEVEL)\s*[:+?]?=", x):
+            return False
+        if x == "-C":
+            if i + 1 >= len(args):
+                return False
+            i += 2
+            continue
+        if (x.startswith("--directory=") or
+                re.fullmatch(r"-j[1-9][0-9]*|--jobs=[1-9][0-9]*|-s|--silent", x) or
+                not x.startswith("-")):
+            i += 1
+            continue
+        return False
+    return True
 
 
 def main(argv=None):
@@ -220,7 +269,11 @@ def main(argv=None):
                 if not command or command[0] != "make":
                     parser.error("run expects make followed by its original arguments")
                 # Keep the lease through the child and its inherited descriptor.
-                rc = subprocess.run(command, cwd=ROOT, pass_fds=(fd,)).returncode
+                child_env = {**os.environ, "GS_HOST_CACHE_MANAGED": "1",
+                             "GS_PROJECT_BUILD_ROOT": os.environ.get(
+                                 "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))}
+                rc = subprocess.run(command, cwd=ROOT, env=child_env,
+                                    pass_fds=(fd,)).returncode
                 if rc:
                     print("Build failed; no cache removal", file=sys.stderr)
                     return rc if rc > 0 else 128 - rc
@@ -232,6 +285,14 @@ def main(argv=None):
                     return 0
             prune(ROOT, days=args.days, keep=args.keep, pins=args.pin,
                   apply=args.action != "preview")
+            if args.action != "preview":
+                budget = build_storage_budget.inspect(Path(os.environ.get(
+                    "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))))
+                print("BUILD STORAGE", budget["state"], budget["allocated_bytes"],
+                      "/", budget["budget_bytes"], "bytes")
+                if budget["state"] == "CLEANUP_REQUIRED":
+                    print("BUILD STORAGE overage: no protected or unexpired data was removed.",
+                          file=sys.stderr)
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print("HOST CACHE HOLD:", error, file=sys.stderr)

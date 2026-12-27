@@ -23,7 +23,9 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "code"))
 sys.path.insert(0, str(ROOT / "code" / "backend"))
+from scripts.project_activity import register as register_project_activity
 from gs117_motion_acceptance import capture_motion_acceptance, matching_motion_acceptance
 from ghar_sajag.identity_namespaces import (
     is_gs179_test_hub_id,
@@ -1120,6 +1122,7 @@ class Controller:
         if (update and not self.lock.acquire(blocking=False)) or (not update and self.lock.locked()):
             self.maintenance_lock.release()
             return None
+        register_project_activity()
         report = {"operation": operation, "status": "RUNNING", "started_at": utc()}
         observation = FlashObservation() if update else None
         self._maintenance_flash_observation = (report, observation) if update else None
@@ -2107,6 +2110,7 @@ class Controller:
     def start(self, *, interaction=None) -> dict | None:
         if not self.lock.acquire(blocking=False):
             return None
+        register_project_activity()
         campaign = {"run_id": datetime.now(timezone.utc).strftime("TC001-CAMPAIGN-%Y%m%dT%H%M%S-") +
                     secrets.token_hex(4), "test_id": "TC-001", "planned_source": "C3_HIL_INJECTED",
                     "planned_runs": CAMPAIGN_RUNS, "completed_runs": 0, "passed_runs": 0,
@@ -2124,6 +2128,7 @@ class Controller:
         """Queue exactly one guarded HIL motion event; never delegates to the campaign."""
         if not self.lock.acquire(blocking=False):
             return None
+        register_project_activity()
         now = utc()
         run_id = "TC001-USB-ONE-EVENT-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "Z-" + secrets.token_hex(4)
         report = {
@@ -3124,7 +3129,8 @@ def maintenance_status(state: Path):
 from gs180_firmware_build import BuildManager
 
 BUILD_MANAGER = BuildManager(ROOT, STATE / "firmware-builds",
-                             Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build")
+                             Path(os.environ.get("GS_PROJECT_BUILD_ROOT",
+                                 str(Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"))))
 # Serialize Portal operation admission; the independent unit owns build lifetime.
 BUILD_REQUEST_LOCK = threading.Lock()
 
@@ -3225,8 +3231,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, result)
         elif self.path == "/api/maintenance/s3-images":
             # Verified build receipts and explicitly unverified historical CLI files.
-            build_root = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
-            self.reply(200, {"images": BUILD_MANAGER.artifacts(maintenance_s3_images(build_root))})
+            self.reply(200, {"images": BUILD_MANAGER.artifacts(
+                maintenance_s3_images(BUILD_MANAGER.build_root))})
         elif self.path == "/api/maintenance/ports":
             if CONTROLLER.lock.locked() or CONTROLLER.maintenance_lock.locked() or BUILD_MANAGER.busy():
                 self.reply(409, {"error": "another_operation_is_running"})

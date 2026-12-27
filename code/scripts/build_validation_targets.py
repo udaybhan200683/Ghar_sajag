@@ -4,6 +4,7 @@ from pathlib import Path
 import csv, fcntl, hashlib, json, os, shlex, shutil, stat, subprocess, sys, uuid
 from contextlib import contextmanager
 ROOT=Path(__file__).resolve().parents[1]
+DEFAULT_MANAGED_ROOT=Path.home()/"projects/.ghar_sajag_s3_outbox_lifecycle_build"
 sys.path.insert(0,str(ROOT))
 from validation.component_gate import source_fingerprint
 from scripts import managed_build_retention as retention
@@ -137,8 +138,13 @@ def prepare_workspace(folder,archives):
 
 @contextmanager
 def validation_workspace(root):
-    folder=checked_directory(checked_directory(root/"build")/"validation_targets")
-    archives=checked_directory(root/"build"/"validation_receipts")
+    if root==ROOT:
+        managed=Path(os.environ.get("GS_PROJECT_BUILD_ROOT",str(DEFAULT_MANAGED_ROOT)))
+        folder=checked_directory(checked_directory(managed/"c3")/"validation_targets")
+        archives=checked_directory(checked_directory(managed/"evidence")/"validation_receipts")
+    else:
+        folder=checked_directory(checked_directory(root/"build")/"validation_targets")
+        archives=checked_directory(root/"build"/"validation_receipts")
     fd=os.open(folder/".gs116-current.lock",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
         info=os.fstat(fd)

@@ -86,7 +86,10 @@ class CacheRetentionTests(unittest.TestCase):
             prune.assert_not_called()
 
     def test_successful_managed_build_calls_prune(self):
-        with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, patch.dict(os.environ, {}, clear=True):
+        with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
+                patch.object(cache.build_storage_budget, 'inspect', return_value={'state':'NORMAL',
+                    'allocated_bytes':0,'budget_bytes':1}), \
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
             (self.root / 'Makefile').write_text('pass:\n\ttrue\n')
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
             prune.assert_called_once()
@@ -144,6 +147,12 @@ class CacheRetentionTests(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 with cache.lease(self.root):
                     pass
+
+    def test_direct_make_entry_uses_managed_lock_wrapper(self):
+        makefile = (cache.ROOT / "Makefile").read_text()
+        self.assertIn("GS_HOST_CACHE_MANAGED", makefile)
+        self.assertIn("host_cache_retention.py --exclusive-workspace run", makefile)
+        self.assertIn("$(GS_PROJECT_BUILD_ROOT)/host", makefile)
 
     @unittest.skipUnless(shutil.which('g++'), 'fixture compiler missing')
     def test_real_object_rebuild(self):

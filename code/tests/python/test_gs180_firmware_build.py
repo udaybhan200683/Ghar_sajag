@@ -16,7 +16,7 @@ from gs180_firmware_build import BRANCH, BuildManager, RETENTION_SCRIPT, SCRIPT,
 FAKE_BUILD = '''#!/bin/bash
 set -eu
 [ "$1" = engineering ]
-run="$GS_S3_OUTBOX_BUILD_ROOT/engineering/20261214T120000Z-1234-AbCdEf"
+run="$GS_S3_OUTBOX_BUILD_ROOT/portal-jobs/$GS_S3_OUTBOX_JOB_ID/engineering/20261214T120000Z-1234-AbCdEf"
 mkdir -p "$run/build"
 printf synthetic > "$run/build/gs_r1_s3_hub.bin"
 echo "S3_BUILD_ROOT=$run"
@@ -120,8 +120,10 @@ class BuildManagerTests(unittest.TestCase):
         self.assertTrue(done["last_output_at"])
         self.assertEqual(self.manager.artifacts([])[0]["verification"], "VERIFIED_BUILD")
         self.assertEqual(Path(done["image"]).parent.parent.parent,
-                         self.manager.build_root / "engineering")
+                         self.manager.build_root / "portal-jobs" / done["job_id"] / "engineering")
         self.assertTrue((self.manager.build_root / "sources/s3-portal/.gs-portal-source-managed").is_file())
+        self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/project_activity.py").is_file())
+        self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/build_storage_budget.py").is_file())
         self.assertEqual(self.manager.artifact_bytes(done["job_id"]), b"synthetic")
         self.assertEqual(done["provenance"]["builder_git_blob"], self.git("rev-parse", self.sha + ":" + SCRIPT))
         Path(done["image"]).write_bytes(b"changed")
