@@ -147,6 +147,14 @@ events and preserved exact recovery. The ordinary 4/5 MiB shared-capacity,
 protected-event admission and reclamation cases passed in the same run. This
 does not upgrade the mixed profile to full source-bound qualification.
 
+After that normal run, the complete `GS148_CASE=capacity` suite was also
+rerun with AddressSanitizer and UndefinedBehaviorSanitizer, leak detection,
+and halt-on-error enabled. It passed with the same 2,473 / 3,830 / 6,510 /
+6,659 mixed-profile populations, 1,533-event max-field all-door refusal and
+exact ledger recovery, and ordinary 4/5 MiB protected admission/reclamation
+checks. This is host sanitizer evidence; instrumented timing is not target
+performance evidence.
+
 ## Next engineering action
 
 Calculate the joint per-kind rule-output, max event body, identity, receipt,
@@ -156,3 +164,45 @@ bound, including continuing arrivals. Determine which shared capacity charge
 is first binding under the complete commercial envelope. Keep the production
 v6/32 writer authoritative and continue independent WP1 software correctness
 work; this test does not select a partition layout.
+
+## Follow-up: first source-completion head allocation
+
+Reviewing exact event completion at the all-door high-water boundary exposed a
+missing workspace charge: publishing the first authenticated completion
+advances both the completion stream and its authenticated selected head object.
+The future event-receipt reserve previously covered the rounded stream append
+but did not reserve the first 4 KiB allocator block for the head.
+`LifecycleCapacity::receipt_workspace()` now reserves that block while future
+receipts exist and no completion head is selected, and releases this one-time
+workspace once the head exists. Recovery and empty-head publication update the
+tracked size. Existing completion authentication and selection predicates are
+unchanged.
+
+The full normal `GS148_CASE=capacity` run passed after this correction. In its
+ordinary capacity fixtures, 4 MiB accepted 3,447 records and 5 MiB accepted
+5,036, with protected admission and reclamation passing. The mixed-alert
+fixture accepted 2,473 / 3,830 / 6,510 / 6,659 at 4 / 5 / 7 / 7.625 MiB.
+These synthetic results exclude the source-bound compound intent envelope and
+do not qualify a partition.
+
+The source-max all-door fixture accepted 1,533 events before its scheduled
+timer intent was safely refused. An explicitly authorized synthetic source
+COMMITTED receipt grew the completion publication state. At the 7.625 MiB
+boundary, exact matching intent completion was then refused at
+`important_intent_reserve` (shared charge 9); `complete_rule_intent()` reported
+the capacity reason, while the selected exact intent remained unresolved and
+recoverable. Thus the receipt-head under-reservation was corrected, but the
+complete protected reserve still cannot fit this modeled population. The test
+reports `capacity_met=0`; no accepted intent is discarded to force completion.
+
+`GS148_CASE=all-door` and `GS148_CASE=stream` passed after the change. The
+complete capacity ASan/UBSan run with leak detection also passed. The normal
+complete capacity run was rerun after the final change and passed. The
+canonical `build-outbox.sh` Engineering build also passed with the
+`partitions.s3-outbox-candidate.csv` profile, ESP-IDF 6.0.3 and
+`GS40_TEST_ONLY_CLOUDSYNC=ON`. The seven-entry partition check passed with
+dual 4 MiB OTA slots, a 4 MiB outbox and 256 KiB state partition. Image size
+was 2,377,872 B (43% free in the smallest OTA slot), hash
+`93674b6fe5c17a3d64b85c7bdd7e3dd9779962fb0737547d7fce593038e03da7`. This
+is a software Engineering build only. Build emitted existing ESP-IDF
+component-dependency and Kconfig notes; no hardware operation was performed.

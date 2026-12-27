@@ -1585,6 +1585,128 @@ void all_door_alert_capacity_test() {
                 found && exact && !completed,
                 "all-door restart preserves every unresolved exact decision");
     }
+    std::map<std::string,std::vector<const HubRuleDecisionIntent*>> intents_by_source;
+    for(const auto& intent:expected_intents)
+        if(!intent.source_event_key.empty())
+            intents_by_source[intent.source_event_key].push_back(&intent);
+    const auto releasable_source=std::find_if(intents_by_source.begin(),intents_by_source.end(),
+        [](const auto& entry) { return entry.second.size()==2; });
+    require(releasable_source!=intents_by_source.end() &&
+            expected_events.count(releasable_source->first)==1,
+            "high-water fixture has a source with both exact selected decisions");
+    require(restored_outbox.mark_backend_completed(releasable_source->first) &&
+            recovered.rule_decision_source_committed(releasable_source->first),
+            "synthetic exact source COMMITTED evidence is selected before intent completion");
+    const auto bytes_before_completion=recovered_state.selected_intent_reference()->bytes;
+    for(const auto* intent:releasable_source->second) {
+        const gs::hub::HubRuleDecisionReceipt receipt{intent->decision_id(),authority.home_id,
+            authority.hub_device_id,authority.ownership_epoch};
+        if(!recovered.acknowledge_hub_rule_decision(receipt)) {
+            std::uint64_t total=0,used=0;
+            (void)disk.state_capacity(total,used);
+            bool found=false,exact=false,completed=false;
+            const bool matched=recovered_state.match_rule_intent(*intent,found,exact,completed);
+            Bytes checkpoint_probe;
+            const bool checkpoint_ready=gs::hub::HubCheckpointCodec::encode(recovered,checkpoint_probe);
+            auto detailed_failure=gs::hub::storage::IntentSelectionFailure::None;
+            const bool direct_completion=checkpoint_ready && recovered_state.complete_rule_intent(
+                checkpoint_probe,recovered.journal().size(),receipt,&detailed_failure);
+            std::uint8_t lifecycle_charge=UINT8_MAX;
+            const auto intent_growth=static_cast<std::uint64_t>(
+                gs::hub::storage::RuleIntentStream::frame_overhead+40U);
+            const auto allocation_growth=gs::hub::storage::LifecycleCapacity::rounded(
+                *recovered_budget.intent_bytes+intent_growth)-
+                gs::hub::storage::LifecycleCapacity::rounded(*recovered_budget.intent_bytes);
+            const bool lifecycle_ready=recovered_budget.permits(total,used,allocation_growth,false,
+                0,0,false,true,intent_growth,0,
+                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,0,&lifecycle_charge);
+            std::cout<<"WP1_ALL_DOOR_COMPLETION_REFUSAL matched="<<matched
+                     <<" found="<<found<<" exact="<<exact<<" completed="<<completed
+                     <<" checkpoint_ready="<<checkpoint_ready
+                     <<" checkpoint_bytes="<<checkpoint_probe.size()
+                     <<" journal_count="<<recovered.journal().size()
+                     <<" direct_completion="<<direct_completion
+                     <<" completion_failure="<<static_cast<unsigned>(detailed_failure)
+                     <<" lifecycle_ready="<<lifecycle_ready
+                     <<" lifecycle_charge="<<static_cast<unsigned>(lifecycle_charge)
+                     <<" allocation_growth="<<allocation_growth
+                     <<" receipt_bytes="<<*recovered_budget.receipt_bytes
+                     <<" future_receipt_bytes="<<*recovered_budget.future_receipt_bytes
+                     <<" receipt_workspace="<<recovered_budget.receipt_workspace()
+                     <<" selected="<<recovered_state.selected_intent_reference()->bytes
+                     <<" future_completion="<<*recovered_budget.future_intent_completion_bytes
+                     <<" fs_used="<<used<<" fs_total="<<total
+                     <<" source_committed="
+                     <<recovered.rule_decision_source_committed(releasable_source->first)<<'\n';
+            require(matched && found && exact && !completed && checkpoint_ready &&
+                    detailed_failure==gs::hub::storage::IntentSelectionFailure::Capacity &&
+                    lifecycle_charge==9 &&
+                    *recovered_budget.future_intent_completion_bytes==
+                        expected_intents.size()*
+                            gs::hub::storage::RuleIntentLedger::completion_frame_bytes &&
+                    recovered.has_pending_hub_rule_decision_for_source(releasable_source->first),
+                    "capacity refusal preserves the exact committed-source decision and its escrow");
+            std::cout<<"WP1_ALL_DOOR_COMPLETION_SATURATION result=SAFE_DEFERRED"
+                     <<" capacity_met=0 source_committed=1 exact_pending_preserved=1"
+                     <<" reason=important_intent_reserve synthetic_layout_mib=7.625\n";
+            return;
+        }
+    }
+    const auto completion_bytes=releasable_source->second.size()*
+        gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
+    require(recovered_budget.future_intent_completion_bytes &&
+            *recovered_budget.future_intent_completion_bytes==
+                expected_intents.size()*gs::hub::storage::RuleIntentLedger::completion_frame_bytes-
+                    completion_bytes &&
+            recovered_state.compact_rule_intent_stream() &&
+            recovered_state.selected_intent_reference()->bytes<bytes_before_completion,
+            "high-water exact completion releases escrow and compacts only selected obligations");
+    struct HighWaterRetirement { gs::hub::HubRuntime* runtime; } retirement{&recovered};
+    gs::hub::storage::RetirementAuthorization retirement_authorization;
+    retirement_authorization.checkpoint_boundary=expected_events.size();
+    retirement_authorization.authenticated_report_generation=1;
+    retirement_authorization.authenticated_report_digest[0]=0x6d;
+    retirement_authorization.post_sync_retention_satisfied=true;
+    retirement_authorization.context=&retirement;
+    retirement_authorization.authority_current=[](void* opaque) {
+        return static_cast<HighWaterRetirement*>(opaque)->runtime!=nullptr;
+    };
+    retirement_authorization.node_retired=[](void* opaque,std::uint64_t,
+            const std::string& source_key,const Bytes&) {
+        return !static_cast<HighWaterRetirement*>(opaque)->runtime->
+            has_pending_hub_rule_decision_for_source(source_key);
+    };
+    gs::hub::storage::BodyCompactionStats released_body_stats;
+    const auto body_result=restored_outbox.compact_event_bodies(
+        retirement_authorization,released_body_stats);
+    require(body_result==gs::hub::storage::ReclaimResult::Reclaimed &&
+            released_body_stats.retired_records==1 &&
+            !recovered.has_pending_hub_rule_decision_for_source(releasable_source->first),
+            "high-water body reclamation waits for both exact intent completions");
+    RuntimeStateStore cycle_state(disk,crypto,key);
+    gs::hub::storage::LifecycleCapacity cycle_budget;
+    cycle_state.bind_lifecycle_capacity(cycle_budget);
+    require(cycle_state.recover(restored_outbox.record_count()),
+            "high-water completion and compaction recover from selected state");
+    OutboxJournalBackend cycle_backend(restored_outbox);
+    gs::hub::HubRuntime cycle_runtime(32,cycle_backend);
+    cycle_runtime.bind_runtime_state(cycle_state);
+    require(cycle_runtime.restore_from_journal(),
+            "high-water completion and reclaimed source survive runtime replay");
+    for(const auto& intent:expected_intents) {
+        bool found=false,exact=false,completed=false;
+        require(cycle_state.match_rule_intent(intent,found,exact,completed) &&
+            (intent.source_event_key==releasable_source->first ?
+                (!found && !exact && !completed) : (found && exact && !completed)),
+                "high-water replay preserves completion state and every other pending payload");
+    }
+    std::cout<<"WP1_ALL_DOOR_COMPLETION_CYCLE completed_intents="
+             <<releasable_source->second.size()
+             <<" exact_completion_bytes="<<completion_bytes
+             <<" selected_before="<<bytes_before_completion
+             <<" selected_after="<<recovered_state.selected_intent_reference()->bytes
+             <<" body_retired="<<released_body_stats.retired_records
+             <<" recovery=PASS synthetic_receipt_only=YES\n";
     const auto reference=recovered_state.selected_intent_reference();
     require(reference && recovered.pending_hub_rule_decisions(32).size()==32 &&
             recovered_budget.future_intent_completion_bytes &&

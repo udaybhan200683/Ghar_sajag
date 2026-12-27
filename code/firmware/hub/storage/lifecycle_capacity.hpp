@@ -14,6 +14,7 @@ struct LifecycleCapacity {
     const std::uint32_t* identity_bytes{nullptr};
     const std::uint64_t* receipt_bytes{nullptr};
     const std::uint64_t* future_receipt_bytes{nullptr};
+    const std::uint64_t* receipt_publication_bytes{nullptr};
     const std::uint32_t* intent_bytes{nullptr};
     const std::uint64_t* future_intent_completion_bytes{nullptr};
     const std::uint64_t* protected_intent_remaining_bytes{nullptr};
@@ -42,7 +43,15 @@ struct LifecycleCapacity {
     }
     std::uint64_t receipt_workspace() const {
         if (!receipt_bytes || !future_receipt_bytes) return 0;
-        return rounded(*receipt_bytes + *future_receipt_bytes) - rounded(*receipt_bytes);
+        const auto stream_growth =
+            rounded(*receipt_bytes + *future_receipt_bytes) - rounded(*receipt_bytes);
+        // The first selected completion also creates the authenticated head
+        // object. Its allocator block is independent of the appended receipt
+        // stream block. Once the head exists, replacement reuses that object
+        // and this one-time escrow is released.
+        const auto initial_head = *future_receipt_bytes != 0 && receipt_publication_bytes &&
+            *receipt_publication_bytes == 0 ? 4096U : 0U;
+        return stream_growth + initial_head;
     }
     std::uint64_t intent_completion_workspace(std::uint64_t growth = 0,
             std::uint64_t completion_growth = 0, std::uint64_t completion_release = 0) const {

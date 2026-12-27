@@ -167,7 +167,8 @@ public:
     bool save_checkpoint_with_rule_intents(const security::Bytes&, std::uint64_t boundary,
         const std::vector<HubRuleDecisionIntent>&);
     bool complete_rule_intent(const security::Bytes&, std::uint64_t boundary,
-        const HubRuleDecisionReceipt&);
+                              const HubRuleDecisionReceipt&,
+                              IntentSelectionFailure* failure = nullptr);
     bool rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>&,
         std::uint64_t& workspace, std::uint64_t& protected_consumed,
         std::uint8_t* failed_shared_charge = nullptr,

@@ -829,6 +829,7 @@ bool DurableEventOutbox::complete_pending_reclaim() {
     if (!encode_completion_publication(0, empty_digest, empty_completion_head) ||
         !storage_.publish_completion_publication(empty_completion_head) ||
         !storage_.truncate_completion(0) || !storage_.sync_completion()) return false;
+    completion_publication_bytes_=empty_completion_head.size();
     for (std::uint16_t segment = 0; segment < limits_.segment_count; ++segment)
         if (!storage_.remove_segment(segment)) return false;
     security::Bytes root;
@@ -864,6 +865,7 @@ bool DurableEventOutbox::publish_completion_through(std::uint64_t ordinal,
     crypto_.secure_zero(observed_digest, sizeof(observed_digest));
     if (!valid) return false;
     published_completion_ordinal_ = ordinal;
+    completion_publication_bytes_=marker.size();
     crypto_.secure_zero(staged_completion_digest_, sizeof(staged_completion_digest_));
     staged_completion_event_ordinal_ = 0;
     staged_completion_bytes_ = 0;
@@ -1525,6 +1527,8 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
         !storage_.read_completion_publication(completion_publication,
                                                completion_publication_found))
         return fail(OutboxRecovery::StorageFailure);
+    completion_publication_bytes_=completion_publication_found?
+        completion_publication.size():0;
     if (!publication_found && complete_records==1) {
         if (completion_file_bytes!=0 || completion_publication_found)
             return integrity_failure(__LINE__);
@@ -2500,6 +2504,7 @@ bool DurableEventOutbox::complete_pending_completion_reclaim() {
     if (!encode_completion_publication(0, empty_digest, empty_head) ||
         !storage_.publish_completion_publication(empty_head) ||
         !storage_.truncate_completion(0) || !storage_.sync_completion()) return false;
+    completion_publication_bytes_=empty_head.size();
     completion_reset_pending_ = false;
     security::Bytes root, observed;
     bool found = false;

@@ -326,6 +326,7 @@ public:
         budget.body_bytes = &capacity_budget_used_bytes_;
         budget.receipt_bytes = &completion_bytes_;
         budget.future_receipt_bytes = &future_completion_bytes_;
+        budget.receipt_publication_bytes = &completion_publication_bytes_;
         budget.body_segments = limits_.segment_count;
     }
     bool admission_ready(const std::string&, const security::Bytes&, AdmissionClass,
@@ -562,6 +563,7 @@ private:
     bool lifecycle_reset_pending_{false};
     std::uint64_t completion_bytes_{0};
     std::uint64_t future_completion_bytes_{0};
+    std::uint64_t completion_publication_bytes_{0};
     std::uint64_t next_completion_ordinal_{1};
     std::uint64_t published_completion_ordinal_{0};
     std::uint64_t staged_completion_event_ordinal_{0};

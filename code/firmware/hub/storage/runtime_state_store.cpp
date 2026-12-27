@@ -542,19 +542,30 @@ bool RuntimeStateStore::save_checkpoint_with_rule_intents_impl(const Bytes& plai
         ordinary,protected_bytes,capacity_preflighted,failure);
 }
 bool RuntimeStateStore::complete_rule_intent(const Bytes& plain,std::uint64_t boundary,
-        const HubRuleDecisionReceipt& receipt) {
+        const HubRuleDecisionReceipt& receipt,IntentSelectionFailure* failure) {
+    if (failure) *failure=IntentSelectionFailure::None;
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
-    if (!healthy() || !selected_intent_reference_ || intent_completion_bytes_<RuleIntentLedger::completion_frame_bytes) return false;
+    if (!healthy() || !selected_intent_reference_ || intent_completion_bytes_<RuleIntentLedger::completion_frame_bytes) {
+        if (failure) *failure=IntentSelectionFailure::Preconditions;
+        return false;
+    }
     IntentStreamFrame frame;
-    if (!intent_ledger_->prepare_completion(receipt,frame)) return false;
+    if (!intent_ledger_->prepare_completion(receipt,frame)) {
+        if (failure) *failure=IntentSelectionFailure::AdditionLedger;
+        return false;
+    }
     const auto future=intent_completion_bytes_-RuleIntentLedger::completion_frame_bytes;
     std::uint64_t workspace=0;
     if (!intent_frame_budget({frame},intent_limits_,future,0,0,workspace)) {
         if (!compact_rule_intent_stream() || !intent_ledger_->prepare_completion(receipt,frame) ||
-            !intent_frame_budget({frame},intent_limits_,future,0,0,workspace)) return false;
+            !intent_frame_budget({frame},intent_limits_,future,0,0,workspace)) {
+            if (failure) *failure=IntentSelectionFailure::Capacity;
+            return false;
+        }
     }
-    return save_checkpoint_with_intent_frames(plain,boundary,{std::move(frame)},intent_limits_,future,0,0);
+    return save_checkpoint_with_intent_frames(plain,boundary,{std::move(frame)},intent_limits_,future,0,0,
+                                              false,failure);
 }
 bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>& additions,
         std::uint64_t& workspace, std::uint64_t& protected_consumed,
