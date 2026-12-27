@@ -608,7 +608,7 @@ GS148_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub
 HOST_TEST_OBJECTS += $(call host_objects,$(GS148_HOST_SOURCES))
 hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_storage_correctness_validation.cpp -lcrypto -o $(GS148_BINARY)
-	./$(GS148_BINARY) $(GS148_CASE)
+	$(GS148_BINARY) $(GS148_CASE)
 
 # Historical source snapshots are build inputs, never a development worktree.
 .PHONY: hub-first-event-reader-host-test hub-first-event-projection-host-test

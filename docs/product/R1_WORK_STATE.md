@@ -15590,3 +15590,19 @@ Validated source, tests and evidence are committed as `f8cacc540f866bbb1ef3b12a1
 `GS148_CASE=stream`, runtime checkpoint/replay, `GS148_CASE=capacity`, affected runtime and capacity ASan/UBSan with leak detection, the GS-178 duplicate/conflict/revocation vertical test, and canonical ESP-IDF Engineering build passed. The image is 2,377,664 bytes on the dual 4 MiB OTA / 4 MiB outbox / 256 KiB state layout. The 90/10 synthetic fixture reached 6,659 events at 7.625 MiB with 51 bytes of protected intent reserve remaining, but the all-DoorOpen fixture refused at event 670. These are host characterizations and do not qualify the conservative alert envelope or select a commercial layout.
 
 GS-148/178 remain In Progress; WP1 is incomplete. The target remains v6/32-intent writer, eligible pre-stream rollback remains FAIL, and the production daily scheduler/configuration integration and source-derived alert/carry-in bound remain open. WP2 has not started. Next work is to finish the source-attainable rule-output/carry-in bound and qualify combined ordinary/important intent capacity, completion escrow, compaction and repeated recovery against HIGH and compound workloads. Original owner worktree changes remain preserved.
+
+### 2026-12-27 — WP1 focused test invocation correction
+
+Fixed the `hub-storage-correctness-host-test` recipe to execute `GS148_BINARY`
+as supplied, supporting both relative and absolute managed-build paths. The
+focused `GS148_CASE=all-door` run passed. It preserved 1,371 exact selected
+intents after safe refusal at event 670 under a 256 KiB fixture reserve. This
+eight-hour synthetic reserve-boundary test is not a 48-hour capacity result,
+commercial reserve selection or layout qualification. Details:
+`docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVE_BOUNDARY_20261227.md`.
+
+No production writer, storage format, partition or authorization behavior
+changed. Production remains on v6/32. WP1 remains In Progress/incomplete and
+WP2 has not started; source-bound full-envelope capacity, production daily
+scheduler/config integration, eligible-reader rollback, and target resource
+qualification remain open.

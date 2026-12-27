@@ -778,3 +778,24 @@ records the checkpoint separately. At pause, unrelated owner modifications and
 untracked files remain preserved in the canonical worktree; no unrelated path
 was staged. The existing task-owned transient diagnostic logs also remain
 available uncommitted and are not acceptance evidence.
+
+## 2026-12-27 resumed validation-path correction
+
+`code/Makefile` previously prefixed `./` to `GS148_BINARY`, so the focused
+storage test compiled and linked but could not launch when the repository's
+managed build root supplied an absolute executable path. The recipe now runs
+the configured path directly. The focused `GS148_CASE=all-door` run passes:
+669 accepted all-door events after a 32-intent legacy migration and one
+timer-only carry-in, then safe pre-identity refusal at event 670 under the
+fixture's 256 KiB protected-intent cap; 1,371 exact obligations survive the
+recovery ledger. This approximately eight-hour synthetic pressure run is not
+48-hour capacity qualification and does not set the commercial reserve or
+layout. Evidence: `ALL_DOOR_RESERVE_BOUNDARY_20261227.md`.
+
+WP1 remains incomplete. Production still uses the v6/32 writer; the
+pre-stream reader rollback result is FAIL; target routine scheduler/config
+integration and full source-bound HIGH/compound capacity remain outstanding.
+WP2 has not started. Preserve all unrelated owner changes. Next executable
+storage task is to derive the protected-intent reservation from the complete
+source-attainable workload and exercise exact selected/recovery state at that
+bound, including continued arrivals and compaction.
