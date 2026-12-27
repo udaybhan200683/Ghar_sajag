@@ -886,6 +886,70 @@ Its separate 90% Motion / 10% DoorOpen synthetic runs accepted 2,473 / 3,830 /
 6,510 / 6,659 events at 4 / 5 / 7 / 7.625 MiB. The max-field all-door run
 accepted 1,533 new events, then refused event 1,534 before identity
 preparation and recovered exact event/intent ledgers. Ordinary 4/5 MiB
-capacity, protected-event admission and reclamation assertions passed. Only
-the focused max-field all-door path was rerun under ASan/UBSan with leak
-detection; the full capacity suite was not rerun under sanitizers.
+capacity, protected-event admission and reclamation assertions passed. The
+full capacity suite has since been rerun under ASan/UBSan with leak detection
+after the completion-head accounting change; it passed.
+
+### 2026-12-27 — first completion-head allocation correction and owner pause
+
+The high-water exact event-completion test found that first authenticated
+completion publication consumes an additional 4 KiB allocator block for its
+selected completion-head object, beyond rounded receipt-stream growth. Shared
+accounting now reserves this one-time block while future event receipts exist
+and no head has been selected. Recovery and empty-head publication refresh the
+tracked head size. Authentication, receipt and completion predicates did not
+change.
+
+Validated milestone `4c3b52a114e189724377436e362f8ac53dd517c0` is pushed on
+`feature/r1-commercial-baseline`; direct remote HEAD matched local HEAD.
+Changed files are lifecycle capacity accounting, DurableEventOutbox receipt
+head tracking, RuntimeStateStore completion diagnostics, the focused all-door
+capacity/recovery test, and its evidence document. Full normal
+`GS148_CASE=capacity`, focused `GS148_CASE=all-door`, and `GS148_CASE=stream`
+host cases passed. Full capacity ASan/UBSan with leak detection passed. The
+canonical `build-outbox.sh` Engineering build passed with ESP-IDF 6.0.3,
+TEST_ONLY CloudSync enabled and the seven-entry candidate partition profile.
+Image: 2,377,872 B, SHA-256
+`93674b6fe5c17a3d64b85c7bdd7e3dd9779962fb0737547d7fce593038e03da7`; dual
+4 MiB OTA slots, 4 MiB outbox, 256 KiB state, 43% smallest OTA slot free. No
+hardware action. Build warnings were the existing USB Serial/JTAG component
+dependency and ESP-IDF Kconfig notes.
+
+The synthetic 7.625 MiB max-field all-door test still does not fit its complete
+reserve envelope: it accepts 1,533 new events before a timer intent is safely
+deferred. After a synthetic exact source COMMITTED event receipt, exact
+decision completion is safely deferred at `important_intent_reserve` (shared
+charge 9). The exact selected intent and completion escrow remain recoverable.
+Normal capacity reports 4/5 MiB ordinary populations of 3,447/5,036 and
+synthetic mixed-alert populations of 2,473/3,830/6,510/6,659 at 4/5/7/7.625
+MiB. These are not complete source-bound capacity or target qualification.
+Evidence: `ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
+
+Jira GS-148 #12790 and GS-178 #12791 record this commit, results and remaining
+limits. Both remain In Progress. Production still uses the v6/32 writer; the
+intent-stream extension remains a host candidate. Pre-stream eligible-reader
+rollback availability remains FAIL. WP1 is incomplete and WP2 has not
+started. Preserve the original 96-entry owner baseline and subsequent owner
+changes; current status has 132 dirty paths, including generated ESP-IDF
+`sdkconfig`/`managed_components` and unrelated/mixed owner files. None were
+staged for this milestone.
+
+**Next executable task on resume:** prove the joint temporal source-output
+bound under supported rule parameters and the approved HIGH/compound timeline;
+then identify the first binding term across body, identity, event receipts,
+intent frames, future intent completion, protected reserves, reports,
+checkpoint/publication, allocator rounding and full-copy reclamation
+workspace. Extend high-water exact completion and safe compaction/recovery to
+that bound. Keep production v6/32 authoritative until reader/rollback
+activation prerequisites are qualified. Do not select a layout from synthetic
+capacity or start GS-147 WP2 before applicable WP1 software DoD.
+
+Remaining WP1 work includes source-bound mixed-alert 48-hour and compound
+capacity qualification (the current 7.625 MiB candidate does not meet it),
+intent completion and exact reclamation under pressure, important-intent
+reserve/continuing-arrival validation, complete reader compatibility and
+eligible rollback availability, production scheduler/configuration
+integration, target LittleFS/NVS/PSRAM/timing/stack and flash-wear evidence,
+six-node integration, F01/F09 operation-specific qualification, and original
+TC-001/Phase 2/Phase 4 acceptance. Host PASS is not target or commercial PASS.
+GS-117 remains open; GS-181 remains Done.
