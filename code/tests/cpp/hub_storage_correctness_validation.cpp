@@ -1154,9 +1154,17 @@ void all_door_alert_capacity_test() {
     const auto key=storage_key();
     constexpr std::uint64_t mib_bytes=7625ULL*1024ULL*1024ULL/1000ULL;
     constexpr std::uint64_t event_limit=7000;
+    constexpr std::uint64_t high_headroom_events=3946;
     constexpr std::uint64_t compound_headroom_events=6358;
     constexpr std::uint64_t compound_burst_events=6550;
     constexpr std::uint64_t event_spacing_seconds=43;
+    constexpr std::uint64_t exact_completion_bytes=
+        gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
+    constexpr std::uint64_t protected_intent_envelope_bytes=
+        2U*high_headroom_events*(227U+exact_completion_bytes)+
+        32U*(382U+exact_completion_bytes)+
+        2U*(227U+exact_completion_bytes)+(268U+exact_completion_bytes)+
+        3U*(346U+exact_completion_bytes);
     const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
     CapacityFiles disk(mib_bytes);
     gs::hub::storage::LifecycleCapacity budget;
@@ -1243,8 +1251,8 @@ void all_door_alert_capacity_test() {
     }
     require(runtime.pending_hub_rule_decisions(32).size()==32 &&
             runtime.enable_rule_intent_stream({static_cast<std::uint32_t>(mib_bytes),
-                                               256U*1024U}),
-            "all-door profile migrates all legacy32 obligations before growth");
+                static_cast<std::uint32_t>(protected_intent_envelope_bytes)}),
+            "all-door profile migrates legacy32 obligations with source-bound protected reserve");
     now+=30;
     refresh_coverage(now);
     const auto initial_timer=runtime.activity_timers(now,0,true,&authority);
@@ -1374,6 +1382,10 @@ void all_door_alert_capacity_test() {
                     gs::hub::storage::IntentAdmissionFailure::ProtectedReserve &&
                 result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity) {
                 exact_refusal=true;
+            } else if (!intent_budget_ready && intent_limit_failure==
+                           gs::hub::storage::IntentAdmissionFailure::SharedCapacity &&
+                       result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity) {
+                exact_refusal=true;
             } else if (intent_budget_ready &&
                        result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace) {
                 Bytes preview,refusal_payload;
@@ -1454,6 +1466,8 @@ void all_door_alert_capacity_test() {
                 "each eligible open anchor emits one exact timed concern");
         add_intents(timer,now,{});
     }
+    require(accepted>=high_headroom_events,
+            "7.625 MiB synthetic candidate admits the 3,946-event all-door HIGH headroom population");
     if(accepted==event_limit && refusal=="event") refusal="characterization_limit";
     const auto expected_count=32U+1U+2U*accepted-(refusal=="timer"?1U:0U);
     require(expected_intents.size()==expected_count,
@@ -1503,10 +1517,13 @@ void all_door_alert_capacity_test() {
                 gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
             "bounded publication and exact completion escrow reconstruct independently");
     std::cout<<"WP1_ALL_DOOR_ALERT mib=7.625 accepted="<<accepted
+             <<" high_headroom_events="<<high_headroom_events
+             <<" protected_intent_envelope="<<protected_intent_envelope_bytes
              <<" compound_headroom="<<compound_headroom_events
              <<" compound_bursts="<<compound_burst_events
-             <<" headroom_met="<<(accepted>=compound_headroom_events)
-             <<" bursts_met="<<(accepted>=compound_burst_events)
+             <<" standalone_high_headroom_met="<<(accepted>=high_headroom_events)
+             <<" compound_headroom_met="<<(accepted>=compound_headroom_events)
+             <<" compound_bursts_met="<<(accepted>=compound_burst_events)
              <<" refused_at="<<(refusal=="characterization_limit"?0:accepted+1)
              <<" refusal_kind="<<refusal
              <<" refusal_stage="<<refusal_stage

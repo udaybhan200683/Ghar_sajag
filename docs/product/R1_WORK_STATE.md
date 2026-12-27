@@ -15606,3 +15606,15 @@ changed. Production remains on v6/32. WP1 remains In Progress/incomplete and
 WP2 has not started; source-bound full-envelope capacity, production daily
 scheduler/config integration, eligible-reader rollback, and target resource
 qualification remain open.
+
+### 2026-12-27 — source-sized all-door HIGH headroom fixture
+
+The all-door reserve fixture is sized to 2,447,798 bytes for 3,946
+HIGH-headroom DoorOpen events plus exact completion escrow, 32-intent carry-in,
+three initial timer liabilities and three daily-window liabilities. Normal and
+leak-enabled ASan/UBSan host runs passed. At 7.625 MiB synthetic filesystem
+capacity, 5,610 events and 11,252 exact unresolved intents survived recovery
+before a later timer-only obligation was safely deferred unlatched. This is
+not the joint rule maximum, compound qualification, target allocator evidence
+or a layout decision. Evidence:
+`docs/exec-plans/evidence/GS148_WP1_20261220/HIGH_HEADROOM_ALL_DOOR_CAPACITY_20261227.md`.

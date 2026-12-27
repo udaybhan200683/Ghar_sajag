@@ -799,3 +799,21 @@ WP2 has not started. Preserve all unrelated owner changes. Next executable
 storage task is to derive the protected-intent reservation from the complete
 source-attainable workload and exercise exact selected/recovery state at that
 bound, including continued arrivals and compaction.
+
+### 2026-12-27 — source-sized all-door HIGH headroom fixture
+
+The all-door fixture now sizes its protected reserve to 2,447,798 bytes from
+two compact 227-byte source/timer frames per DoorOpen, exact 81-byte
+completion escrow, 32-intent pending carry-in, three initial timer
+liabilities and three daily Morning-Check liabilities. At 7.625 MiB synthetic
+filesystem capacity it accepted 5,610 additional events (11,252 exact
+intents, 67.0083 fixture hours) and safely deferred a later timer without
+latching it. It passed the 3,946-event standalone HIGH headroom population.
+Normal and leak-enabled ASan/UBSan passed. This is not the joint maximum of
+all supported rules or compound workload qualification, and it selects no
+layout. Evidence: `HIGH_HEADROOM_ALL_DOOR_CAPACITY_20261227.md`.
+
+Next: qualify joint per-kind source-bound capacity and carry-in against all
+body/identity/receipt/intent/copy liabilities and retry the deferred timer
+after capacity returns. Production remains v6/32; eligible pre-stream rollback
+remains FAIL; WP1 is incomplete and WP2 has not started.
