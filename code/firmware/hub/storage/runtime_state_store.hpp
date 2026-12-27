@@ -303,7 +303,8 @@ private:
         std::uint64_t protected_growth, std::uint64_t& workspace,
         std::uint64_t* protected_consumed = nullptr,
         std::uint8_t* failed_shared_charge = nullptr,
-        IntentAdmissionFailure* failure = nullptr);
+        IntentAdmissionFailure* failure = nullptr,
+        bool accepted_completion = false);
     void set_intent_selection(const IntentStreamReference&, std::uint64_t, IntentStreamLimits);
     std::unique_ptr<RuleIntentStream> intent_stream_;
     std::unique_ptr<RuleIntentLedger> intent_ledger_;

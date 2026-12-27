@@ -971,3 +971,31 @@ and the specific prospective-copy/intent-completion accounting investigation.
 Final layout and persistent-format selection remain open. Existing raw/source
 COMMITTED contracts remain binding and production v6/32 stays authoritative.
 WP1 is incomplete; WP2 has not started. Owner dirty paths are preserved.
+### 2026-12-27 — accepted-intent completion and future-copy correction
+
+The M1 host candidate now reserves the alternate-bank copy against selected
+intent bytes plus exact future completion frames. Combined event admission no
+longer credits protected-intent release twice. Exact selected completion and
+preservation compaction use their already reserved resources even after a
+protected source event has consumed the global event-admission floor. New
+intent and ordinary-event admission still enforce their protected reserves;
+receipt authentication and source COMMITTED requirements are unchanged.
+
+An exact-slot 4 KiB boundary regression, focused stream/all-door, full normal
+capacity and full leak-enabled ASan/UBSan capacity pass. The canonical
+Engineering build passes with a 2,378,080-byte S3 image; the existing
+partition map is unchanged. The maximum-field all-door 7.625 MiB synthetic
+fixture now safely refuses at new event 1,370 after 1,369 acceptances,
+retains 2,771 selected intents and completes two exact intents before
+compaction, source-body retirement and repeated recovery. This lower count
+corrects the previous incomplete future-copy reservation; it is not a
+commercial retention claim. See
+`COMPLETION_COPY_ESCROW_CORRECTION_20261227.md` for arithmetic and evidence.
+
+Next executable WP1 action: qualify delayed chronological source output
+through actual HubRuntime selection and timer cadence, then compare distinct
+logical incidents with durable outputs and caregiver-visible notifications.
+Preserve the raw-reference source-before-decision contract until any semantic
+local-completion replacement is explicitly approved and reader-qualified.
+Production v6/32 remains authoritative; WP1 remains incomplete and WP2 has
+not started.

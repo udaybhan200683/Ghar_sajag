@@ -44,8 +44,12 @@ DoorLeftOpen and source-backed DaytimeInactivity frames 227 B each; exact
 future intent completion 81 B each. Context, selected metadata, identity,
 receipt heads, allocation and copy workspace are additional. The three-output
 6,550-anchor sensitivity plus recorded carry-in/window terms is 6,069,262 B.
-The latest synthetic all-door run refuses at the global protected-intent
-charge after 1,533 new inputs with 7.625 MiB capacity. This does not prove
+The corrected synthetic all-door run refuses at the global protected-intent
+charge after 1,369 new inputs with 7.625 MiB capacity. The earlier 1,533
+count omitted future selected-stream copy growth and was not a safe completion
+capacity bound. Exact source COMMITTED, two intent completions, selected
+compaction, body retirement and recovery now pass at the corrected boundary;
+see `COMPLETION_COPY_ESCROW_CORRECTION_20261227.md`. This does not prove
 current hardware infeasibility or a feasible semantic layout.
 
 For backend transaction comparison the maintained minimum is N input commits

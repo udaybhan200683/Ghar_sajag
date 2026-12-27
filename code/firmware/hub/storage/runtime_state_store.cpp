@@ -310,7 +310,8 @@ bool RuntimeStateStore::intent_frame_budget(const std::vector<IntentStreamFrame>
         IntentStreamLimits limits, std::uint64_t future_completion_bytes,
         std::uint64_t ordinary_growth, std::uint64_t protected_growth,
         std::uint64_t& workspace, std::uint64_t* protected_consumed,
-        std::uint8_t* failed_shared_charge, IntentAdmissionFailure* failure) {
+        std::uint8_t* failed_shared_charge, IntentAdmissionFailure* failure,
+        bool accepted_completion) {
     workspace=0;
     if (protected_consumed) *protected_consumed=0;
     if (failed_shared_charge) *failed_shared_charge=UINT8_MAX;
@@ -374,18 +375,28 @@ bool RuntimeStateStore::intent_frame_budget(const std::vector<IntentStreamFrame>
         intent_protected_remaining_bytes_-remaining_protected:0;
     if (protected_consumed) *protected_consumed=protected_release;
     if (lifecycle_capacity_) {
-        if (!lifecycle_capacity_->permits(total,used,allocation_growth+protected_reserve_growth,false,0,0,false,true,
+        // An exact receipt completes an existing selected obligation. The
+        // important-event admission reserve may already have been used by
+        // its protected source event; completion is backed by its own future
+        // frame escrow and must not require that admission reserve again.
+        if (!lifecycle_capacity_->permits(total,used,allocation_growth+protected_reserve_growth,
+                                         accepted_completion,0,0,false,true,
                                          growth,escrow_growth,escrow_release,protected_release,
                                          failed_shared_charge)) {
             if (failure) *failure=IntentAdmissionFailure::SharedCapacity;
             return false;
         }
         const auto old_copy=lifecycle_capacity_->copy_bytes();
-        const auto new_copy=lifecycle_capacity_->copy_bytes(0,0,growth);
+        const auto new_copy=lifecycle_capacity_->copy_bytes(0,0,growth,
+            escrow_growth,escrow_release);
         const auto old_escrow=lifecycle_capacity_->intent_completion_workspace();
         const auto new_escrow=lifecycle_capacity_->intent_completion_workspace(growth,escrow_growth,escrow_release);
         const auto increase=allocation_growth+protected_reserve_growth+new_copy+new_escrow;
-        const auto existing=old_copy+old_escrow+protected_release;
+        // The caller passes protected_release separately to the outbox's
+        // combined preflight. Subtracting it here would credit the same
+        // protected capacity twice and admit an event without enough room to
+        // publish its already escrowed completion later.
+        const auto existing=old_copy+old_escrow;
         workspace=increase>existing?increase-existing:0;
     } else {
         workspace=allocation_growth+LifecycleCapacity::rounded(future_completion_bytes)+
@@ -557,15 +568,17 @@ bool RuntimeStateStore::complete_rule_intent(const Bytes& plain,std::uint64_t bo
     }
     const auto future=intent_completion_bytes_-RuleIntentLedger::completion_frame_bytes;
     std::uint64_t workspace=0;
-    if (!intent_frame_budget({frame},intent_limits_,future,0,0,workspace)) {
+    if (!intent_frame_budget({frame},intent_limits_,future,0,0,workspace,
+                             nullptr,nullptr,nullptr,true)) {
         if (!compact_rule_intent_stream() || !intent_ledger_->prepare_completion(receipt,frame) ||
-            !intent_frame_budget({frame},intent_limits_,future,0,0,workspace)) {
+            !intent_frame_budget({frame},intent_limits_,future,0,0,workspace,
+                                  nullptr,nullptr,nullptr,true)) {
             if (failure) *failure=IntentSelectionFailure::Capacity;
             return false;
         }
     }
     return save_checkpoint_with_intent_frames(plain,boundary,{std::move(frame)},intent_limits_,future,0,0,
-                                              false,failure);
+                                              true,failure);
 }
 bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRuleDecisionIntent>& additions,
         std::uint64_t& workspace, std::uint64_t& protected_consumed,
@@ -644,7 +657,9 @@ bool RuntimeStateStore::compact_rule_intent_stream() {
         ? std::max(candidate_allocation,lifecycle_capacity_->copy_bytes())
         : candidate_allocation+16U*1024U;
     if (lifecycle_capacity_) {
-        if (!lifecycle_capacity_->permits(total,used,shared_workspace,false,0,0,true,true)) return false;
+        // Reclamation preserves selected obligations and consumes the copy
+        // workspace already reserved for their recovery and completion.
+        if (!lifecycle_capacity_->permits(total,used,shared_workspace,true,0,0,true,true)) return false;
     } else if (shared_workspace>total-used) {
         return false;
     }

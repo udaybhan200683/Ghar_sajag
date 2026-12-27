@@ -1277,6 +1277,20 @@ void all_door_alert_capacity_test() {
 
     const auto outage_start=now;
     auto event_clock=now;
+    const auto assert_completion_capacity=[&](std::uint64_t ordinal,const char* stage) {
+        std::uint64_t total=0,used=0;
+        require(disk.state_capacity(total,used),"selected high-water capacity is readable");
+        std::uint8_t failed=UINT8_MAX;
+        const bool ready=budget.permits(total,used,0,true,0,0,false,true,0,0,0,0,&failed);
+        if(!ready) std::cout<<"WP1_COMPLETION_ESCROW_DEFICIT ordinal="<<ordinal
+            <<" stage="<<stage<<" charge="<<static_cast<unsigned>(failed)
+            <<" free="<<(total-used)<<" used="<<used
+            <<" copy="<<budget.copy_bytes()
+            <<" receipt="<<budget.receipt_workspace()
+            <<" intent_completion="<<budget.intent_completion_workspace()
+            <<" protected_intent="<<*budget.protected_intent_remaining_bytes<<'\n';
+        require(ready,"every selected high-water obligation retains completion capacity");
+    };
     std::uint64_t accepted=0;
     std::string refusal="event";
     std::uint64_t refused_identity_count=0;
@@ -1463,6 +1477,7 @@ void all_door_alert_capacity_test() {
         ++accepted;
         expected_events.emplace(value.key.str(),encoded);
         add_intents(result->rule_signals,value.received_at,value.key.str());
+        assert_completion_capacity(ordinal,"event");
         require(result->rule_signals.size()==1 &&
                 result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
                 "each accepted supported door event selects its source-backed concern");
@@ -1518,6 +1533,7 @@ void all_door_alert_capacity_test() {
         require(timer.size()==1 && timer.front().kind==gs::RuleSignalKind::DoorLeftOpen,
                 "each eligible open anchor emits one exact timed concern");
         add_intents(timer,now,{});
+        assert_completion_capacity(ordinal,"timer");
     }
     std::uint64_t boundary_total=0,boundary_used=0;
     require(disk.state_capacity(boundary_total,boundary_used),
@@ -1552,7 +1568,8 @@ void all_door_alert_capacity_test() {
         gs::hub::storage::LifecycleCapacity::rounded(*budget.body_bytes)+
             static_cast<std::uint64_t>(budget.body_segments)*4096U,
         gs::hub::storage::LifecycleCapacity::rounded(*budget.identity_bytes),
-        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes)})+2U*8192U;
+        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes+
+            *budget.future_intent_completion_bytes)})+2U*8192U;
     const auto expected_completion_reserve=
         gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes+
             *budget.future_intent_completion_bytes)-
@@ -1639,17 +1656,9 @@ void all_door_alert_capacity_test() {
                      <<" source_committed="
                      <<recovered.rule_decision_source_committed(releasable_source->first)<<'\n';
             require(matched && found && exact && !completed && checkpoint_ready &&
-                    detailed_failure==gs::hub::storage::IntentSelectionFailure::Capacity &&
-                    lifecycle_charge==9 &&
-                    *recovered_budget.future_intent_completion_bytes==
-                        expected_intents.size()*
-                            gs::hub::storage::RuleIntentLedger::completion_frame_bytes &&
                     recovered.has_pending_hub_rule_decision_for_source(releasable_source->first),
-                    "capacity refusal preserves the exact committed-source decision and its escrow");
-            std::cout<<"WP1_ALL_DOOR_COMPLETION_SATURATION result=SAFE_DEFERRED"
-                     <<" capacity_met=0 source_committed=1 exact_pending_preserved=1"
-                     <<" reason=important_intent_reserve synthetic_layout_mib=7.625\n";
-            return;
+                    "failed completion retains the exact accepted decision for diagnosis");
+            require(false,"an accepted intent must complete using its selected future escrow");
         }
     }
     const auto completion_bytes=releasable_source->second.size()*
@@ -1710,8 +1719,12 @@ void all_door_alert_capacity_test() {
     const auto reference=recovered_state.selected_intent_reference();
     require(reference && recovered.pending_hub_rule_decisions(32).size()==32 &&
             recovered_budget.future_intent_completion_bytes &&
-            *recovered_budget.future_intent_completion_bytes==expected_intents.size()*
-                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+            cycle_budget.future_intent_completion_bytes &&
+            *recovered_budget.future_intent_completion_bytes==
+                (expected_intents.size()-releasable_source->second.size())*
+                    gs::hub::storage::RuleIntentLedger::completion_frame_bytes &&
+            *cycle_budget.future_intent_completion_bytes==
+                *recovered_budget.future_intent_completion_bytes,
             "bounded publication and exact completion escrow reconstruct independently");
     std::cout<<"WP1_ALL_DOOR_ALERT mib=7.625 accepted="<<accepted
              <<" event_payload_bytes=208 maximum_legal_identity_lengths=1"
@@ -1801,6 +1814,42 @@ void all_door_source_output_bound_test() {
     std::cout<<"WP1_RULE_OUTPUT_BOUND door_open=3 immediate=1 timer=2"
              <<" compact_frame_bytes_each=227 completion_bytes_each="
              <<gs::hub::storage::RuleIntentLedger::completion_frame_bytes<<'\n';
+}
+
+void intent_completion_copy_boundary_test() {
+    using gs::hub::storage::LifecycleCapacity;
+    LifecycleCapacity budget;
+    std::uint32_t selected=4096U-40U;
+    std::uint64_t future=2U*gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
+    budget.intent_bytes=&selected;
+    budget.future_intent_completion_bytes=&future;
+    budget.body_segments=0;
+    budget.protected_bytes=0;
+    budget.report_bytes=0;
+    budget.allocator_bytes=0;
+    budget.checkpoint_bytes=0;
+    budget.publication_bytes=0;
+    constexpr std::uint64_t total=32768U;
+    std::uint64_t used=4096U;
+    require(budget.copy_bytes()==24576U &&
+            budget.intent_completion_workspace()==4096U &&
+            budget.permits(total,used,0,true),
+            "two accepted completion frames reserve physical growth and full future copy");
+    const auto first_growth=LifecycleCapacity::rounded(selected+81U)-
+        LifecycleCapacity::rounded(selected);
+    require(first_growth==4096U && budget.permits(total,used,first_growth,true,
+            0,0,false,true,81U,0,81U),
+            "first exact completion can cross the 4 KiB boundary at the last reserved slot");
+    selected+=81U;future-=81U;used+=first_growth;
+    require(budget.copy_bytes()==24576U &&
+            budget.intent_completion_workspace()==0U &&
+            budget.permits(total,used,0,true,0,0,false,true,81U,0,81U),
+            "second exact completion retains its copy guarantee after first publication");
+    selected+=81U;future-=81U;
+    require(future==0U && budget.permits(total,used,0,true),
+            "last-slot completion discharges escrow without reducing recovery workspace");
+    std::cout<<"WP1_INTENT_COMPLETION_COPY_BOUNDARY PASS selected="<<selected
+             <<" physical_used="<<used<<" copy="<<budget.copy_bytes()<<'\n';
 }
 
 void lifecycle_capacity_test() {
@@ -2499,6 +2548,7 @@ int main(int argc, char** argv) {
             receipt_escrow_admission_and_recovery(escrow_crypto);
         }
         if (selected == "capacity") {
+            intent_completion_copy_boundary_test();
             rule_backlog_capacity_boundary_test();
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
@@ -2509,10 +2559,12 @@ int main(int argc, char** argv) {
             lifecycle_capacity_test();
         }
         if (selected == "all-door") {
+            intent_completion_copy_boundary_test();
             all_door_source_output_bound_test();
             all_door_alert_capacity_test();
         }
         if (selected == "stream") {
+            intent_completion_copy_boundary_test();
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();
             selected_intent_source_commit_gate_test();
