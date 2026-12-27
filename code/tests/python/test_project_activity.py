@@ -48,4 +48,12 @@ class ProjectActivityTests(unittest.TestCase):
         activity.register(path=self.path, now=dt.datetime(2026,12,21,18,31,tzinfo=dt.timezone.utc), timezone=self.zone)
         self.assertEqual(activity.dates(self.path)[0].isoformat(), '2026-12-22')
 
+    def test_housekeeping_once_per_active_date_without_advancing_clock(self):
+        today = dt.date(2026,12,22)
+        self.assertFalse(activity.claim_housekeeping(path=self.path, today=today))
+        activity.register(path=self.path, now=self.instant('2026-12-22'), timezone=self.zone)
+        self.assertTrue(activity.claim_housekeeping(path=self.path, today=today))
+        self.assertFalse(activity.claim_housekeeping(path=self.path, today=today))
+        self.assertEqual([d.isoformat() for d in activity.dates(self.path)], ['2026-12-22'])
+
 if __name__ == '__main__': unittest.main()

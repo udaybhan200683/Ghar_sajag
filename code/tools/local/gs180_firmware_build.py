@@ -9,15 +9,19 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import shutil
 import subprocess
 import sys
 import tarfile
 import threading
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.project_activity import register as register_project_activity
 
 BRANCH = "refs/heads/feature/r1-commercial-baseline"
 SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
+RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
 SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
-                "code/backend/ghar_sajag")
+                "code/backend/ghar_sajag", RETENTION_SCRIPT)
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 UNIT = "gs180-firmware-build.service"
 JOB = re.compile(r"job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z")
@@ -32,9 +36,15 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def digest(path):
+def digest(path, *, inventory=False):
     h = hashlib.sha256()
-    with path.open("rb") as source:
+    # Browsing the build picker is inventory, not actual use of an image.
+    # Download/flash and verification paths retain their existing read behavior.
+    if inventory:
+        source = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME), "rb")
+    else:
+        source = path.open("rb")
+    with source:
         for data in iter(lambda: source.read(1024 * 1024), b""):
             h.update(data)
     return h.hexdigest()
@@ -85,6 +95,8 @@ class BuildManager:
             # Do not execute a different historical builder via the Portal.
             if self.git("rev-parse", revision + ":" + SCRIPT) != self.git("rev-parse", "HEAD:" + SCRIPT):
                 raise ValueError("Historical build script differs from current canonical script; review required.")
+            if self.git("rev-parse", revision + ":" + RETENTION_SCRIPT) != self.git("rev-parse", "HEAD:" + RETENTION_SCRIPT):
+                raise ValueError("Historical retention script differs from current canonical script; review required.")
         except (subprocess.SubprocessError, OSError) as error:
             raise ValueError("Selected revision or its canonical build script is unavailable.") from error
         return revision
@@ -212,9 +224,13 @@ class BuildManager:
                     report = self._report(directory)
                 except (OSError, ValueError):
                     continue
-                rows.append({key: report[key] for key in ("job_id", "status", "revision", "started_at",
-                                                           "completed_at", "image", "sha256", "reason", "source_branch")
-                             if key in report})
+                row = {key: report[key] for key in ("job_id", "status", "revision", "started_at",
+                                                    "completed_at", "image", "sha256", "reason", "source_branch")
+                       if key in report}
+                if report.get("status") == "PASS":
+                    # Historical PASS does not imply that an expired binary is available now.
+                    row["artifact_available"] = bool(report.get("image") and Path(report["image"]).is_file())
+                rows.append(row)
             return rows
 
     def artifacts(self, legacy):
@@ -228,7 +244,9 @@ class BuildManager:
         for directory in self._jobs():
             try:
                 report = self._report(directory)
-                with (directory / "build.log").open(errors="replace") as log:
+                # Inventory must not keep every historical log artificially recent.
+                fd = os.open(directory / "build.log", os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME)
+                with os.fdopen(fd, "r", errors="replace") as log:
                     prefix = log.read(65536)
                 marker = re.search(r"^S3_BUILD_ROOT=(.+)$", prefix, re.M)
                 if marker:
@@ -250,7 +268,7 @@ class BuildManager:
             try:
                 if (image.resolve() != image or not image.is_file() or
                         not 0 < image.stat().st_size <= 4194304 or
-                        digest(image) != report.get("sha256")):
+                        digest(image, inventory=True) != report.get("sha256")):
                     continue
                 info = image.stat()
             except OSError:
@@ -349,35 +367,58 @@ class BuildManager:
         except Exception as error:
             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
             self._save(directory, {**report, "status": "FAIL", "reason": reason, "completed_at": now()})
+        else:
+            # Retention across completed portal jobs uses exact verified PASS
+            # receipts, not the job's directory timestamp or requested revision.
+            # Never rewrite a successful build receipt because maintenance held.
+            retention_script = self.root / RETENTION_SCRIPT
+            if result.get("build_root") and retention_script.is_file():
+                try:
+                    subprocess.run([sys.executable, str(retention_script), "portal-completed",
+                                    str(self.build_root), str(self.state), result["build_root"]],
+                                   cwd=self.root, check=True, timeout=180)
+                except (OSError, subprocess.SubprocessError) as error:
+                    print("BUILD RETENTION HOLD:", error, file=sys.stderr)
 
     def build(self, directory, revision):
-        # A source-only export is not a second Git worktree. Never touch dirty files.
-        snapshot = directory / "source"
-        snapshot.mkdir(mode=0o700)
+        register_project_activity()
+        # A fixed, managed source export gives CMake a stable source path, so
+        # the Portal reuses its compatible incremental S3 workspace.
+        source_parent = self.build_root / "sources"
+        source_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        snapshot = source_parent / "s3-portal"
         archive = directory / "source.tar"
         with archive.open("wb") as output:
             subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", revision,
                             *SOURCE_PATHS], stdout=output, stderr=subprocess.DEVNULL,
                            check=True, timeout=120)
+        temp_snapshot = source_parent / (".s3-portal-" + secrets.token_hex(8))
+        temp_snapshot.mkdir(mode=0o700)
         with tarfile.open(archive) as source:
             # Reject links and special files in the source snapshot.
             for member in source.getmembers():
                 if not (member.isfile() or member.isdir()):
                     raise ValueError("Source snapshot contains unsupported file types.")
-            source.extractall(snapshot, filter="data")
+            source.extractall(temp_snapshot, filter="data")
         archive.unlink()
+        marker = temp_snapshot / ".gs-portal-source-managed"
+        marker.write_text("version=1\n", encoding="utf-8")
+        if snapshot.exists() or snapshot.is_symlink():
+            if snapshot.is_symlink() or not snapshot.is_dir() or not (snapshot / ".gs-portal-source-managed").is_file():
+                raise ValueError("Existing shared Portal source export is not managed; preserved.")
+            shutil.rmtree(snapshot)
+        os.replace(temp_snapshot, snapshot)
         script = snapshot / SCRIPT
         if not script.is_file():
             raise ValueError("Canonical S3 build script missing in selected source.")
         self.build_root.mkdir(parents=True, exist_ok=True)
-        # Keep in-progress outputs outside the legacy Engineering inventory.
-        # A verified PASS receipt is the only publication path for new jobs.
-        job_root = self.build_root / "portal-jobs" / directory.name
-        if any(path.is_symlink() for path in (self.build_root, job_root.parent, job_root)):
+        # Portal jobs share the canonical S3 profile workspace. The build script
+        # serializes access and publishes each successful result as a compact,
+        # immutable package under build_root/engineering.
+        if self.build_root.is_symlink():
             raise ValueError("Canonical build directory must not be a symlink.")
-        job_root.mkdir(parents=True, exist_ok=False)
         env = {key: value for key, value in os.environ.items() if key in ENV_KEYS}
-        env.update(GS_S3_OUTBOX_BUILD_ROOT=str(job_root),
+        env.update(GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
                    GS_S3_OUTBOX_PROJECT_VER="gs180-" + revision[:12] + "-engineering")
         log_path = directory / "build.log"
         with log_path.open("wb") as log:
@@ -407,7 +448,7 @@ class BuildManager:
                                    "PARTITION_TABLE"}:
                     markers[key] = value
         run = Path(markers.get("S3_BUILD_ROOT", ""))
-        parent = job_root / "engineering"
+        parent = self.build_root / "engineering"
         if (not run.is_absolute() or run.parent != parent or not RUN.fullmatch(run.name) or
                 run.is_symlink() or (run / "build").is_symlink() or
                 markers.get("S3_IMAGE_TARGET") != "ESP32-S3" or

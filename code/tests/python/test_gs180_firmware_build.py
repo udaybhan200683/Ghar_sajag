@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/local"))
-from gs180_firmware_build import BRANCH, BuildManager, SCRIPT, SOURCE_PATHS, UNIT
+from gs180_firmware_build import BRANCH, BuildManager, RETENTION_SCRIPT, SCRIPT, SOURCE_PATHS, UNIT
 
 FAKE_BUILD = '''#!/bin/bash
 set -eu
@@ -47,7 +47,7 @@ class BuildManagerTests(unittest.TestCase):
             if target.suffix != ".py":
                 target = target / "fixture.txt"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("fixture")
+            target.write_text("import sys\nsys.exit(0)\n" if name == RETENTION_SCRIPT else "fixture")
         self.git("add", ".")
         self.git("commit", "-m", "fixture")
         self.sha = self.git("rev-parse", "HEAD")
@@ -119,7 +119,9 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(done["progress"], {"done": 4, "total": 10, "percent": 40.0})
         self.assertTrue(done["last_output_at"])
         self.assertEqual(self.manager.artifacts([])[0]["verification"], "VERIFIED_BUILD")
-        self.assertIn("portal-jobs", done["image"])
+        self.assertEqual(Path(done["image"]).parent.parent.parent,
+                         self.manager.build_root / "engineering")
+        self.assertTrue((self.manager.build_root / "sources/s3-portal/.gs-portal-source-managed").is_file())
         self.assertEqual(self.manager.artifact_bytes(done["job_id"]), b"synthetic")
         self.assertEqual(done["provenance"]["builder_git_blob"], self.git("rev-parse", self.sha + ":" + SCRIPT))
         Path(done["image"]).write_bytes(b"changed")

@@ -46,8 +46,16 @@ def register(*, path=None, now=None, timezone=ZONE):
             day = history[-1]
         if not history or day != history[-1]:
             history.append(day)
+        try:
+            prior = json.loads(Path(path).read_text())
+            housekeeping = prior.get("housekeeping_dates", [])
+            if not isinstance(housekeeping, list) or any(not isinstance(x, str) for x in housekeeping):
+                housekeeping = []
+        except (OSError, ValueError, TypeError):
+            housekeeping = []
         data = json.dumps({"version": 1, "timezone": timezone,
-                           "active_dates": [x.isoformat() for x in history]}, sort_keys=True) + "\n"
+                           "active_dates": [x.isoformat() for x in history],
+                           "housekeeping_dates": housekeeping}, sort_keys=True) + "\n"
         fd, name = tempfile.mkstemp(prefix=".activity-", dir=Path(path).parent)
         try:
             os.fchmod(fd, 0o600)
@@ -57,6 +65,35 @@ def register(*, path=None, now=None, timezone=ZONE):
         finally:
             if os.path.exists(name): os.unlink(name)
         return day
+
+def claim_housekeeping(*, path=None, today=None):
+    """Claim cleanup once for an already-registered project-active date."""
+    path = LEDGER if path is None else Path(path)
+    with locked(path):
+        try:
+            record = json.loads(path.read_text())
+            active = record["active_dates"]
+            done = record.get("housekeeping_dates", [])
+            if record.get("version") != 1 or not isinstance(active, list) or not isinstance(done, list):
+                return False
+            day = today or dt.datetime.now(ZoneInfo(record.get("timezone", ZONE))).date()
+            key = day.isoformat()
+            if key not in active or key in done:
+                return False
+            done.append(key)
+            record["housekeeping_dates"] = sorted(set(done))
+            payload = json.dumps(record, sort_keys=True) + "\n"
+            fd, name = tempfile.mkstemp(prefix=".activity-", dir=path.parent)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(payload); f.flush(); os.fsync(f.fileno())
+                os.replace(name, path)
+            finally:
+                if os.path.exists(name): os.unlink(name)
+            return True
+        except (OSError, ValueError, TypeError, KeyError):
+            return False
 
 def inactivity(last_date, *, path=None, today=None):
     path = LEDGER if path is None else Path(path)

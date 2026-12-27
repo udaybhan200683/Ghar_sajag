@@ -3,6 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../../../../../../" && pwd)"
+python3 "$repo_root/code/scripts/project_activity.py" --mark >/dev/null
 
 usage() {
     echo "Usage: $0 [engineering|release]" >&2
@@ -14,6 +15,11 @@ if (( $# > 1 )); then
     exit 2
 fi
 profile="${1:-engineering}"
+source_class="${GS_S3_OUTBOX_SOURCE_CLASS:-direct}"
+if [[ "$source_class" != direct && "$source_class" != portal ]]; then
+    echo "Unsupported S3 source class '$source_class'" >&2
+    exit 2
+fi
 signed_requests="${GS117_SIGNED_REQUESTS:-OFF}"
 if [[ "$signed_requests" != ON && "$signed_requests" != OFF ]]; then
     echo "GS117_SIGNED_REQUESTS must be ON or OFF" >&2
@@ -189,9 +195,9 @@ if [[ ! -f "$IDF_PATH/export.sh" ]]; then
     exit 2
 fi
 
-# Every run gets its own profile-specific sdkconfig and build tree. Existing
-# artifacts are preserved, while a prior SDK configuration cannot leak across
-# Engineering and Release builds.
+# Each run still starts with a clean isolated SDK configuration. Verified
+# Engineering trees are compacted by the retention helper after success;
+# Release and unsuccessful/unmanaged runs are never automatically retired.
 build_base="${GS_S3_OUTBOX_BUILD_ROOT:-/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build}"
 build_base="$(mkdir -p -- "$build_base" && cd -- "$build_base" && pwd -P)"
 case "$build_base/" in
@@ -202,11 +208,26 @@ case "$build_base/" in
 esac
 build_parent="$build_base/$profile"
 mkdir -p -- "$build_parent"
+# Serialize cooperating Engineering producers in the same build namespace.
+# Keep this separate from the post-build metadata/retention lock.
+if [[ "$profile" == engineering ]]; then
+    if [[ -L "$build_parent" || -L "$build_parent/.gs-s3-build.lock" ]]; then
+        echo "Unsafe Engineering build namespace" >&2
+        exit 2
+    fi
+    exec {s3_build_lock}>>"$build_parent/.gs-s3-build.lock"
+    flock -x "$s3_build_lock"
+fi
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 build_root="$(mktemp -d "$build_parent/$run_stamp-XXXXXX")"
-build_dir="$build_root/build"
-mkdir -p -- "$build_dir" "$build_root/assets"
-staged_node_asset="$build_root/assets/node_firmware.bin"
+workspace_root="$build_base/workspaces/s3-$profile-$source_class"
+if [[ -L "$build_base/workspaces" || -L "$workspace_root" ]]; then
+    echo "Unsafe shared S3 workspace" >&2
+    exit 2
+fi
+mkdir -p -- "$workspace_root/assets"
+build_dir="$workspace_root/build"
+staged_node_asset="$workspace_root/assets/node_firmware.bin"
 cp -- "$node_asset" "$staged_node_asset"
 if [[ "$(sha256sum "$staged_node_asset" | cut -d ' ' -f 1)" != "$node_asset_sha" ]]; then
     echo "Staged C3 asset hash changed during build preparation." >&2
@@ -214,7 +235,7 @@ if [[ "$(sha256sum "$staged_node_asset" | cut -d ' ' -f 1)" != "$node_asset_sha"
 fi
 
 export GS_NODE_FIRMWARE_ASSET="$staged_node_asset"
-export SDKCONFIG="$build_root/sdkconfig"
+export SDKCONFIG="$workspace_root/sdkconfig"
 defaults=("$script_dir/sdkconfig.defaults" "$script_dir/sdkconfig.defaults.outbox")
 cmake_args=(
     -D IDF_TARGET=esp32s3
@@ -277,6 +298,17 @@ echo "S3_SDKCONFIG=$SDKCONFIG"
 echo "S3_PARTITION_PROFILE=partitions.s3-outbox-candidate.csv"
 
 source "$IDF_PATH/export.sh" >/dev/null
+workspace_identity="$(printf '%s\n' "$profile" "$source_class" "$IDF_PATH" "$(idf.py --version)" \
+    "$control_transport" "$signed_requests" "${GS_F09_ROLLBACK_IMAGE_SHA256:-}" \
+    "$(sha256sum "$node_asset" | cut -d ' ' -f 1)" "$(sha256sum "$config_root" | cut -d ' ' -f 1)" \
+    "$(sha256sum "$script_dir"/sdkconfig*.defaults | sha256sum | cut -d ' ' -f 1)" \
+    "$(sha256sum "$script_dir/partitions.s3-outbox-candidate.csv" | cut -d ' ' -f 1)" | sha256sum | cut -d ' ' -f 1)"
+identity_file="$workspace_root/.gs-workspace-identity"
+if [[ -f "$identity_file" ]] && [[ "$(cat "$identity_file")" != "$workspace_identity" ]]; then
+    idf.py -C "$script_dir" -B "$build_dir" fullclean >/dev/null
+fi
+printf '%s\n' "$workspace_identity" >"$identity_file.tmp"
+mv -f -- "$identity_file.tmp" "$identity_file"
 idf.py -C "$script_dir" -B "$build_dir" \
     "${cmake_args[@]}" reconfigure build size 2>&1 | tee "$build_root/idf-build.log"
 
@@ -441,8 +473,34 @@ if ! grep -Fq "Chip ID: 5 (ESP32-C3)" <<< "$c3_image_info"; then
     echo "Embedded application asset is not a compatible ESP32-C3 image." >&2
     exit 2
 fi
+# Publish only verified deliverables. The reusable compiler tree stays in the
+# fixed profile workspace; run roots retain compact immutable receipt files.
+mkdir -p -- "$build_root/build/bootloader" "$build_root/build/partition_table" \
+    "$build_root/build/esp-idf/main" "$build_root/assets"
+cp -- "$app_binary" "$build_root/build/gs_r1_s3_hub.bin"
+cp -- "$build_dir/gs_r1_s3_hub.elf" "$build_root/build/gs_r1_s3_hub.elf"
+cp -- "$build_dir/gs_r1_s3_hub.map" "$build_root/build/gs_r1_s3_hub.map"
+cp -- "$partition_binary" "$build_root/build/partition_table/partition-table.bin"
+cp -- "$build_dir/bootloader/bootloader.bin" "$build_root/build/bootloader/bootloader.bin"
+if [[ -f "$build_dir/ota_data_initial.bin" ]]; then cp -- "$build_dir/ota_data_initial.bin" "$build_root/build/ota_data_initial.bin"; fi
+if [[ -f "$build_dir/project_description.json" ]]; then cp -- "$build_dir/project_description.json" "$build_root/build/project_description.json"; fi
+if [[ -f "$build_dir/esp-idf/main/gs40_test_config_root.der" ]]; then
+    cp -- "$build_dir/esp-idf/main/gs40_test_config_root.der" "$build_root/build/esp-idf/main/gs40_test_config_root.der"
+fi
+cp -- "$SDKCONFIG" "$build_root/sdkconfig"
+cp -- "$staged_node_asset" "$build_root/assets/node_firmware.bin"
 echo "S3_IMAGE_TARGET=ESP32-S3"
 echo "C3_ASSET_TARGET=ESP32-C3"
 echo "S3_IMAGE_SHA256=$(sha256sum "$app_binary" | cut -d ' ' -f 1)"
 echo "S3_IMAGE_BYTES=$(stat -c '%s' "$app_binary")"
+# Do not mark a run successful before the complete original target/partition/
+# asset/esptool verification above. A retention HOLD is not a build failure.
+if [[ "$profile" == engineering ]]; then
+    if ! python3 "$repo_root/code/scripts/managed_build_retention.py" successful-s3 \
+        "$build_root" "$(sha256sum "$app_binary" | cut -d ' ' -f 1)" \
+        "$node_asset_sha" "$control_transport" "$signed_requests" \
+        "${GS_F09_ROLLBACK_IMAGE_SHA256:-}" "$(sha256sum "$config_root" | cut -d ' ' -f 1)" "$source_class"; then
+        echo "BUILD RETENTION HOLD: verified output preserved" >&2
+    fi
+fi
 echo "DEPLOYMENT_STATUS=BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS"

@@ -21,9 +21,9 @@ import subprocess
 import sys
 import time
 try:
-    from scripts.project_activity import inactivity, register, ZONE
+    from scripts.project_activity import inactivity, register, claim_housekeeping, ZONE
 except ModuleNotFoundError:
-    from project_activity import inactivity, register, ZONE
+    from project_activity import inactivity, register, claim_housekeeping, ZONE
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = Path.home() / '.config/ghar-sajag/build-retention.json'
@@ -351,8 +351,11 @@ def successful_s3(run, image_sha, compatibility_args):
              and run.parent.parent.parent == S3_BASE / 'portal-jobs')):
         raise ValueError('custom S3 root is outside the automatic retention namespace')
     s3_mark(run, image_sha, compatibility_args)
-    report_actions(sweep(run.parent, run.parent.iterdir(), 's3', policy(),
-                         protected=[run], apply=True, allow_expiry=True))
+    settings = policy()
+    portal_build = bool(compatibility_args and compatibility_args[-1] == 'portal')
+    if settings is not None and not portal_build and claim_housekeeping():
+        report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
+                             by_configuration=True, protected=[run], apply=True, allow_expiry=True))
 
 
 def release_and_impact_artifacts():
@@ -435,6 +438,8 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
         return []
     plain_dir(state)
     settings = policy() if settings is None else settings
+    if apply and settings is not None and not claim_housekeeping():
+        return []
     runs, job_by_run, expired = [], {}, []
     for job in state.iterdir():
         try:
@@ -494,10 +499,12 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
 
 
 def maintenance(settings, *, apply):
+    if apply and settings.get('enabled') and not claim_housekeeping():
+        return []
     actions = []
     engineering = S3_BASE / 'engineering'
     if engineering.is_dir():
-        actions += sweep(engineering, engineering.iterdir(), 's3', settings,
+        actions += sweep(engineering, engineering.iterdir(), 's3', settings, by_configuration=True,
                          apply=apply, allow_expiry=True)
     actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply)
     archives = ROOT / 'build/validation_receipts'

@@ -138,6 +138,12 @@ std::atomic<bool> g_wifi_active{false};
 std::atomic<bool> g_esp_now_active{false};
 std::atomic<std::uint8_t> g_radio_channel{
     gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
+// These values are also emitted by the production status path; HIL-only
+// discovery counters remain guarded below.
+std::atomic<std::uint32_t> g_hil_last_hub_channel{0};
+std::atomic<std::uint8_t> g_hil_requested_channel{
+    gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
+std::atomic<std::int32_t> g_hil_channel_set_result{ESP_OK};
 #if GS_HIL_CONTROL
 std::atomic<std::uint32_t> g_hil_diagnostic_boot_id{0};
 std::atomic<std::uint32_t> g_hil_motion_pending{0};
@@ -151,15 +157,11 @@ std::atomic<unsigned> g_hil_motion_blocks{1};
 std::atomic<std::uint32_t> g_hil_radio_pending{0};
 std::atomic<std::uint32_t> g_hil_radio_capacity{0};
 std::atomic<std::uint32_t> g_hil_retained_capacity{0};
-std::atomic<std::uint32_t> g_hil_last_hub_channel{0};
 std::atomic<std::uint32_t> g_hil_discovery_next_channel{0};
 std::atomic<std::uint32_t> g_hil_discovery_hello_selections{0};
 std::atomic<std::uint32_t> g_hil_discovery_sweeps{0};
 std::atomic<std::int64_t> g_hil_next_rejoin_attempt_ms{-1};
 std::atomic<std::uint32_t> g_hil_rejoin_retry_stage{0};
-std::atomic<std::uint8_t> g_hil_requested_channel{
-    gs::connectivity::IndiaWifiProfileV1::first_2ghz_channel};
-std::atomic<std::int32_t> g_hil_channel_set_result{ESP_OK};
 std::atomic<std::uint32_t> g_hil_event_results{0};
 std::atomic<std::uint32_t> g_hil_event_retries{0};
 std::atomic<std::uint32_t> g_hil_durable_acks{0};

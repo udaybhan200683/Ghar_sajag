@@ -17,9 +17,9 @@ import subprocess
 import sys
 import time
 try:
-    from scripts.project_activity import inactivity, register
+    from scripts.project_activity import inactivity, register, claim_housekeeping
 except ModuleNotFoundError:
-    from project_activity import inactivity, register
+    from project_activity import inactivity, register, claim_housekeeping
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = re.compile(r"[0-9a-f]{16}\Z")
@@ -226,6 +226,9 @@ def main(argv=None):
                     return rc if rc > 0 else 128 - rc
                 if not real_build_arguments(command, os.environ):
                     print("HOST CACHE: automatic removal skipped for nonstandard make options")
+                    return 0
+                if not claim_housekeeping():
+                    print("HOST CACHE: daily housekeeping already completed or no active day")
                     return 0
             prune(ROOT, days=args.days, keep=args.keep, pins=args.pin,
                   apply=args.action != "preview")
