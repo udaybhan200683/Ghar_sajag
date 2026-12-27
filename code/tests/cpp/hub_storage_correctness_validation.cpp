@@ -2090,14 +2090,11 @@ void hub_runtime_delayed_temporal_bound_test() {
     std::uint64_t filesystem_total=0,filesystem_used=0;
     require(disk.state_capacity(filesystem_total,filesystem_used),
             "delayed-runtime capacity counters remain readable after recovery");
-    const auto three_output_sensitivity=3U*requested_inputs;
-    const auto runtime_full_population_outputs=3U*requested_inputs;
     std::cout<<"WP1_HUB_RUNTIME_DELAYED_BOUND requested_inputs="<<requested_inputs
              <<" accepted_inputs="<<accepted_inputs
              <<" carry_in=32 selected_delayed_outputs="<<selected_delayed_outputs
              <<" timer_only_outputs="<<timer_only_outputs
-             <<" three_output_component_sensitivity="<<three_output_sensitivity
-             <<" runtime_latched_full_population_outputs="<<runtime_full_population_outputs
+             <<" source_output_sensitivity="<<(3U*requested_inputs)
              <<" stop="<<stop_reason<<" refusal_stage="<<refusal_stage
              <<" refusal_charge="<<refusal_charge
              <<" filesystem_used="<<filesystem_used
@@ -2320,8 +2317,11 @@ void host_semantic_local_completion_proof_test() {
         RuntimeStateStore& state;
         gs::hub::HubRuntime& runtime;
         unsigned calls{0};
-        bool receipt_available{false};
+        bool lose_next_committed_reply{true};
+        unsigned caregiver_effects{0};
+        std::map<std::string,std::string> committed_payloads;
         std::string committed_id;
+        std::uint64_t last_proof_boundary{0};
         SemanticTransport(RuntimeStateStore& store,gs::hub::HubRuntime& owner)
             : state(store),runtime(owner) {}
         gs::hub::BackendCommitReply submit(
@@ -2340,6 +2340,7 @@ void host_semantic_local_completion_proof_test() {
                 request.local_completion->decision_authority.ownership_epoch!=binding.ownership_epoch ||
                 !state.verify_host_semantic_local_completion_proof(*request.local_completion))
                 return {};
+            last_proof_boundary=request.local_completion->checkpoint_boundary;
             const auto exact_pending=runtime.pending_hub_rule_decisions(32);
             const auto exact=std::find_if(exact_pending.begin(),exact_pending.end(),[&](const auto& item) {
                 return item.decision_id()==request.decision.decision_id();
@@ -2347,8 +2348,21 @@ void host_semantic_local_completion_proof_test() {
             if (exact==exact_pending.end() ||
                 gs::hub::HubRuleDecisionRequest{exact->decision,exact->decided_at,
                     exact->source_event_key}.json_body()!=request.decision.json_body()) return {};
-            if (!receipt_available)
+            const auto decision_payload=request.decision.json_body();
+            if (decision_payload.empty()) return {};
+            const auto existing=committed_payloads.find(request.decision.decision_id());
+            if (existing!=committed_payloads.end() && existing->second!=decision_payload)
+                return {gs::hub::HubRuleDecisionReplyStatus::Conflict,false};
+            if (existing==committed_payloads.end()) {
+                committed_payloads.emplace(request.decision.decision_id(),decision_payload);
+                ++caregiver_effects;
+            }
+            if (lose_next_committed_reply) {
+                lose_next_committed_reply=false;
+                committed_id=request.decision.decision_id();
+                // Model backend durable COMMITTED followed by a lost response.
                 return {gs::hub::HubRuleDecisionReplyStatus::TransientFailure,false};
+            }
             committed_id=request.decision.decision_id();
             return {gs::hub::HubRuleDecisionReplyStatus::Committed,false};
         }
@@ -2356,22 +2370,34 @@ void host_semantic_local_completion_proof_test() {
     gs::hub::CloudSyncWorker worker(runtime.journal(),runtime,current_authority,transport);
     require(worker.refresh_hub_rule_decision_snapshot(),
             "host semantic result worker snapshots selected output and local proof");
+    auto newest_message=make_message(3);
+    newest_message.event_type=gs::EventKind::Motion;
+    newest_message.sensor_type=gs::SensorType::Pir;
+    require(runtime.authenticated_radio_message_callback(newest_message,"room1","device-room1",
+                42,1800000125,3000,0,11,owner_digest),
+            "new input arrives after the bounded CloudSync snapshot is selected");
+    const auto newest_result=runtime.run_state_once(360,&authority);
+    require(newest_result && newest_result->ack==gs::AckClass::Durable &&
+            newest_result->rule_signals.empty() && state.identities()==boundary+2U,
+            "new no-output input advances the selected checkpoint while the old output remains pending");
     const auto legacy_wait=worker.run_hub_rule_decision_once(true,0,1);
     require(legacy_wait.waiting_for_source_commit==1 && legacy_wait.submitted==0 &&
             transport.calls==0,
             "maintained legacy publication still waits for original raw backend COMMITTED");
     const auto lost_reply=worker.run_host_semantic_hub_rule_decision_once(true,0,1);
     require(lost_reply.submitted==1 && lost_reply.completed==0 && transport.calls==1 &&
-            runtime.pending_hub_rule_decisions(32).size()==1,
-            "semantic candidate transport failure cannot release selected output obligation");
+            runtime.pending_hub_rule_decisions(32).size()==1 &&
+            transport.last_proof_boundary==boundary+2U &&
+            transport.committed_payloads.size()==1 && transport.caregiver_effects==1,
+            "stale worker snapshot is rebound; a committed response lost in transit leaves one exact obligation and one visible effect");
     const auto retry_wait=worker.run_host_semantic_hub_rule_decision_once(true,999,1);
     require(retry_wait.submitted==0 && transport.calls==1,
             "candidate retry backoff keeps exact output pending after lost reply");
-    transport.receipt_available=true;
     const auto committed=worker.run_host_semantic_hub_rule_decision_once(true,1000,1);
     require(committed.submitted==1 && committed.completed==1 && transport.calls==2 &&
-            transport.committed_id==pending.front().decision_id(),
-            "host semantic result candidate retries the same stable decision identity");
+            transport.committed_id==pending.front().decision_id() &&
+            transport.committed_payloads.size()==1 && transport.caregiver_effects==1,
+            "host semantic retry returns exact COMMITTED for the same decision without duplicating its visible effect");
     std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
     require(worker.take_hub_rule_decision_receipts(receipts) && receipts.size()==1 &&
             receipts.front().decision_id==transport.committed_id &&
@@ -2383,7 +2409,7 @@ void host_semantic_local_completion_proof_test() {
             runtime.pending_hub_rule_decisions(32).empty(),
             "semantic candidate completes the meaningful result without fabricating raw input COMMITTED");
     HostSemanticLocalCompletionProof post_receipt_proof;
-    require(state.host_semantic_local_completion_proof(pending.front(),boundary+1U,post_receipt_proof) &&
+    require(state.host_semantic_local_completion_proof(pending.front(),boundary+2U,post_receipt_proof) &&
             state.verify_host_semantic_local_completion_proof(post_receipt_proof) &&
             post_receipt_proof.selected_decision_completed &&
             post_receipt_proof.selected_intents==state.selected_intent_reference(),
@@ -2401,7 +2427,7 @@ void host_semantic_local_completion_proof_test() {
     reboot.bind_runtime_state(reboot_state);
     require(reboot.restore_from_journal(),"semantic proof reducer recovers after restart");
     HostSemanticLocalCompletionProof recovered_proof;
-    require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary+1U,
+    require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary+2U,
                 recovered_proof) &&
             reboot_state.verify_host_semantic_local_completion_proof(recovered_proof) &&
             recovered_proof.selected_decision_completed &&

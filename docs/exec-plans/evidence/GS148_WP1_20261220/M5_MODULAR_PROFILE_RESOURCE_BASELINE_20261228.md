@@ -1,0 +1,155 @@
+# GS-148/GS-178 M5 — Modular profile and resource baseline
+
+Date: 2026-12-28 UTC
+Status: measured baseline and source inventory; not a final product profile or layout decision.
+
+## Current source-level composition
+
+The maintained ESP32-S3 project has one common product composition assembled
+by `code/firmware/hub/target/esp32s3/idf/CMakeLists.txt` and the Hub component
+registration in `code/firmware/hub/target/esp32/idf/main/CMakeLists.txt`.
+It includes the existing Hub application, event/rule processing, reducer and
+checkpoint, journal/outbox, identity/security, Wi-Fi, CloudSync/HTTPS and the
+paired C3 application asset. The S3 profile selectors currently distinguish
+the complete product composition from the isolated diagnostic and the explicit
+GS-40 TEST_ONLY CloudSync composition. HIL/commissioning controls are separate
+test-only build options.
+
+The storage Kconfig menu exposes two lifecycle controls:
+
+| Symbol | Current default | Meaning |
+|---|---:|---|
+| `GS_OUTBOX_BODY_RETIREMENT_ENABLED` | off | Allows retirement requests only; runtime completion, retention and authenticated Node-report predicates still apply |
+| `GS_IDENTITY_COMPACTION_ENABLED` | off | Allows the identity compaction path; target power-cut and replay-fence qualification remain separate |
+
+There is no S3 product capability registry or per-feature firmware profile
+manifest yet. `PRODUCT=base/ai` and `GS_PRODUCT_AI` in `code/Makefile` are
+host-build selections and do not enable or measure target AI. No S3 voice
+module or learned-profile module appears in the current registered component
+source list. The selected-intent stream and semantic local-completion proof
+remain host candidates; the target writer remains legacy v6/32.
+
+This is a composition finding, not a request to add placeholder options. The
+smallest useful future hook is an immutable build capability record derived
+from the actual CMake options, target, source revision, paired C3 asset,
+partition profile and image. A feature should be selectable only when its
+implementation, dependencies and corresponding tests are registered together.
+Until that exists, the current TEST_ONLY/reference composition is the only
+measured profile in this record. No feature is silently omitted from product
+acceptance by this inventory.
+
+## Existing Engineering image and static resource evidence
+
+The most recent canonical outbox Engineering build is retained in
+`M3_ENGINEERING_BUILD_20261227.log` and was built with ESP-IDF 6.0.3. It used
+the seven-entry `partitions.s3-outbox-candidate.csv` profile and
+`GS40_TEST_ONLY_CLOUDSYNC=ON`; legacy HIL and commissioning controls were off.
+The exact profile was an Engineering/TEST_ONLY image, not a Release image.
+
+| Measurement | Recorded value | Scope |
+|---|---:|---|
+| S3 image | 2,378,080 B | Engineering/TEST_ONLY binary |
+| Smallest OTA slot | 4,194,304 B | 1,816,224 B remaining (about 43%) |
+| `gs_outbox` | 4,194,304 B | Current candidate partition, not a selected commercial layout |
+| `gs_state` | 262,144 B | Current candidate NVS partition |
+| Unallocated tail in the 16 MiB map | 3,801,088 B | `0xC60000–0xFFFFFF`; not automatically available to outbox without a qualified layout/migration |
+| Paired C3 image embedded as asset | 958,992 B | Asset from the exact Engineering build record |
+| Link-time DIRAM | 122,034 / 341,760 B used | 219,726 B static remainder; not runtime free heap |
+| Link-time IRAM | 16,384 / 16,384 B used | No static remainder in this map |
+| RTC slow / fast static | 36 / 8,192 B; 24 / 8,192 B | Link-time usage only |
+
+The image digest in the retained build log is
+`c26eea4e0ba8c35b4a612e4f8364d60a304cb6b7171a01bd178a93765368f6b7`.
+Changes since that build are test-only or inside `#ifndef ESP_PLATFORM`; this
+session did not rerun the target build. The figure therefore remains prior
+Engineering-build evidence, not a new build or hardware qualification.
+
+The checked-in working `sdkconfig` is owner-generated/untracked state and was
+not edited for this baseline. Its PSRAM and Wi-Fi/TLS buffer settings are
+configuration inputs, not evidence of runtime heap, DMA-capable allocation,
+stack high-water, CPU, RF coexistence or power. The full static IRAM result
+means any future IRAM-resident feature needs a link-map impact check; it does
+not by itself prove that a flash-resident feature cannot fit.
+
+## Whole-system load and storage comparison
+
+The host capacity results remain separate synthetic workloads. The latest
+mixed-alert fixture accepted 2,420 / 3,696 / 6,252 / 6,659 events at 4 / 5 / 7
+/ 7.625 MiB. The source-max all-door fixture and M2 temporal fixture have
+different populations and boundaries. These counts cannot be added together
+or used as an ESP32 LittleFS allocation or commercial-retention result.
+
+The source-output sensitivity of 6,550 delayed DoorOpen inputs at up to three
+outputs per input is 19,650, but the full-capacity HubRuntime fixture did not
+select that population. It accepted 1,136 maximum-field inputs, selected
+3,406 delayed outputs plus 32 carry-in intents, then atomically refused the
+next timer batch at the important-intent reserve. Recovery preserved the exact
+selected ledger. The 19,650 count remains a source-derived sensitivity, not a
+runtime accepted/persisted population or proven jointly attainable selected
+population. Current maintained runtime capacity does not meet the full
+HIGH/compound max-field envelope.
+
+For the 19,650-output sensitivity, prior exact host measurements give a
+285 B selected identity record per maximum-field input, a 227 B compact output
+frame per representative source-backed output and an 81 B future completion
+frame. The identity + output + completion sum is 7,918,950 B. A 7.625 MiB
+synthetic filesystem is 7,995,392 B, leaving 76,442 B before intent context,
+selected-root/checkpoint/report metadata, reserves, input bodies/receipts on
+the raw-reference path, allocation rounding or any copy workspace. This is a
+lower-bound sensitivity, not a proven complete attainable commercial mix.
+It shows that local input completion alone does not prove the candidate fits.
+No favorable incident-reduction or 10–30% encoding saving is assumed.
+
+| Resource | Maintained raw reference | Semantic local candidate | Current disposition |
+|---|---|---|---|
+| Input bodies | Remain through existing exact raw backend completion and retirement predicates | Candidate may retire only after a versioned selected local proof and compatible replay/retirement contract | Existing raw contract remains authoritative |
+| Exact identities | Required for dedupe/conflict and authority | Still required for replay, late duplicates and proof provenance | Current measured identity record is 285 B for the max-field fixture; target allocator not measured |
+| Output stream | Exact independent decision intents | Same until owners approve a defined incident lifecycle | No output ratio reduction is assumed |
+| Completion | Event receipts plus intent COMMITTED evidence/escrow | Exact result COMMITTED still required; no fabricated receipt | Backend and notification idempotency remain real integration work |
+| Features / learning | Existing checkpoint/routine state | Candidate requires bounded feature/episode state and proof/replay metadata | AI/voice runtime memory not implemented or measured |
+| Peak workspace | Body/identity/intent copy, completion escrow, checkpoint/report publication and allocator rounding | Candidate proof/replay plus intent/identity copy and the same protected reserves | Full simultaneous target allocation profile is not measured |
+| Backend requests | At least input commits plus output commits, before retries/notifications | Output commits plus necessary feature/health/replay operations | No request or cost reduction assumed |
+
+## Minimum useful capability/profile structure
+
+The current common-core/optional-module boundary supported by source is:
+
+1. **Common S3 core:** authenticated node admission, identity, reducer,
+   checkpoint, supported rules, durable intent ownership, CloudSync and
+   recovery. These are not optional product modules.
+2. **Build/test modes:** current Engineering TEST_ONLY CloudSync, complete
+   non-TEST_ONLY composition, and isolated diagnostics. They must have distinct
+   artifact identity and cannot change durable acceptance semantics.
+3. **Future optional modules:** Hindi/English UC1/UC2 voice and locale assets,
+   compact learner/deviation profile, and later APK-facing/manual/AI
+   configuration features. They are absent from the current S3 target profile
+   and remain under their existing Jira owners.
+
+Before final storage-format/layout selection, the build identity should name
+only concrete capabilities actually linked and their dependency versions. The
+existing build script already distinguishes Engineering/Release and records
+the paired C3/image/partition provenance; it is the reuse point. Do not create
+a universal configuration framework or customer-specific forks. Do not add
+empty feature switches that imply a nonexistent implementation.
+
+## Remaining resource qualification
+
+The current software evidence does not measure runtime internal/DMA heap or
+PSRAM minimum/peak, task stack high-water, encode/authentication CPU, concurrent
+RF/TLS/catch-up peaks, persistent write amplification, target LittleFS/NVS
+fragmentation/GC or battery impact. UC1/UC2 audio/model memory (including the
+2–4 MiB PSRAM planning sensitivity) is not a measurement. There is no
+resource-qualified semantic build or eligible-reader activation profile.
+
+Before selecting a layout, measure the actual common-core workload and each
+real optional build independently, including source/output/reserve/copy
+liabilities, linked images in both OTA slots, assets, NVS, heap classes,
+PSRAM, stacks, concurrency, recovery and sustained arrivals. Keep the raw
+reference and candidate proofs side-by-side. If a module is not implemented,
+report it as unmeasured and keep that feature's acceptance under its current
+owner; do not use an empty stub's size as its resource budget.
+
+No partition/layout selection, commercial retention PASS, target resource
+PASS, physical qualification, semantic production writer activation or
+existing-device migration claim follows from this baseline. WP1 remains
+incomplete; production v6/32 and raw-source-COMMITTED remain authoritative.

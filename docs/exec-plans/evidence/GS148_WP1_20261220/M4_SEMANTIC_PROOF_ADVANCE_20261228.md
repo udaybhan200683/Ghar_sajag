@@ -24,18 +24,45 @@ stale and fails closed; a current proof can be rederived while the exact
 selected intent and identity evidence remain. No persistent standalone proof
 history or production backend-verifiable proof contract is implemented.
 
+The bounded CloudSync candidate now refreshes a selected proof immediately
+before dispatch. A regression takes the worker snapshot, advances the reducer
+checkpoint with another accepted no-output input, then runs the old snapshot.
+The request carries a proof for the current selected boundary while preserving
+the original decision ID, source EventKey, authority and canonical payload.
+Proof construction finishes before transport is called; the storage lock is
+not held over network work.
+
+The mock result service also models the ambiguous-reply case: it records the
+exact decision as committed, applies one simulated caregiver effect, then
+returns a transient result to represent a lost response. The retry uses the
+same stable decision ID and exact payload, returns the already committed
+result and leaves the simulated effect count at one. This is a host idempotency
+oracle only; it is not a backend delivery or notification qualification.
+
 ## Validation
 
 - Focused normal semantic candidate: PASS.
-- Full normal `GS148_CASE=capacity`: PASS, including M1 completion-copy
+- Normal case includes stale worker snapshot rebinding and commit-then-lost-
+  reply retry with one simulated visible effect: PASS. Full output is in
+  `M4_STALE_PROOF_LOST_REPLY_NORMAL_20261228.log`.
+- ASan/UBSan with leak detection for the final stale-proof/lost-reply case:
+  PASS. Full output is in
+  `M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log`.
+- Final normal `GS148_CASE=capacity` after the stale-proof/lost-reply change:
+  PASS. It includes M1 completion-copy
   boundary, mixed-alert capacity, M2 delayed HubRuntime output/recovery,
   semantic proof, exact high-water completion/compaction/recovery and 4/5 MiB
   ordinary cases. The current mixed-alert host fixture accepted 2,420 / 3,696 /
   6,252 / 6,659 at 4 / 5 / 7 / 7.625 MiB; it did not meet the 3,946 HIGH
   headroom or 6,358 compound envelope at 4/5/7 MiB. These synthetic results
   are not target allocation or commercial retention qualification.
-- ASan/UBSan with leak detection, focused semantic case: PASS.
-- Same sanitized binary in full capacity mode: PASS.
+- Final ASan/UBSan with leak detection, focused semantic case: PASS. This
+  exercises the changed stale-proof and ambiguous-reply path.
+- The retained full-capacity sanitizer log is from the earlier proof-advance
+  fixture revision, before the final stale-snapshot/lost-reply assertions. It
+  is historical evidence and is not represented as a sanitizer run of this
+  final full-capacity fixture. The exact final semantic path has its own
+  sanitizer PASS; the exact final full-capacity fixture has normal PASS.
 - No firmware source changed in this increment; no Engineering image was
   rebuilt. Existing image/build evidence remains tied to its earlier firmware
   source and is not a new target qualification result.
@@ -46,6 +73,9 @@ Complete logs:
 - `M4_PROOF_ADVANCE_SEMANTIC_NORMAL_20261228.log`
 - `M4_PROOF_ADVANCE_SEMANTIC_ASAN_UBSAN_20261228.log`
 - `M4_PROOF_ADVANCE_CAPACITY_ASAN_UBSAN_20261228.log`
+- `M4_STALE_PROOF_LOST_REPLY_NORMAL_20261228.log`
+- `M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log`
+- `M4_STALE_PROOF_CAPACITY_NORMAL_20261228.log`
 
 ## Limits and next work
 
@@ -54,6 +84,17 @@ authorize body retirement, change source-before-decision behavior in the
 legacy worker, create a raw-event receipt or establish a compatible production
 writer. The proof is Hub-local HMAC evidence and is not yet a server-verifiable
 wire contract. Historical incompatible-reader rollback remains FAIL.
+
+The full-capacity delayed HubRuntime fixture accepted 1,136 of 6,550 requested
+maximum-field DoorOpen inputs, selected 3,406 delayed outputs plus the 32
+carried intents, then atomically refused the next two-intent timer batch at
+the important-intent reserve. Recovery preserved the exact selected ledger.
+The printed 19,650 value is a three-outputs-per-requested-input source
+sensitivity, not a runtime accepted or persisted population. The current
+runtime/partition fixture therefore does not prove that all 19,650 obligations
+fit or were jointly selected. A larger synthetic run or a source-backed tighter
+bound is still needed before treating that sensitivity as the commercial
+capacity population.
 
 Next: specify and implement the smallest versioned selected proof/replay
 lifetime and reader behavior required for eligible local input completion;

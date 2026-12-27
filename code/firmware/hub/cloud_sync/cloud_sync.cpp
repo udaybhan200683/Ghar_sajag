@@ -1266,7 +1266,26 @@ CloudWorkerSideChannelResult CloudSyncWorker::run_host_semantic_hub_rule_decisio
             ++result.refused_original;
             continue;
         }
-        proof=found->second;
+        // The proof captured by refresh_hub_rule_decision_snapshot() may be
+        // stale by the time this bounded worker batch runs: another accepted
+        // input can advance the selected reducer checkpoint while preserving
+        // the same unresolved decision. Re-derive the local proof immediately
+        // before handing the request to the transport. This touches storage
+        // only for proof construction; all network work remains outside the
+        // storage locks.
+        storage::HostSemanticLocalCompletionProof current_proof;
+        if (!runtime_.host_semantic_local_completion_proof(intent,current_proof) ||
+            current_proof.selected_decision_id!=id ||
+            current_proof.selected_decision_completed ||
+            current_proof.canonical_event_key!=intent.source_event_key ||
+            current_proof.decision_authority.home_id!=binding.home_id ||
+            current_proof.decision_authority.hub_device_id!=binding.hub_device_id ||
+            current_proof.decision_authority.ownership_epoch!=binding.ownership_epoch) {
+            ++result.refused_original;
+            continue;
+        }
+        proof=std::make_shared<const storage::HostSemanticLocalCompletionProof>(
+            std::move(current_proof));
         HealthRetry retry;
         {
             std::lock_guard<std::mutex> lock(rule_decision_mutex_);

@@ -1037,3 +1037,93 @@ completion proposal requires explicit contract disposition before any writer
 or layout freeze. WP2/GS-147 has not started. Target allocator/resources,
 physical F01, signed F09, six-node integration, battery/endurance and original
 TC-001/Phase2/Phase4 acceptance remain separate operation-specific gates.
+
+### 2026-12-28 — resumed M4 stale-proof dispatch and M5 profile baseline
+
+Starting local and directly queried branch HEAD were both
+`96214ecbf876b8e2313513a2cb76b175cd575136` on
+`feature/r1-commercial-baseline`. The worktree still showed the preserved
+owner baseline and subsequent owner changes (132 reported dirty paths, none
+staged before this milestone). No owner files were restored or staged.
+
+M4 inspection found that the host semantic CloudSync candidate queued a proof
+captured during snapshot refresh. A later accepted input could advance the
+selected reducer checkpoint while leaving the exact decision pending, making
+the queued proof stale at dispatch. The candidate now re-derives and checks a
+current proof immediately before calling the transport. A new host regression
+advances the checkpoint after the CloudSync snapshot, then verifies the
+transport gets the newer boundary with unchanged decision ID, source EventKey,
+authority and payload. Storage proof construction ends before transport work.
+
+The result retry fixture now models an actual ambiguous response: the backend
+records one exact result as committed, its response is lost, and retry of the
+same ID returns the already committed result while simulated caregiver effect
+count remains one. Final focused semantic normal and leak-enabled ASan/UBSan
+tests pass. Logs:
+`M4_STALE_PROOF_LOST_REPLY_NORMAL_20261228.log` and
+`M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log`. These changes are in the
+host-only candidate; no production writer, backend protocol, input retirement
+or firmware composition was enabled. No new Engineering image was built.
+
+The measured M5 source/profile baseline is
+`M5_MODULAR_PROFILE_RESOURCE_BASELINE_20261228.md`. The current S3 CMake
+composition distinguishes common product, diagnostics and TEST_ONLY/HIL
+modes, but has no optional product capability registry. Host `PRODUCT=base/ai`
+does not qualify target AI. Existing 2026-12-27 Engineering evidence measures
+the 2,378,080 B TEST_ONLY image and link-time sections only; runtime internal/
+DMA heap, PSRAM peak, stack, CPU/RF coexistence, voice and flash endurance are
+not measured. The semantic local-completion code remains host-only. No layout
+selection follows from this baseline.
+
+M3/M4 milestones committed before the current uncommitted increment:
+
+- `03aaa0225d43b75dd6e339f6c2b90d9316f6855b` — host-only same-opening door
+  incident projection.
+- `5d3d13e7ab19c5f95dc3e66d9b5c8519c75bcdd6` — close-before-late-opening
+  concern regression.
+- `96214ecbf876b8e2313513a2cb76b175cd575136` — selected proof refresh across
+  checkpoint advance.
+
+The implementation increment described above is not yet committed at this
+handoff update. Stage only `cloud_sync.cpp`,
+`hub_storage_correctness_validation.cpp`, the two M4 logs, the M4/M5 evidence
+documents and this handoff. Preserve all other owner-dirty paths. Direct remote
+HEAD must be checked after push.
+
+**Next executable actions:** run the affected full normal capacity regression
+with the final M4 candidate; review `git diff --check` and exact changed paths;
+commit and push the validated host-only M4 refresh/lost-reply case plus M5
+profile evidence. Then continue M4 local-proof/replay lifetime and compatible
+reader work. M5 still requires a build-derived capability manifest/profile
+hook and actual resource measurements for implemented modules before layout
+freeze. Reconcile GS-176's historical case/finding/use-case ledger against the
+preserved 76 cases, F01–F15 and 167 traceability rows. Maintain production
+v6/32, raw-source COMMITTED and the existing partition contract. WP1 remains
+incomplete; WP2 remains unstarted.
+
+### 2026-12-28 continuation — final full-capacity rerun
+
+The final normal capacity regression was run after correcting the temporal
+diagnostic label: `M4_STALE_PROOF_CAPACITY_NORMAL_20261228.log` — PASS. The
+run covers the completion-copy boundary, mixed-alert layouts, delayed
+HubRuntime recovery, semantic proof refresh/lost-reply case, high-water
+completion and compaction/recovery, plus ordinary 4/5 MiB cases. The exact
+final semantic candidate also has focused ASan/UBSan with leak detection PASS
+in `M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log`.
+
+Temporal qualification remains limited: with the 7.625 MiB synthetic
+filesystem and 32 carry-in intents, HubRuntime accepted 1,136 requested
+maximum-field delayed DoorOpen inputs, selected 3,406 delayed outputs, then
+refused the next atomic timer batch at the important-intent reserve. Restart
+preserved the exact selected ledger. The 19,650 figure is labelled
+`source_output_sensitivity`; it was not accepted or persisted by that runtime
+fixture. No 48-hour alert-producing capacity PASS follows.
+
+The host semantic proof refresh and lost-reply retry correction, corrected
+temporal diagnostic, M4/M5 evidence and this handoff are the task-owned files
+for the next incremental commit. The host-only candidate is excluded from
+ESP_PLATFORM, so no Engineering image was rebuilt. Continue after delivery
+with M4 proof/replay identity lifetime and eligible reader behavior, then M5's
+minimal capability profile/resource work and historical acceptance-ledger
+reconciliation. Keep raw source COMMITTED, production v6/32, and WP2 sequencing
+unchanged.
