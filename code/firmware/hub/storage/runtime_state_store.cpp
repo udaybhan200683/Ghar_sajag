@@ -706,6 +706,193 @@ std::optional<IntentStreamReference> RuntimeStateStore::selected_intent_referenc
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy()?selected_intent_reference_:std::nullopt;
 }
+#ifndef ESP_PLATFORM
+bool RuntimeStateStore::host_semantic_local_completion_proof(
+        const HubRuleDecisionIntent& requested_intent,
+        std::uint64_t expected_checkpoint_boundary,
+        HostSemanticLocalCompletionProof& proof) {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    proof = {};
+    const auto requested_id=requested_intent.decision_id();
+    if (!healthy() || requested_id.empty() || requested_id.size()>256 ||
+        !requested_intent.origin_bound() ||
+        !selected_intent_reference_ || !intent_ledger_)
+        return false;
+
+    // Resolve the exact durable intent first. A proof of a selected root alone
+    // does not establish that the request being sent is one of that root's
+    // exact pending or completed obligations.
+    HubRuleDecisionIntent selected_intent;
+    bool intent_found=false,intent_completed=false;
+    if (!intent_ledger_->find(requested_id,selected_intent,intent_found,intent_completed) ||
+        !intent_found || selected_intent.decision_id()!=requested_id) return false;
+    Bytes requested_payload,selected_payload;
+    security::Key32 selected_decision_digest{};
+    if (!HubCheckpointCodec::encode_intent(requested_intent,requested_payload) ||
+        !HubCheckpointCodec::encode_intent(selected_intent,selected_payload) ||
+        requested_payload!=selected_payload ||
+        !crypto_.hmac_sha256(key_,selected_payload,selected_decision_digest)) return false;
+
+    // Re-read the authenticated checkpoint and selected intent root together.
+    // A source-backed identity is eligible only when its exact ordinal is
+    // inside that selected reducer boundary. Timer-only outputs instead bind
+    // their exact selected intent payload, authority and current checkpoint.
+    Bytes reducer_checkpoint;
+    std::uint64_t checkpoint_boundary=0;
+    bool checkpoint_found=false;
+    if (!read_checkpoint_object(reducer_checkpoint,checkpoint_boundary,checkpoint_found) ||
+        !checkpoint_found || checkpoint_boundary != expected_checkpoint_boundary ||
+        !decode_checkpoint_selection(reducer_checkpoint)) return false;
+    std::uint64_t ordinal=0;
+    security::Key32 input_digest{};
+    IdentityOwnerEvidence owner{};
+    IdentityDecisionAuthorityContext decision_authority{
+        selected_intent.origin_home_id,selected_intent.origin_hub_device_id,
+        selected_intent.origin_ownership_epoch,selected_intent.decided_at};
+    const auto& canonical_event_key=selected_intent.source_event_key;
+    if (!canonical_event_key.empty()) {
+        std::uint32_t offset=0;
+        bool found=false;
+        if (!find_identity_index(canonical_event_key,ordinal,offset,found) || !found ||
+            ordinal==0 || ordinal>checkpoint_boundary) return false;
+        std::string selected_key;
+        std::optional<std::uint16_t> local_minute;
+        IdentityDecisionAuthorityContext input_authority{};
+        Bytes identity_frame;
+        if (!record_at(offset,ordinal,selected_key,local_minute,identity_frame,
+                       &input_digest,&owner,nullptr,active_identity_file_.c_str(),
+                       &input_authority) || selected_key!=canonical_event_key ||
+            !owner.authenticated() || !input_authority.bound() ||
+            input_authority.home_id!=selected_intent.origin_home_id ||
+            input_authority.hub_device_id!=selected_intent.origin_hub_device_id ||
+            input_authority.ownership_epoch!=selected_intent.origin_ownership_epoch)
+            return false;
+        decision_authority=input_authority;
+    }
+
+    const auto selected_intents=selected_intent_reference_;
+    if (!selected_intents || !ensure_intent_stream() ||
+        !intent_stream_->scan(*selected_intents)) return fault();
+
+    const auto append_u8=[](Bytes& out,std::uint8_t value) { out.push_back(value); };
+    const auto append_u32=[](Bytes& out,std::uint32_t value) {
+        for (unsigned n=0;n<4;++n) out.push_back(static_cast<std::uint8_t>(value>>(8U*n)));
+    };
+    const auto append_u64=[](Bytes& out,std::uint64_t value) {
+        for (unsigned n=0;n<8;++n) out.push_back(static_cast<std::uint8_t>(value>>(8U*n)));
+    };
+    const auto append_text=[&](Bytes& out,const std::string& value) {
+        if (value.size()>UINT16_MAX) return false;
+        out.push_back(static_cast<std::uint8_t>(value.size()));
+        out.push_back(static_cast<std::uint8_t>(value.size()>>8U));
+        out.insert(out.end(),value.begin(),value.end());
+        return true;
+    };
+    const auto append_root=[&](Bytes& out) {
+        append_u8(out,selected_intents.has_value()?1U:0U);
+        if (!selected_intents) return;
+        append_u8(out,selected_intents->bank);
+        append_u32(out,selected_intents->bytes);
+        append_u64(out,selected_intents->records);
+        out.insert(out.end(),selected_intents->digest.begin(),selected_intents->digest.end());
+    };
+
+    Bytes checkpoint_material{'G','S','L','C',1};
+    append_u64(checkpoint_material,checkpoint_boundary);
+    if (reducer_checkpoint.size()>UINT32_MAX) return false;
+    append_u32(checkpoint_material,static_cast<std::uint32_t>(reducer_checkpoint.size()));
+    checkpoint_material.insert(checkpoint_material.end(),reducer_checkpoint.begin(),
+                               reducer_checkpoint.end());
+    append_root(checkpoint_material);
+    security::Key32 checkpoint_digest{};
+    if (!crypto_.hmac_sha256(key_,checkpoint_material,checkpoint_digest)) return fault();
+
+    proof.version=1;
+    proof.selected_decision_id=requested_id;
+    proof.selected_decision_completed=intent_completed;
+    proof.event_ordinal=ordinal;
+    proof.canonical_event_key=canonical_event_key;
+    proof.checkpoint_boundary=checkpoint_boundary;
+    proof.node_owner=owner;
+    proof.decision_authority=decision_authority;
+    proof.input_payload_digest=input_digest;
+    proof.selected_decision_payload_digest=selected_decision_digest;
+    proof.selected_checkpoint_digest=checkpoint_digest;
+    proof.selected_intents=selected_intents;
+
+    Bytes proof_material{'G','S','L','P'};
+    append_u32(proof_material,proof.version);
+    if (!append_text(proof_material,proof.selected_decision_id)) return false;
+    append_u8(proof_material,proof.selected_decision_completed?1U:0U);
+    append_u64(proof_material,proof.event_ordinal);
+    if (!append_text(proof_material,proof.canonical_event_key)) return false;
+    append_u64(proof_material,proof.checkpoint_boundary);
+    append_u8(proof_material,proof.node_owner.enrollment_slot);
+    append_u32(proof_material,proof.node_owner.enrollment_generation);
+    proof_material.insert(proof_material.end(),proof.node_owner.binding_digest.begin(),
+                          proof.node_owner.binding_digest.end());
+    if (!append_text(proof_material,proof.decision_authority.home_id) ||
+        !append_text(proof_material,proof.decision_authority.hub_device_id)) return false;
+    append_u64(proof_material,proof.decision_authority.ownership_epoch);
+    append_u64(proof_material,static_cast<std::uint64_t>(proof.decision_authority.decided_at_utc));
+    proof_material.insert(proof_material.end(),proof.input_payload_digest.begin(),
+                          proof.input_payload_digest.end());
+    proof_material.insert(proof_material.end(),proof.selected_decision_payload_digest.begin(),
+                          proof.selected_decision_payload_digest.end());
+    proof_material.insert(proof_material.end(),proof.selected_checkpoint_digest.begin(),
+                          proof.selected_checkpoint_digest.end());
+    append_root(proof_material);
+    if (!crypto_.hmac_sha256(key_,proof_material,proof.proof_digest)) {
+        proof={};
+        return fault();
+    }
+    crypto_.secure_zero(checkpoint_material.data(),checkpoint_material.size());
+    crypto_.secure_zero(proof_material.data(),proof_material.size());
+    return true;
+}
+
+bool RuntimeStateStore::verify_host_semantic_local_completion_proof(
+        const HostSemanticLocalCompletionProof& proof) {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    if (proof.version != 1) return false;
+    HubRuleDecisionIntent selected_intent;
+    bool found=false,completed=false;
+    if (proof.selected_decision_id.empty() ||
+        !intent_ledger_ || !intent_ledger_->find(proof.selected_decision_id,
+            selected_intent,found,completed) || !found || completed!=proof.selected_decision_completed)
+        return false;
+    HostSemanticLocalCompletionProof current;
+    if (!host_semantic_local_completion_proof(selected_intent,
+            proof.checkpoint_boundary,current)) return false;
+    return current.version==proof.version &&
+        current.selected_decision_id==proof.selected_decision_id &&
+        current.selected_decision_completed==proof.selected_decision_completed &&
+        current.event_ordinal==proof.event_ordinal &&
+        current.canonical_event_key==proof.canonical_event_key &&
+        current.checkpoint_boundary==proof.checkpoint_boundary &&
+        current.node_owner.enrollment_slot==proof.node_owner.enrollment_slot &&
+        current.node_owner.enrollment_generation==proof.node_owner.enrollment_generation &&
+        current.node_owner.binding_digest==proof.node_owner.binding_digest &&
+        current.decision_authority.home_id==proof.decision_authority.home_id &&
+        current.decision_authority.hub_device_id==proof.decision_authority.hub_device_id &&
+        current.decision_authority.ownership_epoch==proof.decision_authority.ownership_epoch &&
+        current.decision_authority.decided_at_utc==proof.decision_authority.decided_at_utc &&
+        current.selected_intents==proof.selected_intents &&
+        crypto_.constant_time_equal(current.input_payload_digest.data(),
+                                    proof.input_payload_digest.data(),
+                                    current.input_payload_digest.size()) &&
+        crypto_.constant_time_equal(current.selected_decision_payload_digest.data(),
+                                    proof.selected_decision_payload_digest.data(),
+                                    current.selected_decision_payload_digest.size()) &&
+        crypto_.constant_time_equal(current.selected_checkpoint_digest.data(),
+                                    proof.selected_checkpoint_digest.data(),
+                                    current.selected_checkpoint_digest.size()) &&
+        crypto_.constant_time_equal(current.proof_digest.data(),proof.proof_digest.data(),
+                                    current.proof_digest.size());
+}
+#endif
 std::size_t RuntimeStateStore::rule_intent_index_bytes() const {
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);

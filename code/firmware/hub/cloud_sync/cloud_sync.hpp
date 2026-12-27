@@ -19,6 +19,7 @@
 #include <cstring>
 #include <optional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -30,6 +31,10 @@ class HubRuntime;
 struct CloudAuthorityBinding;
 struct HubRuleDecisionRequest;
 struct HubRuleDecisionReply;
+#ifndef ESP_PLATFORM
+namespace storage { struct HostSemanticLocalCompletionProof; }
+struct HostSemanticHubRuleDecisionRequest;
+#endif
 
 struct BackendCommitRequest {
     std::string home_id;
@@ -163,6 +168,12 @@ public:
     }
     virtual HubRuleDecisionReply submit_hub_rule_decision(
         const CloudAuthorityBinding&, const HubRuleDecisionRequest&);
+#ifndef ESP_PLATFORM
+    // Isolated host candidate for the owner-approved semantic completion
+    // contract. It is not part of the target/legacy wire path.
+    virtual HubRuleDecisionReply submit_host_semantic_hub_rule_decision(
+        const CloudAuthorityBinding&, const HostSemanticHubRuleDecisionRequest&);
+#endif
 };
 
 struct CloudNodeEnrollment {
@@ -284,6 +295,15 @@ struct HubRuleDecisionRequest {
     std::string decision_id() const;
     std::string json_body() const;
 };
+#ifndef ESP_PLATFORM
+struct HostSemanticHubRuleDecisionRequest {
+    std::uint32_t version{1};
+    HubRuleDecisionRequest decision;
+    // Present for source-backed results. Timer-only outputs retain their own
+    // selected authority and do not invent a source EventKey proof.
+    std::shared_ptr<const storage::HostSemanticLocalCompletionProof> local_completion;
+};
+#endif
 enum class HubRuleDecisionReplyStatus : std::uint8_t {
     Committed, Conflict, TransientFailure, AuthenticationFailure, InvalidResponse
 };
@@ -421,6 +441,10 @@ public:
     CloudWorkerSideChannelResult run_hub_rule_decision_once(bool network_ready,
                                                              Milliseconds now_ms,
                                                              std::size_t limit = 2);
+#ifndef ESP_PLATFORM
+    CloudWorkerSideChannelResult run_host_semantic_hub_rule_decision_once(
+        bool network_ready, Milliseconds now_ms, std::size_t limit = 2);
+#endif
     bool take_hub_rule_decision_receipts(std::vector<HubRuleDecisionReceipt>& out);
     void finish_hub_rule_decision_receipt(const HubRuleDecisionReceipt& receipt,
                                           bool checkpointed);
@@ -446,6 +470,11 @@ private:
     std::set<std::string> rule_decision_receipts_waiting_owner_;
     std::optional<CloudAuthorityBinding> rule_decision_pinned_;
     bool rule_decision_authority_changed_{false};
+#ifndef ESP_PLATFORM
+    std::map<std::string,
+        std::shared_ptr<const storage::HostSemanticLocalCompletionProof>>
+        host_semantic_decision_proofs_;
+#endif
 };
 
 }  // namespace gs::hub

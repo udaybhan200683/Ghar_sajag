@@ -2150,6 +2150,281 @@ void intent_completion_copy_boundary_test() {
              <<" physical_used="<<used<<" copy="<<budget.copy_bytes()<<'\n';
 }
 
+void host_semantic_local_completion_proof_test() {
+    using namespace gs::hub::storage;
+    using HostSemanticLocalCompletionProof =
+        gs::hub::storage::HostSemanticLocalCompletionProof;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    MemorySegments segments(4U*1024U*1024U);
+    StateFiles files;
+    OutboxLimits limits;
+    limits.completion_escrow_enabled=true;
+    DurableEventOutbox outbox(segments,crypto,key,limits);
+    LifecycleCapacity budget;
+    RuntimeStateStore state(files,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);
+    state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty && state.recover(0),
+            "semantic proof fixture recovers selected empty stores");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal(),"semantic proof runtime restores");
+    runtime.authorize_node("room1",42,true);
+    gs::ActivityRuleConfig rules;
+    rules.quiet_hours_enabled=true;
+    rules.quiet_start_minute=0;
+    rules.quiet_end_minute=0;
+    runtime.configure_activity_rules(rules);
+    require(runtime.enable_rule_intent_stream({1024U*1024U,256U*1024U}),
+            "semantic proof candidate selects its authenticated intent root");
+
+    std::array<std::uint8_t,32> owner_digest{};
+    owner_digest.fill(0x5a);
+    auto message=make_message(1);
+    message.event_type=gs::EventKind::DoorOpen;
+    message.sensor_type=gs::SensorType::Reed;
+    const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
+    require(runtime.authenticated_radio_message_callback(message,"room1","device-room1",
+                42,1800000123,1000,0,9,owner_digest),
+            "semantic proof input enters through authenticated Node ownership");
+    const auto processed=runtime.run_state_once(120,&authority);
+    require(processed && processed->ack==gs::AckClass::Durable &&
+            processed->rule_signals.size()==1 &&
+            processed->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+            "semantic proof candidate atomically selects exact input and resulting obligation");
+
+    Bytes checkpoint;
+    std::uint64_t boundary=0;
+    bool checkpoint_found=false;
+    require(state.load_checkpoint(checkpoint,boundary,checkpoint_found) &&
+            checkpoint_found && boundary==1,
+            "semantic proof uses selected reducer checkpoint boundary");
+    HostSemanticLocalCompletionProof proof;
+    auto event=gs::domain_event_from_node_message(message,1800000123);
+    event.key.physical_device_id="device-room1";
+    const auto event_key=event.key.str();
+    IdentityOwnerEvidence selected_owner{};
+    IdentityDecisionAuthorityContext selected_authority{};
+    std::uint64_t selected_ordinal=0;
+    std::optional<std::uint16_t> selected_minute;
+    bool identity_found=false,payload_matches=false;
+    require(state.lookup_identity(event,selected_ordinal,selected_minute,identity_found,
+                payload_matches,&selected_owner,nullptr,&selected_authority) &&
+            identity_found && payload_matches,
+            "semantic proof fixture has exact authenticated selected input identity");
+    const auto pending=runtime.pending_hub_rule_decisions(32);
+    require(pending.size()==1 && pending.front().source_event_key==event_key,
+            "proof-selected semantic output retains exact source dependency");
+    const bool proof_created=state.host_semantic_local_completion_proof(pending.front(),boundary,proof);
+    const bool proof_valid=proof_created && state.verify_host_semantic_local_completion_proof(proof);
+    std::cout<<"WP1_SEMANTIC_PROOF_DIAGNOSTIC created="<<proof_created
+             <<" valid="<<proof_valid<<" ordinal="<<selected_ordinal
+             <<" owner="<<selected_owner.authenticated()
+             <<" authority="<<selected_authority.bound()
+             <<" root="<<state.selected_intent_reference().has_value()
+             <<" boundary="<<boundary<<"\n";
+    require(proof_created,"selected local proof was not produced");
+    require(proof.version==1 && proof.selected_decision_id==pending.front().decision_id() &&
+            !proof.selected_decision_completed && proof.event_ordinal==selected_ordinal &&
+            proof.canonical_event_key==event_key && proof.checkpoint_boundary==boundary,
+            "local proof binds exact selected decision, identity ordinal and reducer boundary");
+    require(proof.node_owner.authenticated() &&
+            proof.node_owner.enrollment_slot==selected_owner.enrollment_slot &&
+            proof.node_owner.enrollment_generation==selected_owner.enrollment_generation &&
+            proof.node_owner.binding_digest==selected_owner.binding_digest,
+            "local proof preserves exact authenticated Node enrollment authority");
+    require(proof.decision_authority.home_id==authority.home_id &&
+            proof.decision_authority.hub_device_id==authority.hub_device_id &&
+            proof.decision_authority.ownership_epoch==authority.ownership_epoch,
+            "local proof preserves exact Home/Hub ownership epoch");
+    require(proof.selected_intents==state.selected_intent_reference() &&
+            proof.selected_intents.has_value(),
+            "local proof binds authenticated selected result obligations");
+    require(proof.selected_decision_payload_digest!=gs::host::security::Key32{},
+            "local proof binds exact selected decision payload digest");
+    require(proof_valid,"selected local proof authenticates and verifies");
+
+    HostSemanticLocalCompletionProof tampered=proof;
+    tampered.input_payload_digest[0]^=0x80;
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects payload digest substitution");
+    tampered=proof;
+    tampered.node_owner.enrollment_generation++;
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects stale enrollment authority");
+    tampered=proof;
+    tampered.version=2;
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects unsupported candidate version");
+    tampered=proof;
+    tampered.selected_decision_id+="-other";
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects a different decision identity");
+    tampered=proof;
+    tampered.selected_decision_payload_digest[0]^=0x01;
+    require(!state.verify_host_semantic_local_completion_proof(tampered),
+            "semantic local proof rejects exact decision payload substitution");
+    auto altered_intent=pending.front();
+    altered_intent.decision.reason+=" altered";
+    HostSemanticLocalCompletionProof absent;
+    require(!state.host_semantic_local_completion_proof(altered_intent,boundary,absent) &&
+            !state.host_semantic_local_completion_proof(pending.front(),boundary+1U,absent),
+            "semantic local proof refuses payload conflict and stale/future checkpoint boundary");
+
+    struct Authority final : gs::hub::CloudAuthoritySource {
+        gs::hub::CloudAuthorityBinding binding{"Home-A","Hub-A",7};
+        bool current_binding(gs::hub::CloudAuthorityBinding& out) override {
+            out=binding;return true;
+        }
+        bool original_event_owned(const gs::DomainEvent&,
+                                  const gs::hub::CloudAuthorityBinding& current) override {
+            return current==binding;
+        }
+    } current_authority;
+    struct SemanticTransport final : gs::hub::CloudBackendTransport {
+        RuntimeStateStore& state;
+        gs::hub::HubRuntime& runtime;
+        unsigned calls{0};
+        bool receipt_available{false};
+        std::string committed_id;
+        SemanticTransport(RuntimeStateStore& store,gs::hub::HubRuntime& owner)
+            : state(store),runtime(owner) {}
+        gs::hub::BackendCommitReply submit(
+                const gs::hub::BackendCommitRequest&) override { return {}; }
+        gs::hub::HubRuleDecisionReply submit_host_semantic_hub_rule_decision(
+                const gs::hub::CloudAuthorityBinding& binding,
+                const gs::hub::HostSemanticHubRuleDecisionRequest& request) override {
+            ++calls;
+            if (request.version!=1 || request.decision.decision_id().empty() ||
+                !request.local_completion ||
+                request.local_completion->selected_decision_id!=request.decision.decision_id() ||
+                request.local_completion->selected_decision_completed ||
+                request.local_completion->canonical_event_key!=request.decision.source_event_key ||
+                request.local_completion->decision_authority.home_id!=binding.home_id ||
+                request.local_completion->decision_authority.hub_device_id!=binding.hub_device_id ||
+                request.local_completion->decision_authority.ownership_epoch!=binding.ownership_epoch ||
+                !state.verify_host_semantic_local_completion_proof(*request.local_completion))
+                return {};
+            const auto exact_pending=runtime.pending_hub_rule_decisions(32);
+            const auto exact=std::find_if(exact_pending.begin(),exact_pending.end(),[&](const auto& item) {
+                return item.decision_id()==request.decision.decision_id();
+            });
+            if (exact==exact_pending.end() ||
+                gs::hub::HubRuleDecisionRequest{exact->decision,exact->decided_at,
+                    exact->source_event_key}.json_body()!=request.decision.json_body()) return {};
+            if (!receipt_available)
+                return {gs::hub::HubRuleDecisionReplyStatus::TransientFailure,false};
+            committed_id=request.decision.decision_id();
+            return {gs::hub::HubRuleDecisionReplyStatus::Committed,false};
+        }
+    } transport(state,runtime);
+    gs::hub::CloudSyncWorker worker(runtime.journal(),runtime,current_authority,transport);
+    require(worker.refresh_hub_rule_decision_snapshot(),
+            "host semantic result worker snapshots selected output and local proof");
+    const auto legacy_wait=worker.run_hub_rule_decision_once(true,0,1);
+    require(legacy_wait.waiting_for_source_commit==1 && legacy_wait.submitted==0 &&
+            transport.calls==0,
+            "maintained legacy publication still waits for original raw backend COMMITTED");
+    const auto lost_reply=worker.run_host_semantic_hub_rule_decision_once(true,0,1);
+    require(lost_reply.submitted==1 && lost_reply.completed==0 && transport.calls==1 &&
+            runtime.pending_hub_rule_decisions(32).size()==1,
+            "semantic candidate transport failure cannot release selected output obligation");
+    const auto retry_wait=worker.run_host_semantic_hub_rule_decision_once(true,999,1);
+    require(retry_wait.submitted==0 && transport.calls==1,
+            "candidate retry backoff keeps exact output pending after lost reply");
+    transport.receipt_available=true;
+    const auto committed=worker.run_host_semantic_hub_rule_decision_once(true,1000,1);
+    require(committed.submitted==1 && committed.completed==1 && transport.calls==2 &&
+            transport.committed_id==pending.front().decision_id(),
+            "host semantic result candidate retries the same stable decision identity");
+    std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
+    require(worker.take_hub_rule_decision_receipts(receipts) && receipts.size()==1 &&
+            receipts.front().decision_id==transport.committed_id &&
+            runtime.acknowledge_hub_rule_decision(receipts.front()),
+            "exact candidate COMMITTED receipt durably completes only its selected output");
+    worker.finish_hub_rule_decision_receipt(receipts.front(),true);
+    bool raw_source_completed=true;
+    require(outbox.backend_completed(event_key,raw_source_completed) && !raw_source_completed &&
+            runtime.pending_hub_rule_decisions(32).empty(),
+            "semantic candidate completes the meaningful result without fabricating raw input COMMITTED");
+    HostSemanticLocalCompletionProof post_receipt_proof;
+    require(state.host_semantic_local_completion_proof(pending.front(),boundary,post_receipt_proof) &&
+            state.verify_host_semantic_local_completion_proof(post_receipt_proof) &&
+            post_receipt_proof.selected_decision_completed &&
+            post_receipt_proof.selected_intents==state.selected_intent_reference(),
+            "candidate proof advances with the exact selected output-completion root");
+
+    DurableEventOutbox reboot_outbox(segments,crypto,key,limits);
+    RuntimeStateStore reboot_state(files,crypto,key);
+    reboot_outbox.bind_lifecycle_capacity(budget);
+    reboot_state.bind_lifecycle_capacity(budget);
+    require(reboot_outbox.recover()==OutboxRecovery::Ready &&
+            reboot_state.recover(reboot_outbox.record_count()),
+            "semantic proof exact input and selected root survive restart");
+    OutboxJournalBackend reboot_backend(reboot_outbox);
+    gs::hub::HubRuntime reboot(32,reboot_backend);
+    reboot.bind_runtime_state(reboot_state);
+    require(reboot.restore_from_journal(),"semantic proof reducer recovers after restart");
+    HostSemanticLocalCompletionProof recovered_proof;
+    require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary,
+                recovered_proof) &&
+            reboot_state.verify_host_semantic_local_completion_proof(recovered_proof) &&
+            recovered_proof.selected_decision_completed &&
+            recovered_proof.proof_digest==post_receipt_proof.proof_digest &&
+            recovered_proof.selected_checkpoint_digest==post_receipt_proof.selected_checkpoint_digest &&
+            recovered_proof.selected_intents==post_receipt_proof.selected_intents,
+            "restart reproduces proof for the exact selected output-completion state");
+
+    MemorySegments timer_segments(4U*1024U*1024U);
+    StateFiles timer_files;
+    DurableEventOutbox timer_outbox(timer_segments,crypto,key,limits);
+    LifecycleCapacity timer_budget;
+    RuntimeStateStore timer_state(timer_files,crypto,key);
+    timer_outbox.bind_lifecycle_capacity(timer_budget);
+    timer_state.bind_lifecycle_capacity(timer_budget);
+    const auto timer_outbox_recovery=timer_outbox.recover();
+    const bool timer_state_recovered=timer_state.recover(0);
+    std::cout<<"WP1_TIMER_ONLY_PROOF_RECOVERY outbox="
+             <<static_cast<unsigned>(timer_outbox_recovery)
+             <<" state="<<timer_state_recovered<<"\n";
+    require(timer_outbox_recovery==OutboxRecovery::Empty,
+            "timer-only proof fixture recovers empty outbox");
+    require(timer_state_recovered,"timer-only proof fixture recovers empty runtime state");
+    OutboxJournalBackend timer_backend(timer_outbox);
+    gs::hub::HubRuntime timer_runtime(32,timer_backend);
+    timer_runtime.bind_runtime_state(timer_state);
+    require(timer_runtime.restore_from_journal() &&
+            timer_runtime.enable_rule_intent_stream({64U*1024U,16U*1024U}),
+            "timer-only proof fixture selects empty bounded runtime state");
+    gs::hub::HubRuleDecisionIntent timer_intent;
+    timer_intent.decision={gs::RuleSignalKind::MissingMorningActivity,gs::RuleTone::Concern,
+        "Home-A:2026-12-27:Morning-Check:missing","missing_morning_activity",0,true,false};
+    timer_intent.decided_at=1800000200;
+    timer_intent.origin_home_id=authority.home_id;
+    timer_intent.origin_hub_device_id=authority.hub_device_id;
+    timer_intent.origin_ownership_epoch=authority.ownership_epoch;
+    Bytes timer_checkpoint;
+    require(gs::hub::HubCheckpointCodec::encode(timer_runtime,timer_checkpoint) &&
+            timer_state.save_checkpoint_with_rule_intents(timer_checkpoint,0,{timer_intent}),
+            "timer-only intent authority is selected with its reducer checkpoint");
+    HostSemanticLocalCompletionProof timer_proof;
+    require(timer_state.host_semantic_local_completion_proof(timer_intent,0,timer_proof) &&
+            timer_state.verify_host_semantic_local_completion_proof(timer_proof) &&
+            timer_proof.canonical_event_key.empty() && timer_proof.event_ordinal==0 &&
+            timer_proof.selected_decision_id==timer_intent.decision_id() &&
+            timer_proof.decision_authority.home_id==authority.home_id &&
+            timer_proof.selected_intents==timer_state.selected_intent_reference(),
+            "timer-only proof binds selected exact intent and authority without inventing EventKey");
+    std::cout<<"WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version="<<proof.version
+             <<" ordinal="<<proof.event_ordinal<<" boundary="<<proof.checkpoint_boundary
+             <<" output_count="<<pending.size()<<" authenticated_owner=1"
+             <<" semantic_host_result_receipt=EXACT raw_input_receipt=UNSET"
+             <<" production_retirement=NOT_AUTHORIZED"
+             <<" restart_digest=EXACT\n";
+}
+
 void lifecycle_capacity_test() {
     using gs::hub::storage::LifecycleCapacity;
     using gs::hub::storage::OutboxAdmission;
@@ -2854,13 +3129,16 @@ int main(int argc, char** argv) {
             mixed_alert_outage_capacity_test();
             all_door_source_output_bound_test();
             hub_runtime_delayed_temporal_bound_test();
+        host_semantic_local_completion_proof_test();
             all_door_alert_capacity_test();
             lifecycle_capacity_test();
         }
+        if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();
             all_door_source_output_bound_test();
             hub_runtime_delayed_temporal_bound_test();
+            host_semantic_local_completion_proof_test();
             all_door_alert_capacity_test();
         }
         if (selected == "stream") {
@@ -2876,7 +3154,7 @@ int main(int argc, char** argv) {
             all_roots_and_conflict_test(); checkpoint_selection_crash_tests();
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
-        if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
+        if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;

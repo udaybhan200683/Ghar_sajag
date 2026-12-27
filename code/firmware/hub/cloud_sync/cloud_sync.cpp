@@ -104,6 +104,12 @@ HubRuleDecisionReply CloudBackendTransport::submit_hub_rule_decision(
     const CloudAuthorityBinding&, const HubRuleDecisionRequest&) {
     return {};
 }
+#ifndef ESP_PLATFORM
+HubRuleDecisionReply CloudBackendTransport::submit_host_semantic_hub_rule_decision(
+        const CloudAuthorityBinding&, const HostSemanticHubRuleDecisionRequest&) {
+    return {};
+}
+#endif
 
 std::string HubRuleDecisionRequest::decision_id() const {
     if (decision.resolves_prior)
@@ -1057,6 +1063,23 @@ bool CloudSyncWorker::refresh_hub_rule_decision_snapshot() {
     // This method is called by the Hub owner. It is the only path that reads
     // the runtime's checkpoint-backed decision queue.
     auto pending = runtime_.pending_hub_rule_decisions(32);
+#ifndef ESP_PLATFORM
+    std::map<std::string,
+        std::shared_ptr<const storage::HostSemanticLocalCompletionProof>> source_proofs;
+    for (const auto& intent : pending) {
+        const auto id=intent.decision_id();
+        if (id.empty() || source_proofs.count(id)) continue;
+        storage::HostSemanticLocalCompletionProof proof;
+        if (!runtime_.host_semantic_local_completion_proof(intent,proof) ||
+            proof.selected_decision_id!=id || proof.selected_decision_completed ||
+            proof.canonical_event_key != intent.source_event_key ||
+            proof.decision_authority.home_id != intent.origin_home_id ||
+            proof.decision_authority.hub_device_id != intent.origin_hub_device_id ||
+            proof.decision_authority.ownership_epoch != intent.origin_ownership_epoch) continue;
+        source_proofs.emplace(id,
+            std::make_shared<const storage::HostSemanticLocalCompletionProof>(std::move(proof)));
+    }
+#endif
     std::lock_guard<std::mutex> lock(rule_decision_mutex_);
     std::set<std::string> still_pending;
     for (const auto& intent : pending) still_pending.insert(intent.decision_id());
@@ -1070,6 +1093,9 @@ bool CloudSyncWorker::refresh_hub_rule_decision_snapshot() {
         }
     }
     rule_decision_snapshot_ = std::move(pending);
+#ifndef ESP_PLATFORM
+    host_semantic_decision_proofs_ = std::move(source_proofs);
+#endif
     return true;
 }
 
@@ -1181,6 +1207,124 @@ CloudWorkerSideChannelResult CloudSyncWorker::run_hub_rule_decision_once(
     }
     return result;
 }
+
+#ifndef ESP_PLATFORM
+CloudWorkerSideChannelResult CloudSyncWorker::run_host_semantic_hub_rule_decision_once(
+        bool network_ready, Milliseconds now_ms, std::size_t limit) {
+    CloudWorkerSideChannelResult result;
+    if (!network_ready) {
+        result.state=CloudWorkerState::Offline;
+        return result;
+    }
+    CloudAuthorityBinding binding;
+    if (!authority_.current_binding(binding) || binding.home_id.empty() ||
+        binding.hub_device_id.empty() || binding.ownership_epoch==0) {
+        result.state=CloudWorkerState::AuthorityUnavailable;
+        return result;
+    }
+    std::vector<HubRuleDecisionIntent> snapshot;
+    std::map<std::string,
+        std::shared_ptr<const storage::HostSemanticLocalCompletionProof>> source_proofs;
+    {
+        std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+        if (rule_decision_authority_changed_ ||
+            (rule_decision_pinned_ && !(*rule_decision_pinned_==binding))) {
+            rule_decision_authority_changed_=true;
+            result.state=CloudWorkerState::AuthorityChanged;
+            return result;
+        }
+        if (!rule_decision_pinned_) rule_decision_pinned_=binding;
+        snapshot=rule_decision_snapshot_;
+        source_proofs=host_semantic_decision_proofs_;
+    }
+    result.state=CloudWorkerState::Ready;
+    constexpr Milliseconds delays[]={1000,5000,30000,120000,300000};
+    std::size_t attempted=0;
+    for (const auto& intent : snapshot) {
+        if (attempted>=std::min<std::size_t>(limit,8)) break;
+        if (!intent.origin_bound() || !(intent.origin_binding()==binding)) {
+            ++result.refused_original;
+            continue;
+        }
+        const auto id=intent.decision_id();
+        HubRuleDecisionRequest decision{intent.decision,intent.decided_at,
+                                        intent.source_event_key};
+        if (id.empty() || id.size()>256 || decision.decision_id()!=id ||
+            decision.json_body().empty()) {
+            ++result.refused_original;
+            continue;
+        }
+        std::shared_ptr<const storage::HostSemanticLocalCompletionProof> proof;
+        const auto found=source_proofs.find(id);
+        if (found==source_proofs.end() || !found->second ||
+            found->second->selected_decision_id!=id ||
+            found->second->selected_decision_completed ||
+            found->second->canonical_event_key!=intent.source_event_key ||
+            found->second->decision_authority.home_id!=binding.home_id ||
+            found->second->decision_authority.hub_device_id!=binding.hub_device_id ||
+            found->second->decision_authority.ownership_epoch!=binding.ownership_epoch) {
+            ++result.refused_original;
+            continue;
+        }
+        proof=found->second;
+        HealthRetry retry;
+        {
+            std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+            if (rule_decision_receipts_waiting_owner_.count(id)!=0) continue;
+            const auto found=rule_decision_retries_.find(id);
+            if (found!=rule_decision_retries_.end()) retry=found->second;
+        }
+        if (now_ms<retry.retry_after_ms) continue;
+        CloudAuthorityBinding before;
+        if (!authority_.current_binding(before) || !(before==binding)) {
+            std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+            rule_decision_authority_changed_=true;
+            result.state=before.home_id.empty()?CloudWorkerState::AuthorityUnavailable
+                                                 :CloudWorkerState::AuthorityChanged;
+            break;
+        }
+        HostSemanticHubRuleDecisionRequest request;
+        request.version=1;
+        request.decision=std::move(decision);
+        request.local_completion=std::move(proof);
+        const auto reply=transport_.submit_host_semantic_hub_rule_decision(binding,request);
+        ++attempted;
+        ++result.submitted;
+        CloudAuthorityBinding after;
+        if (!authority_.current_binding(after) || !(after==binding)) {
+            std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+            rule_decision_authority_changed_=true;
+            result.state=after.home_id.empty()?CloudWorkerState::AuthorityUnavailable
+                                               :CloudWorkerState::AuthorityChanged;
+            break;
+        }
+        if (reply.status==HubRuleDecisionReplyStatus::Committed) {
+            HubRuleDecisionReceipt receipt{id,binding.home_id,binding.hub_device_id,
+                                           binding.ownership_epoch};
+            std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+            if (rule_decision_receipts_waiting_owner_.insert(id).second)
+                rule_decision_receipts_.push_back(std::move(receipt));
+            rule_decision_retries_.erase(id);
+            ++result.completed;
+            continue;
+        }
+        if (reply.status==HubRuleDecisionReplyStatus::AuthenticationFailure) {
+            ++result.refused_original;
+            continue;
+        }
+        {
+            std::lock_guard<std::mutex> lock(rule_decision_mutex_);
+            auto& state=rule_decision_retries_[id];
+            const auto delay=delays[std::min(state.failures,std::size(delays)-1U)];
+            if (state.failures<std::size(delays)-1U) ++state.failures;
+            state.retry_after_ms=now_ms>std::numeric_limits<Milliseconds>::max()-delay
+                ? std::numeric_limits<Milliseconds>::max() : now_ms+delay;
+        }
+        if (reply.status==HubRuleDecisionReplyStatus::Conflict) ++result.refused_original;
+    }
+    return result;
+}
+#endif
 
 bool CloudSyncWorker::take_hub_rule_decision_receipts(
         std::vector<HubRuleDecisionReceipt>& out) {

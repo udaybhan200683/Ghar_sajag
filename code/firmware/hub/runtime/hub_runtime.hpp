@@ -247,6 +247,14 @@ public:
     // evidence until the dependent decision has its own durable completion.
     bool has_pending_hub_rule_decision_for_source(const std::string& canonical_event_key) const;
     bool acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& receipt);
+#ifndef ESP_PLATFORM
+    // Host-only candidate proof derived from the exact currently selected
+    // reducer/intent state. It does not complete a backend receipt or retire
+    // production event bodies.
+    bool host_semantic_local_completion_proof(
+        const HubRuleDecisionIntent& selected_intent,
+        storage::HostSemanticLocalCompletionProof&) const;
+#endif
     // Host qualification entry point for the candidate stream. The maintained
     // target composition retains the legacy writer until reader eligibility.
     bool enable_rule_intent_stream(storage::IntentStreamLimits);

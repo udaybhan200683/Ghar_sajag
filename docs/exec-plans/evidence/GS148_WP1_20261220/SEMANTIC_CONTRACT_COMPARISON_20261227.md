@@ -252,3 +252,41 @@ the physical allocator, CPU, PSRAM, stack, flash wear and NVS costs remain
 target qualification. Final storage selection stays open pending the
 versioned implementation and complete-envelope qualification; the existing
 4 MiB deployment contract and production v6/32 writer remain unchanged.
+
+## Host-only local-completion proof candidate — 2026-12-27
+
+After owner decision #12800, the host candidate now derives a versioned proof
+bound to the exact selected decision ID/canonical intent payload, authenticated
+input identity when source-backed, reducer checkpoint boundary, Home/Hub
+authority and selected intent root. Timer-only intents bind their exact
+selected payload and authority without inventing an input EventKey. A separate
+host-only CloudSync candidate submits the meaningful result with that proof,
+retries the same stable result ID, and selects its exact existing COMMITTED
+receipt. The legacy publication path was exercised first and still waits for
+raw input COMMITTED. The test also confirms that candidate result completion
+does not set the raw event receipt or authorize production body retirement. Full details are in
+`M3_SEMANTIC_LOCAL_COMPLETION_HOST_CANDIDATE_20261227.md`.
+
+The candidate is not a production protocol: its in-process transport calls a
+local store verifier, so it does not establish remote proof verification,
+backend deduplication/notification behavior, real network semantics, or trust
+key distribution. The proof is derived from the currently selected state and
+is not independently persisted; production must define proof lifetime and
+stale/replay handling while later checkpoint roots are selected. Compatible
+reader and eligible rollback behavior, explicit durable local-retirement
+proof, migration of legacy raw promises, and target resources are still
+unqualified. The writer remains host-only and production v6/32/source-COMMITTED
+behavior is unchanged. No output-reduction ratio or final storage layout is
+claimed.
+
+The final exact-decision and timer-only refinement passed normal
+`GS148_CASE=semantic` and full `GS148_CASE=capacity`. The same candidate passed
+ASan/UBSan with leak detection in semantic mode, and the exact sanitized
+binary passed full capacity mode. Retained logs are listed in
+`M3_SEMANTIC_LOCAL_COMPLETION_HOST_CANDIDATE_20261227.md`. The canonical
+ESP-IDF 6.0.3 Engineering build passed with the unchanged dual 4 MiB OTA /
+4 MiB outbox / 256 KiB state map and a 2,378,080-byte image (SHA-256
+`c26eea4e0ba8c35b4a612e4f8364d60a304cb6b7171a01bd178a93765368f6b7`). The
+script reports build-only/no hardware access. Sanitizer timings are not target
+timing evidence. The candidate does not close WP1; GS-147 WP2 remains
+unstarted.

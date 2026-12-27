@@ -79,6 +79,26 @@ struct IdentityDecisionAuthorityContext {
                ownership_epoch == 0 && decided_at_utc == 0;
     }
 };
+#ifndef ESP_PLATFORM
+// Host-only versioned semantic-completion evidence. It is derived only from
+// the selected authenticated identity, reducer checkpoint and intent root; it
+// cannot authorize a backend COMMITTED receipt or production retirement.
+struct HostSemanticLocalCompletionProof {
+    std::uint32_t version{1};
+    std::string selected_decision_id;
+    bool selected_decision_completed{false};
+    std::uint64_t event_ordinal{0};
+    std::string canonical_event_key;
+    std::uint64_t checkpoint_boundary{0};
+    IdentityOwnerEvidence node_owner{};
+    IdentityDecisionAuthorityContext decision_authority{};
+    security::Key32 input_payload_digest{};
+    security::Key32 selected_decision_payload_digest{};
+    security::Key32 selected_checkpoint_digest{};
+    std::optional<IntentStreamReference> selected_intents;
+    security::Key32 proof_digest{};
+};
+#endif
 struct IdentityCompactionRecord {
     std::string event_key;
     std::uint64_t original_ordinal{0};
@@ -180,6 +200,14 @@ public:
     bool compact_rule_intent_stream();
     bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
     bool has_pending_rule_intent_source(const std::string&, bool& pending);
+#ifndef ESP_PLATFORM
+    // Produces a deterministic candidate proof only when the exact identity
+    // and authority are selected beneath the authenticated reducer boundary.
+    bool host_semantic_local_completion_proof(const HubRuleDecisionIntent& selected_intent,
+        std::uint64_t expected_checkpoint_boundary, HostSemanticLocalCompletionProof&);
+    bool verify_host_semantic_local_completion_proof(
+        const HostSemanticLocalCompletionProof&);
+#endif
     using IntentFrameVisitor = bool (*)(void*, std::uint64_t, IntentStreamKind,
                                         const security::Bytes&);
     bool visit_selected_intent_frames(IntentFrameVisitor, void*);

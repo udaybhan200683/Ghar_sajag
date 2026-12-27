@@ -1789,6 +1789,17 @@ bool HubRuntime::acknowledge_hub_rule_decision(const HubRuleDecisionReceipt& rec
     return true;
 }
 
+#ifndef ESP_PLATFORM
+bool HubRuntime::host_semantic_local_completion_proof(
+        const HubRuleDecisionIntent& selected_intent,
+        storage::HostSemanticLocalCompletionProof& proof) const {
+    proof={};
+    return !checkpoint_fault_ && runtime_state_ != nullptr &&
+        runtime_state_->host_semantic_local_completion_proof(
+            selected_intent,applied_boundary_,proof);
+}
+#endif
+
 bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits) {
     if (!runtime_state_ || !journal_replayed_ || checkpoint_fault_ ||
         runtime_state_->selected_intent_reference()) return false;
