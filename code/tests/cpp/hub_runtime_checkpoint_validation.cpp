@@ -973,6 +973,56 @@ void rule_intent_field_codec_test() {
         source_cases.push_back(std::move(intent));
     };
     const auto event_key = key.str();
+    const auto resolve_context_reference = [](
+            const gs::security::Bytes& reference,
+            const std::vector<gs::hub::storage::RuleIntentRecordCodec::Context>& contexts,
+            gs::security::Bytes& current_payload) {
+        if (reference.empty() || reference.front() >= contexts.size()) return false;
+        current_payload.assign(contexts[reference.front()].digest.begin(),
+                               contexts[reference.front()].digest.end());
+        current_payload.insert(current_payload.end(), reference.begin() + 1,
+                               reference.end());
+        return true;
+    };
+    const auto encode_uleb = [](std::uint64_t value) {
+        gs::security::Bytes encoded;
+        while (value >= 128U) {
+            encoded.push_back(static_cast<std::uint8_t>((value & 127U) | 128U));
+            value >>= 7U;
+        }
+        encoded.push_back(static_cast<std::uint8_t>(value));
+        return encoded;
+    };
+    const auto decode_uleb = [](const gs::security::Bytes& input, std::size_t& at,
+                                std::uint64_t& value) {
+        value = 0;
+        for (unsigned index = 0; index < 10 && at < input.size(); ++index) {
+            const auto byte = input[at++];
+            if (index == 9 && byte > 1) return false;
+            value |= static_cast<std::uint64_t>(byte & 127U) << (index * 7U);
+            if (!(byte & 128U)) return index == 0 || byte != 0;
+        }
+        return false;
+    };
+    const auto resolve_source_reference = [&](const gs::security::Bytes& reference,
+            const auto& lookup, gs::security::Bytes& current_payload) {
+        constexpr std::size_t prefix_bytes = 32;
+        if (reference.size() <= prefix_bytes + 1U) return false;
+        std::size_t at = prefix_bytes + 1U; // context digest and compact flags
+        std::uint64_t ignored = 0, source_ordinal = 0;
+        std::string exact_key;
+        if (!decode_uleb(reference, at, ignored) || !decode_uleb(reference, at, ignored) ||
+            !decode_uleb(reference, at, source_ordinal) ||
+            !lookup(source_ordinal, exact_key) || exact_key.empty()) return false;
+        current_payload.assign(reference.begin(), reference.begin() +
+                               static_cast<std::ptrdiff_t>(at - encode_uleb(source_ordinal).size()));
+        const auto key_length = encode_uleb(exact_key.size());
+        current_payload.insert(current_payload.end(), key_length.begin(), key_length.end());
+        current_payload.insert(current_payload.end(), exact_key.begin(), exact_key.end());
+        current_payload.insert(current_payload.end(), reference.begin() +
+            static_cast<std::ptrdiff_t>(at), reference.end());
+        return true;
+    };
     add_case(gs::RuleSignalKind::UnexpectedDoorOpen, gs::RuleTone::Concern,
         "unexpected-door:" + event_key, "quiet_hours", event_key);
     add_case(gs::RuleSignalKind::DoorLeftOpen, gs::RuleTone::Concern,
@@ -1027,6 +1077,133 @@ void rule_intent_field_codec_test() {
         require(canonical_ok && stored_ok && decoded_ok && reconstructed_ok &&
                 hmac_ok && canonical == reconstructed,
                 "maximum-field compact record reconstructs exact canonical bytes and HMAC");
+        if (encoding == gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact) {
+            // Format-evaluation probe only: the current stream frame already
+            // authenticates its plaintext, predecessor digest, and selected
+            // root. A one-byte context-table ordinal could replace the
+            // repeated 32-byte context digest while retaining the exact
+            // canonical payload. Do not use this as a writer format until a
+            // versioned compatible reader and rollback set are qualified.
+            constexpr std::size_t context_digest_bytes = 32;
+            gs::security::Bytes reference_payload;
+            reference_payload.push_back(0); // first authenticated context
+            reference_payload.insert(reference_payload.end(),
+                stored.begin() + context_digest_bytes, stored.end());
+            gs::security::Bytes current_payload;
+            gs::security::Bytes invalid_reference{1};
+            gs::security::Bytes rejected_payload;
+            const std::vector<gs::hub::storage::RuleIntentRecordCodec::Context>
+                single_context_table{context};
+            gs::hub::HubRuleDecisionIntent reference_roundtrip;
+            gs::security::Bytes reference_canonical;
+            gs::security::Key32 reference_hmac{};
+            require(!resolve_context_reference(invalid_reference, single_context_table,
+                                                rejected_payload),
+                    "context ordinal beyond the selected context table is rejected");
+            require(reference_payload.size() + 31 == stored.size() &&
+                    resolve_context_reference(reference_payload, single_context_table,
+                                              current_payload) &&
+                    gs::hub::storage::RuleIntentRecordCodec::decode(
+                        gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact,
+                        current_payload, &context, reference_roundtrip) &&
+                    gs::hub::HubCheckpointCodec::encode_intent(reference_roundtrip,
+                                                               reference_canonical) &&
+                    crypto.hmac_sha256(key_material, reference_canonical, reference_hmac) &&
+                    reference_canonical == canonical &&
+                    crypto.constant_time_equal(reference_hmac.data(), original_hmac.data(),
+                                               original_hmac.size()),
+                    "one-byte context reference candidate reconstructs exact canonical intent and HMAC");
+            std::cout << "WP1_INTENT_CONTEXT_ORDINAL_CANDIDATE kind="
+                      << static_cast<unsigned>(intent.decision.kind)
+                      << " current_payload=" << stored.size()
+                      << " ordinal_payload=" << reference_payload.size()
+                      << " saved=31 canonical_hmac=EXACT bounds=PASS writer=NOT_ENABLED\n";
+            if (!intent.source_event_key.empty()) {
+                // Candidate-only source reference: replace the exact EventKey
+                // field with a ten-byte worst-case identity ordinal. The
+                // selected identity ledger remains the source of the exact key.
+                std::size_t source_field = context_digest_bytes + 1U;
+                std::uint64_t ignored = 0, source_length = 0;
+                const bool prefix_ok = decode_uleb(stored, source_field, ignored) &&
+                    decode_uleb(stored, source_field, ignored);
+                const auto source_length_at = source_field;
+                const bool source_length_ok = prefix_ok &&
+                    decode_uleb(stored, source_field, source_length);
+                const bool source_bounds_ok = source_length_ok &&
+                    source_length == intent.source_event_key.size() &&
+                    source_length <= stored.size() - source_field;
+                constexpr std::uint64_t source_ordinal =
+                    std::numeric_limits<std::uint64_t>::max();
+                const auto encoded_ordinal = encode_uleb(source_ordinal);
+                gs::security::Bytes source_reference;
+                if (source_bounds_ok) {
+                    const auto source_end = source_field +
+                        static_cast<std::size_t>(source_length);
+                    source_reference.insert(source_reference.end(), stored.begin(),
+                        stored.begin() + static_cast<std::ptrdiff_t>(source_length_at));
+                    source_reference.insert(source_reference.end(), encoded_ordinal.begin(),
+                                            encoded_ordinal.end());
+                    source_reference.insert(source_reference.end(), stored.begin() +
+                        static_cast<std::ptrdiff_t>(source_end), stored.end());
+                }
+                const auto correct_lookup = [&](std::uint64_t ordinal, std::string& exact_key) {
+                    if (ordinal != source_ordinal) return false;
+                    exact_key = intent.source_event_key;
+                    return true;
+                };
+                const auto wrong_lookup = [&](std::uint64_t ordinal, std::string& exact_key) {
+                    if (ordinal != source_ordinal) return false;
+                    exact_key = gs::EventKey("other-node", 9, 10, "other-device").str();
+                    return true;
+                };
+                gs::security::Bytes resolved_source_payload, wrong_source_payload;
+                const bool source_resolved = resolve_source_reference(source_reference,
+                    correct_lookup, resolved_source_payload);
+                gs::hub::HubRuleDecisionIntent source_reference_roundtrip;
+                gs::security::Bytes source_reference_canonical;
+                gs::security::Key32 source_reference_hmac{};
+                const bool source_exact = source_resolved &&
+                    gs::hub::storage::RuleIntentRecordCodec::decode(
+                        gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact,
+                        resolved_source_payload, &context, source_reference_roundtrip) &&
+                    gs::hub::HubCheckpointCodec::encode_intent(source_reference_roundtrip,
+                                                               source_reference_canonical) &&
+                    crypto.hmac_sha256(key_material, source_reference_canonical,
+                                       source_reference_hmac) &&
+                    source_reference_canonical == canonical &&
+                    crypto.constant_time_equal(source_reference_hmac.data(),
+                        original_hmac.data(), original_hmac.size());
+                require(source_bounds_ok && source_reference.size() + 130U == stored.size() &&
+                        encoded_ordinal.size() == 10U && source_exact,
+                        "ten-byte source ordinal reconstructs exact canonical intent and HMAC");
+                require(resolve_source_reference(source_reference, wrong_lookup,
+                                                  wrong_source_payload) &&
+                        gs::hub::storage::RuleIntentRecordCodec::decode(
+                            gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact,
+                            wrong_source_payload, &context, source_reference_roundtrip) &&
+                        gs::hub::HubCheckpointCodec::encode_intent(
+                            source_reference_roundtrip, source_reference_canonical) &&
+                        source_reference_canonical != canonical,
+                        "wrong source ordinal cannot preserve exact canonical intent");
+                gs::security::Key32 wrong_source_hmac{};
+                require(crypto.hmac_sha256(key_material, source_reference_canonical,
+                                           wrong_source_hmac) &&
+                        !crypto.constant_time_equal(wrong_source_hmac.data(),
+                            original_hmac.data(), original_hmac.size()),
+                        "wrong source ordinal fails the original canonical HMAC");
+                const auto missing_lookup = [](std::uint64_t, std::string&) { return false; };
+                gs::security::Bytes missing_source_payload;
+                require(!resolve_source_reference(source_reference, missing_lookup,
+                                                   missing_source_payload),
+                        "missing selected source ordinal fails closed");
+                std::cout << "WP1_INTENT_SOURCE_ORDINAL_CANDIDATE kind="
+                          << static_cast<unsigned>(intent.decision.kind)
+                          << " source_key_bytes=" << intent.source_event_key.size()
+                          << " ordinal_bytes=" << encoded_ordinal.size()
+                          << " saved=130 canonical_hmac=EXACT wrong=REJECTED missing=REJECTED"
+                             " writer=NOT_ENABLED\n";
+            }
+        }
         std::cout << "WP1_INTENT_KIND_SIZE kind="
                   << static_cast<unsigned>(intent.decision.kind)
                   << " encoding=" << (encoding ==
@@ -1043,6 +1220,63 @@ void rule_intent_field_codec_test() {
                       gs::hub::storage::RuleIntentStream::frame_overhead
                   << '\n';
     }
+    // A changed authenticated authority receives a new stream context-table
+    // entry. The reference must resolve to that exact binding; selecting the
+    // old entry reconstructs a different canonical HMAC and is rejected by
+    // the exact comparison below.
+    const gs::hub::CloudAuthorityBinding changed_binding{
+        "Home-B", "Hub-B", binding.ownership_epoch - 1};
+    gs::hub::storage::RuleIntentRecordCodec::Context changed_context;
+    auto changed_intent = source_cases.front();
+    changed_intent.origin_home_id = changed_binding.home_id;
+    changed_intent.origin_hub_device_id = changed_binding.hub_device_id;
+    changed_intent.origin_ownership_epoch = changed_binding.ownership_epoch;
+    gs::security::Bytes changed_canonical, changed_stored;
+    gs::hub::storage::RuleIntentRecordCodec::Encoding changed_encoding{};
+    require(gs::hub::storage::RuleIntentRecordCodec::make_context(
+                changed_binding, crypto, key_material, changed_context) &&
+            gs::hub::HubCheckpointCodec::encode_intent(changed_intent, changed_canonical) &&
+            gs::hub::storage::RuleIntentRecordCodec::encode(
+                changed_intent, &changed_context, changed_encoding, changed_stored) &&
+            changed_encoding == gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact &&
+            changed_stored.size() > 32,
+            "changed authority has a separately authenticated compact context");
+    gs::security::Bytes changed_reference{1};
+    changed_reference.insert(changed_reference.end(), changed_stored.begin() + 32,
+                             changed_stored.end());
+    const std::vector<gs::hub::storage::RuleIntentRecordCodec::Context> context_table{
+        context, changed_context};
+    const std::vector<gs::hub::storage::RuleIntentRecordCodec::Context> wrong_context_table{
+        context, context};
+    gs::security::Bytes resolved_payload, wrong_payload;
+    gs::hub::HubRuleDecisionIntent changed_roundtrip, wrong_roundtrip;
+    gs::security::Bytes changed_reconstructed, wrong_reconstructed;
+    gs::security::Key32 changed_hmac{}, wrong_hmac{};
+    require(changed_reference.size() + 31 == changed_stored.size() &&
+            resolve_context_reference(changed_reference, context_table, resolved_payload) &&
+            gs::hub::storage::RuleIntentRecordCodec::decode(
+                gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact,
+                resolved_payload, &changed_context, changed_roundtrip) &&
+            gs::hub::HubCheckpointCodec::encode_intent(changed_roundtrip,
+                                                       changed_reconstructed) &&
+            crypto.hmac_sha256(key_material, changed_reconstructed, changed_hmac) &&
+            changed_reconstructed == changed_canonical,
+            "changed context ordinal reconstructs the exact authority-bound intent");
+    require(resolve_context_reference(changed_reference, wrong_context_table, wrong_payload) &&
+            gs::hub::storage::RuleIntentRecordCodec::decode(
+                gs::hub::storage::RuleIntentRecordCodec::Encoding::Compact,
+                wrong_payload, &context, wrong_roundtrip) &&
+            gs::hub::HubCheckpointCodec::encode_intent(wrong_roundtrip,
+                                                       wrong_reconstructed) &&
+            crypto.hmac_sha256(key_material, wrong_reconstructed, wrong_hmac) &&
+            wrong_reconstructed != changed_canonical &&
+            !crypto.constant_time_equal(wrong_hmac.data(), changed_hmac.data(),
+                                        changed_hmac.size()),
+            "wrong context ordinal cannot preserve the original canonical HMAC");
+    std::cout << "WP1_INTENT_CONTEXT_ORDINAL_CANDIDATE context_count=2"
+              << " max_contexts="
+              << gs::hub::storage::RuleIntentLedger::maximum_contexts
+              << " changed_authority=EXACT wrong_context=REJECTED writer=NOT_ENABLED\n";
 #endif
 }
 void rule_signal_batch_bound_test() {
@@ -1207,6 +1441,148 @@ void daily_policy_checkpoint_test() {
             !rebooted.apply_daily_home_policy(next, binding, utc) &&
             rebooted.apply_daily_home_policy(next, binding, utc + 86400),
             "recovery preserves prior reset charge and permits next-day retry");
+}
+
+void source_intent_identity_ordinal_lifetime_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key = storage_key();
+    MemorySegments segments(4U * 1024U * 1024U);
+    StateFiles files;
+    OutboxLimits limits;
+    limits.body_retirement_enabled = true;
+    DurableEventOutbox outbox(segments, crypto, key, limits);
+    require(outbox.recover() == OutboxRecovery::Empty,
+            "source ordinal lifetime fixture starts with empty outbox");
+    OutboxJournalBackend backend(outbox);
+    const gs::hub::CloudAuthorityBinding binding{"home-source-ref", "hub-source-ref", 7};
+    struct CapturedRows {
+        std::vector<IdentityCompactionRecord> rows;
+    };
+    const auto capture = [](void* opaque, const IdentityCompactionRecord& record) {
+        static_cast<CapturedRows*>(opaque)->rows.push_back(record);
+        return true;
+    };
+    const auto commit_source = [](gs::hub::HubRuntime& target,
+                                  const gs::EventKey& event_key) {
+        gs::hub::CloudSync cloud(target.journal());
+        cloud.set_connected(true, event_key.sequence);
+        const gs::hub::BackendCommitReply receipt{
+            gs::hub::BackendReplyStatus::Committed, event_key, true, false};
+        return cloud.handle_backend_reply(event_key, receipt, event_key.sequence) ==
+            gs::hub::BackendReceiptResult::Completed;
+    };
+    auto source = event(1);
+    source.kind = gs::EventKind::DoorOpen;
+    source.sensor_type = gs::SensorType::Reed;
+    source.location = "front-door";
+    source.occurred_at = 1000;
+    source.received_at = 1000;
+
+    gs::hub::durable::RetirementSnapshot snapshot;
+    snapshot.storage_epoch = 7;
+    snapshot.generation = 1;
+    snapshot.occupancy_mask = 1;
+    auto& node = snapshot.nodes[0];
+    node.binding_digest.fill(0x39);
+    node.enrollment_generation = 3;
+    node.report_generation = 1;
+    node.report_hmac.fill(0x41);
+    node.current_origin_session = source.key.session_id;
+    node.durable_admission_highwater = source.key.sequence;
+    gs::hub::durable::ReportSnapshotReference reference;
+    reference.bank = 0;
+    reference.generation = 1;
+    reference.digest.fill(0x42);
+
+    std::uint64_t selected_identity_ordinal = 0;
+    {
+        RuntimeStateStore state(files, crypto, key);
+        gs::hub::HubRuntime runtime(32, backend);
+        runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(), "source ordinal runtime restores empty state");
+        runtime.authorize_node(source.key.source_id, source.key.session_id, true);
+        require(runtime.configure_home_activity(gs::ActivityRuleConfig{},
+                    gs::HomeMode::Home, binding),
+                "source ordinal fixture selects authenticated household authority");
+        runtime.start_activity_monitor(1);
+        require(runtime.radio_callback(source), "source event enters the durable Hub path");
+        const auto processed = runtime.run_state_once(120, &binding);
+        const auto pending = runtime.pending_hub_rule_decisions();
+        require(processed && processed->ack == gs::AckClass::Durable && !pending.empty() &&
+                pending.front().source_event_key == source.key.str(),
+                "source event selects its exact rule intent before durable ACK");
+
+        std::optional<std::uint16_t> local_minute;
+        bool found = false, payload_matches = false;
+        gs::hub::storage::IdentityDecisionAuthorityContext stored_authority;
+        require(state.lookup_identity(source, selected_identity_ordinal, local_minute,
+                    found, payload_matches, nullptr, nullptr, &stored_authority) &&
+                found && payload_matches && selected_identity_ordinal != 0 &&
+                stored_authority.bound() && stored_authority.home_id == binding.home_id &&
+                stored_authority.hub_device_id == binding.hub_device_id &&
+                stored_authority.ownership_epoch == binding.ownership_epoch,
+                "selected identity ordinal is bound to the exact source and authority");
+
+        require(outbox.publish_replay_fence(7, reference, source.key.sequence) &&
+                runtime.bind_replay_fence(snapshot, 7, reference, outbox),
+                "source identity retention probe selects its authenticated replay fence");
+        CapturedRows retained;
+        IdentityCompactionPlan plan;
+        require(runtime.plan_identity_compaction(capture, &retained, plan) &&
+                plan.complete && plan.retained_records == 1 && plan.fenced_records == 0 &&
+                retained.rows.size() == 1 &&
+                retained.rows.front().original_ordinal == selected_identity_ordinal &&
+                retained.rows.front().event_key == source.key.str(),
+                "selected identity row resolves ordinal to the exact key while source intent is pending");
+
+        require(commit_source(runtime, source.key),
+                "exact source COMMITTED receipt is selected");
+        bool source_completed = false;
+        require(outbox.backend_completed(source.key.str(), source_completed) &&
+                source_completed && runtime.has_pending_hub_rule_decision_for_source(
+                    source.key.str()) && runtime.journal().contains(source.key),
+                "source COMMITTED does not release the identity/body while its intent is pending");
+    }
+
+    DurableEventOutbox recovered_outbox(segments, crypto, key, limits);
+    require(recovered_outbox.recover() == OutboxRecovery::Ready,
+            "source ordinal fixture recovers selected input and receipt");
+    OutboxJournalBackend recovered_backend(recovered_outbox);
+    RuntimeStateStore recovered_state(files, crypto, key);
+    gs::hub::HubRuntime recovered(32, recovered_backend);
+    recovered.bind_runtime_state(recovered_state);
+    require(recovered.restore_from_journal(),
+            "restart restores source-backed pending intent and identity row");
+    recovered.authorize_node(source.key.source_id, source.key.session_id, true);
+    require(recovered.bind_replay_fence(snapshot, 7, reference, recovered_outbox) &&
+            recovered.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "pending-source retirement guard survives restart");
+    std::uint64_t recovered_ordinal = 0;
+    std::optional<std::uint16_t> recovered_minute;
+    bool recovered_found = false, recovered_payload_matches = false;
+    require(recovered_state.lookup_identity(source, recovered_ordinal, recovered_minute,
+                recovered_found, recovered_payload_matches) && recovered_found &&
+            recovered_payload_matches && recovered_ordinal == selected_identity_ordinal,
+            "restart resolves the same exact source identity ordinal");
+    CapturedRows recovered_retained;
+    IdentityCompactionPlan recovered_plan;
+    require(recovered.plan_identity_compaction(capture,
+                &recovered_retained, recovered_plan) && recovered_plan.complete &&
+            recovered_plan.retained_records == 1 && recovered_retained.rows.size() == 1 &&
+            recovered_retained.rows.front().original_ordinal == recovered_ordinal &&
+            recovered_retained.rows.front().event_key == source.key.str(),
+            "recovered identity compaction still resolves the pending source ordinal exactly");
+
+    const auto pending = recovered.pending_hub_rule_decisions();
+    require(pending.size() == 1 && pending.front().source_event_key == source.key.str() &&
+            recovered.acknowledge_hub_rule_decision({pending.front().decision_id(),
+                binding.home_id, binding.hub_device_id, binding.ownership_epoch}) &&
+            !recovered.has_pending_hub_rule_decision_for_source(source.key.str()),
+            "exact intent completion releases only its source-retirement guard");
+    std::cout << "WP1_SOURCE_IDENTITY_ORDINAL_LIFETIME ordinal=" << recovered_ordinal
+              << " exact_key=PASS source_receipt=PASS pending_restart=PASS"
+                 " completion_guard=PASS writer=NOT_ENABLED\n";
 }
 #endif
 #endif
@@ -4843,6 +5219,7 @@ checkpoint_tests();interruption_tests();published_checkpoint_interruption();time
         rule_signal_batch_bound_test();
 #ifndef GS148_POLICY_V7_UNSUPPORTED
         daily_policy_checkpoint_test();
+        source_intent_identity_ordinal_lifetime_test();
 #endif
 #ifndef GS_CHECKPOINT_EMBEDDED
         selected_intent_stream_checkpoint_test();

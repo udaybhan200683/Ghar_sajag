@@ -241,3 +241,102 @@ actual first binding resource depends on the profile: important-intent reserve
 in the candidate 7.625 MiB fixture, identity quota in the 64 MiB production
 quota fixture, and no refusal before the requested end in the host-only
 64 MiB/2 MiB diagnostic. No one count qualifies a commercial layout.
+
+### Joint source-maximum storage sensitivity for the 6,550-anchor all-door case
+
+The measured M2 fixture is 6,550 accepted anchors, 19,650 delayed outputs,
+and 32 source-backed carry-in outputs: 19,682 selected obligations. The
+conservative Option 1 sensitivity also adds three initial, distinct timer
+liabilities (`DoorLeftOpen`, source-backed `DaytimeInactivity`, and
+`PostDoorInactivity`) plus three daily Morning-Check liabilities for a rolling
+48-hour interval. This gives 19,688 obligations. The 32 carry-in intents are
+only a tested baseline, not a proven maximum carry-in. Up to three additional
+source identity rows are charged for the separate timer anchors; the three
+scheduled Morning-Check obligations are timer-only.
+
+This source-maximum section supersedes the earlier 7,918,950 B lower-bound
+calculation for only the 19,650 DoorOpen outputs. That smaller calculation
+omitted the 32 carry-in, separate timer/window liabilities and the selected
+intent copy-workspace growth. It remains only a scoped measured-frame
+sensitivity.
+
+For one stable Home/Hub/ownership-epoch context, the compact per-kind frame
+cost is 227 B for each of `UnexpectedDoorOpen`, `DoorLeftOpen`, and
+source-backed `DaytimeInactivity`; 382 B for the maximum source-backed
+carry-in kind; 227+227+268 B for the three distinct initial timer liabilities;
+and 346 B for each Morning-Check liability. The separate maximum-field
+authenticated context frame is 181 B. Selected compact storage is therefore
+4,474,715 B. Future exact completion is 19,688 × 81 = 1,594,728 B. This is a
+source-size sensitivity, not allocated LittleFS evidence.
+
+`LifecycleCapacity::copy_bytes()` computes the maximum of rounded body copy
+plus segment allowance, rounded identity bytes, and rounded selected-intent
+plus future-completion bytes, then adds 16 KiB. Under the source-maximum
+compact stream above, the intent dimension rounds to 6,070,272 B and the
+shared copy workspace is 6,086,656 B. The previous 5,947,392 B was a measured
+workspace for the smaller representative M2 stream; it must not be combined
+with the source-maximum selected-intent count.
+
+| Path sensitivity | Identity rows | Selected intents incl. context | Intent completion | Input bodies | Event receipt workspace | Shared copy workspace | Subtotal |
+|---|---:|---:|---:|---:|---:|---:|
+| Existing identity + compact stream, stable authority | 2,647,170 B | 4,474,715 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 6,086,656 B modeled from source bound | 18,760,277 B |
+| Compact-key/context identity projection + same stream | 1,547,026 B | 4,474,715 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 6,086,656 B modeled from source bound | 17,660,133 B |
+| Same identity projection + one-byte intent-context reference | 1,547,026 B | 3,864,387 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 5,476,352 B modeled | 16,439,501 B |
+| Same, plus 10-byte maximum source-identity ordinal reference | 1,547,026 B | 1,305,337 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 2,920,448 B modeled | 11,324,547 B |
+| Same source-identity candidate with hypothetical local input completion | 1,547,026 B | 1,305,337 B | 1,594,728 B | 0 B after unapproved retirement | 0 B only if raw-event completion is superseded | 2,920,448 B modeled | 7,367,539 B before local proof/replay metadata |
+| Full-value fallback under authority-context churn, existing identity | 2,647,170 B | 10,474,473 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 12,087,296 B modeled | 30,760,675 B |
+
+The two context-sharing entries assume one stable authority. The maintained
+candidate supports at most 64 authenticated contexts; up to 63 additional
+maximum-size 181 B context frames add 11,403 B to the single-context
+sensitivity. After its bounded context table is exhausted, new authority
+values use full-value fallback. The all-full source maximum is calculated
+from 6,550 × (526+531+539) B, 32 × 552 B carry-in, 531+539+436 B for the
+three timer liabilities, and 3 × 501 B for the scheduled-window liabilities.
+This preserves exact authority across ownership changes without assuming
+unbounded context reuse.
+
+The one-byte context-reference row is a host-only format-evaluation probe.
+It saves 31 B on all 19,688 compact records by replacing the repeated
+32-byte context digest; the 181 B context frame remains. All nine rule kinds
+reconstructed the exact existing canonical intent and HMAC; a two-context
+probe reconstructed a changed Home/Hub/epoch exactly and rejected the wrong
+context by canonical-HMAC mismatch. Normal and leak-enabled ASan/UBSan
+checkpoint suites pass. The stream reader/writer format was not changed.
+
+Replacing the source EventKey string (two-byte length plus up to 138 B) with
+an identity-ledger ordinal is a further host-probed candidate, not a tested
+persistent reader or writer. A worst-format 10-byte unsigned ordinal saves
+130 B for each of the 19,685 source-backed obligations; the 6,585-row fixture
+population would encode its ordinals in two bytes and save 138 B each. Across
+all eight source-backed rule kinds, the host probe reconstructed the exact
+canonical bytes and HMAC from the ordinal; wrong and missing references were
+rejected. A HubRuntime regression also preserved one actual source row's
+ordinal and exact EventKey across exact source COMMITTED, restart and selected
+identity compaction planning while its intent remained pending. The selected
+identity ledger must remain the authenticated resolver, not an unchecked
+ordinal table. This creates a cross-ledger retention dependency: pending
+intents must keep their source identity selected through body retirement,
+compaction and recovery. Current raw-source COMMITTED behavior retains the
+body while an associated intent is pending; local completion would require an
+explicit identity-retention predicate and compatible reader before retiring
+that body.
+
+The body term extends the 6,582-event M2 measured population by three
+distinct 400 B maximum source-frame anchors, giving 2,634,000 B. Event receipt
+workspace assumes 6,585 unresolved maximum-length source keys
+and the existing 62 B plus canonical-key charge. It rounds the 1,317,000 B
+receipt frames to a 4 KiB block and includes the first 4 KiB authenticated
+completion head; if that head already exists, the one-time allocation is
+released. This is a separate dimension from intent COMMITTED completion.
+
+The table excludes the 1,822,720 B of currently configured global fixed
+reserve dimensions (protected, report, allocator, checkpoint and publication),
+the dynamic protected-intent reserve, context/index
+RAM, metadata, filesystem allocation rounding beyond the copy formula,
+checkpoint/report publication, staging, and any semantic feature state. Even
+the last row therefore is not a qualified 7.625 MiB fit: its subtotal plus
+those fixed reserves is 9,190,259 B, before dynamic reserves and receipt
+workspace, exceeding the theoretical 7.625 MiB outbox region (7,995,392 B).
+The identity/intent changes remain candidates; no production local retirement,
+writer activation, layout selection, or commercial capacity PASS is claimed.

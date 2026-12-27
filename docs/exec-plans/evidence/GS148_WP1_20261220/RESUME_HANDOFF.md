@@ -1309,3 +1309,98 @@ host-only until a server-verifiable proof, exact replay/retirement lifetime,
 reader and eligible rollback contract is implemented and qualified. Preserve
 the current production source-COMMITTED path and do not select a partition
 from the identity-only model. WP1 remains incomplete; WP2 has not started.
+
+### 2026-12-28 — source-maximum M5 accounting and M3 incident-correlation review
+
+M5 now recomputes the 6,550-anchor source/runtime sensitivity with the
+32 source-backed carry-in baseline, up to three distinct timer-source
+liabilities and three local-date Morning-Check liabilities: 19,688 exact
+intent obligations. The 32 carry-in items are not a qualified maximum after
+prior outages. For a stable Home/Hub/epoch context, source-maximum compact
+frames are 4,474,715 B; exact future intent completion is 1,594,728 B; and
+the `LifecycleCapacity::copy_bytes()` term is 6,086,656 B. This corrects the
+earlier use of the smaller representative M2 copy term with the full source
+count.
+
+The complete raw-reference sensitivity also includes 6,585 unresolved
+source-event receipt liabilities at the 200 B maximum EventKey charge,
+rounded with the first authenticated receipt head to 1,323,008 B. The body
+term extends the 6,582-event M2 measurement by three distinct 400 B timer
+anchors to 2,634,000 B. Together with source-maximum intent/completion,
+identity, copy workspace and current fixed reserves, no candidate qualifies
+the theoretical 7.625 MiB region. The strongest arithmetic candidate—compact
+identity, one-byte intent context reference, ten-byte maximum source-identity ordinal
+and hypothetical local input completion—still totals 9,190,259 B after fixed
+reserves, before local proof/replay metadata and dynamic protected reserves.
+Raw source completion, production v6/32 and the exact existing writer remain
+authoritative.
+
+The host checkpoint suite now probes replacing the repeated 32 B intent
+context digest with a one-byte reference into a table capped at 64 entries.
+All nine rule kinds reconstruct the exact canonical bytes and HMAC; changed
+Home/Hub/epoch resolves to its own context, wrong context fails the HMAC
+comparison, and an out-of-range index is rejected. Normal and ASan/UBSan with
+leak detection pass. This is a payload-level sizing probe; no persistent
+reader or writer changed. Evidence is in
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`,
+`M5_MODULAR_PROFILE_RESOURCE_BASELINE_20261228.md`, and paired normal /
+sanitizer logs.
+
+M3 source review found the existing RulesCore keys keep each exact decision
+distinct. GS-178's isolated test composition correlates only an unexpected
+DoorOpen and later DoorLeftOpen concern from the same authenticated EventKey
+into one incident projection, then closes that incident with the exact close
+decision. Its regression also commits close before late concern decisions and
+keeps the incident resolved after restart. Five focused vertical tests pass.
+This does not coalesce durable output obligations, migrate prior alerts, or
+qualify provider notifications; no output-reduction ratio is assumed. The
+stale note that the close-first case was still untested has been corrected in
+the comparison evidence.
+
+#### Next executable actions
+
+Continue M5 with the supported maximum carry-in after interrupted catch-up,
+continuing-arrival/backlog-drain service rate, and exact event/intent receipt
+workspace across repeat fill/complete/compact/recover/refill. Extend the
+source-identity-ordinal candidate only if the selected identity reader can
+prove exact-row lifetime through unresolved intent completion and eligible
+rollback; keep it host-only until then. Continue M4 comparison with no raw
+source-COMMITTED change or incident merge. No final layout is selected. WP1
+remains incomplete; WP2 has not started.
+#### 2026-12-28 — authenticated source-ordinal candidate/lifetime regression
+
+The checkpoint host test now probes a lossless source-identity ordinal for
+each of the eight source-backed intent kinds. It replaces the maximum 138 B
+EventKey plus its two-byte length with a ten-byte ULEB128 ordinal, resolves
+through a test lookup, and reconstructs the existing compact payload. Exact
+canonical bytes and HMAC match; wrong and missing rows fail. This confirms a
+130 B worst-format sensitivity per source-backed decision, not a production
+reader or writer.
+
+A HubRuntime lifecycle regression follows an actual DoorOpen output through
+the selected identity ledger: exact source COMMITTED, restart, compaction
+planning and pending intent protection all retain the original ordinal and
+exact EventKey. Exact intent completion clears the source-retirement guard.
+The probe uses current production selected-state and retirement-guard
+behavior; no encoding, backend contract or body-retirement policy changed.
+
+Normal checkpoint/replay passed with `make -C code -j3
+hub-runtime-checkpoint-host-test
+HUB_CHECKPOINT_TEST_BINARY=build/gs148_m5_source_ordinal_lifetime_normal`.
+ASan/UBSan with leak detection passed using the same suite and a separate
+sanitized binary. Complete build/test evidence is in
+`M5_SOURCE_ORDINAL_LIFETIME_NORMAL_20261228.log` and
+`M5_SOURCE_ORDINAL_LIFETIME_ASAN_UBSAN_20261228.log`. Prior canonical
+ESP-IDF 6.0.3 Engineering build remains the latest applicable production
+image because this increment changes only host test code and evidence.
+
+The exact ordinal lookup is still test-only. Production has no by-ordinal
+intent reader. The selected identity ledger’s safe lifetime is shown while a
+pending intent prevents source body retirement; an integrated candidate must
+also prove ordinal resolution through identity generation publication,
+compaction/recovery and eligible readers/rollback. Production v6/32 and
+source-event COMMITTED remain authoritative. No partition is selected; WP1
+remains incomplete and WP2 has not started. Next execute the versioned
+candidate-reader and selected identity generation lifetime checks, then
+continue the raw-reference/semantic completion comparison and full carry-in,
+continued-arrival and drain-rate qualification.

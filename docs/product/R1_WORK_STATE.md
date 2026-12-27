@@ -15692,3 +15692,56 @@ Next: compare raw-reference and semantic-local completion using this identity
 projection plus measured body, intent, future-completion and workspace costs.
 Production source-COMMITTED, v6/32 and current identity format remain
 authoritative; WP1 remains incomplete and WP2 has not started.
+
+### 2026-12-28 — WP1 source-maximum M5 and M3 review
+
+The source-maximum sizing sensitivity is 19,688 durable intent obligations:
+6,550 DoorOpen anchors with three source-backed outputs each, 32 distinct
+source-backed carry-in decisions, up to three distinct timer-source
+liabilities and up to three daily Morning-Check windows across a rolling
+48-hour boundary. The carry-in is a tested baseline, not a qualified maximum.
+At maximum compact frame sizes under one stable authority context, selected
+intent frames total 4,474,715 B, intent COMMITTED completion escrow is
+1,594,728 B, and the lifecycle full-copy term is 6,086,656 B. The source
+identity context ordinal saves 31 B per compact intent in an exact host-only
+probe; it changes no writer. All nine rule kinds, changed authority, wrong
+context and out-of-range context index were checked for exact canonical/HMAC
+reconstruction. Normal and leak-enabled ASan/UBSan checkpoint/replay suites
+pass. See `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md` and paired logs.
+
+The envelope also models 6,585 unresolved maximum-length source EventKeys at
+the existing 62 B plus key completion charge. The exact receipt frames round
+to 1,318,912 B, with a separately reserved 4 KiB initial authenticated head,
+for 1,323,008 B workspace. This is distinct from intent completion escrow.
+Even the hypothetical compact-identity/context/source-ordinal path plus
+unapproved local-input completion totals 9,190,259 B after existing fixed
+reserves, before local proof/replay metadata and dynamic protected reserves.
+No layout is selected and no commercial or target capacity PASS follows.
+
+The GS-178 isolated semantic test composition correlates only same-EventKey
+DoorOpen concern outputs into one incident projection and closes it with the
+exact close decision. It keeps the original decision IDs and completion
+obligations separate. Standard and resolution-before-late-concern orderings
+pass, including restart; real provider notification delivery is not covered.
+No output-reduction ratio is assumed. Production raw source-COMMITTED and
+v6/32 remain authoritative. GS-148/GS-178 remain In Progress; WP1 is
+incomplete and WP2 has not started.
+### 2026-12-28 — WP1 M5 source-ordinal candidate regression
+
+All eight source-backed rule kinds now have a host format-candidate test that
+reconstructs exact canonical intent bytes/HMAC from a ten-byte maximum
+identity ordinal. Wrong and absent identity references are rejected. A
+separate HubRuntime lifecycle case follows a selected identity ordinal and
+exact EventKey across exact source COMMITTED, restart and identity compaction
+planning while its intent remains pending; exact decision completion releases
+the source-retirement guard. Normal checkpoint/replay and ASan/UBSan with leak
+detection pass. Evidence: `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md` and
+`M5_SOURCE_ORDINAL_LIFETIME_{NORMAL,ASAN_UBSAN}_20261228.log`.
+
+This does not add a persistent ordinal reader/writer or change production
+v6/32, source-COMMITTED or body-retirement semantics. Source-ordinal selection
+remains a versioned candidate requiring integrated reader/identity-generation
+recovery and rollback qualification. WP1 remains incomplete; no layout is
+selected; WP2 has not started. Next: qualify an integrated candidate reader
+and continue source-backed carry-in, continuing-arrival/drain and semantic
+completion comparison.

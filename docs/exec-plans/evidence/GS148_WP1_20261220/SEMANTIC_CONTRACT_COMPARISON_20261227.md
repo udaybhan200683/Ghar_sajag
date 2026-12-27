@@ -190,11 +190,14 @@ existing door-clear and routine-view cases passed; exact output is retained in
 not a production backend or caregiver-notification contract. The isolated
 decision commit route does not enqueue actual caregiver push jobs, so no
 notification delivery or provider-idempotency claim follows. Existing older
-per-decision alert rows are not migrated by this candidate, and the
-resolution-before-late-concern path still needs an adversarial order test.
-The accepted rule decisions remain separate and no storage/output reduction
-is claimed. Production v6/32 and its existing source-before-decision COMMITTED
-dependency remain authoritative.
+per-decision alert rows are not migrated by this candidate. The previously
+open resolution-before-late-concern order is now covered by
+`test_20_late_door_concerns_cannot_reopen_an_already_committed_resolution` in
+the retained M3 vertical log: the close is committed first, then both
+independent opening concerns, and the correlated incident remains resolved
+after restart. The accepted rule decisions remain separate and no
+storage/output reduction is claimed. Production v6/32 and its existing
+source-before-decision COMMITTED dependency remain authoritative.
 
 ## Complete-envelope comparison at the current source-backed sensitivity
 
@@ -243,6 +246,12 @@ workspace and protected capacity by design.
 | Transient storage | Body, identity and intent alternate-bank/full-copy workspace | Input/replay and feature/intent selection workspace until selected state is authoritative | M1 boundary correction reserves prospective intent copy; actual target overlap/resource qualification remains |
 | Runtime memory | Bounded processing window plus exact intent index | Same bounded worker window plus feature/episode state | Host ledger index is measured separately from target PSRAM/heap; learner memory is not yet sized |
 | Backend volume | At least N input commits plus I output commits, excluding retries/notifications | I output commits plus actual feature/health batches and replay/provenance operations | For this sensitivity N=6,550, I=19,650; no favorable I/N reduction or API batching is assumed |
+
+These first two paragraphs are a historical measured-frame lower bound for
+19,650 outputs only. They omit the later source-maximum carry-in, timer/window
+liabilities and shared-copy correction. The current source-maximum comparison
+below supersedes them for full-envelope sizing; retain this smaller sum only
+as its explicitly scoped sensitivity.
 
 The conservative current comparison therefore finds that current exact output
 obligations, not just raw input bodies, bind this extreme supported sensitivity.
@@ -347,3 +356,71 @@ output-reduction ratio is assumed. See
 The persistent context frame/root is not implemented. Existing format, exact
 source COMMITTED dependency, production v6/32 writer and current identity
 quota remain authoritative. Final storage layout stays open.
+
+### Same-population source-maximum comparison
+
+The M2 HubRuntime test jointly reached 6,550 delayed DoorOpen anchors, three
+source-backed outputs per anchor, and 32 source-backed carry-in intents:
+19,682 selected intents. The conservative source-derived sensitivity adds
+three distinct initial timer liabilities and three scheduled Morning-Check
+liabilities across the rolling local-day boundary, for 19,688 obligations.
+The 32 carry-in value is a minimum qualification baseline; a maximum supported
+carry-in after interrupted catch-up is still unqualified. No incident or
+notification reduction is assumed.
+
+Under one stable authority context, source-maximum compact intent frames
+including one 181 B authenticated context frame occupy 4,474,715 B. Exact
+future completion adds 1,594,728 B. The actual lifecycle copy formula uses the
+maximum of body/segment, identity, and selected-intent-plus-completion copy
+requirements; the source-maximum compact stream therefore reserves 6,086,656
+B. This supersedes the earlier use of the smaller measured M2 copy workspace
+with source-maximum intent bytes.
+
+| Raw-reference / semantic-local path sensitivity | Identity | Selected intents | Intent completion | Bodies | Event receipt workspace | Copy workspace | Subtotal |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Current identity plus compact stable-context stream | 2,647,170 B | 4,474,715 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 6,086,656 B modeled | 18,760,277 B |
+| Context+compact-key identity projection, same stream | 1,547,026 B | 4,474,715 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 6,086,656 B modeled | 17,660,133 B |
+| Above plus host-probed one-byte intent context reference | 1,547,026 B | 3,864,387 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 5,476,352 B modeled | 16,439,501 B |
+| Above plus 10-byte maximum source-identity ordinal | 1,547,026 B | 1,305,337 B | 1,594,728 B | 2,634,000 B modeled | 1,323,008 B modeled | 2,920,448 B modeled | 11,324,547 B |
+| Same candidate with hypothetical local input completion | 1,547,026 B | 1,305,337 B | 1,594,728 B | removed only under approved local proof | omitted only if raw event COMMITTED is superseded | 2,920,448 B modeled | 7,367,539 B before local proof/replay metadata |
+
+The body term adds three distinct 400 B timer-source anchors to the 6,582
+measured M2 inputs, for 2,634,000 B. The event receipt workspace models 6,585 unresolved maximum-length source keys
+at the production `62 B + EventKey` charge. The exact 1,317,000 B frame bytes
+round to 1,318,912 B and include the separate 4 KiB first completion head.
+Subsequent operations release that one-time head reserve once it is selected.
+Intent completion frames are a separate liability.
+
+The measured body population and modeled shared copy workspace are distinct
+from source-maximum LittleFS allocation. The identity values use 6,585 rows
+(6,550 accepted anchors, 32 source-backed carry-in events, and up to three
+separate timer anchors). Compact identity and Home/Hub/epoch sharing remain
+unimplemented sizing candidates. The source-identity ordinal candidate must
+resolve exact keys through the authenticated identity ledger and keep each
+row selected while any source-backed intent is unresolved. Existing raw-source
+COMMITTED behavior retains the body while its decision is pending; changing
+that behavior for local completion requires an explicit identity-retention
+predicate, exact replay lifetime, compatible readers and eligible rollback.
+
+The one-byte context reference was probed in the host checkpoint suite: all
+nine intent kinds reconstructed the exact existing canonical bytes and HMAC;
+two different Home/Hub/epoch contexts selected independently; choosing the
+wrong context failed the exact HMAC comparison. A separate source-reference
+probe reconstructed eight source-backed kinds with a ten-byte worst-case
+ordinal and exact canonical HMAC; wrong and missing ordinals were rejected.
+A HubRuntime recovery test retained an actual source identity ordinal and
+exact EventKey after source COMMITTED and restart while its intent remained
+pending. These are test-only candidate lookups; no persistent reader or writer
+changed. The 6,585-row fixture's real ordinals use two-byte varints, while the
+capacity model keeps the ten-byte lifetime maximum. Normal and leak-enabled
+ASan/UBSan checkpoint/replay passed.
+
+Even the hypothetical local-completion row plus the current fixed global
+reserve components totals 9,190,259 B, above the theoretical 7.625 MiB region
+(7,995,392 B), before local proof/replay metadata or dynamic protected-intent
+reserves. This does not qualify a larger layout or make local completion an
+approved contract. The source-COMMITTED raw-reference behavior remains authoritative.
+Current format fallback under authority churn is larger still. Full
+source-size, context-cap, ordinal and workspace arithmetic is recorded in
+`M5_MODULAR_PROFILE_RESOURCE_BASELINE_20261228.md` and
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`.
