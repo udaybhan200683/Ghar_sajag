@@ -632,6 +632,91 @@ class NodeOriginVertical(unittest.TestCase):
         self.assertEqual([i for i in self.view("incidents")["incidents"] if i["kind"]=="DOOR_LEFT_OPEN"][0]["state"],"RESOLVED")
         self.save_report("P0-D-DOOR-CLEAR-RULE",self.view())
 
+    def test_19_same_door_episode_correlates_rules_but_keeps_exact_decisions(self):
+        opened = self.input(3, "door_open", at=self.now + 100, minute=120)
+        self.assertEqual([signal["kind"] for signal in opened["signals"]], [0], opened)
+        self.assertEqual(self.sync()["rules_completed"], 1)
+        opening_event_id = self.stack.durable.db.execute(
+            """SELECT c.event_id FROM events e JOIN durable_event_commits c
+               ON c.event_id=e.event_id WHERE e.home_id=? AND e.canonical_event_id=?""",
+            (HOME, opened["event_key"])).fetchone()[0]
+
+        # Advance trusted host time to just beyond the configured two-hour
+        # threshold. Both concern decisions retain their own exact identities,
+        # but their shared opening EventKey gives them one incident projection.
+        self.domain = 7_200_000
+        for node in (2, 1, 0):
+            self.input(node, "motion", minute=120)
+        self.input(3, "ok", minute=120)
+        self.assertEqual(self.sync()["completed"], 4)
+        timed = self.stack.command(f"timer {self.now + 7401} 120 1")
+        self.assertEqual(timed["rule_signals"], 1, timed)
+        self.assertEqual(self.sync()["rules_completed"], 1)
+
+        decisions = self.stack.durable.db.execute(
+            """SELECT decision_id,kind,source_event_id,resolves_prior_id
+               FROM hub_rule_decisions ORDER BY decided_at,decision_id"""
+        ).fetchall()
+        self.assertEqual(len(decisions), 2, decisions)
+        self.assertEqual({row[1] for row in decisions},
+                         {"UNEXPECTED_DOOR_OPEN", "DOOR_LEFT_OPEN"})
+        self.assertEqual({row[2] for row in decisions}, {opening_event_id})
+        self.assertNotEqual(decisions[0][0], decisions[1][0])
+        alerts = self.stack.durable.db.execute(
+            "SELECT alert_id,stable_key,state FROM alerts WHERE home_id=?", (HOME,)
+        ).fetchall()
+        self.assertEqual(len(alerts), 1, alerts)
+        correlated_incident_id = alerts[0][0]
+        self.assertIn(":door-episode:", alerts[0][1])
+        self.assertEqual(alerts[0][2], "OPEN")
+        linked = {row["kind"]: row for row in self.view("routines")["decisions"]}
+        self.assertEqual(linked["UNEXPECTED_DOOR_OPEN"]["incident_id"], alerts[0][0])
+        self.assertEqual(linked["DOOR_LEFT_OPEN"]["incident_id"], alerts[0][0])
+        self.assertEqual(linked["UNEXPECTED_DOOR_OPEN"]["incident_transition"], "OPEN")
+        self.assertEqual(linked["DOOR_LEFT_OPEN"]["incident_transition"], "UPDATE")
+
+        closed = self.input(3, "door_close", at=self.now + 7402, minute=120)
+        self.assertTrue(any(signal["kind"] == 2 and signal["resolves_prior"]
+                            for signal in closed["signals"]), closed)
+        self.assertEqual(self.sync()["rules_completed"], 1)
+        decisions = self.stack.durable.db.execute(
+            """SELECT decision_id,kind,source_event_id,resolves_prior_id
+               FROM hub_rule_decisions ORDER BY decided_at,decision_id"""
+        ).fetchall()
+        self.assertEqual(len(decisions), 3, decisions)
+        close_decision = next(row for row in decisions
+                              if row[1] == "DOOR_CLOSED_AFTER_LONG_OPEN")
+        left_open_id = next(row[0] for row in decisions if row[1] == "DOOR_LEFT_OPEN")
+        self.assertEqual(close_decision[3], left_open_id)
+        alerts = self.stack.durable.db.execute(
+            "SELECT alert_id,stable_key,state FROM alerts WHERE home_id=?", (HOME,)
+        ).fetchall()
+        self.assertEqual((len(alerts), alerts[0][0], alerts[0][2]),
+                         (1, alerts[0][0], "RESOLVED"), alerts)
+        linked = {row["kind"]: row for row in self.view("routines")["decisions"]}
+        self.assertEqual(linked["DOOR_CLOSED_AFTER_LONG_OPEN"]["incident_id"], alerts[0][0])
+        self.assertEqual(linked["DOOR_CLOSED_AFTER_LONG_OPEN"]["incident_transition"], "RESOLVE")
+
+        separate = self.input(3, "door_open", at=self.now + 7403, minute=120)
+        self.assertNotEqual(separate["event_key"], opened["event_key"])
+        self.assertEqual(self.sync()["rules_completed"], 1)
+        alerts = self.stack.durable.db.execute(
+            "SELECT alert_id,stable_key,state FROM alerts WHERE home_id=? ORDER BY stable_key", (HOME,)
+        ).fetchall()
+        self.assertEqual((len(alerts), sorted(row[2] for row in alerts)),
+                         (2, ["OPEN", "RESOLVED"]), alerts)
+        decisions = self.view("routines")["decisions"]
+        separate_id = next(row["incident_id"] for row in decisions
+                           if row["kind"] == "UNEXPECTED_DOOR_OPEN" and
+                           row["decision_id"].endswith(separate["event_key"]))
+        self.assertNotEqual(separate_id, correlated_incident_id)
+        self.stack.restart_backend()
+        self.assertEqual(self.stack.durable.db.execute(
+            "SELECT COUNT(*) FROM hub_rule_decisions").fetchone()[0], 4)
+        self.assertEqual(sorted(item["state"] for item in self.view("incidents")["incidents"]),
+                         ["OPEN", "RESOLVED"])
+        self.save_report("M3-DOOR-EPISODE-CORRELATION", self.view("incidents"))
+
     def test_17_hub_rule_endpoint_is_disabled_without_explicit_test_composition(self):
         from ghar_sajag.durable_api import open_durable_event_api
         from ghar_sajag.service import GharSajagService

@@ -165,34 +165,36 @@ requires that the source event is already COMMITTED under that owner. The
 unique Home/Hub/epoch/decision ID plus payload fingerprint rejects duplicate
 effects and identity conflicts.
 
-For a concern, the current backend inserts one alert under that decision's
-own stable key. A `DoorClosedAfterLongOpen` resolves the matching
-`DoorLeftOpen` alert by its prior stable key. It does not resolve the distinct
-`UnexpectedDoorOpen` alert generated from the same DoorOpen source EventKey.
-The current model therefore treats these as separate concern identities even
-when their source observation is shared. It does not implement a general
-incident open/update/escalate/resolve lifecycle or merge decision records.
+The default/legacy backend mapping inserts one alert under each concern
+decision's own stable key. A `DoorClosedAfterLongOpen` resolves the matching
+`DoorLeftOpen` alert by its exact prior decision ID, but leaves a separate
+`UnexpectedDoorOpen` alert from the same DoorOpen EventKey open. The raw and
+rule decision ledger therefore remains separate and exact.
 
-This is a concrete M3 contract question, not evidence that the two concerns
-are duplicates. The semantic candidate may correlate `UnexpectedDoorOpen`,
-`DoorLeftOpen` and close-resolution into a single gate incident only if the
-owners define its identity, notification updates, delayed-history semantics
-and exact output completion. Independent inactivity/security/assistance
-concerns must remain distinct. No accepted decision is deduplicated or
-rewritten by this comparison; the current durable identity and backend
-COMMITTED contract remain authoritative. The backend behavior was source
-reviewed for this comparison; no new backend semantics or notification
-contract was implemented or physically delivered here.
+### Narrow test-composition incident candidate
 
-The existing GS-178 test-only vertical case
-`test_16_door_left_open_then_close_clears_warning_without_erasing_history`
-passed again on 2026-12-27. It verifies an open DoorLeftOpen concern, exact
-close-resolution, preservation of the historical decisions and resolution
-across backend restart. It does not generate and assert a simultaneous
-`UnexpectedDoorOpen` plus `DoorLeftOpen` lifecycle, and therefore does not
-settle whether those independently keyed concerns should share one future
-caregiver incident. Retained output:
-`M3_DOOR_INCIDENT_CORRELATION_GS178_TEST_20261227.log`.
+The GS-178 test-only Hub decision commit path now derives one incident key for
+`UNEXPECTED_DOOR_OPEN` and `DOOR_LEFT_OPEN` only when both decisions resolve
+to the same authenticated source EventKey under the same Home, Hub and
+installation epoch. Their decision IDs, payload fingerprints, source record
+and exact COMMITTED receipts remain separate. The `DOOR_CLOSED_AFTER_LONG_OPEN`
+resolution looks up the opening EventKey through the current owner's durable
+event identity, then resolves that one incident. The caregiver routines
+projection includes the derived incident ID and `OPEN`, `UPDATE` or `RESOLVE`
+transition alongside each unchanged decision entry. A different opening
+EventKey creates a different incident. No other rule kind is correlated.
+
+The focused GS-178 vertical regression and adjacent idempotency, browser,
+existing door-clear and routine-view cases passed; exact output is retained in
+`M3_DOOR_EPISODE_CORRELATION_20261228.log`. This is test-composition evidence,
+not a production backend or caregiver-notification contract. The isolated
+decision commit route does not enqueue actual caregiver push jobs, so no
+notification delivery or provider-idempotency claim follows. Existing older
+per-decision alert rows are not migrated by this candidate, and the
+resolution-before-late-concern path still needs an adversarial order test.
+The accepted rule decisions remain separate and no storage/output reduction
+is claimed. Production v6/32 and its existing source-before-decision COMMITTED
+dependency remain authoritative.
 
 ## Complete-envelope comparison at the current source-backed sensitivity
 

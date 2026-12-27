@@ -115,18 +115,23 @@ Full build evidence is in `M3_ENGINEERING_BUILD_20261227.log`.
 - No old-reader rollback PASS, mixed-version activation, or production writer
   activation is claimed. Historical pre-stream rollback availability remains
   FAIL where previously recorded.
-- M3 incident correlation remains unchanged: the current stable decision IDs
-  preserve separate concerns; no three-to-one or other notification-reduction
-  ratio is assumed.
+- A narrow GS-178 test-composition projection now links `UNEXPECTED_DOOR_OPEN`
+  and `DOOR_LEFT_OPEN` only when both reference the same authenticated opening
+  EventKey under the same Home/Hub installation. Their durable decision IDs,
+  payloads and receipts remain distinct; exact door-close resolution uses the
+  shared incident ID. Different opening EventKeys remain separate. This does
+  not change production S3 output obligations, prove push delivery or claim a
+  storage/output reduction; see `M3_DOOR_EPISODE_CORRELATION_20261228.md`.
 - The full mixed-alert/maximum-field envelope and first-binding target storage
   dimension remain unresolved. No final partition or persistent-format
   selection follows from this host candidate.
 
 ## Next executable work
 
-Continue M3/M4 with an explicit candidate
-incident identity/lifecycle comparison against the exact accepted-intent
-ledger. Keep the raw reference as the oracle. Then qualify a production-ready
-versioned local proof, reader/rollback behavior, body retirement/replay
-authority, complete capacities, target resources, and the #12809 bounded
-feature/resource profile before any production writer or layout freeze.
+Continue M3 with late/out-of-order close and independent same-source concern
+tests. Then qualify the production local-proof, reader/rollback and
+body-retirement/replay contract; reconcile the GS-176 #12864 historical
+finding/test ledger; and complete the #12809 whole-system feature/resource
+profile before any production writer or layout freeze. Keep the raw reference
+as the oracle and do not reduce capacity counts based on the test-only
+incident projection.

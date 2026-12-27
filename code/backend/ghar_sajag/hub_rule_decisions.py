@@ -40,6 +40,22 @@ class HubRuleDecisionCommit:
         self.db, self.lock = db, lock
 
     @staticmethod
+    def _door_episode_stable_key(hub, epoch, source_event_id):
+        # The test-only semantic projection may group the immediate
+        # UnexpectedDoorOpen and later DoorLeftOpen decisions only when they
+        # bind to the same authenticated opening event and Hub installation.
+        # The two decision rows/IDs remain separate durable obligations.
+        return f"hub-rule:{hub}:{epoch}:door-episode:{source_event_id}"
+
+    def _door_source_event_id(self, home_id, hub, epoch, event_key):
+        row = self.db.execute(
+            """SELECT c.event_id FROM events e JOIN durable_event_commits c
+               ON c.event_id=e.event_id WHERE e.home_id=? AND e.canonical_event_id=?
+               AND c.hub_device_id=? AND c.ownership_epoch=?""",
+            (home_id, event_key, hub, epoch)).fetchone()
+        return row[0] if row is not None else None
+
+    @staticmethod
     def _normalized(body):
         fields = {"decision_version", "decision_id", "kind", "tone", "reason",
                   "decided_at", "duration_seconds", "source_event_key", "resolves_prior_id"}
@@ -110,6 +126,24 @@ class HubRuleDecisionCommit:
                     if source is None:
                         raise HubDecisionConflict("source_event_not_committed_under_current_owner")
                     source_event_id = source[0]
+                incident_stable = "hub-rule:" + hub + ":" + str(epoch) + ":" + body["decision_id"]
+                door_episode = False
+                if body["kind"] in {"UNEXPECTED_DOOR_OPEN", "DOOR_LEFT_OPEN"}:
+                    # Both current rules carry the exact DoorOpen EventKey.
+                    # Their decision identities and payloads remain distinct;
+                    # only the caregiver incident projection is correlated.
+                    incident_stable = self._door_episode_stable_key(
+                        hub, epoch, source_event_id)
+                    door_episode = True
+                elif (body["kind"] == "DOOR_CLOSED_AFTER_LONG_OPEN" and
+                      prior.startswith("door-left-open:")):
+                    opening_key = prior[len("door-left-open:"):]
+                    opening_event_id = self._door_source_event_id(
+                        home_id, hub, epoch, opening_key)
+                    if opening_event_id is not None:
+                        incident_stable = self._door_episode_stable_key(
+                            hub, epoch, opening_event_id)
+                        door_episode = True
                 self.db.execute(
                     """INSERT INTO hub_rule_decisions(home_id,hub_device_id,installation_epoch,
                        decision_id,payload_sha256,kind,tone,reason,decided_at,duration_seconds,
@@ -119,22 +153,35 @@ class HubRuleDecisionCommit:
                      body["decided_at"], body["duration_seconds"], source_event_id,
                      prior, received_at))
                 if body["tone"] == "CONCERN":
-                    stable = "hub-rule:" + hub + ":" + str(epoch) + ":" + body["decision_id"]
+                    stable = incident_stable
                     alert_id = "inc_" + hashlib.sha256((home_id + "\0" + stable).encode()).hexdigest()
+                    cleared_decision_ids = [body["decision_id"]]
+                    if door_episode:
+                        # A close decision resolves the prolonged-open member;
+                        # the same resolution also closes a correlated immediate
+                        # nighttime opening, including if that output publishes
+                        # late after the close.
+                        cleared_decision_ids.append("door-left-open:" + body["source_event_key"])
                     cleared = self.db.execute(
                         """SELECT committed_at FROM hub_rule_decisions WHERE home_id=?
-                           AND hub_device_id=? AND installation_epoch=? AND resolves_prior_id=?""",
-                        (home_id, hub, epoch, body["decision_id"])).fetchone()
+                           AND hub_device_id=? AND installation_epoch=? AND resolves_prior_id IN (?,?)
+                           ORDER BY committed_at DESC LIMIT 1""",
+                        (home_id, hub, epoch, cleared_decision_ids[0],
+                         cleared_decision_ids[-1])).fetchone()
                     self.db.execute(
                         """INSERT INTO alerts(alert_id,home_id,stable_key,alert_type,severity,
                            state,source_event_id,created_at,is_test,details_json,resolved_at)
-                           VALUES(?,?,?,?,?,?,?,?,1,?,?)""",
+                           VALUES(?,?,?,?,?,?,?,?,1,?,?)
+                           ON CONFLICT(home_id,stable_key) DO NOTHING""",
                         (alert_id, home_id, stable, body["kind"], "CONCERN",
                          "RESOLVED" if cleared else "OPEN", source_event_id,
                          received_at, payload,
                          cleared[0] if cleared else None))
+                    incident_id = self.db.execute(
+                        "SELECT alert_id FROM alerts WHERE home_id=? AND stable_key=?",
+                        (home_id, stable)).fetchone()[0]
                 if prior is not None:
-                    stable = "hub-rule:" + hub + ":" + str(epoch) + ":" + prior
+                    stable = incident_stable
                     self.db.execute(
                         """UPDATE alerts SET state='RESOLVED',resolved_at=?
                            WHERE home_id=? AND stable_key=? AND state!='RESOLVED'""",
@@ -149,16 +196,47 @@ class HubRuleDecisionCommit:
         with self.lock:
             rows = self.db.execute(
                 """SELECT hub_device_id,installation_epoch,decision_id,kind,tone,
-                   reason,decided_at,duration_seconds,committed_at
+                   reason,decided_at,duration_seconds,committed_at,source_event_id,
+                   resolves_prior_id
                    FROM hub_rule_decisions WHERE home_id=?
                    ORDER BY decided_at DESC,decision_id DESC LIMIT ?""",
                 (home_id, min(max(limit, 0), 100))).fetchall()
-        return [{"event_id": "hub-rule:" + row[0] + ":" + str(row[1]) + ":" + row[2],
-                 "kind": row[3], "source_type": "HUB_RULE", "location": "",
-                 "occurred_at": row[6], "hub_received_at": row[6],
-                 "server_received_at": row[8],
-                 "uncertainty_s": 0, "is_test": True,
-                 "details": {"tone": row[4], "reason": row[5],
-                             "duration_seconds": row[7]}, "decision_id": row[2],
-                 "hub_device_id": row[0], "installation_epoch": row[1]}
-                for row in rows]
+            timeline = []
+            for row in rows:
+                hub, epoch, decision_id, kind = row[0], row[1], row[2], row[3]
+                stable = None
+                transition = None
+                if kind in {"UNEXPECTED_DOOR_OPEN", "DOOR_LEFT_OPEN"} and row[9] is not None:
+                    stable = self._door_episode_stable_key(hub, epoch, row[9])
+                    transition = "OPEN" if kind == "UNEXPECTED_DOOR_OPEN" else "UPDATE"
+                elif kind == "DOOR_CLOSED_AFTER_LONG_OPEN" and row[10]:
+                    prefix = "door-left-open:"
+                    if row[10].startswith(prefix):
+                        opening_key = row[10][len(prefix):]
+                        opening_event_id = self._door_source_event_id(
+                            home_id, hub, epoch, opening_key)
+                        if opening_event_id is not None:
+                            stable = self._door_episode_stable_key(
+                                hub, epoch, opening_event_id)
+                            transition = "RESOLVE"
+                elif row[4] == "CONCERN":
+                    stable = "hub-rule:" + hub + ":" + str(epoch) + ":" + decision_id
+                    transition = "OPEN"
+                incident_id = None
+                if stable is not None:
+                    incident = self.db.execute(
+                        "SELECT alert_id FROM alerts WHERE home_id=? AND stable_key=?",
+                        (home_id, stable)).fetchone()
+                    incident_id = incident[0] if incident is not None else None
+                timeline.append({
+                    "event_id": "hub-rule:" + hub + ":" + str(epoch) + ":" + decision_id,
+                    "kind": kind, "source_type": "HUB_RULE", "location": "",
+                    "occurred_at": row[6], "hub_received_at": row[6],
+                    "server_received_at": row[8], "uncertainty_s": 0,
+                    "is_test": True,
+                    "details": {"tone": row[4], "reason": row[5],
+                                "duration_seconds": row[7]},
+                    "decision_id": decision_id, "hub_device_id": hub,
+                    "installation_epoch": epoch, "incident_id": incident_id,
+                    "incident_transition": transition})
+        return timeline
