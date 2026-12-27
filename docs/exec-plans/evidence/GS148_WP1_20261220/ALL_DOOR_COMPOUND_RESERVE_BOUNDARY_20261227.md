@@ -92,12 +92,59 @@ timing, signed rollback availability, or a fresh-install layout. Existing
 4/5 MiB and 7.625 MiB results remain comparisons only. Do not claim 48-hour
 commercial qualification or select a layout from these results.
 
+## Follow-up: maximum source-supported event encoding
+
+The focused fixture now uses registered-identity field maxima: six distinct
+24-byte logical IDs, 64-byte physical IDs, 64-byte locations, and 20-digit
+session and sequence values. The source codec accepts each combination; the
+exact event payload is 208 bytes. The test asserts this size on the 32-record
+legacy carry-in and every later DoorOpen admission. Source references are
+`journal.cpp::encode_event` (64/24/64 byte field bounds and 256-byte codec
+ceiling) and `NodeRegistry::valid` (logical ID at most 24 bytes, device ID at
+most 64 bytes).
+
+With the 4,051,862-byte protected-intent envelope enabled, the max-field
+fixture safely refuses event 1,534 at intent preflight in the 7,995,392-byte
+synthetic filesystem. It accepts 1,533 new events after 32 legacy intents and
+one initial timer obligation. At refusal, 1,565 identities own 627,088 body
+bytes and 446,025 identity bytes; the unresolved 3,099-intent stream uses
+678,736 selected bytes and 251,019 bytes of future completion escrow. Shared
+copy workspace is 712,704 bytes, event receipt workspace is 315,392 bytes
+(313,000 outstanding), fixed report/allocator/checkpoint/publication/protected
+reserves are 1,822,720 bytes, and 3,122,107 bytes remain in the separate
+protected-intent reserve. No identity or event was prepared for the refused
+EventKey. Exact selected event and intent ledgers recover.
+
+Normal focused `GS148_CASE=all-door` and ASan/UBSan with leak detection both
+pass the refusal and recovery oracles. The observed normal all-door capacity
+is lower than the previous short-ID fixture because this case now includes
+source-max event and identity fields. It remains a synthetic 7.625 MiB host
+filesystem test and explicitly does not meet 3,946 standalone-headroom,
+6,358 compound-headroom, or 6,550 burst counts. It is not LittleFS, target,
+layout, or commercial qualification. No canonical Engineering firmware build
+was run because production firmware sources and build inputs were unchanged.
+
+A direct RuleCore oracle now covers the larger per-anchor output count under
+overlapping supported rules: quiet-hours Concern fires on DoorOpen admission,
+then both DoorLeftOpen and DaytimeInactivity can fire from that same retained
+anchor when the independent timers are due. The three compact frames are each
+227 B, with 81 B future-completion escrow per intent. Applying this
+source-conservative count to 6,550 DoorOpen events and the same carry-in,
+initial timer and daily-window terms gives a 6,069,262 B
+intent-plus-completion sensitivity. This is a source upper bound before joint
+temporal attainability is established over the approved outage timeline; it
+is not a claim that all 6,550 DoorOpen events each produce three alerts in
+that timeline, and it is not the selected reserve. The test prints both the
+materialized two-output capacity result and this three-output sensitivity.
+Normal and sanitizer runs verify the three-output RuleCore oracle and the
+two-output shared-storage safe-refusal/recovery oracle separately.
+
 ## Next engineering action
 
-Finish the corrected sanitizer and canonical build check. Then derive the
-full joint intent/event-body/identity/receipt envelope from the supported
-source limits and test the shared-reserve accounting against that envelope.
-If the full conservative workload remains above the maximum practical N16R8
-outbox layout, preserve the exact binding dimensions and carry that as a
-product/hardware capacity decision while continuing independent WP1 software
-correctness work. The production v6/32 writer remains authoritative.
+Calculate the joint per-kind rule-output, max event body, identity, receipt,
+intent and copy/recovery envelope using these source-max measurements. Then
+exercise the selected-prefix completion and safe reclamation path against that
+bound, including continuing arrivals. Determine which shared capacity charge
+is first binding under the complete commercial envelope. Keep the production
+v6/32 writer authoritative and continue independent WP1 software correctness
+work; this test does not select a partition layout.

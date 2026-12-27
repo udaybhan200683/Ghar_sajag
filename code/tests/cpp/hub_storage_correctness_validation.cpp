@@ -1158,6 +1158,7 @@ void all_door_alert_capacity_test() {
     constexpr std::uint64_t compound_headroom_events=6358;
     constexpr std::uint64_t compound_burst_events=6550;
     constexpr std::uint64_t event_spacing_seconds=43;
+    constexpr std::uint64_t maximum_counter=std::numeric_limits<std::uint64_t>::max();
     constexpr std::uint64_t exact_completion_bytes=
         gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
     constexpr std::uint64_t protected_intent_envelope_bytes=
@@ -1182,12 +1183,21 @@ void all_door_alert_capacity_test() {
     gs::hub::HubRuntime runtime(32,backend);
     runtime.bind_runtime_state(state);
     require(runtime.restore_from_journal(),"all-door runtime restores");
+    const auto logical_id=[](unsigned node) {
+        std::string id(24,'r');
+        id.front()=static_cast<char>('0'+node);
+        return id;
+    };
+    const auto physical_id=[](unsigned node) {
+        std::string id(64,'d');
+        id.front()=static_cast<char>('0'+node);
+        return id;
+    };
     for(unsigned node=0;node<6;++node)
-        runtime.authorize_node("room"+std::to_string(node),42,true);
+        runtime.authorize_node(logical_id(node),maximum_counter,true);
     const auto refresh_coverage=[&](gs::EpochSeconds at) {
         for(unsigned node=0;node<6;++node) {
-            const auto id="room"+std::to_string(node);
-            require(runtime.observe_authenticated_contact(id,42,
+            require(runtime.observe_authenticated_contact(logical_id(node),maximum_counter,
                 static_cast<std::uint64_t>(at)*1000U,at),
                 "all-door workload retains explicit six-node coverage");
         }
@@ -1203,6 +1213,7 @@ void all_door_alert_capacity_test() {
     runtime.configure_activity_rules(rules);
 
     std::array<std::uint64_t,6> next_sequence{};
+    next_sequence.fill(maximum_counter-event_limit-1U);
     std::map<std::string,Bytes> expected_events;
     std::vector<HubRuleDecisionIntent> expected_intents;
     const auto add_intents=[&](const std::vector<gs::RuleSignalDecision>& signals,
@@ -1228,10 +1239,11 @@ void all_door_alert_capacity_test() {
     for(unsigned ordinal=0;ordinal<32;++ordinal) {
         const auto node=ordinal%6;
         auto value=event(++next_sequence[node]);
-        value.key.source_id="room"+std::to_string(node);
-        value.key.physical_device_id="device-room"+std::to_string(node);
+        value.key.source_id=logical_id(node);
+        value.key.session_id=maximum_counter;
+        value.key.physical_device_id=physical_id(node);
         value.kind=gs::EventKind::DoorOpen;
-        value.location="door";
+        value.location=std::string(64,'z');
         value.occurred_at=now+event_spacing_seconds;
         value.received_at=value.occurred_at;
         value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
@@ -1240,6 +1252,8 @@ void all_door_alert_capacity_test() {
         Bytes encoded;
         require(gs::hub::HubJournal::encode_event_payload(value,encoded),
                 "all-door legacy carry-in encodes exactly");
+        require(encoded.size()==208U && value.key.str().find("18446744073709551615")!=std::string::npos,
+                "all-door carry-in uses maximum source-supported codec identity lengths");
         expected_events.emplace(value.key.str(),encoded);
         require(runtime.radio_callback(value),"all-door legacy carry-in queues");
         const auto result=runtime.run_state_once(0,&authority);
@@ -1271,10 +1285,11 @@ void all_door_alert_capacity_test() {
     for(std::uint64_t ordinal=1;ordinal<=event_limit;++ordinal) {
         const auto node=static_cast<unsigned>((ordinal-1)%6);
         auto value=event(++next_sequence[node]);
-        value.key.source_id="room"+std::to_string(node);
-        value.key.physical_device_id="device-room"+std::to_string(node);
+        value.key.source_id=logical_id(node);
+        value.key.session_id=maximum_counter;
+        value.key.physical_device_id=physical_id(node);
         value.kind=gs::EventKind::DoorOpen;
-        value.location="door";
+        value.location=std::string(64,'z');
         value.occurred_at=event_clock+event_spacing_seconds;
         event_clock=value.occurred_at;
         value.received_at=value.occurred_at;
@@ -1284,6 +1299,8 @@ void all_door_alert_capacity_test() {
         Bytes encoded;
         require(gs::hub::HubJournal::encode_event_payload(value,encoded),
                 "all-door burst event encodes exactly");
+        require(encoded.size()==208U && value.key.str().find("18446744073709551615")!=std::string::npos,
+                "all-door burst uses maximum source-supported codec identity lengths");
         const auto identities_before=state.identities();
         require(runtime.radio_callback(value),"all-door event enters bounded ingress");
         const auto result=runtime.run_state_once(0,&authority);
@@ -1524,7 +1541,7 @@ void all_door_alert_capacity_test() {
              <<" fixed_reserves="<<(budget.report_bytes+budget.allocator_bytes+
                 budget.checkpoint_bytes+budget.publication_bytes+budget.protected_bytes)
              <<" protected_remaining="<<*budget.protected_intent_remaining_bytes<<'\n';
-    require(accepted>32 && refusal=="timer",
+    require(accepted>32 && (refusal=="timer" || refusal=="event"),
             "all-door pressure reaches truthful retryable protected-reserve exhaustion after legacy carry-in");
     if(accepted==event_limit && refusal=="event") refusal="characterization_limit";
     const auto expected_count=32U+1U+2U*accepted-(refusal=="timer"?1U:0U);
@@ -1575,6 +1592,11 @@ void all_door_alert_capacity_test() {
                 gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
             "bounded publication and exact completion escrow reconstruct independently");
     std::cout<<"WP1_ALL_DOOR_ALERT mib=7.625 accepted="<<accepted
+             <<" event_payload_bytes=208 maximum_legal_identity_lengths=1"
+             <<" source_bound_three_intents_per_door="
+             <<(3U*compound_burst_events*(227U+exact_completion_bytes)+
+                32U*(382U+exact_completion_bytes)+2U*(227U+exact_completion_bytes)+
+                (268U+exact_completion_bytes)+3U*(346U+exact_completion_bytes))
              <<" high_headroom_events="<<high_headroom_events
              <<" protected_intent_envelope="<<protected_intent_envelope_bytes
              <<" compound_headroom="<<compound_headroom_events
@@ -1596,6 +1618,43 @@ void all_door_alert_capacity_test() {
              <<" outage_hours="<<static_cast<double>(event_clock-outage_start)/3600.0
              <<" refused_identity_count="<<refused_identity_count
              <<" ledger_recovery=PASS\n";
+}
+
+void all_door_source_output_bound_test() {
+    gs::ActivityRuleConfig rules;
+    rules.quiet_hours_enabled=true;
+    rules.quiet_start_minute=0;
+    rules.quiet_end_minute=0;
+    rules.door_open_timeout_seconds=30;
+    rules.daytime_inactivity_enabled=true;
+    rules.daytime_start_minute=0;
+    rules.daytime_end_minute=0;
+    rules.daytime_inactivity_seconds=300;
+    gs::ActivityRuleState state;
+    auto value=event(std::numeric_limits<std::uint64_t>::max());
+    value.kind=gs::EventKind::DoorOpen;
+    value.key.source_id=std::string(24,'r');
+    value.key.physical_device_id=std::string(64,'d');
+    value.key.session_id=std::numeric_limits<std::uint64_t>::max();
+    value.location=std::string(64,'z');
+    value.occurred_at=1000000;
+    value.received_at=value.occurred_at;
+    value.monotonic_ms=static_cast<gs::Milliseconds>(value.occurred_at)*1000;
+    const auto immediate=gs::RulesCore::apply_activity_event(
+        state,rules,value,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+    require(immediate.size()==1 &&
+            immediate.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+            "source-bound DoorOpen immediate quiet-hours output is retained");
+    const auto timers=gs::RulesCore::evaluate_activity_timers(
+        state,rules,value.occurred_at+300,0,
+        {gs::HomeMode::Home,gs::CoverageState::Covered,true});
+    require(timers.size()==2 &&
+            timers[0].kind==gs::RuleSignalKind::DoorLeftOpen &&
+            timers[1].kind==gs::RuleSignalKind::DaytimeInactivity,
+            "one DoorOpen anchor can produce both independent eligible timer outputs");
+    std::cout<<"WP1_RULE_OUTPUT_BOUND door_open=3 immediate=1 timer=2"
+             <<" compact_frame_bytes_each=227 completion_bytes_each="
+             <<gs::hub::storage::RuleIntentLedger::completion_frame_bytes<<'\n';
 }
 
 void lifecycle_capacity_test() {
@@ -2299,10 +2358,14 @@ int main(int argc, char** argv) {
             selected_multi_rule_alert_test();
             selected_intent_source_commit_gate_test();
             mixed_alert_outage_capacity_test();
+            all_door_source_output_bound_test();
             all_door_alert_capacity_test();
             lifecycle_capacity_test();
         }
-        if (selected == "all-door") all_door_alert_capacity_test();
+        if (selected == "all-door") {
+            all_door_source_output_bound_test();
+            all_door_alert_capacity_test();
+        }
         if (selected == "stream") {
             selected_rule_backlog_runtime_test();
             selected_multi_rule_alert_test();

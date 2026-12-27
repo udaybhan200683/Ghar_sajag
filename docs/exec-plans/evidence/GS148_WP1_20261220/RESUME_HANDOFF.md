@@ -840,3 +840,43 @@ passes legacy migration, multi-rule staging, exact restart, source COMMITTED
 gating and duplicate replay tests. WP1 remains incomplete. Continue with the
 joint event-body/identity/intent/reserve calculation and independent software
 qualification; production remains on v6/32 and WP2 has not started.
+
+### 2026-12-27 — source-maximum event codec capacity follow-up
+
+The all-door capacity fixture now uses maximum source-supported event fields:
+24-byte logical IDs, 64-byte physical IDs and locations, and 20-digit
+session/sequence values. `HubJournal::encode_event_payload` returns exactly
+208 bytes for these events. The source accepts these records within the
+registered-node identity bounds. This makes body and identity measurements
+more conservative than the previous short-ID run.
+
+On the 7,995,392-byte synthetic filesystem with the same 4,051,862-byte
+protected-intent envelope, normal and leak-enabled ASan/UBSan focused runs
+both pass exact refusal and recovery. Admission refuses event 1,534 at
+intent/shared capacity before preparing its identity. There are 1,533 new
+accepted events after 32 legacy intents and one initial timer obligation;
+the exact recovered population is 1,565 identities and 3,099 unresolved
+intents. At refusal, body accounting is 627,088 bytes, identity accounting
+446,025 bytes, selected intent stream 678,736 bytes, future intent completion
+251,019 bytes, event receipt workspace 315,392 bytes and copy workspace
+712,704 bytes. The separate protected-intent reserve retains 3,122,107 bytes.
+The 3,946 standalone, 6,358 compound-headroom and 6,550 burst envelopes are
+not met in this strict maximum-field fixture; no target/layout/commercial PASS
+is implied. The latest evidence and next calculation are in
+`ALL_DOOR_COMPOUND_RESERVE_BOUNDARY_20261227.md`.
+
+No production firmware source changed, so no Engineering firmware build was
+rerun for this test-only correction. Production remains on the v6/32 writer;
+WP1 remains In Progress and incomplete, and WP2 has not started.
+
+The same focused run also verifies a DoorOpen source-path upper case: one
+accepted open can emit one quiet-hours concern immediately and later emit
+both DoorLeftOpen and DaytimeInactivity timer intents from the same anchor
+when both timers are eligible. Each compact frame is 227 B, plus 81 B exact
+completion escrow. The corresponding 6,550-event source sensitivity is
+6,069,262 B including the existing carry-in/timer/window allowances. Its
+joint attainability over the supported outage timeline is not yet proven, so
+it is an upper sensitivity, not a selected reserve or capacity PASS. The
+2-output all-door test above remains a distinct measured workload. Next:
+finish the temporal joint bound and compare it against every storage charge,
+then continue selected-prefix completion and reclaim/catch-up validation.
