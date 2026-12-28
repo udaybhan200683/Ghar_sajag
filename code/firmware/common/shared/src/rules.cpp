@@ -180,9 +180,10 @@ bool RulesCore::activity_admission_ready(const ActivityRuleState& state, const D
         const auto& door=state.door_episodes[i];
         if (door.source_id!=event.key.source_id ||
             door.physical_device_id!=event.key.physical_device_id) continue;
+        if (event.occurred_at<door.observed_at)
+            return true; // accept raw evidence, but never rewind this source
         if (context.reusable_door_slot==static_cast<std::int8_t>(i)) return true;
-        if (event.occurred_at<door.observed_at ||
-            event.key.session_id<door.last_origin_session ||
+        if (event.key.session_id<door.last_origin_session ||
             (event.key.session_id==door.last_origin_session &&
              event.key.sequence<=door.last_sequence))
             return true; // retain delayed raw input, ignore its reducer effect
@@ -262,6 +263,8 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         const bool authorized_replacement=context.reusable_door_slot==
             static_cast<std::int8_t>(door_index) &&
             (!same_source_before_reuse || (owner_known && !owner_matches_before_reuse));
+        if (door!=state.door_episodes.end() && same_source_before_reuse &&
+            event.occurred_at<door->observed_at) return result;
         if (door!=state.door_episodes.end() && !authorized_replacement &&
             (event.occurred_at<door->observed_at ||
              event.key.session_id<door->last_origin_session ||

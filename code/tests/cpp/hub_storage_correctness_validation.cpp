@@ -3878,6 +3878,24 @@ void bounded_door_source_lifecycle_test() {
             state.door_episodes[0].last_event_id==previous_event_watermark &&
             state.door_episodes[0].last_sequence==3,
             "delayed same-source event cannot reopen or overwrite chronology");
+    auto delayed_new_owner=event_for(latest.source_id,latest.physical_device_id,
+        latest.last_origin_session+1,1,gs::EventKind::DoorOpen,latest.observed_at-1);
+    const auto delayed_context=owner_context(0,13,0x4d,0);
+    require(gs::RulesCore::activity_admission_ready(state,delayed_new_owner,delayed_context) &&
+            gs::RulesCore::apply_activity_event(state,config,delayed_new_owner,600,
+                delayed_context).empty() && !state.door_episodes[0].open &&
+            state.door_episodes[0].enrollment_generation==12 &&
+            state.door_episodes[0].last_event_id==previous_event_watermark,
+            "new enrollment cannot use slot reuse to rewind same-source chronology");
+    auto current_new_owner=event_for(latest.source_id,latest.physical_device_id,
+        latest.last_origin_session+1,2,gs::EventKind::DoorOpen,latest.observed_at+1);
+    const auto current_context=owner_context(0,13,0x4d,0);
+    require(gs::RulesCore::activity_admission_ready(state,current_new_owner,current_context) &&
+            gs::RulesCore::apply_activity_event(state,config,current_new_owner,600,
+                current_context).empty() && state.door_episodes[0].open &&
+            state.door_episodes[0].enrollment_generation==13 &&
+            state.door_episodes[0].replaced_enrollment_generation==12,
+            "monotonic same-source enrollment replacement retains the generation watermark");
     auto old_owner=event_for(latest.source_id,latest.physical_device_id,
         latest.last_origin_session+1,1,gs::EventKind::DoorOpen,latest.observed_at+20);
     require(!gs::RulesCore::activity_admission_ready(state,old_owner,

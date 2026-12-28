@@ -16043,3 +16043,25 @@ open. GS-148/178 stay In Progress; GS-176 roadmap status is unchanged. WP1
 stays open, WP2 has not started. Next: repeated-outage/carry-in capacity,
 complete resource budgeting and remaining historical-reader/rollback and
 target qualification.
+
+### 2026-12-28 — terminal-source chronology correction and final build map
+
+This follow-up supersedes the earlier source-slot-status and resource figures
+in this work-state. Final review found authorized same-source reuse could
+bypass the prior occurrence-time watermark during an enrollment-generation
+change. Rule processing now checks that watermark before replacement
+authorization. The regression verifies a delayed generation-13 observation
+leaves generation 12 unchanged and a later generation-13 observation safely
+reuses the row.
+
+Normal and leak-enabled ASan/UBSan door fixtures passed after this fix; the
+full fixture took 58 us normally and 1,491 us under sanitizers. Normal and
+sanitized semantic-retirement fixtures also passed with 31 state reads and
+232 us / 1,880 us transaction time, respectively. The final canonical S3
+Engineering image is 2,394,144 B, SHA-256
+`515ef3c5cf0c715624d6940e154f55a647933944c9618a6cb8e86fe6332d8d62`.
+Compared with the selected-root starting map, Flash Code is +4,716 B, Flash
+Data is unchanged at 1,136,900 B, DIRAM is unchanged at 122,034 B and IRAM
+remains full at 16,384/16,384 B. Dynamic target heap and execution time remain
+unqualified. Detailed evidence is in
+`docs/exec-plans/evidence/GS148_WP1_20261220/M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.

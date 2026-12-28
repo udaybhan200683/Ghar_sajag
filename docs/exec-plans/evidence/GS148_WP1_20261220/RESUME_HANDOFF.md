@@ -1937,17 +1937,19 @@ open and post-door timers use separate persisted round-robin cursors.
 
 Normal and leak-enabled ASan/UBSan focused door fixtures pass ten sources,
 eleven successive replacements, owner generation transition, restart, delayed
-old observation and ten-source fairness in both timer classes. Runtime
+same-source timestamps across a generation change and ten-source fairness in
+both timer classes. A delayed generation-13 observation leaves generation 12
+unchanged; a later generation-13 observation reuses the row. Runtime
 checkpoint/replay and semantic-retirement fixtures pass, including GIC v3
 owner-bound floors and legacy/current incompatible-reader behavior. The
 two-source checkpoint extension is 415 B; the host row is 240 B before dynamic
 string allocations, and the observed vector allocated 3,840 B for 16 row
 objects. GIC v3 adds 37 B per replay floor. Terminal lifecycle test time was
-66 us normally and 2,032 us with sanitizers. The canonical Engineering map
-shows +4,684 B Flash Code, unchanged 1,136,900 B Flash Data, unchanged
+58 us normally and 1,491 us with sanitizers. The canonical Engineering map
+shows +4,716 B Flash Code, unchanged 1,136,900 B Flash Data, unchanged
 122,034 B DIRAM and unchanged full 16,384/16,384 B IRAM. Current image:
-2,394,112 B, SHA-256
-`8094be96d346645e81a59615ddb688c0231844bf8994eecaf8cf6fc4710d5ef2`.
+2,394,144 B, SHA-256
+`515ef3c5cf0c715624d6940e154f55a647933944c9618a6cb8e86fe6332d8d62`.
 Detailed evidence: `M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.
 
 Candidate remains opt-in; production v6/32 and legacy raw source-event

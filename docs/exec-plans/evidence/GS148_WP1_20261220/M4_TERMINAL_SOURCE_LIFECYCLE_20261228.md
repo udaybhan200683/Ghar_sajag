@@ -39,14 +39,15 @@ the selected root before state mutation.
   advanced owner generation 1→2 and reconstructed the reused row exactly after
   restart.
 - The same focused case under ASan/UBSan with `detect_leaks=1`: PASS, no
-  diagnostics. Host test elapsed 66 µs normally and 2,032 µs under sanitizers
-  for eleven replacements plus twenty timer passes. These are host fixture
-  measurements, not ESP32 timer latency.
+  diagnostics. The final fixture also exercises stale and current same-source
+  owner-generation events; measured time was 58 µs normally and 1,491 µs under
+  sanitizers for the fixture's replacements, generation checks and twenty
+  timer passes. These are host fixture measurements, not ESP32 timer latency.
 - Focused semantic-retirement under ASan/UBSan with leak detection: PASS,
   including authenticated root restoration, semantic identity replay fence,
   output obligations, and old-reader rejection. It recorded 31 host state-read
-  calls and 2,463 µs transaction time under sanitizers. The latest normal
-  focused semantic-retirement run recorded 31 reads and 560 µs. Host
+  calls and 1,880 µs transaction time under sanitizers. The latest normal
+  focused semantic-retirement run recorded 31 reads and 232 µs. Host
   `state_read` calls are not physical flash-read counts.
 - Runtime checkpoint/replay host target: PASS, including exact identity,
   duplicate ACK, recovery and existing interruption boundaries.
@@ -58,17 +59,19 @@ the selected root before state mutation.
 - GIC v3 owner-bound replay floor adds 37 serialized bytes per floor. The
   semantic fixture's authenticated root is 316 bytes (243 bytes above its
   earlier GIC v1 root). No proof-history stream was added.
-- Canonical S3 Engineering build: PASS, ESP-IDF 6.0.3, generated seven-entry
-  candidate partition table verified (`gs_outbox` 4 MiB, `gs_state` 256 KiB,
-  two 4 MiB OTA slots). The image is 2,394,112 B, SHA-256
-  `8094be96d346645e81a59615ddb688c0231844bf8994eecaf8cf6fc4710d5ef2`.
-  Against the immediately preceding selected-root map, Flash Code rose from
-  1,150,952 B to 1,155,636 B (+4,684 B); Flash Data remained 1,136,900 B.
+- Canonical S3 Engineering build after the cross-generation chronology fix:
+  PASS, ESP-IDF 6.0.3, generated seven-entry candidate partition table
+  verified (`gs_outbox` 4 MiB, `gs_state` 256 KiB, two 4 MiB OTA slots). The
+  final image is 2,394,144 B, SHA-256
+  `515ef3c5cf0c715624d6940e154f55a647933944c9618a6cb8e86fe6332d8d62`.
+  Against the selected-root baseline map at this task's starting HEAD, Flash
+  Code rose from 1,150,952 B to 1,155,668 B (+4,716 B); Flash Data remained
+  1,136,900 B.
   DIRAM stayed 122,034/341,760 B. IRAM stayed at 16,384/16,384 B with zero
   headroom in both builds. IDF's total image-size line rose from 2,389,314 B
-  to 2,393,998 B (+4,684 B); the generated binary is 2,394,112 B. The current
+  to 2,394,030 B (+4,716 B); the generated binary is 2,394,144 B. The current
   map and full managed build record are under
-  `/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/engineering/20261228T135023Z-42457-LBSi8I/`.
+  `/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/engineering/20261228T140801Z-44634-8jjmsw/`.
   This map impact records code growth but does not qualify dynamic target heap
   use or runtime execution time.
 
@@ -80,7 +83,12 @@ the authenticated owner evidence used by GIC v3. The new fixture initially
 used nonexistent `SensorType::Motion`; it now uses the repository's `Pir`
 sensor value. The checkpoint Make target linked successfully but invoked an
 absolute executable with an erroneous `./` prefix; its recipe now preserves
-absolute paths and prefixes only relative ones. Assertions were not weakened.
+absolute paths and prefixes only relative ones. Final review found authorized
+reuse could bypass the prior same-source occurrence-time watermark on an
+enrollment-generation change. Rule processing now checks chronology before
+replacement authorization; the fixture verifies a delayed generation-13
+observation leaves generation 12 intact and a later generation-13 observation
+reuses the row. Assertions were not weakened.
 
 ## Compatibility and scope
 
