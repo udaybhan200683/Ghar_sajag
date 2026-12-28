@@ -2201,6 +2201,8 @@ void hub_runtime_delayed_temporal_bound_test(
     constexpr std::uint64_t maximum_counter=std::numeric_limits<std::uint64_t>::max();
     constexpr std::uint64_t requested_inputs=6550;
     constexpr std::uint64_t evaluation_time=2000000;
+    constexpr std::uint64_t timer_cadence_seconds=5;
+    constexpr std::uint64_t delayed_source_age_seconds=30U*60U*60U;
     constexpr std::uint64_t completion_bytes=
         gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
     const std::uint64_t protected_outputs_per_event=expanded_storage_profile?3U:2U;
@@ -2330,17 +2332,19 @@ void hub_runtime_delayed_temporal_bound_test(
     bool timer_deferred=false;
     for(std::uint64_t ordinal=0;ordinal<requested_inputs;++ordinal) {
         const auto node=static_cast<unsigned>(ordinal%6U);
+        const auto event_evaluation_time=evaluation_time+ordinal*timer_cadence_seconds;
         auto value=event(++next_sequence[node]);
         value.key.source_id=logical_id(node);
         value.key.session_id=maximum_counter;
         value.key.physical_device_id=physical_id(node);
         value.kind=gs::EventKind::DoorOpen;
         value.location=std::string(64,'z');
-        // Chronological original timestamps are almost 48 hours old at the
-        // fixed trusted Hub evaluation/receipt time.
-        value.occurred_at=evaluation_time-2U*86400U+ordinal;
-        value.received_at=evaluation_time;
-        value.monotonic_ms=static_cast<gs::Milliseconds>(evaluation_time)*1000U;
+        // Chronological source observations arrive 30 hours late. The host
+        // schedule advances one event and trusted timer evaluation per
+        // five-second runtime cadence while maintaining six-node coverage.
+        value.occurred_at=event_evaluation_time-delayed_source_age_seconds;
+        value.received_at=event_evaluation_time;
+        value.monotonic_ms=static_cast<gs::Milliseconds>(event_evaluation_time)*1000U;
         Bytes payload;
         require(gs::hub::HubJournal::encode_event_payload(value,payload) && payload.size()==208U,
                 "delayed source event keeps its measured maximum payload");
@@ -2394,11 +2398,15 @@ void hub_runtime_delayed_temporal_bound_test(
         ++selected_delayed_outputs;
         remember_signals(result->rule_signals,value.received_at,value.key.str());
 
-        const auto timers=runtime.activity_timers(evaluation_time,0,true,&authority);
+        require(runtime.observe_authenticated_contact(logical_id(node),maximum_counter,
+                    static_cast<gs::Milliseconds>(event_evaluation_time)*1000U,
+                    static_cast<gs::EpochSeconds>(event_evaluation_time)),
+                "delayed event cadence preserves authenticated six-node coverage");
+        const auto timers=runtime.activity_timers(event_evaluation_time,0,true,&authority);
         if(timers.empty()) {
             auto candidate=runtime.activity_state();
             const auto due=gs::RulesCore::evaluate_activity_timers(candidate,rules,
-                evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+                event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
             require(due.size()==2 && due[0].kind==gs::RuleSignalKind::DoorLeftOpen &&
                     due[1].kind==gs::RuleSignalKind::DaytimeInactivity,
                     "empty timer result is the exact two-output due batch at pressure");
@@ -2406,7 +2414,7 @@ void hub_runtime_delayed_temporal_bound_test(
             for(const auto& signal:due) {
                 HubRuleDecisionIntent intent;
                 intent.decision=signal;
-                intent.decided_at=evaluation_time;
+                intent.decided_at=event_evaluation_time;
                 if(signal.kind==gs::RuleSignalKind::DoorLeftOpen) {
                     constexpr char prefix[]="door-left-open:";
                     require(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0,
@@ -2453,7 +2461,7 @@ void hub_runtime_delayed_temporal_bound_test(
                 timer_source=runtime.activity_state().last_activity_event_id;
             }
             if(timer_source.empty()) ++timer_only_outputs;
-            remember_signals({signal},evaluation_time,timer_source);
+            remember_signals({signal},event_evaluation_time,timer_source);
             ++selected_delayed_outputs;
         }
     }
@@ -2530,6 +2538,10 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" protected_outputs_per_event="<<protected_outputs_per_event
              <<" receipt_workspace_limit="<<limits.filesystem_workspace_bytes
              <<" requested_inputs="<<requested_inputs
+             <<" timer_cadence_seconds="<<timer_cadence_seconds
+             <<" simulated_processing_span_seconds="<<
+                accepted_inputs*timer_cadence_seconds
+             <<" source_delay_seconds="<<delayed_source_age_seconds
              <<" accepted_inputs="<<accepted_inputs
              <<" carry_in=32 selected_delayed_outputs="<<selected_delayed_outputs
              <<" timer_only_outputs="<<timer_only_outputs

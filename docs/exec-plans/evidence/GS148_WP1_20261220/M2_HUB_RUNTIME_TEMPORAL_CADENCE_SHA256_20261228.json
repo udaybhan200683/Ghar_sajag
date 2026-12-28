@@ -1,0 +1,49 @@
+{
+  "title": "GS-148/GS-178 M2 HubRuntime delayed cadence validation manifest",
+  "date_utc": "2026-12-28",
+  "base_commit": "04fffa0ff504a300c7cf198a743fe86a1babce15",
+  "scope": "host test and evidence only; production firmware source, wire format, persistent format, writer activation, source COMMITTED contract and partition unchanged",
+  "commands": [
+    "make -C code -j3 hub-storage-correctness-host-test GS148_CASE=temporal GS148_BINARY=build/gs148_wp1_temporal_cadence_20261228",
+    "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code -j3 hub-storage-correctness-host-test GS148_CASE=temporal GS148_BINARY=build/gs148_wp1_temporal_cadence_sanitized_20261228 CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'"
+  ],
+  "results": {
+    "normal": "PASS",
+    "asan_ubsan_leak_detection": "PASS",
+    "target": "NOT_RUN",
+    "physical": "NOT_RUN",
+    "commercial_capacity": "NOT_QUALIFIED"
+  },
+  "files": [
+    {
+      "path": "code/tests/cpp/hub_storage_correctness_validation.cpp",
+      "sha256": "aab267ec5fa335c07dddffe16fa4913165e8fddf5044e1db6999699f1925a5a0",
+      "bytes": 224838
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_HUB_RUNTIME_TEMPORAL_CADENCE_20261228.md",
+      "sha256": "26f8a6c2bcb4a84650d95e522a5cc6e03e9a61a889a877e2212a21415f124994",
+      "bytes": 6137
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_HUB_RUNTIME_TEMPORAL_CADENCE_NORMAL_20261228.log",
+      "sha256": "a5ccef955ffa53c45868bf761a0cca3aa9e0b0fc10246cea93ba4719c936cc35",
+      "bytes": 8686
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_HUB_RUNTIME_TEMPORAL_CADENCE_ASAN_UBSAN_20261228.log",
+      "sha256": "93da713c60e765231fea5b0ae98ecdabc099668bd964e32bec347b3d3f158469",
+      "bytes": 8745
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md",
+      "sha256": "14b3b839ffc220a04e5ef775ba760adc9ed287323330a56f8e39fb22a30ddf5a",
+      "bytes": 35098
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/RULE_INTENT_OPTION1_BOUND.md",
+      "sha256": "6f9574f72fb0b4d1dc14f17f78d7521eb1b36b46850a1a30340ba04144bdda93",
+      "bytes": 21925
+    }
+  ]
+}

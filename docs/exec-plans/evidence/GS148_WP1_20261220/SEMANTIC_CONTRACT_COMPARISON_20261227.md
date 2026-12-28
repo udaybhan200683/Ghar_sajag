@@ -478,3 +478,39 @@ effect. This does not revise the source COMMITTED contract or prove service
 throughput. The semantic-local lower bound remains incomplete pending its
 proof/replay metadata, feature state, queued inputs and compatible-reader
 contract.
+
+### 2026-12-28 — M2 HubRuntime cadence follow-up
+
+The maintained HubRuntime host trace now interleaves one delayed DoorOpen
+with a trusted timer evaluation every five simulated seconds. Each source
+event is 30 hours late at receipt; the 6,550-event trace spans 32,750 seconds,
+so the final source age is about 39 hours 6 minutes. Six authenticated nodes
+remain covered, with each node contacted at 30-second intervals. Under the
+supported fixture policy, each selected DoorOpen produces its quiet-hours
+decision and both independently latched timer decisions. The 64 MiB,
+host-only 2 MiB identity diagnostic selects all 19,650 source-backed outputs
+and 32 carried-in intents, then recovers the exact ledger with a 32-entry
+processing window. Normal and ASan/UBSan with leak detection pass; logs and
+all three fixture profiles are in `M2_HUB_RUNTIME_TEMPORAL_CADENCE_*_20261228.log`.
+
+This cadence witness confirms the three-output-per-DoorOpen all-door
+sensitivity through the maintained HubRuntime path. It is not target timer
+service or commercial capacity qualification: the target timer call remains
+under the GS-40 TEST_ONLY composition, and the 7.625 MiB host profile safely
+refuses after 1,320 inputs at the important-intent reserve. The 64 MiB profile
+with the normal host identity ceiling refuses at the exact identity workspace
+limit after 5,486 inputs. The full 6,550 result requires a test-only identity
+quota increase and is not evidence that the current product quota or flash
+layout fits.
+
+The source-bound analysis in `RULE_INTENT_OPTION1_BOUND.md` gives 19,689 for
+the 6,550-event mixed-class upper sensitivity (`T=3`, `W=3`, `P=32`). The
+all-door trace measured 19,682 selected obligations (19,650 source-backed
+outputs plus 32 carry-in); adding the same T/W terms gives a 19,688
+sensitivity. The extra mixed-class count is a conservative
+formula bound, not a measured mixed-class runtime trace. The earlier M5
+per-kind byte table sizes the all-door composition, so the one additional
+mixed-class record still needs a conservative per-kind cost in the next M5
+comparison. Carry-in above 32, policy/timer interaction and target scheduling
+remain unqualified. No layout or local-completion contract is selected, and
+production v6/32 plus raw source-COMMITTED remain authoritative.
