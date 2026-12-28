@@ -175,7 +175,8 @@ public:
     // product quota until a separately qualified format/layout decision.
     static constexpr std::uint32_t maximum_identity_bytes = 1536U * 1024U;
     static constexpr std::uint32_t minimum_compaction_safety_reserve_bytes = 16U * 1024U;
-    RuntimeStateStore(RuntimeStateFiles&, security::CommissioningCrypto&, const security::Key32&);
+    RuntimeStateStore(RuntimeStateFiles&, security::CommissioningCrypto&, const security::Key32&,
+                      bool semantic_candidate_allowed = false);
     ~RuntimeStateStore();
     // The argument is the outbox publication high-water mark, not the count of
     // physical bodies currently retained. A durable reducer checkpoint may
@@ -197,7 +198,8 @@ public:
     // their exact prefix in the same encrypted application checkpoint.
     // Production callers remain legacy until semantic and reader qualification.
     bool enable_rule_intent_stream(const security::Bytes&, std::uint64_t boundary,
-        const std::vector<HubRuleDecisionIntent>&, IntentStreamLimits);
+        const std::vector<HubRuleDecisionIntent>&, IntentStreamLimits,
+        bool semantic_candidate = false);
     bool save_checkpoint_with_rule_intents(const security::Bytes&, std::uint64_t boundary,
         const std::vector<HubRuleDecisionIntent>&);
     bool complete_rule_intent(const security::Bytes&, std::uint64_t boundary,
@@ -216,6 +218,7 @@ public:
     bool has_pending_rule_intent_source(const std::string&, bool& pending);
     // Works on both target and host, including observations with no outputs.
     bool semantic_input_proof(const std::string& event_key, SemanticInputProof&);
+    bool semantic_selection_active() const;
     bool verify_semantic_input_proof(const SemanticInputProof&);
 
 #ifndef ESP_PLATFORM
@@ -374,6 +377,8 @@ private:
     void set_intent_selection(const IntentStreamReference&, std::uint64_t, IntentStreamLimits);
     std::unique_ptr<RuleIntentStream> intent_stream_;
     std::unique_ptr<RuleIntentLedger> intent_ledger_;
+    bool semantic_selection_{false};
+    const bool semantic_candidate_allowed_;
     std::optional<IntentStreamReference> selected_intent_reference_;
     IntentStreamLimits intent_limits_{};
     std::uint32_t intent_selected_bytes_{0};

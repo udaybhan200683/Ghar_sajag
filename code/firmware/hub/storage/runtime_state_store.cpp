@@ -30,6 +30,7 @@ constexpr const char* kCheckpoint="application.head";
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV8{'G','S','I',8};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV9{'G','S','I',9};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',10};
+constexpr std::array<std::uint8_t, 4> kSemanticSelectionMagic{'G','S','I',11};
 constexpr std::size_t kIntentSelectionBytes = 65;
 void* allocate_identity_index(std::size_t bytes) {
 #ifdef ESP_PLATFORM
@@ -64,7 +65,8 @@ bool IdentityOwnerEvidence::authenticated() const {
                     [](std::uint8_t b) { return b != 0; });
 }
 RuntimeStateStore::RuntimeStateStore(RuntimeStateFiles& f, security::CommissioningCrypto& c,
-        const security::Key32& master) : files_(f), crypto_(c) {
+        const security::Key32& master, bool semantic_candidate_allowed)
+    : semantic_candidate_allowed_(semantic_candidate_allowed), files_(f), crypto_(c) {
     const Bytes label{'g','s','-','r','u','n','t','i','m','e','-','v','1'};
     key_valid_=std::any_of(master.begin(),master.end(),[](std::uint8_t b){return b!=0;}) &&
         crypto_.hkdf_sha256(master,label,label,key_);
@@ -225,7 +227,11 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         std::equal(kIntentSelectionMagicV9.begin(), kIntentSelectionMagicV9.end(), plain.begin());
     const bool v10 = plain.size() >= kIntentSelectionMagic.size() &&
         std::equal(kIntentSelectionMagic.begin(), kIntentSelectionMagic.end(), plain.begin());
-    if (!v8 && !v9 && !v10) {
+    const bool semantic = plain.size() >= kSemanticSelectionMagic.size() &&
+        std::equal(kSemanticSelectionMagic.begin(), kSemanticSelectionMagic.end(), plain.begin());
+    if (semantic && !semantic_candidate_allowed_) return fault();
+    if (!v8 && !v9 && !v10 && !semantic) {
+        semantic_selection_ = false;
         selected_intent_reference_.reset();
         intent_selected_bytes_ = 0;
         intent_completion_bytes_ = 0;
@@ -247,8 +253,9 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         reference.bytes > limits.maximum_bytes || future_completion > limits.maximum_bytes-reference.bytes ||
         !ensure_intent_stream() ||
         ((!selected_intent_reference_ || !(*selected_intent_reference_ == reference)) &&
-         !intent_ledger_->recover(reference,v10?10:(v9?9:8))) ||
+         !intent_ledger_->recover(reference,(v10 || semantic)?10:(v9?9:8))) ||
         future_completion!=intent_ledger_->future_completion_bytes()) return fault();
+    semantic_selection_ = semantic;
     set_intent_selection(reference,future_completion,limits);
     // After the authenticated selected prefix has been reconstructed, only
     // the other bank is unselected. This also reclaims a candidate left by an
@@ -263,7 +270,8 @@ bool RuntimeStateStore::encode_checkpoint_selection(const Bytes& plain,
     if (!reference) { output = plain; return true; }
     if (plain.empty() || plain.size() > maximum_checkpoint_bytes - kIntentSelectionBytes ||
         future_completion > UINT32_MAX) return false;
-    output.assign(kIntentSelectionMagic.begin(), kIntentSelectionMagic.end());
+    const auto& magic = semantic_selection_ ? kSemanticSelectionMagic : kIntentSelectionMagic;
+    output.assign(magic.begin(), magic.end());
     output.push_back(reference->bank);
     u32(output,reference->bytes);
     u64(output,reference->records);
@@ -504,15 +512,21 @@ bool RuntimeStateStore::save_checkpoint_with_intent_frames(const Bytes& plain, s
     return true;
 }
 bool RuntimeStateStore::enable_rule_intent_stream(const Bytes& plain,std::uint64_t boundary,
-        const std::vector<HubRuleDecisionIntent>& legacy, IntentStreamLimits limits) {
+        const std::vector<HubRuleDecisionIntent>& legacy, IntentStreamLimits limits,
+        bool semantic_candidate) {
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    if (semantic_candidate && (!semantic_candidate_allowed_ || boundary != 0 ||
+        count_ != 0 || committed_highwater_ != 0 || !legacy.empty())) return false;
     if (!healthy() || selected_intent_reference_ || !ensure_intent_stream() || legacy.size()>32 ||
         !intent_ledger_->recover(IntentStreamReference{})) return false;
     std::vector<IntentStreamFrame> frames;std::uint64_t ordinary=0,protected_bytes=0;
     if (!intent_ledger_->prepare_additions(legacy,frames,ordinary,protected_bytes)) return false;
-    return save_checkpoint_with_intent_frames(plain,boundary,frames,limits,
+    semantic_selection_ = semantic_candidate;
+    const bool saved = save_checkpoint_with_intent_frames(plain,boundary,frames,limits,
         legacy.size()*RuleIntentLedger::completion_frame_bytes,ordinary,protected_bytes);
+    if (!saved && semantic_candidate) return fault();
+    return saved;
 }
 bool RuntimeStateStore::save_checkpoint_with_rule_intents(const Bytes& plain,std::uint64_t boundary,
         const std::vector<HubRuleDecisionIntent>& additions) {
@@ -708,6 +722,12 @@ std::optional<IntentStreamReference> RuntimeStateStore::selected_intent_referenc
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy()?selected_intent_reference_:std::nullopt;
 }
+bool RuntimeStateStore::semantic_selection_active() const {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    return healthy() && semantic_selection_ && selected_intent_reference_.has_value();
+}
+
 bool RuntimeStateStore::semantic_input_proof(const std::string& event_key,
         SemanticInputProof& proof) {
     auto lifecycle_lock = lock_lifecycle();
@@ -1129,6 +1149,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         validate_empty(context);
     if (validate_empty && !proven_empty) return fault();
     ready_=false; faulted_=false; count_=0; bytes_=0; cursor_ordinal_=0; cursor_offset_=0;
+    semantic_selection_=false;
     selected_intent_reference_.reset();
     intent_selected_bytes_=0;intent_completion_bytes_=0;intent_protected_remaining_bytes_=0;
     intent_compaction_bytes_=0;
@@ -1138,6 +1159,14 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     compacted_plan_digest_.fill(0);
     clear_identity_index();
     if(!key_valid_) return fault();
+    // Reject candidate state before identity tail truncation or bank cleanup.
+    Bytes selected_checkpoint;
+    std::uint64_t selected_boundary=0;
+    bool selected_found=false;
+    if (!read_checkpoint_object(selected_checkpoint,selected_boundary,selected_found)) return false;
+    if (selected_found && selected_checkpoint.size()>=kSemanticSelectionMagic.size() &&
+        std::equal(kSemanticSelectionMagic.begin(),kSemanticSelectionMagic.end(),
+                   selected_checkpoint.begin()) && !semantic_candidate_allowed_) return fault();
     Bytes head,plain; bool found=false,exists=false; std::uint32_t size=0;
     if(!read_object(kHead,head,found,256)) return fault();
     if(found) {
@@ -1208,9 +1237,10 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         if(inspection || published_event_highwater!=0 || size>768 ||
            !files_.state_truncate(active_identity_file_.c_str(),0))return fault();
     }
-    Bytes checkpoint; std::uint64_t boundary=0; bool cp=false;
-    if(!load_checkpoint(checkpoint,boundary,cp)||boundary>published_event_highwater||
-       (!cp && (count_!=0 || (found && !proven_empty)))) return fault();
+    if(!decode_checkpoint_selection(selected_checkpoint) || selected_boundary>published_event_highwater ||
+       (!selected_found && (count_!=0 || (found && !proven_empty)))) return fault();
+    const auto boundary=selected_boundary;
+    const auto cp=selected_found;
     if (inspection) {
         if (!found || !cp || boundary!=published_event_highwater ||
             count_!=published_event_highwater || identity_index_size_!=count_) return fault();

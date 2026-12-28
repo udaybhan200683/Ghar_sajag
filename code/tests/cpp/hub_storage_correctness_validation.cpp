@@ -3430,7 +3430,7 @@ void host_semantic_local_completion_proof_test() {
     StateFiles multi_files;
     DurableEventOutbox multi_outbox(multi_segments,crypto,key,limits);
     LifecycleCapacity multi_budget;
-    RuntimeStateStore multi_state(multi_files,crypto,key);
+    RuntimeStateStore multi_state(multi_files,crypto,key,true);
     multi_outbox.bind_lifecycle_capacity(multi_budget);
     multi_state.bind_lifecycle_capacity(multi_budget);
     require(multi_outbox.recover()==OutboxRecovery::Empty && multi_state.recover(0),
@@ -3452,7 +3452,8 @@ void host_semantic_local_completion_proof_test() {
     multi_rules.night_common_visit_threshold=0;
     multi_rules.post_door_inactivity_enabled=false;
     multi_runtime.configure_activity_rules(multi_rules);
-    require(multi_runtime.enable_rule_intent_stream({64U*1024U,16U*1024U}),
+    require(multi_runtime.enable_rule_intent_stream({64U*1024U,16U*1024U},true) &&
+            multi_state.semantic_selection_active(),
             "multi-output proof fixture selects its exact intent root");
     auto multi_message=make_message(1);
     multi_message.event_type=gs::EventKind::Motion;
@@ -3482,6 +3483,12 @@ void host_semantic_local_completion_proof_test() {
                 multi_proof.selected_intents==multi_state.selected_intent_reference(),
                 "each independently selected output has a proof for the same exact input and root");
     }
+    RuntimeStateStore legacy_reader(multi_files,crypto,key);
+    require(!legacy_reader.recover(1),"default reader rejects semantic selection");
+    RuntimeStateStore semantic_reader(multi_files,crypto,key,true);
+    require(semantic_reader.recover(1) && semantic_reader.semantic_selection_active() &&
+            semantic_reader.verify_semantic_input_proof(multi_input_proof),
+            "candidate selection and input proof survive restart");
     std::cout<<"WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version="<<proof.version
              <<" ordinal="<<proof.event_ordinal<<" boundary="<<proof.checkpoint_boundary
              <<" output_count="<<pending.size()<<" authenticated_owner=1"

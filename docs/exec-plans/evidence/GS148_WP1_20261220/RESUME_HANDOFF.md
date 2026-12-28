@@ -1814,3 +1814,19 @@ in `M4_PERSISTENT_INPUT_PROOF_*_20261228.log`.
 Next: implement the versioned semantic selection and retirement candidate
 with the exact dependency and reader contract in
 `M4_PERSISTENT_INPUT_PROOF_CHECKPOINT_20261228.md`.
+
+### 2026-12-28 — GS-148/GS-178 GSI11 authenticated selection checkpoint
+
+GSI11 selects candidate mode on empty storage through explicit store/runtime
+opt-in, shares the existing GSI10 intent frame encoding and preserves selected
+mode across checkpoint advance and restart. The current default reader rejects
+GSI11 before identity truncation or bank cleanup. Historical-reader mutation
+and rollback compatibility remain unqualified. Normal and leak-enabled
+ASan/UBSan semantic, all-storage and stream cases PASS. Canonical Engineering
+build PASS, image 2,380,432 B, SHA-256
+`409fe340f715361f6bd953353e7017fc24cbf88a94e7674a076afac097584e77`.
+Details: `docs/exec-plans/evidence/GS148_WP1_20261220/M4_GSI11_SELECTION_CHECKPOINT_20261228.md`.
+Next: bounded per-source door state, durable future provenance and versioned
+semantic retirement manifest/copy/verify/recover. Production v6/32 remains
+authoritative. F10/F14 gain scoped host evidence and remain open; F01/F09
+and other historical dispositions remain binding. WP1 open, WP2 not started.

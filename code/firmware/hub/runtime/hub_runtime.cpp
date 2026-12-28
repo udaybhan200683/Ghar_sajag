@@ -1800,7 +1800,7 @@ bool HubRuntime::host_semantic_local_completion_proof(
 }
 #endif
 
-bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits) {
+bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits, bool semantic_candidate) {
     if (!runtime_state_ || !journal_replayed_ || checkpoint_fault_ ||
         runtime_state_->selected_intent_reference()) return false;
     security::Bytes bytes;
@@ -1809,7 +1809,7 @@ bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits) {
     const bool encoded=HubCheckpointCodec::encode(*this,bytes);
     pending_rule_decisions_=std::move(pending);
     if (!encoded || !runtime_state_->enable_rule_intent_stream(bytes,applied_boundary_,
-            pending_rule_decisions_,limits)) return false;
+            pending_rule_decisions_,limits,semantic_candidate)) return false;
     pending_rule_decisions_.clear();
     return true;
 }

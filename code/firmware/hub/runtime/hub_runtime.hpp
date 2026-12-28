@@ -257,7 +257,7 @@ public:
 #endif
     // Host qualification entry point for the candidate stream. The maintained
     // target composition retains the legacy writer until reader eligibility.
-    bool enable_rule_intent_stream(storage::IntentStreamLimits);
+    bool enable_rule_intent_stream(storage::IntentStreamLimits, bool semantic_candidate = false);
     const ActivityRuleState& activity_state() const { return activity_state_; }
     std::optional<NodePowerTelemetry> latest_power_telemetry(const std::string& node_id) const {
         const auto it = power_telemetry_.find(node_id);
