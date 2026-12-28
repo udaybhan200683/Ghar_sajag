@@ -15999,3 +15999,16 @@ outage/carry-in and complete target resource budgeting remain open. F01–F15,
 C3-1, CAP-1 and BE-1 dispositions are unchanged; F10/F14 retain scoped host
 evidence and remain open. WP1 stays open, GS-148/178 remain In Progress, and
 WP2 has not started. Production v6/32 remains authoritative.
+
+Follow-up validation for the semantic identity lifetime candidate repeated
+identity compaction and then restarted from the second authenticated root.
+The inherited replay floor rejected the reclaimed exact key and conflicting
+payload, while a newer sequence and a monotonic enrollment transition remained
+accepted. Focused normal and leak-enabled ASan/UBSan runs passed. The latest
+host measurement was 176 B identity reclaimed, 206 B root growth, 18,608 B
+required workspace, 31 state-file reads and 219 us normal transaction time.
+No firmware source changed; the already-passing Engineering build remains the
+applicable build evidence. Detailed logs are
+`M4_SEMANTIC_IDENTITY_REPEAT_NORMAL_20261228.log` and
+`M4_SEMANTIC_IDENTITY_REPEAT_ASAN_UBSAN_20261228.log` in the GS-148 evidence
+directory. Production v6/32 remains authoritative and WP1 remains open.

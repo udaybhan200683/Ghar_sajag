@@ -1893,11 +1893,14 @@ remain unchanged.
 Root publication interruption, restart before inactive-file cleanup, current
 reader rejection before mutation, same-boundary authenticated checkpoint
 mismatch, replay/conflict after reclamation, newer sequence admission and
-enrollment/session transition passed in the focused fixture. Normal storage
-regressions, legacy identity compaction, leak-enabled ASan/UBSan, and the
-canonical Engineering build passed. Host identity fixture: 176 B reclaimed,
-206 B root growth, 18,608 B workspace, 31 state-file reads and 221 us normal
-host time. Engineering image is 2,389,424 B, SHA-256
+enrollment/session transition passed in the focused fixture. A second identity
+compaction followed by restart also preserves the replay floor: the old exact
+key and conflicting payload remain rejected while a newer sequence is
+accepted. Focused normal and leak-enabled ASan/UBSan runs passed for this added
+case. Normal storage regressions, legacy identity compaction, the previous
+full storage sanitizer run, and the canonical Engineering build passed. Host
+identity fixture: 176 B reclaimed, 206 B root growth, 18,608 B workspace, 31
+state-file reads and 219 us normal host time. Engineering image is 2,389,424 B, SHA-256
 `259d58547b676be3feec2f9fd740a3640fc0ad331c1506a2b09b7a79974b36f7`.
 Evidence: `M4_SEMANTIC_IDENTITY_LIFETIME_20261228.md` and paired logs.
 

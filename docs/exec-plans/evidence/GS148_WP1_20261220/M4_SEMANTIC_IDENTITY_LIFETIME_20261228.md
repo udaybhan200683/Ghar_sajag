@@ -36,20 +36,24 @@ authenticated source replay floor across restart and enrollment changes.
   ownership from the reused proof fixture, semantic body retirement, identity
   root publication interruption, restart bind/cleanup, same-boundary
   checkpoint mismatch, older-reader rejection before mutation, exact/conflict
-  replay rejection and newer sequence admission.
+  replay rejection and newer sequence admission. A follow-up now repeats
+  identity compaction, reconstructs the state store/runtime, and verifies that
+  the inherited replay floor still rejects the reclaimed exact key and a
+  conflicting payload while admitting a newer sequence.
 - Normal `GS148_CASE=all`: PASS, including existing recovery cuts, admission,
   capacity and stream regressions.
 - Normal durable identity-generation compaction/replay test: PASS; legacy
   version-1 root behavior remains intact.
 - Focused semantic retirement and full host storage case under ASan/UBSan with
-  leak detection: PASS.
+  leak detection: PASS. The repeated-compaction/restart fixture also passes
+  focused normal and leak-enabled ASan/UBSan runs.
 - Identity fixture: 352 B source identity log, 176 B retained, 176 B reclaimed;
   one selected row and one source replay floor. Authenticated root was 279 B,
   206 B larger than the prior root. The serialized retirement transaction
-  made 31 host `state_read` calls and took 221 µs normally (2,232 µs with
-  sanitizers). Required candidate workspace was 18,608 B. The earlier body
-  fixture reclaimed 483 B and the two-output fixture reclaimed 164 B while
-  retaining both exact result obligations.
+  made 31 host `state_read` calls and took 219 µs normally (2,342 µs with
+  sanitizers in the repeated-compaction run). Required candidate workspace was
+  18,608 B. The earlier body fixture reclaimed 483 B and the two-output
+  fixture reclaimed 164 B while retaining both exact result obligations.
 - Canonical Engineering build: PASS, ESP-IDF v6.0.3, seven partition entries,
   2,389,424 B app image, SHA-256
   `259d58547b676be3feec2f9fd740a3640fc0ad331c1506a2b09b7a79974b36f7`.
@@ -83,3 +87,6 @@ identity root and cleared its in-memory replay binding. Recovery now preserves
 that binding only after it validates the same authenticated root fields. The
 fixture also now uses a fresh sequence for the admission check and restores
 the authorized Node session before ingress. No assertions were weakened.
+Raw output from the repeated-compaction focused normal and leak-enabled
+ASan/UBSan runs is in `M4_SEMANTIC_IDENTITY_REPEAT_NORMAL_20261228.log` and
+`M4_SEMANTIC_IDENTITY_REPEAT_ASAN_UBSAN_20261228.log`.

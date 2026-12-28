@@ -3554,6 +3554,7 @@ void host_semantic_local_completion_proof_test(bool retire_multi=false) {
         const auto identity_compaction_reads=multi_files.reads-identity_reads_before;
         StateFiles recovered_files=multi_files;
         recovered_files.halted=false;
+        recovered_files.persist_then_fail.clear();
         multi_files.halted=false;
         StateFiles conflicting_checkpoint_files=recovered_files;
         RuntimeStateStore conflicting_checkpoint_writer(conflicting_checkpoint_files,crypto,key,true);
@@ -3590,19 +3591,38 @@ void host_semantic_local_completion_proof_test(bool retire_multi=false) {
         recovered_runtime.authorize_node("room1",42,true);
         require(recovered_files.files.count("identity.log")==0,
                 "manifest, checkpoint, report and identity root bind before cleanup");
-        require(!recovered_runtime.authenticated_radio_message_callback(multi_message,"room1",
-                    "device-room1",42,1800000302,3000,0,9,owner_digest),
-                "replay floor rejects an old exact key after its identity row is reclaimed");
         auto conflicting_message=multi_message;
         conflicting_message.location="changed-payload";
-        require(!recovered_runtime.authenticated_radio_message_callback(conflicting_message,"room1",
-                    "device-room1",42,1800000303,3001,0,9,owner_digest),
-                "replay floor rejects a conflicting payload for the reclaimed key");
         auto fresh_message=make_message(3);
         fresh_message.location="living-room";
-        require(recovered_runtime.authenticated_radio_message_callback(fresh_message,"room1",
+        IdentityCompactionPlan repeated_identity_plan;
+        require(recovered_runtime.plan_identity_compaction(retain_identity,nullptr,repeated_identity_plan) &&
+                repeated_identity_plan.fenced_records==0 && repeated_identity_plan.retained_records==1 &&
+                repeated_identity_plan.replay_fence_count==1,
+                "repeated identity planning carries the existing source replay floor");
+        require(recovered_runtime.compact_identity_generation(4096,repeated_identity_plan),
+                "second semantic identity generation publishes successfully");
+        require(repeated_identity_plan.replay_fence_count==1,
+                "repeated identity root publication preserves the existing replay floor");
+        StateFiles repeated_files=recovered_files;
+        RuntimeStateStore repeated_state(repeated_files,crypto,key,true);
+        repeated_state.bind_lifecycle_capacity(multi_budget);
+        gs::hub::HubRuntime repeated_runtime(32,recovered_backend);
+        repeated_runtime.bind_runtime_state(repeated_state);
+        require(repeated_state.recover(2) &&
+                repeated_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox) &&
+                repeated_runtime.restore_from_journal(),
+                "repeatedly compacted identity root and checkpoint recover together");
+        repeated_runtime.authorize_node("room1",42,true);
+        require(!repeated_runtime.authenticated_radio_message_callback(multi_message,"room1",
+                    "device-room1",42,1800000302,3000,0,9,owner_digest),
+                "reclaimed key remains rejected after repeated compaction and restart");
+        require(!repeated_runtime.authenticated_radio_message_callback(conflicting_message,"room1",
+                    "device-room1",42,1800000303,3001,0,9,owner_digest),
+                "reclaimed conflict remains rejected after repeated compaction and restart");
+        require(repeated_runtime.authenticated_radio_message_callback(fresh_message,"room1",
                     "device-room1",42,1800000304,3002,0,9,owner_digest),
-                "fresh sequence above the retained replay floor is admitted");
+                "newer sequence remains admitted after repeated compaction and restart");
         auto changed_owner_digest=owner_digest;
         changed_owner_digest.fill(0x71);
         snapshot.generation=3;
@@ -3615,15 +3635,15 @@ void host_semantic_local_completion_proof_test(bool retire_multi=false) {
         reference.bank=2;
         reference.generation=3;
         reference.digest.fill(0x73);
-        recovered_runtime.authorize_node("room1",43,true);
+        repeated_runtime.authorize_node("room1",43,true);
         require(multi_outbox.publish_replay_fence(7,reference,2) &&
-                recovered_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox) &&
-                !recovered_runtime.authenticated_radio_message_callback(multi_message,"room1",
+                repeated_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox) &&
+                !repeated_runtime.authenticated_radio_message_callback(multi_message,"room1",
                     "device-room1",43,1800000305,3003,0,10,changed_owner_digest),
                 "re-enrollment retains the previous session replay floor");
         auto next_enrollment_message=make_message(1);
         next_enrollment_message.session_id=43;
-        require(recovered_runtime.authenticated_radio_message_callback(next_enrollment_message,"room1",
+        require(repeated_runtime.authenticated_radio_message_callback(next_enrollment_message,"room1",
                     "device-room1",43,1800000306,3004,0,10,changed_owner_digest),
                 "monotonic new enrollment session passes the prior replay floor");
         std::cout<<"WP1_SEMANTIC_IDENTITY_RECLAIM source_bytes="<<planned_identity.source_bytes
