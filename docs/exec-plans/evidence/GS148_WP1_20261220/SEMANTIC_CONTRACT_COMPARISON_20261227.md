@@ -445,3 +445,26 @@ state, reserves, completion escrow, context/index, allocator, fragmentation,
 carry-in and target allocation still need their own accounting. See
 `M1_LIVE_COMPACTION_ACCOUNTING_REFINEMENT_20261228.md` for exact boundary
 evidence.
+
+### 2026-12-28 — corrected live-copy comparison and lifecycle regression
+
+The earlier M5 copy subtotals included every future intent completion frame
+in the COW input, although `RuleIntentLedger::compact_to()` copies only
+unresolved payload/context frames and the exact completion append has separate
+escrow. After M1, copy is the maximum of rounded body-plus-16-segment
+workspace, identity candidate and exact live intent candidate, plus 16 KiB.
+The corrected values are retained in
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`. At the source-maximum 19,688
+intent sensitivity, the compact-identity/context/source-ordinal raw path
+totals 12,946,563 B including current fixed reserves; it does not fit the
+theoretical 7.625 MiB region. A hypothetical semantic-local path with zero
+queued bodies totals 7,834,483 B, leaving 160,909 B before proof/replay,
+feature state, fragmentation and contract-specific reserve. That is only an
+arithmetic lower bound. The current source-COMMITTED contract remains
+unchanged and no final layout is selected.
+
+The maintained intent-stream host regression adds repeated lifecycle
+pressure: partial exact source completion, arrivals while catch-up is active,
+restart, FIFO drain, compaction and a second refill. Normal and leak-enabled
+ASan/UBSan pass. This verifies the tested lifecycle batch, not maximum carry-in
+after repeated outages, service throughput or a commercial 48-hour envelope.

@@ -1442,3 +1442,45 @@ Next executable work: qualify the candidate reader/identity-generation
 lifetime noted above, then continue M5 with supported carry-in after
 interrupted catch-up, continuing arrivals/backlog-drain service rate, and
 repeat fill/complete/compact/recover/refill exact-ledger capacity accounting.
+WP1 remains incomplete: source-derived intent population/carry-in, target
+routine integration, combined workload validity, lifecycle concurrency/refill,
+eligible rollback and target allocator/PSRAM/stack qualification remain.
+WP2 has not started.
+
+### 2026-12-28 — repeated selected-intent lifecycle and corrected M5 totals
+
+The selected-stream regression now covers more than a single completion and
+compaction: it drains 16 source-backed intents after exact source COMMITTED,
+accepts eight fresh events while 24 older obligations remain, restarts with
+32 selected obligations, drains them in FIFO order, compacts the completed
+stream, restarts empty, then refills and drains eight new obligations. Exact
+intent payload/order/authority, duplicate completion rejection and stream
+index release are checked. The first probe used a daytime local-minute value
+outside the fixture's configured quiet window and produced no alert; the test
+was corrected to exercise the actual quiet-hours path without changing
+production code. Normal `GS148_CASE=stream` and ASan/UBSan with leak detection
+pass. Logs: `M5_REPEATED_INTENT_LIFECYCLE_NORMAL_20261228.log` and
+`M5_REPEATED_INTENT_LIFECYCLE_ASAN_UBSAN_20261228.log`.
+
+M5 source-maximum arithmetic now uses `max(round4(body) + 16 * 4096,
+round4(identity), round4(unresolved intent candidate)) + 16,384` for copy,
+with exact future intent completion escrow separate. Under these candidate
+inputs, the strongest raw-reference row (compact identity, context ordinal
+and source-identity ordinal) is 12,946,563 B including the current fixed
+reserves. The hypothetical semantic-local row with zero queued input bodies
+is 7,834,483 B, only 160,909 B below the theoretical 7.625 MiB region before
+proof/replay metadata, feature state, fragmentation, dynamic reserve and any
+nonzero input backlog. This is a lower-bound sensitivity only. No format,
+source-COMMITTED contract or layout changed; no candidate is selected.
+Detailed corrected arithmetic is appended to
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md` and
+`SEMANTIC_CONTRACT_COMPARISON_20261227.md`.
+
+Next executable action: use maintained CloudSync publication/completion code
+to bound catch-up service and outstanding carry-in under continued arrivals;
+add a deterministic workload test that preserves the exact accepted event and
+intent ledger over an interrupted catch-up, then recalculate the actual
+first-binding dimensions. Source-ordinal persistence remains a candidate
+requiring an integrated versioned reader and generation/rollback coverage.
+WP1 remains incomplete; production v6/32 is authoritative; WP2 has not
+started.

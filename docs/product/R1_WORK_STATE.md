@@ -15769,3 +15769,26 @@ operation. Earlier M5 copy subtotals that included completion frames are
 historical overestimates and need recalculation. Production v6/32, raw source
 COMMITTED and exact receipt semantics remain authoritative. No layout or
 commercial capacity PASS. WP1 remains incomplete; WP2 has not started.
+
+### 2026-12-28 — GS-148/GS-178 repeated intent lifecycle and M5 correction
+
+The maintained storage stream test now covers partial catch-up of a 40-intent
+backlog, eight continuing arrivals, restart with 32 pending items, ordered
+completion, compaction, empty recovery and another eight-item refill/drain.
+Every tested completion in the repeated cycles is preceded by exact source
+COMMITTED state; duplicate receipts do not release another obligation.
+Normal stream and ASan/UBSan with leak detection pass. Logs and exact scope
+are recorded in the WP1 handoff and M5 evaluation.
+
+The source-maximum raw/semantic comparison is recalculated with M1's live COW
+candidate and 16 body segments. The strongest raw-reference host candidate is
+12,946,563 B including existing fixed reserves, above the theoretical 7.625
+MiB region. A semantic-local zero-queued-body lower bound is 7,834,483 B,
+160,909 B below the theoretical region before local proof/replay metadata,
+feature state, fragmentation, dynamic reserves or queued inputs. Neither
+number is target allocation evidence; no semantic completion contract,
+writer, identity encoding or layout was activated or selected. The exact
+table is in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`.
+
+GS-148/GS-178 remain In Progress; WP1 remains incomplete, production v6/32
+and source COMMITTED remain authoritative, and GS-147 WP2 has not started.

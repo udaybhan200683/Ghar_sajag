@@ -264,3 +264,53 @@ only and are superseded for layout selection. Recompute the source-maximum
 comparison using the exact unresolved-payload/context compaction candidate,
 current body segment count, and separate completion liability. No selected
 layout or commercial capacity PASS follows from the correction.
+
+### 2026-12-28 — M1-corrected full-envelope arithmetic
+
+Recomputed the same source-maximum sensitivity using the maintained live-copy
+formula, rather than treating future completion frames as alternate-bank copy
+input. The M2 source-maximum fixture has 16 body segments. For each row:
+
+```text
+copy = max(round4(body) + 16 * 4096,
+           round4(identity), round4(unresolved selected intent candidate))
+       + 16384
+subtotal = identity + selected intents + future intent completion
+         + bodies + event receipt workspace + copy
+total with current fixed reserves = subtotal + 1,822,720
+```
+
+The fixed reserve is the current model's 512 KiB global protected capacity,
+620 KiB future report reservation, 384 KiB allocator allowance, 136 KiB
+checkpoint workspace and 128 KiB publication workspace. Event and intent
+completion escrow remain separate from the COW copy term.
+
+| Candidate sensitivity | Identity B | Selected intent B | Intent completion B | Bodies B | Event receipt B | Corrected copy B | Subtotal B | Plus fixed reserves B |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Current identity + compact stable-context intent frame | 2,647,170 | 4,474,715 | 1,594,728 | 2,634,000 | 1,323,008 | 4,493,312 | 17,166,933 | 18,989,653 |
+| Compact identity/context candidate, same intent frame | 1,547,026 | 4,474,715 | 1,594,728 | 2,634,000 | 1,323,008 | 4,493,312 | 16,066,789 | 17,889,509 |
+| Above + one-byte intent context ordinal | 1,547,026 | 3,864,387 | 1,594,728 | 2,634,000 | 1,323,008 | 3,883,008 | 14,846,157 | 16,668,877 |
+| Above + ten-byte maximum source-identity ordinal | 1,547,026 | 1,305,337 | 1,594,728 | 2,634,000 | 1,323,008 | 2,719,744 | 11,123,843 | 12,946,563 |
+| Same two intent references + hypothetical local input completion, zero queued bodies | 1,547,026 | 1,305,337 | 1,594,728 | 0 | 0 | 1,564,672 | 6,011,763 | 7,834,483 |
+| Full-value fallback under authority-context churn | 2,647,170 | 10,474,473 | 1,594,728 | 2,634,000 | 1,323,008 | 10,493,952 | 29,167,331 | 30,990,051 |
+
+The theoretical 7.625 MiB region is 7,995,392 B. Every raw-reference row
+exceeds it, including the best host-only ordinal candidates. The hypothetical
+local-completion row is 160,909 B below that theoretical region only because
+it assumes zero queued input bodies and omits local proof/replay metadata,
+feature state, allocator fragmentation and contract-specific reserve changes.
+It is a lower-bound sensitivity, not evidence of a feasible layout. The
+source-COMMITTED contract, current identity writer, 32-intent production
+writer and legacy accepted-event obligations remain authoritative. The
+semantic candidate still needs its exact proof/replay lifetime,
+compatible-reader/eligible-rollback contract and target resource evidence.
+
+The repeated stream lifecycle regression exercises a 40-intent fill, 16 exact
+source-COMMITTED completions, eight new arrivals while the remaining backlog
+is pending, restart with 32 obligations, ordered drain, selected compaction,
+empty recovery and an eight-intent refill/drain/compaction cycle. Exact
+decision payload/order/authority and duplicate-receipt rejection are checked.
+This is a bounded host lifecycle regression, not publication-throughput or
+48-hour carry-in qualification. Normal and ASan/UBSan with leak detection
+pass; logs are `M5_REPEATED_INTENT_LIFECYCLE_NORMAL_20261228.log` and
+`M5_REPEATED_INTENT_LIFECYCLE_ASAN_UBSAN_20261228.log`.

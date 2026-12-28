@@ -1,0 +1,14 @@
+{
+  "checkpoint": "M5 repeated intent lifecycle and corrected live-copy envelope",
+  "date_utc": "2026-12-28",
+  "base_commit": "3cc2e15cbbad4edaf908550d6c27fe693c79bc9a",
+  "files": {
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "220bffc1c2bf7d5c45ff1916f870dd08f04c5a23f542010de5a9eaa5c7e99d01",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_LOSSLESS_ENCODING_EVALUATION_20261228.md": "2fc1ab99a01d5fbad97d67db97dbce6377dd41cce08ffb9e4f2890b6a84c2fee",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md": "1090828099027f30746179ae72498752c4a1165f7310030a456139c7725fb308",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md": "3fcf2492778dde666ba0232a919f04ea69c0f14b5ff021872589838a7e4f34b6",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_REPEATED_INTENT_LIFECYCLE_NORMAL_20261228.log": "220b34204edaaf4f1598109782847ead7e16efd806f2d319cd34d5c7a01e03dc",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_REPEATED_INTENT_LIFECYCLE_ASAN_UBSAN_20261228.log": "e8f4b6e1229a5c9f6333d75961c40fe63b4390775f311391bb23b45d656f9ebb"
+  },
+  "mixed_owner_file_note": "docs/product/R1_WORK_STATE.md contains unrelated owner edits; this milestone appends one task-owned entry and stages only that entry."
+}

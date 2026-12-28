@@ -440,6 +440,8 @@ void selected_rule_backlog_runtime_test() {
             index_after_compaction==0,
             "completed exact records and their selected-index allocation are reclaimed");
     RuntimeStateStore compacted_state(disk,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);
+    compacted_state.bind_lifecycle_capacity(budget);
     gs::hub::HubRuntime compacted_runtime(32,backend);
     compacted_runtime.bind_runtime_state(compacted_state);
     require(compacted_runtime.restore_from_journal() &&
@@ -465,6 +467,120 @@ void selected_rule_backlog_runtime_test() {
                 retry->rule_signals.empty() && compacted_runtime.pending_hub_rule_decisions(32).empty(),
                 "completed original replay cannot recreate a published caregiver intent");
     }
+
+    const auto admit_source_intent=[&](gs::hub::HubRuntime& owner,unsigned sequence) {
+        auto source=event(sequence);
+        source.kind=gs::EventKind::DoorOpen;
+        require(owner.radio_callback(source),"continuing source arrival enters the bounded ingress");
+        const auto processed=owner.run_state_once(100U,&authority);
+        if (!processed || processed->ack!=gs::AckClass::Durable ||
+                processed->rule_signals.size()!=1) {
+            std::cout<<"WP1_INTENT_REFILL_DIAGNOSTIC sequence="<<sequence
+                     <<" has_result="<<static_cast<bool>(processed)
+                     <<" ack="<<(processed?static_cast<unsigned>(processed->ack):UINT_MAX)
+                     <<" refusal_stage="<<(processed?static_cast<unsigned>(processed->refusal_stage):UINT_MAX)
+                     <<" intent_failure="<<(processed?static_cast<unsigned>(processed->intent_selection_failure):UINT_MAX)
+                     <<" signal_count="<<(processed?processed->rule_signals.size():0)
+                     <<" body_records="<<outbox.record_count()
+                     <<" pending="<<owner.pending_hub_rule_decisions(32).size()<<'\n';
+        }
+        require(processed && processed->ack==gs::AckClass::Durable &&
+                processed->rule_signals.size()==1,
+                "continuing source arrival selects its exact durable intent");
+        gs::hub::HubRuleDecisionIntent intent;
+        intent.decision=processed->rule_signals.front();
+        intent.decided_at=source.received_at;
+        intent.source_event_key=source.key.str();
+        intent.origin_home_id=authority.home_id;
+        intent.origin_hub_device_id=authority.hub_device_id;
+        intent.origin_ownership_epoch=authority.ownership_epoch;
+        return intent;
+    };
+    const auto complete_source_intent=[&](gs::hub::HubRuntime& owner,
+            const gs::hub::HubRuleDecisionIntent& intent) {
+        require(!intent.source_event_key.empty() &&
+                outbox.mark_backend_completed(intent.source_event_key) &&
+                owner.rule_decision_source_committed(intent.source_event_key),
+                "exact source COMMITTED is selected before its intent completion");
+        const gs::hub::HubRuleDecisionReceipt exact{intent.decision_id(),authority.home_id,
+            authority.hub_device_id,authority.ownership_epoch};
+        require(owner.acknowledge_hub_rule_decision(exact) &&
+                !owner.acknowledge_hub_rule_decision(exact),
+                "exact source intent completes once and duplicate receipt is inert");
+    };
+
+    std::vector<gs::hub::HubRuleDecisionIntent> continuing_intents;
+    for(unsigned n=41;n<=80;++n)
+        continuing_intents.push_back(admit_source_intent(compacted_runtime,n));
+    auto full_window=compacted_runtime.pending_hub_rule_decisions(32);
+    require(full_window.size()==32 &&
+            std::equal(full_window.begin(),full_window.end(),continuing_intents.begin(),same_intent),
+            "a refilled durable stream keeps the original bounded 32-item processing window");
+    for(std::size_t n=0;n<16;++n) {
+        const auto pending=compacted_runtime.pending_hub_rule_decisions(1);
+        require(pending.size()==1 && same_intent(pending.front(),continuing_intents[n]),
+                "partial catch-up drains the exact oldest source obligation");
+        complete_source_intent(compacted_runtime,pending.front());
+    }
+    for(unsigned n=81;n<=88;++n)
+        continuing_intents.push_back(admit_source_intent(compacted_runtime,n));
+    full_window=compacted_runtime.pending_hub_rule_decisions(32);
+    require(full_window.size()==32 &&
+            std::equal(full_window.begin(),full_window.end(),continuing_intents.begin()+16,same_intent),
+            "live arrivals append behind the 24 older obligations during catch-up");
+
+    auto continued_state=std::make_unique<RuntimeStateStore>(disk,crypto,key);
+    continued_state->bind_lifecycle_capacity(budget);
+    auto continued_runtime=std::make_unique<gs::hub::HubRuntime>(32,backend);
+    continued_runtime->bind_runtime_state(*continued_state);
+    require(continued_runtime->restore_from_journal(),
+            "continued-arrival backlog survives restart before catch-up resumes");
+    continued_runtime->authorize_node("room1",42,true);
+    full_window=continued_runtime->pending_hub_rule_decisions(32);
+    require(full_window.size()==32 &&
+            std::equal(full_window.begin(),full_window.end(),continuing_intents.begin()+16,same_intent),
+            "restart preserves exact FIFO order across the live-arrival suffix");
+    for(std::size_t n=16;n<continuing_intents.size();++n) {
+        const auto pending=continued_runtime->pending_hub_rule_decisions(1);
+        require(pending.size()==1 && same_intent(pending.front(),continuing_intents[n]),
+                "bounded recovery window exposes every continuing-arrival obligation in order");
+        complete_source_intent(*continued_runtime,pending.front());
+    }
+    require(continued_runtime->pending_hub_rule_decisions(32).empty() &&
+            continued_state->compact_rule_intent_stream(),
+            "completed continued-arrival batch compacts from selected exact state");
+    const auto continued_compacted=continued_state->selected_intent_reference();
+    require(continued_compacted && continued_compacted->bytes==0 &&
+            continued_compacted->records==0 && continued_state->rule_intent_index_bytes()==0,
+            "second lifecycle cycle reclaims completed stream payload and index allocation");
+
+    RuntimeStateStore refill_state(disk,crypto,key);
+    refill_state.bind_lifecycle_capacity(budget);
+    gs::hub::HubRuntime refill_runtime(32,backend);
+    refill_runtime.bind_runtime_state(refill_state);
+    require(refill_runtime.restore_from_journal() &&
+            refill_runtime.pending_hub_rule_decisions(32).empty(),
+            "repeatedly compacted stream recovers empty before refill");
+    refill_runtime.authorize_node("room1",42,true);
+    std::vector<gs::hub::HubRuleDecisionIntent> refill_intents;
+    for(unsigned n=89;n<=96;++n)
+        refill_intents.push_back(admit_source_intent(refill_runtime,n));
+    const auto refill_window=refill_runtime.pending_hub_rule_decisions(32);
+    require(refill_window.size()==refill_intents.size() &&
+            std::equal(refill_window.begin(),refill_window.end(),refill_intents.begin(),same_intent),
+            "stream accepts and orders new obligations after repeated completion and compaction");
+    for(const auto& intent:refill_intents) complete_source_intent(refill_runtime,intent);
+    require(refill_runtime.pending_hub_rule_decisions(32).empty() &&
+            refill_state.compact_rule_intent_stream(),
+            "refilled obligations complete and compact without stale prior-cycle state");
+    RuntimeStateStore final_state(disk,crypto,key);
+    final_state.bind_lifecycle_capacity(budget);
+    gs::hub::HubRuntime final_runtime(32,backend);
+    final_runtime.bind_runtime_state(final_state);
+    require(final_runtime.restore_from_journal() &&
+            final_runtime.pending_hub_rule_decisions(32).empty(),
+            "third recovery preserves the exact empty selected intent population");
+    std::cout << "WP1_INTENT_REPEATED_LIFECYCLE cycles=3 initial=40 catchup=40 arrivals_during_catchup=8 refill=8 exact_source_committed=YES duplicate_receipts=REJECTED recovery=PASS\n";
     std::cout << "WP1_INTENT_COMPACTION PASS completed=40 bytes_before="
               << stream_before_compaction->bytes << " bytes_after=" << stream_after_compaction->bytes
               << " index_before=" << index_before_compaction << " index_after=" << index_after_compaction
