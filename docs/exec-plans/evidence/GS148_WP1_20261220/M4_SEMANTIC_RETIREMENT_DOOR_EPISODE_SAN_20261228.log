@@ -1,0 +1,4 @@
+WP1_DOOR_EPISODE_DURABLE_OUTPUTS repeated_open_added=0 same_episode_obligations=3 independent_source_total=4 restart=EXACT
+WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes=167
+WP1_INDEPENDENT_DOORS sources=2 obligations=6 maximum_sources=10 row_bytes=120
+PASS: GS148 bounded admission and recovery correctness

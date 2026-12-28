@@ -657,7 +657,8 @@ bool DurableEventOutbox::encode_lifecycle_root(
         publication_ordinal < retired_through || publication_digest == nullptr ||
         std::all_of(report_digest.begin(), report_digest.end(),
                     [](std::uint8_t b) { return b == 0; })) return false;
-    const auto header_bytes = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : independent
+    const auto semantic_bytes = semantic_body_manifest_ ? 32U : 0U;
+    const auto header_bytes = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U + semantic_bytes : independent
         ? kIndependentCompletionHeaderBytes : replay_fence
         ? (snapshot ? kReplayFenceSnapshotHeaderBytes : kReplayFenceBodyBytes)
         : (snapshot ? kSnapshotHeaderBytes : kLifecycleBodyBytes);
@@ -665,7 +666,7 @@ bool DurableEventOutbox::encode_lifecycle_root(
     if (body_bytes + 32 > kLifecycleMaximumBytes) return false;
     marker.assign(body_bytes + 32, 0);
     std::copy_n(kLifecycleMagic, 4, marker.begin());
-    marker[4] = body_manifest_ ? 4 : independent ? 5 : replay_fence ? 3 : (snapshot ? 2 : kFormatVersion);
+    marker[4] = body_manifest_ ? (semantic_body_manifest_ ? 6 : 4) : independent ? 5 : replay_fence ? 3 : (snapshot ? 2 : kFormatVersion);
     marker[5] = reset_pending ? 1 : 0;
     marker[6] = snapshot && completion_reset_pending_ ? 1 : 0;
     put_u64(marker.data() + 8, generation);
@@ -680,7 +681,7 @@ bool DurableEventOutbox::encode_lifecycle_root(
         marker[116] = replay_fence_bank_;
     }
     if (snapshot) {
-        const auto snapshot_offset = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U : independent
+        const auto snapshot_offset = body_manifest_ ? kBodyHeaderBytes + limits_.segment_count * 4U + semantic_bytes : independent
             ? kIndependentCompletionHeaderBytes : replay_fence ? kReplayFenceSnapshotHeaderBytes
                                                    : kSnapshotHeaderBytes;
         const auto binding_offset = (replay_fence || body_manifest_) ? 128U : 120U;
@@ -703,6 +704,9 @@ bool DurableEventOutbox::encode_lifecycle_root(
         put_u64(marker.data() + 228, completion_generation_);
         for (std::size_t i = 0; i < limits_.segment_count; ++i)
             put_u32(marker.data() + kBodyHeaderBytes + i * 4, body_sizes_[i]);
+        if (semantic_body_manifest_)
+            std::copy(semantic_checkpoint_digest_.begin(),semantic_checkpoint_digest_.end(),
+                      marker.begin()+kBodyHeaderBytes+limits_.segment_count*4U);
     }
     security::Bytes authenticated(marker.begin(), marker.begin() + body_bytes);
     security::Key32 mac{};
@@ -726,10 +730,12 @@ bool DurableEventOutbox::decode_lifecycle_root(
         bool& reset_pending) {
     if (marker.size() < kLifecycleBytes || marker.size() > kLifecycleMaximumBytes)
         return false;
-    const bool body = marker[4] == 4;
+    const bool semantic_body = marker[4] == 6;
+    if (semantic_body && !limits_.semantic_retirement_enabled) return false;
+    const bool body = marker[4] == 4 || semantic_body;
     const bool independent = marker[4] == 5;
     if (independent && marker.size() < kIndependentCompletionHeaderBytes + 33) return false;
-    const auto body_header = kBodyHeaderBytes + limits_.segment_count * 4U;
+    const auto body_header = kBodyHeaderBytes + limits_.segment_count * 4U + (semantic_body ? 32U : 0U);
     if (body && (limits_.segment_count > kMaximumBodySegments ||
                  marker.size() < body_header + 32)) return false;
     const bool replay_fence = body || independent || (marker.size() >= kReplayFenceBodyBytes + 32 && marker[4] == 3);
@@ -765,6 +771,13 @@ bool DurableEventOutbox::decode_lifecycle_root(
         (replay_fence_epoch_ != 0 && replay_fence_bank_ >= 3) ||
         marker[117] != 0 || marker[118] != 0 || marker[119] != 0)) return false;
     body_manifest_ = body;
+    semantic_body_manifest_ = semantic_body;
+    semantic_checkpoint_digest_.fill(0);
+    if (semantic_body) {
+        std::copy_n(marker.begin()+body_header-32U,32,semantic_checkpoint_digest_.begin());
+        if (std::all_of(semantic_checkpoint_digest_.begin(),semantic_checkpoint_digest_.end(),
+                        [](std::uint8_t b){return b==0;})) return false;
+    }
     independent_completion_generation_ = independent;
     if (independent) {
         completion_generation_ = get_u64(marker.data() + 160);
@@ -1153,6 +1166,8 @@ OutboxRecovery DurableEventOutbox::recover_impl(InitialCandidateValidator valida
     };
     if (compacting_) return OutboxRecovery::StorageFailure;
     body_manifest_ = false;
+    semantic_body_manifest_ = false;
+    semantic_checkpoint_digest_.fill(0);
     independent_completion_generation_ = false;
     body_bank_ = 0;
     body_boundary_ = body_records_ = snapshot_records_ = completion_generation_ = 0;
@@ -2680,6 +2695,12 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
     if (recovered != OutboxRecovery::Ready && recovered != OutboxRecovery::Empty)
         return recovered == OutboxRecovery::StorageFailure ? ReclaimResult::StorageFailure
                                                            : ReclaimResult::IntegrityFailure;
+    const bool semantic = authorization.semantic_local_completed != nullptr;
+    if (semantic && (!limits_.semantic_retirement_enabled || replay_fence_epoch_ == 0 || retired_through_ != 0 ||
+        (body_manifest_ && !semantic_body_manifest_) ||
+        std::all_of(authorization.semantic_checkpoint_digest.begin(),authorization.semantic_checkpoint_digest.end(),
+                    [](std::uint8_t b){return b==0;}))) return ReclaimResult::InvalidAuthorization;
+    if (!semantic && semantic_body_manifest_) return ReclaimResult::InvalidAuthorization;
     if (index_size_ == 0) return ReclaimResult::NoRecords;
     if (next_ordinal_ != published_ordinal_ + 1 || staged_completion_event_ordinal_ != 0)
         return ReclaimResult::RestartRequired;
@@ -2742,7 +2763,14 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
         std::size_t actual = 0;
         if (!outbox.storage_.read(entry.segment, entry.offset, frame.data(), frame.size(), actual) ||
             actual != frame.size()) return false;
-        const bool retire = entry.completed && ordinal <= pass.authorization->checkpoint_boundary &&
+        ++pass.stats.classification_frame_reads;
+        const bool semantic = pass.authorization->semantic_local_completed != nullptr;
+        // A semantic manifest removes only source bodies without raw receipts.
+        // Previously completed bodies stay selected, preserving receipt meaning.
+        const bool completed = semantic ? (!entry.completed &&
+            pass.authorization->semantic_local_completed(pass.authorization->context,ordinal,key,payload))
+            : entry.completed;
+        const bool retire = completed && ordinal <= pass.authorization->checkpoint_boundary &&
             pass.authorization->node_retired(pass.authorization->context, ordinal, key, payload);
         // Bind all source bytes, completion state and eligibility decisions.
         // A proof or source change during copy cannot silently remove a body.
@@ -2783,7 +2811,8 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
     if (!for_each(visit, &planned)) return ReclaimResult::IntegrityFailure;
     stats = planned.stats;
     if (stats.retired_records == 0) return ReclaimResult::NoRecords;
-    const auto root_bytes = kBodyHeaderBytes + limits_.segment_count * 4U + planned.bitmap.size() + 32;
+    const auto root_bytes = kBodyHeaderBytes + limits_.segment_count * 4U + planned.bitmap.size() + 32 + (semantic ? 32U : 0U);
+    stats.manifest_bytes=root_bytes;
     if (root_bytes > kLifecycleMaximumBytes) return ReclaimResult::InsufficientWorkspace;
     // Two root writes plus rounded file blocks and explicit caller reserve.
     // LittleFS reports block occupancy; POSIX tests measure st_blocks separately.
@@ -2869,6 +2898,9 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
         faulted_ = true; return ReclaimResult::RestartRequired;
     }
     body_manifest_ = true;
+    semantic_body_manifest_=semantic;
+    semantic_checkpoint_digest_=authorization.semantic_checkpoint_digest;
+    stats.classification_frame_reads+=copied.stats.classification_frame_reads+verified.stats.classification_frame_reads;
     independent_completion_generation_ = false;
     body_bank_ = candidate_bank;
     body_boundary_ = published_ordinal_;
@@ -2903,7 +2935,7 @@ ReclaimResult DurableEventOutbox::reclaim_completed_history(
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!initialized_ || faulted_ || compacting_) return ReclaimResult::RestartRequired;
-    if (body_manifest_) {
+    if (body_manifest_ || authorization.semantic_local_completed) {
         BodyCompactionStats stats;
         return compact_event_bodies(authorization, stats);
     }

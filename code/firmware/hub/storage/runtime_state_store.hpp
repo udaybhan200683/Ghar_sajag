@@ -8,8 +8,12 @@
 #include <optional>
 #include <string>
 
-namespace gs::hub { class HubRuntime; struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; }
+namespace gs::hub { class HubRuntime; struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; struct CloudAuthorityBinding; }
 namespace gs::hub::storage {
+class DurableEventOutbox;
+struct RetirementAuthorization;
+struct BodyCompactionStats;
+enum class ReclaimResult : std::uint8_t;
 enum class IntentStreamKind : std::uint8_t { Context = 1, Full = 2, Compact = 3, Completed = 4 };
 struct IntentStreamReference {
     std::uint8_t bank{0};
@@ -219,6 +223,7 @@ public:
     // Works on both target and host, including observations with no outputs.
     bool semantic_input_proof(const std::string& event_key, SemanticInputProof&);
     bool semantic_selection_active() const;
+
     bool verify_semantic_input_proof(const SemanticInputProof&);
 
 #ifndef ESP_PLATFORM
@@ -367,6 +372,11 @@ private:
         const std::vector<HubRuleDecisionIntent>&, bool capacity_preflighted,
         IntentSelectionFailure* failure = nullptr);
     friend class gs::hub::HubRuntime;
+    // Serialized candidate operation: verify the selected root once, then
+    // classify bodies using exact retained identity rows and Node proof.
+    ReclaimResult compact_semantic_input_bodies(DurableEventOutbox&,
+        const RetirementAuthorization&, const CloudAuthorityBinding&, BodyCompactionStats&,
+        std::uint32_t safety_reserve_bytes);
     bool intent_frame_budget(const std::vector<IntentStreamFrame>&, IntentStreamLimits,
         std::uint64_t future_completion, std::uint64_t ordinary_growth,
         std::uint64_t protected_growth, std::uint64_t& workspace,

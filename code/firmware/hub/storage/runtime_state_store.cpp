@@ -2,6 +2,8 @@
 #include "storage/rule_intent_stream.hpp"
 #include "storage/rule_intent_ledger.hpp"
 #include "storage/journal.hpp"
+#include "storage/durable_event_outbox.hpp"
+#include "cloud_sync/cloud_sync.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -726,6 +728,65 @@ bool RuntimeStateStore::semantic_selection_active() const {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy() && semantic_selection_ && selected_intent_reference_.has_value();
+}
+
+ReclaimResult RuntimeStateStore::compact_semantic_input_bodies(DurableEventOutbox& outbox,
+        const RetirementAuthorization& authorization, const CloudAuthorityBinding& authority,
+        BodyCompactionStats& stats, std::uint32_t safety_reserve_bytes) {
+    auto lifecycle_lock=lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    stats={};
+    if (!lifecycle_capacity_ || !semantic_selection_active() ||
+        !authorization.node_retired || !authorization.authority_current ||
+        authority.home_id.empty() || authority.hub_device_id.empty() || !authority.ownership_epoch)
+        return ReclaimResult::InvalidAuthorization;
+    Bytes checkpoint;
+    std::uint64_t boundary=0;
+    bool found=false;
+    security::Key32 digest{};
+    if (!read_checkpoint_object(checkpoint,boundary,found) || !found ||
+        boundary!=authorization.checkpoint_boundary || boundary!=committed_highwater_ ||
+        boundary!=count_ || boundary!=outbox.record_count() ||
+        !crypto_.hmac_sha256(key_,checkpoint,digest) || !decode_checkpoint_selection(checkpoint) ||
+        !semantic_selection_active() || !intent_stream_->scan(*selected_intent_reference_))
+        return ReclaimResult::InvalidAuthorization;
+    struct Context {
+        RuntimeStateStore* store;
+        const RetirementAuthorization* original;
+        const CloudAuthorityBinding* authority;
+    } context{this,&authorization,&authority};
+    auto selected=authorization;
+    selected.context=&context;
+    selected.semantic_checkpoint_digest=digest;
+    selected.authority_current=[](void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);
+        return c.store->semantic_selection_active() && c.original->authority_current(c.original->context);
+    };
+    selected.node_retired=[](void* opaque,std::uint64_t ordinal,const std::string& key,const Bytes& payload) {
+        auto& c=*static_cast<Context*>(opaque);
+        return c.original->node_retired(c.original->context,ordinal,key,payload);
+    };
+    selected.semantic_local_completed=[](void* opaque,std::uint64_t ordinal,
+            const std::string& key,const Bytes& payload) {
+        auto& c=*static_cast<Context*>(opaque);
+        DomainEvent event;
+        if (!HubJournal::decode_event_payload(payload,event) || event.key.str()!=key || event.is_test ||
+            event.key.physical_device_id.empty() ||
+            (event.kind!=EventKind::Motion && event.kind!=EventKind::DoorOpen && event.kind!=EventKind::DoorClosed))
+            return false;
+        Bytes canonical;
+        if (!HubJournal::encode_event_payload(event,canonical) || canonical!=payload) return false;
+        std::uint64_t observed=0;
+        std::optional<std::uint16_t> minute;
+        bool exact_found=false,matches=false;
+        IdentityOwnerEvidence owner;
+        IdentityDecisionAuthorityContext bound;
+        return c.store->lookup_identity(event,observed,minute,exact_found,matches,&owner,nullptr,&bound) &&
+            exact_found && matches && observed==ordinal && minute.has_value() && owner.authenticated() &&
+            bound.bound() && bound.home_id==c.authority->home_id &&
+            bound.hub_device_id==c.authority->hub_device_id && bound.ownership_epoch==c.authority->ownership_epoch;
+    };
+    return outbox.compact_event_bodies(selected,stats,safety_reserve_bytes);
 }
 
 bool RuntimeStateStore::semantic_input_proof(const std::string& event_key,

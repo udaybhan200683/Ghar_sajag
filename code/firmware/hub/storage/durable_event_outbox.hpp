@@ -150,6 +150,10 @@ struct RetirementAuthorization {
                          const security::Bytes& payload){nullptr};
     void* context{nullptr};
     bool (*authority_current)(void* context){nullptr};
+    // Explicit semantic transaction, with a selected authenticated checkpoint.
+    bool (*semantic_local_completed)(void* context, std::uint64_t ordinal,
+        const std::string& canonical_event_key, const security::Bytes& payload){nullptr};
+    security::Key32 semantic_checkpoint_digest{};
 };
 
 enum class ReclaimResult : std::uint8_t {
@@ -172,6 +176,8 @@ struct BodyCompactionStats {
     std::uint64_t retained_records{0};
     std::uint64_t retired_records{0};
     std::uint64_t temporary_required_bytes{0};
+    std::uint64_t manifest_bytes{0};
+    std::uint64_t classification_frame_reads{0};
 };
 
 struct OutboxLimits {
@@ -185,6 +191,7 @@ struct OutboxLimits {
     // Product default stays fail-safe: event bodies cannot be deleted until a
     // retention policy and physical recovery qualification enable this gate.
     bool body_retirement_enabled{false};
+    bool semantic_retirement_enabled{false};
     // Current target budget includes future matching completion frames.
     // Historical readers/format fixtures can keep the previous admission policy.
     bool completion_escrow_enabled{false};
@@ -440,6 +447,8 @@ private:
                            std::uint32_t offset, const security::Bytes& frame);
     bool cleanup_inactive_body_bank();
     bool body_manifest_{false};
+    bool semantic_body_manifest_{false};
+    security::Key32 semantic_checkpoint_digest_{};
     bool compacting_{false};
     std::uint8_t body_bank_{0};
     std::uint64_t body_boundary_{0};

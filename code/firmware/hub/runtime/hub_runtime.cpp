@@ -585,6 +585,11 @@ IdentityRetirementEligibility HubRuntime::identity_retirement_eligibility(
 
 IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility(
         const storage::IdentityCompactionRecord& record) {
+    // Keep all candidate identities until the semantic replay-fence lifetime
+    // contract is qualified. In particular an absent semantic body is not a
+    // raw COMMITTED receipt and cannot use the legacy absent-body GC predicate.
+    if (runtime_state_ && runtime_state_->semantic_selection_active())
+        return IdentityRetirementEligibility::NotEligible;
     if (activity_state_.independent_doors &&
         (record.event_key == activity_state_.last_activity_event_id ||
          std::any_of(activity_state_.door_episodes.begin(),activity_state_.door_episodes.end(),
@@ -1828,6 +1833,53 @@ bool HubRuntime::host_semantic_local_completion_proof(
             selected_intent,applied_boundary_,proof);
 }
 #endif
+
+storage::ReclaimResult HubRuntime::compact_semantic_input_bodies(storage::DurableEventOutbox& outbox,
+        const CloudAuthorityBinding& authority, storage::BodyCompactionStats& stats,
+        std::uint32_t safety_reserve_bytes) {
+    using namespace storage;
+    stats={};
+    if (!runtime_state_ || !durable_admission_open() || !journal_replayed_ ||
+        !runtime_state_->semantic_selection_active() || !activity_state_.independent_doors ||
+        !replay_fence_ready_ || replay_snapshot_.legacy_binding_domain ||
+        (activity_authority_binding_ && !(*activity_authority_binding_==authority)))
+        return ReclaimResult::InvalidAuthorization;
+    struct Context {
+        HubRuntime* runtime;
+        DurableEventOutbox* outbox;
+        std::uint32_t epoch;
+        durable::RetirementSnapshotReference reference;
+    } context{this,&outbox,replay_epoch_,replay_reference_};
+    RetirementAuthorization auth;
+    auth.checkpoint_boundary=applied_boundary_;
+    auth.authenticated_report_generation=context.reference.generation;
+    auth.authenticated_report_digest=context.reference.digest;
+    auth.post_sync_retention_satisfied=true; // Explicit local-completion candidate only.
+    auth.context=&context;
+    auth.authority_current=[](void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);
+        return c.runtime->durable_admission_open() && c.runtime->replay_fence_ready_ &&
+            c.runtime->replay_epoch_==c.epoch && c.runtime->replay_reference_.generation==c.reference.generation &&
+            c.runtime->replay_reference_.digest==c.reference.digest &&
+            c.outbox->replay_fence_matches(c.epoch,c.reference);
+    };
+    auth.node_retired=[](void* opaque,std::uint64_t ordinal,const std::string& key,const security::Bytes& payload) {
+        auto& c=*static_cast<Context*>(opaque);
+        DomainEvent event;
+        if (!HubJournal::decode_event_payload(payload,event) || event.key.str()!=key) return false;
+        std::uint64_t observed=0;
+        std::optional<std::uint16_t> minute;
+        bool found=false,matches=false;
+        IdentityOwnerEvidence owner;
+        const auto& snapshot=c.runtime->replay_snapshot_;
+        return c.runtime->runtime_state_->lookup_identity(event,observed,minute,found,matches,&owner) &&
+            found && matches && observed==ordinal && owner.authenticated() &&
+            snapshot.nodes[owner.enrollment_slot].binding_digest==owner.binding_digest &&
+            durable::retirement_proves_node_durable_retirement(snapshot,owner.enrollment_slot,
+                owner.enrollment_generation,event.key.session_id,event.key.sequence);
+    };
+    return runtime_state_->compact_semantic_input_bodies(outbox,auth,authority,stats,safety_reserve_bytes);
+}
 
 bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits, bool semantic_candidate) {
     if (!runtime_state_ || !journal_replayed_ || checkpoint_fault_ ||

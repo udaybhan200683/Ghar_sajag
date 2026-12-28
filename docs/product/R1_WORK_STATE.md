@@ -15902,3 +15902,29 @@ Production v6/32 remains authoritative. Next: semantic retirement manifest
 and copy/verify/publish/recover, historical reader compatibility, source slot
 reuse and target resource qualification. F10/F14 remain open with scope-limited
 host evidence; other historical dispositions binding. WP1 open, WP2 not started.
+
+### 2026-12-28 — GS-148/GS-178 semantic retirement candidate checkpoint
+
+Authenticated lifecycle manifest version 6 extends the existing body manifest
+with the selected checkpoint digest. The explicit GSI11 candidate transaction
+uses exact retained source identity, authority and selected Node retirement
+evidence, one selected checkpoint/intent scan, and existing atomic
+copy/verify/publish/recover. The supported ordinary source bodies can be
+reclaimed while their exact meaningful results remain pending. Raw-completed
+and TEST_ONLY bodies retain their existing obligations. Candidate identity
+retirement remains blocked pending replay lifetime qualification.
+Normal host fixtures reclaimed 483 B and 164 B separately; first manifest
+369 B, workspace 20,480 B, 12 explicit classification frame reads and
+828 microseconds host elapsed. Normal and leak-enabled ASan/UBSan semantic
+retirement, all-storage, stream, door, semantic and legacy mixed-body cases
+PASS. Canonical Engineering build PASS, image 2,385,840 B, SHA-256
+`c0ba1b8f20538e1dd3ac2b07a4e00caa7658cc1d2ea076a320d2569d055a8b83`.
+Details: `docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_RETIREMENT_CHECKPOINT_20261228.md`.
+Production v6/32 remains authoritative. Current inactive reader rejection
+is verified at the lifecycle root. Historical binary and rollback,
+mixed-state migration, cross-root recovery, identity reclamation, source
+slot reuse, timer fairness and actual target resource qualification remain
+open. Next: repeated-outage/carry-in and resource budgeting alongside
+remaining compatibility work before format freeze. F10/F14 retain scoped
+host evidence and stay open; all other historical dispositions remain
+binding. WP1 open, WP2 not started.

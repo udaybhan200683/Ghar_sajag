@@ -1,0 +1,4 @@
+WP1_SEMANTIC_PROOF_DIAGNOSTIC created=1 valid=1 ordinal=1 owner=1 authority=1 root=1 boundary=1
+WP1_TIMER_ONLY_PROOF_RECOVERY outbox=1 state=1
+WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version=1 ordinal=1 boundary=1 output_count=1 authenticated_owner=1 semantic_host_result_receipt=EXACT raw_input_receipt=UNSET production_retirement=NOT_AUTHORIZED restart_digest=EXACT
+PASS: GS148 bounded admission and recovery correctness

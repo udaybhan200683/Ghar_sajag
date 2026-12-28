@@ -1,0 +1,8 @@
+WP1_INTENT_COMPLETION_COPY_BOUNDARY PASS selected=4218 physical_used=8192 copy=16384 initial_completion_escrow=4096 exact_available=24576 naive_selected_plus_future_copy=24576 naive_total_with_escrow=28672
+WP1_CLOUDSYNC_INTENT_CATCHUP batches=10 max_per_pass=8 initial=40 early_arrivals=8 ongoing_arrivals_during_four_passes=32 submitted=80 committed=80 effects=80 fifo=PASS restart=PASS cycle_elapsed_us=287356 cycle_intents_per_second=278 measurement=host_in_process_no_network
+WP1_INTENT_REPEATED_LIFECYCLE cycles=3 initial=40 catchup=40 arrivals_during_catchup=8 refill=8 exact_source_committed=YES duplicate_receipts=REJECTED recovery=PASS
+WP1_INTENT_COMPACTION PASS completed=40 bytes_before=7632 bytes_after=0 index_before=10240 index_after=0 exact_backend_replay=required duplicate_source_replay=blocked
+WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS selected_bytes=488 index_bytes=10240 future_completion_bytes=0 cloud_batches=3 max_batch=2 initial_mixed=4 live_door=1 attempts=6 lost_reply=1 idempotent_retry=PASS unique_effects=5 fifo=PASS recovery=PASS
+WP1_SOURCE_RECLAIM_DIAGNOSTIC result=0 retired=1 retained=0 published_highwater=1 body_boundary=1
+WP1_SOURCE_COMMITTED_GATE PASS waited=1 submitted_after_source_commit=1 source_retained_until_decision_completion=YES post_door_anchor=PASS synthetic_backend_receipt_only=YES
+PASS: GS148 bounded admission and recovery correctness

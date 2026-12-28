@@ -3075,7 +3075,7 @@ void intent_completion_copy_boundary_test() {
              <<" naive_total_with_escrow="<<copy_with_completion_double_count+4096U<<'\n';
 }
 
-void host_semantic_local_completion_proof_test() {
+void host_semantic_local_completion_proof_test(bool retire_multi=false) {
     using namespace gs::hub::storage;
     using HostSemanticLocalCompletionProof =
         gs::hub::storage::HostSemanticLocalCompletionProof;
@@ -3428,7 +3428,10 @@ void host_semantic_local_completion_proof_test() {
 
     MemorySegments multi_segments(4U*1024U*1024U);
     StateFiles multi_files;
-    DurableEventOutbox multi_outbox(multi_segments,crypto,key,limits);
+    auto multi_limits=limits;
+    multi_limits.body_retirement_enabled=retire_multi;
+    multi_limits.semantic_retirement_enabled=retire_multi;
+    DurableEventOutbox multi_outbox(multi_segments,crypto,key,multi_limits);
     LifecycleCapacity multi_budget;
     RuntimeStateStore multi_state(multi_files,crypto,key,true);
     multi_outbox.bind_lifecycle_capacity(multi_budget);
@@ -3482,6 +3485,40 @@ void host_semantic_local_completion_proof_test() {
                 multi_proof.canonical_event_key==multi_input_key &&
                 multi_proof.selected_intents==multi_state.selected_intent_reference(),
                 "each independently selected output has a proof for the same exact input and root");
+    }
+    if (retire_multi) {
+        gs::hub::durable::RetirementSnapshot snapshot;
+        snapshot.storage_epoch=7; snapshot.generation=1; snapshot.occupancy_mask=1;
+        auto& node=snapshot.nodes[0]; node.binding_digest=owner_digest; node.enrollment_generation=9;
+        node.report_generation=1; node.report_hmac.fill(0x62); node.current_origin_session=42;
+        node.durable_admission_highwater=1;
+        gs::hub::durable::RetirementSnapshotReference reference;
+        reference.bank=0; reference.generation=1; reference.digest.fill(0x63);
+        require(multi_outbox.publish_replay_fence(7,reference,1) &&
+                multi_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox),"multi-output selected Node report");
+        BodyCompactionStats stats;
+        require(multi_runtime.compact_semantic_input_bodies(multi_outbox,authority,stats)==ReclaimResult::Reclaimed &&
+                stats.retired_records==1 && multi_runtime.pending_hub_rule_decisions(32).size()==2,
+                "multiple-output body retired while both exact obligations survive");
+        SemanticTransport result_transport(multi_state,multi_runtime);
+        result_transport.lose_next_committed_reply=false;
+        gs::hub::CloudSyncWorker result_worker(multi_runtime.journal(),multi_runtime,current_authority,result_transport);
+        require(result_worker.refresh_hub_rule_decision_snapshot(),"retired source snapshots exact result proofs");
+        const auto result=result_worker.run_host_semantic_hub_rule_decision_once(true,0,2);
+        std::vector<gs::hub::HubRuleDecisionReceipt> result_receipts;
+        require(result.completed==2 && result_transport.caregiver_effects==2 &&
+                result_worker.take_hub_rule_decision_receipts(result_receipts) && result_receipts.size()==2,
+                "both independent semantic results receive exact modeled backend COMMITTED after body removal");
+        for (const auto& receipt:result_receipts) {
+            require(multi_runtime.acknowledge_hub_rule_decision(receipt),"select exact result receipt");
+            result_worker.finish_hub_rule_decision_receipt(receipt,true);
+        }
+        bool raw_completed=true;
+        require(multi_outbox.backend_completed(multi_input_key,raw_completed) && !raw_completed &&
+                multi_runtime.pending_hub_rule_decisions(32).empty(),"result completion preserves absent raw receipt");
+        require(multi_state.semantic_input_proof(multi_input_key,multi_input_proof),"refresh after output completion");
+        std::cout<<"WP1_RETIRED_MULTI_OUTPUT outputs=2 raw_receipt=UNSET reclaimed="
+                 <<stats.original_body_bytes-stats.retained_body_bytes<<"\n";
     }
     RuntimeStateStore legacy_reader(multi_files,crypto,key);
     require(!legacy_reader.recover(1),"default reader rejects semantic selection");
@@ -3614,13 +3651,14 @@ void door_episode_intent_correlation_test() {
              <<"same_episode_obligations=3 independent_source_total=4 restart=EXACT\n";
 }
 
-void independent_door_candidate_test() {
+void independent_door_candidate_test(bool retire=false) {
     using namespace gs::hub::storage;
     gs::host::security::OpenSslCommissioningCrypto crypto;
     auto key=storage_key();
     MemorySegments segments(4U*1024U*1024U);
     StateFiles files;
     OutboxLimits limits; limits.completion_escrow_enabled=true;
+    limits.body_retirement_enabled=retire; limits.semantic_retirement_enabled=retire;
     DurableEventOutbox outbox(segments,crypto,key,limits);
     LifecycleCapacity budget;
     RuntimeStateStore state(files,crypto,key,true);
@@ -3651,6 +3689,18 @@ void independent_door_candidate_test() {
         return processed->rule_signals;
     };
     std::string first,second,close_key;
+    gs::hub::durable::RetirementSnapshot snapshot;
+    snapshot.storage_epoch=7; snapshot.generation=1; snapshot.occupancy_mask=3;
+    for (std::uint8_t slot=0;slot<2;++slot) {
+        auto& node=snapshot.nodes[slot]; node.binding_digest=owner;
+        node.binding_digest[0]=static_cast<std::uint8_t>(0x39+slot);
+        node.enrollment_generation=9; node.current_origin_session=42;
+        node.report_generation=1; node.report_hmac.fill(0x41);
+        node.durable_admission_highwater=slot==0?4:2;
+    }
+    snapshot.nodes[1].pending_count=1; snapshot.nodes[1].pending[0]={42,2};
+    gs::hub::durable::RetirementSnapshotReference reference;
+    reference.bank=0; reference.generation=1; reference.digest.fill(0x52);
     {
         gs::hub::HubRuntime runtime(32,backend); runtime.bind_runtime_state(state);
         require(runtime.restore_from_journal(),"candidate restores"); runtime.configure_activity_rules(rules);
@@ -3662,18 +3712,71 @@ void independent_door_candidate_test() {
         require(doors.size()==2 && doors[0].anchor_at==1800001000 && doors[1].anchor_at==1800001010,
                 "independent opening anchors retained"); first=doors[0].anchor_event_id; second=doors[1].anchor_event_id;
         require(admit(runtime,"room1",4,gs::EventKind::DoorClosed,1800001015).empty(),"stale close ignored");
+        if (retire) {
+            require(outbox.publish_replay_fence(7,reference,4) &&
+                    runtime.bind_replay_fence(snapshot,7,reference,outbox),"selected synthetic Node report");
+            BodyCompactionStats stats;
+            segments.fail_lifecycle_publication_once=true;
+            require(runtime.compact_semantic_input_bodies(outbox,authority,stats)==ReclaimResult::RestartRequired &&
+                    outbox.recover()==OutboxRecovery::Ready,"interrupted semantic manifest publication recovers old selection");
+            bool found=false;
+            require(outbox.contains(first,found)==IdentityLookup::Found && found,"old body retained at prepublication cut");
+            const auto start=std::chrono::steady_clock::now();
+            require(runtime.compact_semantic_input_bodies(outbox,authority,stats)==ReclaimResult::Reclaimed &&
+                    stats.retired_records==3 && stats.retained_records==1,"semantic compaction retains Node-pending source only");
+            const auto us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();
+            bool completed=true;
+            require(outbox.backend_completed(first,completed) && !completed &&
+                    runtime.pending_hub_rule_decisions(32).size()==2,"semantic retirement preserves pending outputs without raw receipt");
+            require(outbox.contains(second,found)==IdentityLookup::Found && found,"Node pending body retained");
+            auto legacy_limits=limits; legacy_limits.semantic_retirement_enabled=false;
+            DurableEventOutbox legacy_reader(segments,crypto,key,legacy_limits);
+            Bytes before,after; bool root_found=false;
+            require(segments.read_lifecycle_root(before,root_found) && root_found &&
+                    legacy_reader.recover()==OutboxRecovery::IntegrityFailure &&
+                    segments.read_lifecycle_root(after,root_found) && before==after,
+                    "default reader rejects semantic manifest without replacing root");
+            std::cout<<"WP1_SEMANTIC_RETIREMENT reclaimed="<<stats.original_body_bytes-stats.retained_body_bytes
+                <<" manifest="<<stats.manifest_bytes<<" workspace="<<stats.temporary_required_bytes
+                <<" classification_reads="<<stats.classification_frame_reads<<" host_us="<<us<<"\n";
+        }
     }
     {
         gs::hub::HubRuntime runtime(32,backend); runtime.bind_runtime_state(state);
         require(runtime.restore_from_journal(),"concurrent door checkpoint restores");
         runtime.configure_activity_rules(rules);
         runtime.authorize_node("room1",42,false); runtime.authorize_node("room2",42,false);
+        if (retire) {
+            require(outbox.recover()==OutboxRecovery::Ready && runtime.bind_replay_fence(snapshot,7,reference,outbox),
+                    "semantic manifest and report recover");
+            require(admit(runtime,"room1",1,gs::EventKind::DoorOpen,1800001000).empty(),
+                    "retired input exact retry creates no second effect");
+            auto conflict=make_message(1); conflict.event_type=gs::EventKind::DoorOpen;
+            conflict.sensor_type=gs::SensorType::Reed; conflict.location="different"; conflict.occurred_at=1800001000;
+            const bool queued=runtime.authenticated_radio_message_callback(conflict,"room1","device-room1",42,
+                1800001000,1000,0,9,owner);
+            if (queued) { auto rejected=runtime.run_state_once(120,&authority);
+                require(rejected && rejected->ack==gs::AckClass::Rejected,"conflicting retired input rejected"); }
+        }
         auto due=runtime.activity_timers(1800001040,120,true,&authority);
         require(due.size()==1 && due[0].stable_key=="door-left-open:"+first,"first timer exact anchor");
         auto resolved=admit(runtime,"room1",5,gs::EventKind::DoorClosed,1800001041);
         require(resolved.size()==1 && resolved[0].resolves_prior && resolved[0].stable_key=="door-left-open:"+first,
                 "closing first leaves second independent");
         close_key=runtime.activity_state().door_episodes[0].anchor_event_id;
+        if (retire) {
+            snapshot.generation=2; snapshot.nodes[0].durable_admission_highwater=5;
+            snapshot.nodes[1].pending_count=0; reference.bank=1; reference.generation=2; reference.digest.fill(0x53);
+            require(outbox.publish_replay_fence(7,reference,5) && runtime.bind_replay_fence(snapshot,7,reference,outbox),
+                    "updated selected Node retirement report");
+            BodyCompactionStats stats;
+            segments.fail_lifecycle_publication_after_write_once=true;
+            require(runtime.compact_semantic_input_bodies(outbox,authority,stats)==ReclaimResult::RestartRequired &&
+                    outbox.recover()==OutboxRecovery::Ready && stats.retired_records==2,
+                    "postpublication interruption recovers selected semantic manifest");
+            require(runtime.compact_semantic_input_bodies(outbox,authority,stats)==ReclaimResult::NoRecords,
+                    "repeated compaction is idempotent");
+        }
         due=runtime.activity_timers(1800001061,120,true,&authority);
         std::set<std::string> due_keys;
         for(const auto& signal:due) due_keys.insert(signal.stable_key);
@@ -4430,6 +4533,7 @@ int main(int argc, char** argv) {
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "door-episode") { door_episode_intent_correlation_test(); independent_door_candidate_test(); }
+        if (selected == "semantic-retirement") { independent_door_candidate_test(true); host_semantic_local_completion_proof_test(true); }
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();
             all_door_source_output_bound_test();
@@ -4453,7 +4557,7 @@ int main(int argc, char** argv) {
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch" && selected != "temporal" &&
             selected != "mixed-temporal" &&
-            selected != "weighted-bound" && selected != "door-episode")
+            selected != "weighted-bound" && selected != "door-episode" && selected != "semantic-retirement")
             throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;
