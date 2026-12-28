@@ -790,6 +790,7 @@ void selected_multi_rule_alert_test() {
         std::map<std::string,std::string> committed;
         std::vector<std::string> order;
         unsigned effects{0};
+        bool lose_next_reply{false};
         gs::hub::BackendCommitReply submit(
                 const gs::hub::BackendCommitRequest&) override { return {}; }
         gs::hub::HubRuleDecisionReply submit_hub_rule_decision(
@@ -808,6 +809,10 @@ void selected_multi_rule_alert_test() {
                 committed.emplace(id,body);
                 ++effects;
             }
+            if(lose_next_reply) {
+                lose_next_reply=false;
+                return {gs::hub::HubRuleDecisionReplyStatus::TransientFailure,duplicate};
+            }
             return {gs::hub::HubRuleDecisionReplyStatus::Committed,duplicate};
         }
     } transport;
@@ -824,17 +829,18 @@ void selected_multi_rule_alert_test() {
             recovered.rule_decision_source_committed(source.key.str()),
             "synthetic exact source COMMITTED is selected before mixed decision publication");
     const auto publish_batch=[&](gs::hub::CloudSyncWorker& current_worker,
-            gs::hub::HubRuntime& owner,std::size_t expected_count,gs::Milliseconds now) {
+            gs::hub::HubRuntime& owner,std::size_t expected_submitted,
+            std::size_t expected_completed,gs::Milliseconds now) {
         require(current_worker.refresh_hub_rule_decision_snapshot(),
                 "mixed CloudSync backlog snapshot refreshes before bounded pass");
         const auto result=current_worker.run_hub_rule_decision_once(true,now,2);
         require(result.state==gs::hub::CloudWorkerState::Ready &&
-                result.submitted==expected_count && result.completed==expected_count &&
+                result.submitted==expected_submitted && result.completed==expected_completed &&
                 result.waiting_for_source_commit==0,
                 "mixed CloudSync worker respects its two-item publication batch");
         std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
         require(current_worker.take_hub_rule_decision_receipts(receipts) &&
-                receipts.size()==expected_count,
+                receipts.size()==expected_completed,
                 "mixed worker returns exactly its authenticated COMMITTED receipts");
         for(const auto& receipt:receipts) {
             require(owner.acknowledge_hub_rule_decision(receipt),
@@ -842,12 +848,16 @@ void selected_multi_rule_alert_test() {
             current_worker.finish_hub_rule_decision_receipt(receipt,true);
         }
     };
-    publish_batch(worker,recovered,2,1001);
-    require(recovered.pending_hub_rule_decisions(32).size()==2 &&
+    transport.lose_next_reply=true;
+    publish_batch(worker,recovered,2,1,1001);
+    const auto after_lost_reply=recovered.pending_hub_rule_decisions(32);
+    require(after_lost_reply.size()==3 &&
+            after_lost_reply.front().decision_id()==selected.front().decision_id() &&
             budget.future_intent_completion_bytes &&
             *budget.future_intent_completion_bytes==exact_completion_bytes-
-                2U*gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
-            "two exact mixed completions release only their own completion escrow");
+                gs::hub::storage::RuleIntentLedger::completion_frame_bytes &&
+            transport.effects==2,
+            "lost backend response leaves one exact intent and escrow while effect remains idempotent");
 
     recovered.authorize_node("room1",42,true);
     auto later_door=event(2);
@@ -883,11 +893,11 @@ void selected_multi_rule_alert_test() {
             recovered.rule_decision_source_committed(later_door.key.str()),
             "new door source has exact selected COMMITTED before publication");
     auto expected_backlog=std::vector<gs::hub::HubRuleDecisionIntent>{
-        selected[2],selected[3],later_intent};
+        selected[0],selected[2],selected[3],later_intent};
     auto pending=recovered.pending_hub_rule_decisions(32);
     require(pending.size()==expected_backlog.size() &&
             std::equal(pending.begin(),pending.end(),expected_backlog.begin(),same_intent),
-            "live mixed-class arrival appends after the two older unresolved decisions");
+            "live mixed-class arrival appends after the older unresolved decisions");
 
     RuntimeStateStore continued_state(disk,crypto,key);
     continued_state.bind_lifecycle_capacity(budget);
@@ -901,22 +911,25 @@ void selected_multi_rule_alert_test() {
             "restart retains exact mixed FIFO payload and authority");
     gs::hub::CloudSyncWorker continued_worker(continued.journal(),continued,
         cloud_authority,transport);
-    publish_batch(continued_worker,continued,2,2001);
-    publish_batch(continued_worker,continued,1,2002);
+    publish_batch(continued_worker,continued,2,2,2001);
+    publish_batch(continued_worker,continued,2,2,2002);
     require(continued.pending_hub_rule_decisions(32).empty() &&
-            transport.order.size()==5 && transport.committed.size()==5 &&
+            transport.order.size()==6 && transport.committed.size()==5 &&
             transport.effects==5,
-            "mixed catch-up completes every exact decision once across new arrivals");
-    for(std::size_t index=0;index<selected.size();++index)
-        require(transport.order[index]==selected[index].decision_id(),
-                "mixed output catch-up preserves original stable decision order");
-    require(transport.order.back()==later_intent.decision_id(),
-            "new door decision remains behind the older mixed backlog");
+            "mixed catch-up retries lost reply and completes every decision effect once");
+    require(transport.order[0]==selected[0].decision_id() &&
+            transport.order[1]==selected[1].decision_id() &&
+            transport.order[2]==selected[0].decision_id() &&
+            transport.order[3]==selected[2].decision_id() &&
+            transport.order[4]==selected[3].decision_id() &&
+            transport.order[5]==later_intent.decision_id(),
+            "lost-reply retry preserves exact stable ID body and FIFO catch-up order");
     std::cout << "WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS "
               << "selected_bytes=" << reference->bytes
               << " index_bytes=" << selected_index_bytes
               << " future_completion_bytes=" << *budget.future_intent_completion_bytes
-              << " cloud_batches=3 max_batch=2 initial_mixed=4 live_door=1 fifo=PASS recovery=PASS\n";
+              << " cloud_batches=3 max_batch=2 initial_mixed=4 live_door=1 attempts=6 "
+              << "lost_reply=1 idempotent_retry=PASS unique_effects=5 fifo=PASS recovery=PASS\n";
 }
 
 void selected_intent_source_commit_gate_test() {

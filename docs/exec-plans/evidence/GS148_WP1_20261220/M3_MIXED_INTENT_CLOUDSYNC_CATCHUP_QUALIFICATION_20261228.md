@@ -67,3 +67,29 @@ needed for this test-only change.
 The separate M1 completion/copy boundary and M2 6,550-input temporal results
 remain as recorded in their own evidence. WP1 is incomplete; WP2 has not
 started.
+
+## Follow-up — lost backend response and idempotent retry
+
+The fixture was extended after the first delivered milestone. Its host
+transport can durably remember a decision body and its first backend effect,
+then return `TransientFailure` to model a lost response. The worker receives
+no completion receipt, so that exact intent and its 81 B completion escrow
+remain selected. After a new DoorOpen is admitted and HubRuntime/CloudSync
+restart, the same stable ID and canonical request body are retried. The host
+backend recognizes the exact duplicate, returns COMMITTED, and creates no
+second effect.
+
+Measured output:
+
+```text
+WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS selected_bytes=488 index_bytes=10240 future_completion_bytes=0 cloud_batches=3 max_batch=2 initial_mixed=4 live_door=1 attempts=6 lost_reply=1 idempotent_retry=PASS unique_effects=5 fifo=PASS recovery=PASS
+```
+
+Normal `GS148_CASE=stream` and ASan/UBSan with leak detection pass for this
+revision. Retained logs:
+
+- `M3_MIXED_INTENT_CLOUDSYNC_LOST_REPLY_NORMAL_20261228.log`
+- `M3_MIXED_INTENT_CLOUDSYNC_LOST_REPLY_ASAN_UBSAN_20261228.log`
+
+This remains an in-process idempotency fixture, not an external notification
+provider guarantee or wire-service test. No production code changed.

@@ -1647,3 +1647,31 @@ target-resource gaps. The semantic-local completion alternative remains
 unapproved; raw source COMMITTED and production v6/32 remain authoritative.
 Do not select a layout, enable extended production writes, or start WP2 from
 this host result. WP1 remains incomplete.
+
+### 2026-12-28 active continuation — lost response retry and idempotent effect
+
+The mixed intent catch-up test was extended to cover a backend that persists
+the first decision effect but returns `TransientFailure` to simulate a lost
+response. No receipt is selected, so the pending intent and its completion
+escrow remain. After accepting a new DoorOpen behind it and restarting
+HubRuntime/CloudSync, the same stable ID and canonical request body are
+retried; the deterministic host backend recognizes the duplicate and confirms
+COMMITTED without a second effect. The complete attempt order contains six
+attempts for five IDs and five first-time effects. Normal and ASan/UBSan with
+leak detection pass. Logs:
+
+- `M3_MIXED_INTENT_CLOUDSYNC_LOST_REPLY_NORMAL_20261228.log`
+- `M3_MIXED_INTENT_CLOUDSYNC_LOST_REPLY_ASAN_UBSAN_20261228.log`
+
+The fixture remains host-only and does not prove an external notification
+provider contract. No production source changed. The detailed qualification
+note is updated in `M3_MIXED_INTENT_CLOUDSYNC_CATCHUP_QUALIFICATION_20261228.md`.
+
+Next executable WP1 work: measure service cost and capacity during a
+continuing mixed-class arrival/catch-up trace with carry-in from interrupted
+publication, then verify how repeated outage/catch-up cycles affect the
+first-binding dimensions and protected reserves. Keep raw source COMMITTED,
+exact receipt, production v6/32 and accepted-obligation invariants unchanged;
+the semantic-local completion alternative and source-ordinal persistent
+format remain unapproved/unqualified. WP1 is incomplete, no layout is selected,
+and WP2 has not started.
