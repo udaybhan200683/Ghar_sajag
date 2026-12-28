@@ -51,6 +51,12 @@ the selected root before state mutation.
   `state_read` calls are not physical flash-read counts.
 - Runtime checkpoint/replay host target: PASS, including exact identity,
   duplicate ACK, recovery and existing interruption boundaries.
+- The existing `all-door` protected-capacity boundary: PASS normally and under
+  ASan/UBSan with leak detection. It intentionally refused the timer obligation
+  at input 1,534 of 6,550 requested, kept the timer unlatched and retryable,
+  and preserved the exact accepted ledger. This is a safe backpressure result,
+  not HIGH/compound capacity qualification; the fixture reported both
+  headroom targets unmet.
 - Two-source authenticated checkpoint extension: 415 bytes in the fixture,
   including both rows' variable strings and the two timer cursors. A host
   `DoorEpisode` occupies 240 bytes excluding allocations owned by its strings;

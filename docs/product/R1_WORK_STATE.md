@@ -16065,3 +16065,10 @@ Data is unchanged at 1,136,900 B, DIRAM is unchanged at 122,034 B and IRAM
 remains full at 16,384/16,384 B. Dynamic target heap and execution time remain
 unqualified. Detailed evidence is in
 `docs/exec-plans/evidence/GS148_WP1_20261220/M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.
+
+The existing all-door protected-capacity regression passed normally and under
+leak-enabled ASan/UBSan; it intentionally refused at input 1,534 of 6,550,
+kept the timer unlatched/retryable and preserved the accepted ledger. The
+fixture reports HIGH/compound headroom unmet, so this pressure check is not
+capacity qualification. Repeated-outage/carry-in and approved workload
+capacity remain next-milestone work.

@@ -1952,6 +1952,12 @@ shows +4,716 B Flash Code, unchanged 1,136,900 B Flash Data, unchanged
 `515ef3c5cf0c715624d6940e154f55a647933944c9618a6cb8e86fe6332d8d62`.
 Detailed evidence: `M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.
 
+The existing all-door protected-capacity regression also passes normally and
+under leak-enabled ASan/UBSan. It intentionally refused at input 1,534 of
+6,550, leaving the timer unlatched and retryable with the accepted ledger
+intact. This is a pressure/recovery result; the HIGH and compound headroom
+targets were unmet, so no capacity qualification is claimed.
+
 Candidate remains opt-in; production v6/32 and legacy raw source-event
 COMMITTED remain authoritative. Host and Engineering build results are not
 physical or commercial qualification. F01–F15, C3-1, CAP-1 and BE-1 remain
