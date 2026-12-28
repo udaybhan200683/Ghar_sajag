@@ -15851,3 +15851,19 @@ validation, not physical, commercial retention, six-node or connected APK
 latency qualification. GS-148/GS-178 are In Progress; WP1 remains open and
 WP2 has not started. Next: persistent proof/replay qualification and eligible
 input retirement, followed by repeated-outage capacity/resource qualification.
+
+### 2026-12-28 — GS-148/GS-178 persistent input proof foundation
+
+RuntimeStateStore now reconstructs and verifies versioned local input proof
+from the authenticated identity and selected reducer/intent checkpoint,
+including zero-output observations. This source interface is target-compatible.
+Normal and leak-enabled ASan/UBSan semantic, stream, roots, admission and
+epoch cases pass. Canonical S3 Engineering build passes with the seven-entry
+outbox partition profile, image 2,380,320 B, SHA-256
+`4b06efc821cd7fa1b7149fa95b6fe52561a534b50d82f73a1d2abf1666a69d1e`.
+Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M4_PERSISTENT_INPUT_PROOF_CHECKPOINT_20261228.md`.
+GS-181 #12800 is approved; production v6/32 remains authoritative. The
+versioned semantic selection mode, input retirement, independent concurrent
+door state and reader/rollback qualification remain open. F10/F14 retain
+scoped host evidence; other historical finding dispositions remain in force.
+WP1 remains open, GS-148/178 remain In Progress, and WP2 has not started.

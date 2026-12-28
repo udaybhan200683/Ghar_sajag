@@ -429,10 +429,11 @@ R01–R09 gates remain applicable. No learner or new APK feature is activated.
 
 The existing raw original-event vertical, source-before-decision backend
 COMMITTED, exact accepted obligations and strict connected original-to-installed
-APK delivery below 10 seconds remain binding. A proposed local semantic
-processing-completion contract requires versioned provenance, atomic selection,
-replay/retirement proof, legacy drain/migration and eligible-reader disposition
-before changing those obligations. Production v6/32 remains authoritative.
+APK delivery below 10 seconds remain binding. The owner-approved S3 semantic local
+processing architecture (GS-181 #12800) requires versioned provenance, atomic
+selection, replay/retirement proof, legacy drain/migration and eligible-reader
+qualification before replacing the current production contract. Production
+v6/32 remains authoritative.
 No final storage layout or persistent-format freeze is selected from current
 synthetic capacity results.
 

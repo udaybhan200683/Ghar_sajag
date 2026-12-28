@@ -1,0 +1,2 @@
+GS148-ARCH-012 PASS protected_selected_and_fallback=2
+PASS: GS148 bounded admission and recovery correctness

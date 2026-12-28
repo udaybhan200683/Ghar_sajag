@@ -708,6 +708,58 @@ std::optional<IntentStreamReference> RuntimeStateStore::selected_intent_referenc
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     return healthy()?selected_intent_reference_:std::nullopt;
 }
+bool RuntimeStateStore::semantic_input_proof(const std::string& event_key,
+        SemanticInputProof& proof) {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    proof = {};
+    if (!healthy() || event_key.empty() || !selected_intent_reference_) return false;
+    Bytes checkpoint;
+    std::uint64_t boundary = 0;
+    bool found = false;
+    if (!read_checkpoint_object(checkpoint, boundary, found) || !found) return false;
+    // Authenticate the entire selection, including the intent root and reducer.
+    security::Key32 checkpoint_digest{};
+    if (!crypto_.hmac_sha256(key_, checkpoint, checkpoint_digest) ||
+        !decode_checkpoint_selection(checkpoint) || !selected_intent_reference_ ||
+        !ensure_intent_stream() || !intent_stream_->scan(*selected_intent_reference_)) return false;
+    std::uint64_t ordinal = 0;
+    std::uint32_t offset = 0;
+    if (!find_identity_index(event_key, ordinal, offset, found) || !found ||
+        ordinal == 0 || ordinal > boundary) return false;
+    SemanticInputProof selected;
+    Bytes frame;
+    if (!record_at(offset, ordinal, selected.canonical_event_key, selected.local_minute,
+                   frame, &selected.payload_digest, &selected.owner, nullptr,
+                   active_identity_file_.c_str(), &selected.authority) ||
+        selected.canonical_event_key != event_key || !selected.owner.authenticated() ||
+        !selected.authority.bound()) return false;
+    selected.event_ordinal = ordinal;
+    selected.checkpoint_boundary = boundary;
+    selected.checkpoint_digest = checkpoint_digest;
+    proof = std::move(selected);
+    return true;
+}
+
+bool RuntimeStateStore::verify_semantic_input_proof(const SemanticInputProof& proof) {
+    SemanticInputProof current;
+    return proof.version == 1 && semantic_input_proof(proof.canonical_event_key, current) &&
+        current.event_ordinal == proof.event_ordinal &&
+        current.checkpoint_boundary == proof.checkpoint_boundary &&
+        current.local_minute == proof.local_minute &&
+        current.owner.enrollment_slot == proof.owner.enrollment_slot &&
+        current.owner.enrollment_generation == proof.owner.enrollment_generation &&
+        current.owner.binding_digest == proof.owner.binding_digest &&
+        current.authority.home_id == proof.authority.home_id &&
+        current.authority.hub_device_id == proof.authority.hub_device_id &&
+        current.authority.ownership_epoch == proof.authority.ownership_epoch &&
+        current.authority.decided_at_utc == proof.authority.decided_at_utc &&
+        crypto_.constant_time_equal(current.payload_digest.data(), proof.payload_digest.data(),
+                                    proof.payload_digest.size()) &&
+        crypto_.constant_time_equal(current.checkpoint_digest.data(), proof.checkpoint_digest.data(),
+                                    proof.checkpoint_digest.size());
+}
+
 #ifndef ESP_PLATFORM
 bool RuntimeStateStore::host_semantic_local_completion_proof(
         const HubRuleDecisionIntent& requested_intent,

@@ -3218,6 +3218,17 @@ void host_semantic_local_completion_proof_test() {
             "later no-output input advances selected reducer state without replacing the pending result");
     require(!state.verify_host_semantic_local_completion_proof(proof),
             "old local proof fails closed after its selected checkpoint advances");
+    auto later_event = gs::domain_event_from_node_message(later_message,1800000124);
+    later_event.key.physical_device_id = "device-room1";
+    SemanticInputProof zero_output_proof;
+    require(state.semantic_input_proof(later_event.key.str(),zero_output_proof) &&
+            state.verify_semantic_input_proof(zero_output_proof) &&
+            zero_output_proof.event_ordinal == boundary+1U,
+            "zero-output input has independent selected processing evidence");
+    auto altered_input_proof = zero_output_proof;
+    ++altered_input_proof.authority.ownership_epoch;
+    require(!state.verify_semantic_input_proof(altered_input_proof),
+            "input proof rejects substituted authority");
     const auto advanced_pending=runtime.pending_hub_rule_decisions(32);
     Bytes original_intent_bytes,advanced_intent_bytes;
     require(gs::hub::HubCheckpointCodec::encode_intent(pending.front(),original_intent_bytes) &&
@@ -3358,6 +3369,12 @@ void host_semantic_local_completion_proof_test() {
     gs::hub::HubRuntime reboot(32,reboot_backend);
     reboot.bind_runtime_state(reboot_state);
     require(reboot.restore_from_journal(),"semantic proof reducer recovers after restart");
+    SemanticInputProof recovered_input;
+    require(!reboot_state.verify_semantic_input_proof(zero_output_proof) &&
+            reboot_state.semantic_input_proof(later_event.key.str(),recovered_input) &&
+            reboot_state.verify_semantic_input_proof(recovered_input) &&
+            recovered_input.payload_digest == zero_output_proof.payload_digest,
+            "zero-output evidence refreshes after checkpoint advance and restart");
     HostSemanticLocalCompletionProof recovered_proof;
     require(reboot_state.host_semantic_local_completion_proof(pending.front(),boundary+2U,
                 recovered_proof) &&
@@ -3453,6 +3470,10 @@ void host_semantic_local_completion_proof_test() {
     auto multi_input_event=gs::domain_event_from_node_message(multi_message,1800000300);
     multi_input_event.key.physical_device_id="device-room1";
     const auto multi_input_key=multi_input_event.key.str();
+    SemanticInputProof multi_input_proof;
+    require(multi_state.semantic_input_proof(multi_input_key,multi_input_proof) &&
+            multi_state.verify_semantic_input_proof(multi_input_proof),
+            "multiple output input has one selected processing proof");
     for(const auto& intent:multi_pending) {
         HostSemanticLocalCompletionProof multi_proof;
         require(multi_state.host_semantic_local_completion_proof(intent,1,multi_proof) &&

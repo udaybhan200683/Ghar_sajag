@@ -1779,3 +1779,38 @@ retirement, then repeated-outage capacity and resource qualification in the
 GS-176 sequence. GS-148/GS-178 remain In Progress, WP1 remains open, and WP2
 has not started. GS-181 #12800 is owner-approved; earlier handoff text calling
 semantic local completion unapproved is superseded by that decision.
+
+### 2026-12-28 — validated persistent input proof foundation
+
+Added target-compatible `RuntimeStateStore::semantic_input_proof` and its
+verifier. They reconstruct evidence by exact retained identity key, including
+zero-output observations, from the authenticated checkpoint selection and
+intent root. Identity payload digest, owner, authority, ordinal, local minute
+and selected checkpoint digest are checked against current durable state.
+The new proof queries do not change the writer format. Focused semantic
+regressions now exercise zero-output proof refresh and authority substitution,
+restart and a multiple-output input. The retained normal focused semantic
+run passed (exit 0).
+
+Eligible body retirement remains unimplemented. The current body manifest
+encodes removed records under legacy completion semantics. A semantic candidate
+requires an explicit versioned selection boundary, compatible reader rejection,
+current Node retirement evidence, and preservation of outstanding and future
+source dependencies. In particular last_activity_event_id may anchor a future
+inactivity result after a motion input, and the single active door episode
+cannot represent simultaneous independent open contacts. Preserve these
+references and fix the bounded door model before format/layout freeze.
+Production v6/32 remains authoritative. WP1 remains open.
+
+Final foundation validation: normal and leak-enabled ASan/UBSan semantic,
+stream, roots, admission and epoch cases PASS. The normal semantic run from
+the interrupted session was reused. Canonical ESP-IDF 6.0.3 Engineering build
+PASS, seven-entry partition table, 2,380,320-byte image SHA-256
+`4b06efc821cd7fa1b7149fa95b6fe52561a534b50d82f73a1d2abf1666a69d1e`.
+The image size matches the prior build; this is not a runtime resource
+measurement of the currently unused proof interface. Evidence is retained
+in `M4_PERSISTENT_INPUT_PROOF_*_20261228.log`.
+
+Next: implement the versioned semantic selection and retirement candidate
+with the exact dependency and reader contract in
+`M4_PERSISTENT_INPUT_PROOF_CHECKPOINT_20261228.md`.

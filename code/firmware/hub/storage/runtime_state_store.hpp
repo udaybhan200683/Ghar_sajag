@@ -79,6 +79,19 @@ struct IdentityDecisionAuthorityContext {
                ownership_epoch == 0 && decided_at_utc == 0;
     }
 };
+// Versioned evidence reconstructed from the authenticated selected identity and
+// checkpoint. The identity digest remains available independently of the body.
+struct SemanticInputProof {
+    std::uint32_t version{1};
+    std::uint64_t event_ordinal{0};
+    std::uint64_t checkpoint_boundary{0};
+    std::string canonical_event_key;
+    IdentityOwnerEvidence owner;
+    IdentityDecisionAuthorityContext authority;
+    std::optional<std::uint16_t> local_minute;
+    security::Key32 payload_digest{};
+    security::Key32 checkpoint_digest{};
+};
 #ifndef ESP_PLATFORM
 // Host-only versioned semantic-completion evidence. It is derived only from
 // the selected authenticated identity, reducer checkpoint and intent root; it
@@ -201,6 +214,10 @@ public:
     bool compact_rule_intent_stream();
     bool pending_rule_intents(std::size_t, std::vector<HubRuleDecisionIntent>&);
     bool has_pending_rule_intent_source(const std::string&, bool& pending);
+    // Works on both target and host, including observations with no outputs.
+    bool semantic_input_proof(const std::string& event_key, SemanticInputProof&);
+    bool verify_semantic_input_proof(const SemanticInputProof&);
+
 #ifndef ESP_PLATFORM
     // Host-only diagnostic override for isolating temporal/runtime limits from
     // the production identity quota. It must be set before recovery and is

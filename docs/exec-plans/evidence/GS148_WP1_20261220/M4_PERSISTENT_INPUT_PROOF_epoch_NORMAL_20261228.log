@@ -1,0 +1,2 @@
+GS148-ARCH-016 PASS cross_epoch_higher_generation_refused
+PASS: GS148 bounded admission and recovery correctness

@@ -1,0 +1,3 @@
+GS148-ARCH-010 PASS repeated_refusals=12 reboot_count=2
+GS148 WP1 native receipt admission PASS
+PASS: GS148 bounded admission and recovery correctness
