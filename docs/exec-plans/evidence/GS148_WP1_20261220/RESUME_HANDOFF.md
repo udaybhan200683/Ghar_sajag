@@ -1706,3 +1706,29 @@ The final normal full-capacity run against this exact test source passes in
 at 4 / 5 / 7 / 7.625 MiB; and the maximum-field all-door case safely refuses
 after 1,533 inputs at 7.625 MiB. These separate host fixtures are not a full
 commercial capacity qualification or a layout selection.
+
+### 2026-12-28 active continuation — arrivals during every catch-up pass
+
+The bounded catch-up fixture now accepts eight new durable decisions before
+each of four eight-item worker passes while 32 older decisions remain. It
+restarts halfway through this steady-arrival phase, verifies the worker's
+bounded FIFO prefix and exact selected IDs/payloads for arrivals beyond the
+32-item view, then stops arrivals and drains the remaining suffix in four more
+passes. Final output is 80 unique committed effects for 80 decisions across
+ten batches; normal host 222,871 us / 358 intents/s and leak-enabled ASan/UBSan
+1,714,590 us / 46 intents/s. This is local host persistence/recovery with a
+deterministic in-process backend, not a network or ESP32-S3 service rate.
+
+The first test attempt asked the deliberately bounded pending API for 64 items
+and failed at that incorrect oracle. It is retained as
+`M5_SUSTAINED_ARRIVAL_CATCHUP_NORMAL_20261228.log`; the corrected normal and
+sanitizer runs pass in `M5_SUSTAINED_ARRIVAL_CATCHUP_FIX1_NORMAL_20261228.log`
+and `M5_SUSTAINED_ARRIVAL_CATCHUP_ASAN_UBSAN_20261228.log`. New arrivals outside
+the processing window are verified individually against the selected ledger.
+No production source changed. Full capacity case is being rerun on this exact
+test source before the milestone is committed.
+
+Final-source full `GS148_CASE=capacity` also passes in
+`M5_SUSTAINED_ARRIVAL_FULL_CAPACITY_NORMAL_20261228.log`. It retains the same
+separate fixture outcomes as the earlier final capacity run; no output is
+interpreted as a target-qualified 48-hour guarantee or partition selection.

@@ -610,12 +610,61 @@ void selected_rule_backlog_runtime_test() {
             "restart preserves exact FIFO order across the live-arrival suffix");
     worker=std::make_unique<gs::hub::CloudSyncWorker>(continued_runtime->journal(),
         *continued_runtime,cloud_authority,transport);
-    for(std::size_t batch=0;batch<4;++batch)
-        publish_batch(*worker,*continued_runtime,2000+batch);
+    std::size_t published_count=16;
+    for(std::size_t pass=0;pass<4;++pass) {
+        for(unsigned arrival=0;arrival<8;++arrival) {
+            auto intent=admit_source_intent(*continued_runtime,
+                static_cast<unsigned>(89+pass*8+arrival));
+            mark_source_committed(intent);
+            continuing_intents.push_back(std::move(intent));
+        }
+        const auto bounded_window=continued_runtime->pending_hub_rule_decisions(32);
+        const auto expected_window_size=std::min<std::size_t>(32,
+            continuing_intents.size()-published_count);
+        require(bounded_window.size()==expected_window_size &&
+                std::equal(bounded_window.begin(),bounded_window.end(),
+                    continuing_intents.begin()+static_cast<std::ptrdiff_t>(published_count),same_intent),
+                "bounded processing window keeps the oldest unresolved catch-up obligations first");
+        for(std::size_t n=continuing_intents.size()-8;n<continuing_intents.size();++n) {
+            gs::hub::HubRuleDecisionIntent selected_intent;
+            bool found=false,completed=true;
+            require(continued_state->lookup_rule_intent(continuing_intents[n].decision_id(),
+                        selected_intent,found,completed) && found && !completed &&
+                    same_intent(selected_intent,continuing_intents[n]),
+                    "each arrival beyond the bounded processing view is still durably selected exactly");
+        }
+        publish_batch(*worker,*continued_runtime,2000+pass);
+        published_count+=8;
+        if(pass==1) {
+            continued_state=std::make_unique<RuntimeStateStore>(disk,crypto,key);
+            continued_state->bind_lifecycle_capacity(budget);
+            continued_runtime=std::make_unique<gs::hub::HubRuntime>(32,backend);
+            continued_runtime->bind_runtime_state(*continued_state);
+            require(continued_runtime->restore_from_journal(),
+                    "mid-catch-up continuing-arrival restart restores selected obligations");
+            continued_runtime->authorize_node("room1",42,true);
+            const auto after_mid_drain_restart=continued_runtime->pending_hub_rule_decisions(32);
+            require(after_mid_drain_restart.size()==continuing_intents.size()-published_count &&
+                    std::equal(after_mid_drain_restart.begin(),after_mid_drain_restart.end(),
+                        continuing_intents.begin()+static_cast<std::ptrdiff_t>(published_count),same_intent),
+                    "mid-catch-up restart preserves exact FIFO payload and authority ledger");
+            worker=std::make_unique<gs::hub::CloudSyncWorker>(continued_runtime->journal(),
+                *continued_runtime,cloud_authority,transport);
+        }
+    }
+    const auto live_suffix=continued_runtime->pending_hub_rule_decisions(32);
+    require(published_count==48 && live_suffix.size()==32 &&
+            std::equal(live_suffix.begin(),live_suffix.end(),
+                continuing_intents.begin()+48,same_intent),
+            "catch-up serves older work at arrival parity and leaves only the exact live suffix");
+    for(std::size_t batch=0;batch<4;++batch) {
+        publish_batch(*worker,*continued_runtime,2100+batch);
+        published_count+=8;
+    }
     require(transport.submission_order.size()==continuing_intents.size() &&
             transport.committed.size()==continuing_intents.size() &&
             transport.effects==continuing_intents.size(),
-            "bounded worker commits every exact decision once across continuing arrivals");
+            "bounded worker drains continued arrivals once after ingress subsides");
     for(std::size_t n=0;n<continuing_intents.size();++n)
         require(transport.submission_order[n]==continuing_intents[n].decision_id(),
                 "bounded CloudSync catch-up preserves FIFO decision identity");
@@ -630,9 +679,10 @@ void selected_rule_backlog_runtime_test() {
         std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now()-catchup_cycle_started).count());
     const auto catchup_intents_per_second=catchup_cycle_us==0 ? 0ULL :
-        48000000ULL/catchup_cycle_us;
-    std::cout<<"WP1_CLOUDSYNC_INTENT_CATCHUP batches=6 max_per_pass=8 initial=40 ";
-    std::cout<<"arrivals_during_drain=8 submitted=48 committed=48 effects=48 fifo=PASS restart=PASS "
+        80000000ULL/catchup_cycle_us;
+    std::cout<<"WP1_CLOUDSYNC_INTENT_CATCHUP batches=10 max_per_pass=8 initial=40 ";
+    std::cout<<"early_arrivals=8 ongoing_arrivals_during_four_passes=32 "
+             <<"submitted=80 committed=80 effects=80 fifo=PASS restart=PASS "
              <<"cycle_elapsed_us="<<catchup_cycle_us<<' '
              <<"cycle_intents_per_second="<<catchup_intents_per_second
              <<' '<<"measurement=host_in_process_no_network\n";
@@ -646,7 +696,7 @@ void selected_rule_backlog_runtime_test() {
             "repeatedly compacted stream recovers empty before refill");
     refill_runtime.authorize_node("room1",42,true);
     std::vector<gs::hub::HubRuleDecisionIntent> refill_intents;
-    for(unsigned n=89;n<=96;++n)
+    for(unsigned n=121;n<=128;++n)
         refill_intents.push_back(admit_source_intent(refill_runtime,n));
     const auto refill_window=refill_runtime.pending_hub_rule_decisions(32);
     require(refill_window.size()==refill_intents.size() &&

@@ -556,3 +556,36 @@ delayed 6,550-input HubRuntime diagnostic reaches its requested endpoint only
 under the 64 MiB host profile with a host-only identity quota increase. These
 are distinct host fixtures; the 64 MiB diagnostic and 7.625 MiB refusal do not
 establish a supported partition or commercial 48-hour capacity.
+
+### 2026-12-28 — continuing arrivals during bounded CloudSync catch-up
+
+The catch-up case was extended beyond the earlier 48-obligation measurement.
+Starting with 40 selected obligations, it drains 16 in two batches, accepts
+eight early arrivals, restarts, then accepts eight new obligations before each
+of four successive eight-item publication passes. The exact selected arrival
+payloads beyond the 32-item processing window are checked by stable decision ID
+through the selected ledger. The oldest unresolved 32-item view remains FIFO
+through a mid-drain restart. Once arrivals stop, four additional batches drain
+the final live suffix. The test observes 80 unique committed effects for 80
+stable decisions, with no loss or duplicate effect.
+
+Normal host measured 222,871 microseconds / 358 intents per second;
+ASan/UBSan with leak detection measured 1,714,590 microseconds / 46 intents
+per second. Logs:
+`M5_SUSTAINED_ARRIVAL_CATCHUP_FIX1_NORMAL_20261228.log` and
+`M5_SUSTAINED_ARRIVAL_CATCHUP_ASAN_UBSAN_20261228.log`. These figures include
+host persistence, restart and compaction with an in-process deterministic
+backend; they do not measure WAN service, a target drain rate, or a supported
+outage guarantee.
+
+The first test attempt queried for 64 pending decisions and failed because the
+maintained API deliberately exposes at most 32 decisions to the worker. Its
+unmodified failed output is preserved in
+`M5_SUSTAINED_ARRIVAL_CATCHUP_NORMAL_20261228.log`. The corrected test checks
+the bounded 32-item prefix and independently validates each newly selected
+decision by stable ID. No production behavior changed.
+
+The full normal `GS148_CASE=capacity` run was repeated after this test change
+and passes; the final-source log is
+`M5_SUSTAINED_ARRIVAL_FULL_CAPACITY_NORMAL_20261228.log`. It reproduces the
+same ordinary, mixed-alert, delayed-runtime and all-door fixture results above.
