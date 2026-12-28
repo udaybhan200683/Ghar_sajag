@@ -253,6 +253,87 @@ source-COMMITTED rule. Do not select the layout from these host sensitivities;
 complete the product semantic-contract disposition and actual
 binding-dimension qualification first.
 
+### 2026-12-28 — source-weighted mixed-class bound correction
+
+The preceding M5 table uses the 19,688 all-DoorOpen composition. It is not
+the largest source-weighted population. A deterministic integer enumeration
+of the existing rule bound
+`2M + 3O + 3C + 2R + T + W + P`, with `M+O+C=6,550`,
+`T=3`, `W=3` and the minimum tested `P=32`, gives 19,689 obligations.
+For per-kind frame weighting, the maximum source-event output count is 19,651.
+Among equal-count class mixtures, the largest compact bytes use
+`M=1, O=3,274, C=3,275, R=1`: the close outputs have larger compact frames
+than the open/motion outputs. This maximizes the modeled weighted bytes while
+retaining the maximum event-output count. The enumeration applies the
+source-bound constraint `C <= O + 1` (one prior open may be carried into the
+outage); the bound and its event/latch derivation remain in
+`RULE_INTENT_OPTION1_BOUND.md`.
+
+The compact frame sizes below are existing measured codec maxima by kind,
+not average sizes: 227 B for the motion/open/night kinds, 382 B for
+DoorClosedAfterLongOpen, 268 B for PostDoorInactivity, and 346 B for each
+MissingMorningActivity. The additional initial timer set is weighted as
+227+227+268 B; the three local dates are 3*346 B; the 32 carry-in slots use
+382 B each as the maximum compact frame. One stable authenticated context is
+181 B. This context assumption is explicit and is not valid across unbounded
+authority churn. The body, identity, receipt and fixed-reserve inputs use the
+same modeled source-maximum terms as the preceding M1-corrected table.
+
+| Candidate sensitivity | Identity B | Selected intent B | Future intent completion B | Bodies B | Event receipt B | Live copy workspace B | Sum incl. fixed reserves B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Current identity + current compact frames | 2,647,170 | 5,116,842 | 1,594,809 | 2,634,000 | 1,323,008 | 5,136,384 | 20,274,933 |
+| Host-probed one-byte context ordinal, current identity | 2,647,170 | 4,506,483 | 1,594,809 | 2,634,000 | 1,323,008 | 4,526,080 | 19,054,270 |
+| Above plus host-probed ten-byte source ordinal | 2,647,170 | 1,947,303 | 1,594,809 | 2,634,000 | 1,323,008 | 2,719,744 | 14,688,754 |
+| Same unqualified ordinal candidates plus hypothetical local input completion and zero queued bodies | 1,547,026 | 1,947,303 | 1,594,809 | 0 | 0 | 1,966,080 | 8,877,938 |
+
+The current-format selected frames are computed as:
+
+```text
+event outputs = 2*1 + 3*3,274 + 3*3,275 + 2*1 = 19,651
+event frame bytes = (2*1 + 2*1)*227 + 3*3,274*227
+                 + 3,275*(382 + 227 + 268) = 5,102,677 B
+selected bytes = 5,102,677 + (227+227+268) + 3*346 + 32*382 + 181
+               = 5,116,842 B
+future intent completion = 19,689*81 = 1,594,809 B
+live copy = max(round4(body)+16*4096, round4(identity),
+                round4(unresolved selected intent candidate)) + 16,384
+           = 5,136,384 B
+```
+
+For the candidate rows, a one-byte context ordinal saves 31 B on each of
+19,689 frames, but only when the authenticated context table contains the
+exact selected authority. A source ordinal saves at most 130 B where the
+exact source row remains resolvable; the displayed candidate uses 19,686
+source-backed records (19,651 outputs, three initial timer liabilities and
+32 source-backed carry-in records). If any carry-in record is timer-only,
+that row's projected selected bytes increase by 130 B per such record. Neither
+ordinal is a production reader/writer or qualified persistent format. Their
+candidate savings must not be used to accept production obligations until
+selected-root and identity-generation transitions have compatible readers.
+
+The semantic-local row also assumes the proposed input-local completion
+contract, no queued raw inputs at the accounting high-water, zero future event
+receipt workspace and an unqualified compact identity candidate. It omits
+local proof/replay metadata, feature/episode state, fragmentation and dynamic
+protected reserves. Even this lower bound is 882,546 B above the theoretical
+7,995,392 B region. It does not prove that a practical layout is infeasible;
+it shows that this candidate cannot be called a fit using the present
+assumptions. The raw-reference row is a weighted conservative sensitivity,
+not a constructed mixed-class runtime trace or target allocation result.
+
+The maintained `GS148_CASE=temporal` suite now calls a regression for this
+integer population/per-kind arithmetic. It independently tracks the largest
+event count and, among those, the maximum byte-weighted composition. Normal
+and ASan/UBSan output are retained in
+`M2_SOURCE_WEIGHTED_BOUND_NORMAL_20261228.log` and
+`M2_SOURCE_WEIGHTED_BOUND_ASAN_UBSAN_20261228.log`. This test validates the
+model arithmetic only; it does not construct the mixed population through
+HubRuntime. M2 proves the all-DoorOpen three-output cadence trace. The
+joint mixed-class sequence, post-outage carry-in ceiling, source-ordinal
+generation rewrite, production timer caller, target capacity and semantic
+completion contract remain unqualified. No production writer or storage
+layout is selected; v6/32 and backend source-COMMITTED remain authoritative.
+
 ### 2026-12-28 — M1 live copy-candidate correction
 
 The copy-workspace calculations above predate the M1 refinement in

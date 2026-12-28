@@ -507,10 +507,13 @@ The source-bound analysis in `RULE_INTENT_OPTION1_BOUND.md` gives 19,689 for
 the 6,550-event mixed-class upper sensitivity (`T=3`, `W=3`, `P=32`). The
 all-door trace measured 19,682 selected obligations (19,650 source-backed
 outputs plus 32 carry-in); adding the same T/W terms gives a 19,688
-sensitivity. The extra mixed-class count is a conservative
-formula bound, not a measured mixed-class runtime trace. The earlier M5
-per-kind byte table sizes the all-door composition, so the one additional
-mixed-class record still needs a conservative per-kind cost in the next M5
-comparison. Carry-in above 32, policy/timer interaction and target scheduling
-remain unqualified. No layout or local-completion contract is selected, and
-production v6/32 plus raw source-COMMITTED remain authoritative.
+sensitivity. The extra mixed-class count is a conservative formula bound,
+not a measured mixed-class runtime trace. The M5 weighted follow-up applies
+the existing compact maximum sizes to the largest-count composition: 19,651
+event outputs, 19,689 total obligations, 5,116,842 B selected intent/context
+bytes, 1,594,809 B future completion and 5,136,384 B modeled live copy
+workspace. The capacity comparison, candidate status and limitations are
+recorded in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`. Carry-in above 32,
+policy/timer interaction and target scheduling remain unqualified. No layout
+or local-completion contract is selected, and production v6/32 plus raw
+source-COMMITTED remain authoritative.

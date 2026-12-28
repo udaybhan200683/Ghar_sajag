@@ -2562,6 +2562,73 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" recovery_exact_ledger=PASS\n";
 }
 
+void source_weighted_intent_envelope_test() {
+    constexpr std::uint64_t input_population=6550;
+    constexpr std::uint64_t carry_in=32;
+    constexpr std::uint64_t timer_carry_in=3;
+    constexpr std::uint64_t morning_windows=3;
+    constexpr std::uint64_t selected_context_frame_bytes=181;
+    constexpr std::uint64_t completion_frame_bytes=81;
+
+    std::uint64_t maximum_event_outputs=0;
+    std::uint64_t maximum_selected_event_bytes=0;
+    std::uint64_t maximum_motion=0,maximum_open=0,maximum_close=0,maximum_night_episodes=0;
+    for(std::uint64_t motion=0;motion<=input_population;++motion) {
+        const auto door_events=input_population-motion;
+        const auto night_episodes=motion==0?0U:
+            1U+std::min((motion-1U)/2U,(motion-1U+door_events)/3U);
+        // A close can resolve one preceding Open, plus one selected Open
+        // anchor already present at outage start. Doors of either class reset
+        // night latches when their trusted local minute is outside the night
+        // window. No morning/night mutual exclusion is assumed.
+        for(std::uint64_t closed=0;closed<=(door_events+1U)/2U;++closed) {
+            const auto opened=door_events-closed;
+            const auto event_outputs=2U*motion+3U*opened+3U*closed+2U*night_episodes;
+            const auto event_bytes=(2U*motion+2U*night_episodes)*227U+
+                3U*opened*227U+closed*(382U+227U+268U);
+            if(event_outputs>maximum_event_outputs ||
+               (event_outputs==maximum_event_outputs &&
+                event_bytes>maximum_selected_event_bytes)) {
+                maximum_event_outputs=event_outputs;
+                maximum_selected_event_bytes=event_bytes;
+                maximum_motion=motion;
+                maximum_open=opened;
+                maximum_close=closed;
+                maximum_night_episodes=night_episodes;
+            }
+        }
+    }
+
+    const auto total_intents=maximum_event_outputs+timer_carry_in+morning_windows+carry_in;
+    const auto selected_bytes=maximum_selected_event_bytes+
+        (227U+227U+268U)+morning_windows*346U+carry_in*382U+
+        selected_context_frame_bytes;
+    const auto completion_bytes=total_intents*completion_frame_bytes;
+    const auto round4=[](std::uint64_t value) {
+        return ((value+4095U)/4096U)*4096U;
+    };
+    const auto intent_copy_workspace=round4(selected_bytes)+16384U;
+    require(total_intents==19689U && maximum_event_outputs==19651U &&
+            maximum_selected_event_bytes==5102677U && maximum_motion==1U &&
+            maximum_open==3274U && maximum_close==3275U &&
+            maximum_night_episodes==1U && selected_bytes==5116842U &&
+            completion_bytes==1594809U && intent_copy_workspace==5136384U,
+            "source-weighted mixed rule envelope matches finite episode and per-kind upper bounds");
+    std::cout<<"WP1_SOURCE_WEIGHTED_BOUND events="<<input_population
+             <<" motion="<<maximum_motion<<" door_open="<<maximum_open
+             <<" door_close="<<maximum_close
+             <<" night_episodes_per_kind="<<maximum_night_episodes
+             <<" event_outputs="<<maximum_event_outputs
+             <<" timer_carry_in="<<timer_carry_in
+             <<" morning_windows="<<morning_windows
+             <<" pending_carry_in="<<carry_in
+             <<" total_intents="<<total_intents
+             <<" selected_compact_bytes="<<selected_bytes
+             <<" future_completion_bytes="<<completion_bytes
+             <<" intent_copy_workspace="<<intent_copy_workspace
+             <<" source_trace=MODELED_UPPER_BOUND\n";
+}
+
 void intent_completion_copy_boundary_test() {
     using gs::hub::storage::LifecycleCapacity;
     LifecycleCapacity budget;
@@ -3645,6 +3712,7 @@ int main(int argc, char** argv) {
             receipt_escrow_admission_and_recovery(escrow_crypto);
         }
         if (selected == "capacity") {
+            source_weighted_intent_envelope_test();
             intent_completion_copy_boundary_test();
             maximum_identity_context_size_test();
             rule_backlog_capacity_boundary_test();
@@ -3661,11 +3729,13 @@ int main(int argc, char** argv) {
             lifecycle_capacity_test();
         }
         if (selected == "temporal") {
+            source_weighted_intent_envelope_test();
             maximum_identity_context_size_test();
             hub_runtime_delayed_temporal_bound_test();
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true,true);
         }
+        if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();
@@ -3688,7 +3758,8 @@ int main(int argc, char** argv) {
             first_admission_recovery_gap_test(); reducer_bound_test();
         }
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
-            selected != "epoch" && selected != "temporal") throw std::runtime_error("unknown correctness case");
+            selected != "epoch" && selected != "temporal" &&
+            selected != "weighted-bound") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;
     } catch (const std::exception& e) {

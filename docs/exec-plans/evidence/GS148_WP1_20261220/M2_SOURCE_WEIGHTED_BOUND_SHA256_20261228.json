@@ -1,0 +1,69 @@
+{
+  "date_utc": "2026-12-28",
+  "base_commit": "dc852225ce19efacfc9e9efcf43335c477b76d70",
+  "scope": "M2 source-weighted rule-intent bound arithmetic and pause checkpoint",
+  "validation": [
+    {
+      "command": "make -C code -j3 hub-storage-correctness-host-test GS148_CASE=weighted-bound GS148_BINARY=build/gs148_wp1_weighted_bound_normal_20261228",
+      "result": "PASS normal focused arithmetic; retained in M2_SOURCE_WEIGHTED_BOUND_NORMAL_20261228.log"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code -j3 hub-storage-correctness-host-test GS148_CASE=weighted-bound GS148_BINARY=build/gs148_wp1_weighted_bound_sanitized_20261228 CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "result": "PASS focused arithmetic with leak-enabled ASan/UBSan; retained in M2_SOURCE_WEIGHTED_BOUND_ASAN_UBSAN_20261228.log"
+    },
+    {
+      "command": "make -C code -j3 hub-storage-correctness-host-test GS148_CASE=temporal GS148_BINARY=build/gs148_wp1_temporal_weighted_20261228",
+      "result": "PASS in this session; prior committed full M2 normal log remains authoritative, but this repeated run output was not separately retained after the path was reused for the focused case"
+    },
+    {
+      "result": "The redundant full three-profile temporal sanitizer rerun was interrupted while CPU-bound; not PASS evidence. The prior complete M2 temporal sanitizer log remains separate and valid."
+    }
+  ],
+  "files": [
+    {
+      "path": "code/tests/cpp/hub_storage_correctness_validation.cpp",
+      "sha256": "bf682c541e9edcee83a4d8fb10266a9436ceff5b5dffd58d1bb8d5c0d9662374",
+      "bytes": 228641
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_HUB_RUNTIME_TEMPORAL_CADENCE_20261228.md",
+      "sha256": "0d056e709251fbf1eda15bb882e43714540b61b57d386788efed1d782ba9cc4d",
+      "bytes": 6523
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_LOSSLESS_ENCODING_EVALUATION_20261228.md",
+      "sha256": "32df891f6dd15bc053e21aac7696417d09cf0f7262b8f616aa93d7f86ed655cf",
+      "bytes": 25137
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md",
+      "sha256": "7af2d889c92fce22017189913266caf9a1078b13fc162e5dfa581be134e75037",
+      "bytes": 35312
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_SOURCE_WEIGHTED_BOUND_NORMAL_20261228.log",
+      "sha256": "53544cab5643c7b19a134a9e2dd76ffa39723b80ddd12f440c161e256c5bcce5",
+      "bytes": 6343
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_SOURCE_WEIGHTED_BOUND_ASAN_UBSAN_20261228.log",
+      "sha256": "fb500a04bb75c5d84abc72c7c74e48b6e8129a4c663c477b537f243493373607",
+      "bytes": 6388
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_SOURCE_WEIGHTED_BOUND_TEMPORAL_SAN_INTERRUPTED_20261228.log",
+      "sha256": "5b5359ba6f21858c4ba809600832ee6143a0ce06346d45c62e9256385022d127",
+      "bytes": 5808
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md",
+      "sha256": "f8653244413a0823b04f7fe5be66c08159a562b44ed2aa6e70abc37fe7ac90d7",
+      "bytes": 97635
+    }
+  ],
+  "limitations": [
+    "Synthetic source-derived arithmetic; not a mixed-class HubRuntime witness.",
+    "No production writer, completion contract, partition, or target capacity acceptance.",
+    "Mixed owner R1_WORK_STATE.md contains unrelated changes and is intentionally omitted from this source hash manifest."
+  ]
+}

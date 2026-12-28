@@ -71,9 +71,14 @@ comes from the mixed Motion/night term. That value is a conservative
 source-derived upper sensitivity; this M2 fixture proves the 19,650 all-door
 subset is jointly reachable through HubRuntime, but does not construct the
 maximum mixed-class sequence or prove the maximum supported post-outage
-carry-in. Per-kind byte weighting, policy transitions and timer/window
-selection still have to be applied before layout qualification. No final
-layout or commercial capacity PASS follows from either number.
+carry-in. The subsequent source-weighted arithmetic regression models that
+19,651 event-output upper bound at 5,102,677 B of compact event frames and
+19,689 total obligations at 5,116,842 B selected bytes, 1,594,809 B future
+completion, and 5,136,384 B modeled copy workspace. These remain model values,
+not a mixed-class HubRuntime trace or capacity qualification. Policy
+transitions, target timers and carry-in above 32 remain unqualified. No final
+layout or commercial capacity PASS follows from either number; see
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md` for the weighted comparison.
 
 The same source-bound evidence gives 10,695 for 3,552 HIGH-base events,
 11,877 for 3,946 HIGH-headroom events, 17,355 for 5,772 compound-base events,
