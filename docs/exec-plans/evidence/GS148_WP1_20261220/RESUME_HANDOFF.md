@@ -1556,9 +1556,9 @@ direct `git ls-remote` confirmed that exact remote HEAD. The pause/work-state
 direct `git ls-remote` confirmed that exact remote HEAD. The pause/work-state
 checkpoint is delivered in `b0ba6eb3965fb2e60892aa5d3dd4faacc04cbf82`, also
 pushed and directly verified. Preserve the remaining mixed-owner work-state
-changes and all unrelated dirty paths. Then update GS-148/GS-178 and set their
-workflow to OnHold for this requested pause without changing priority. On
-resume, first verify branch/direct remote/status and read this handoff. The
+changes and all unrelated dirty paths. Jira comments #12895 (GS-148) and
+#12896 (GS-178) record this checkpoint; both issues are now OnHold / Highest.
+On resume, first verify branch/direct remote/status and read this handoff. The
 next executable WP1 task is a source-backed mixed-class HubRuntime trace and
 carry-in/catch-up bound, followed by the remaining semantic/raw capacity
 comparison. Keep production v6/32 and source-event backend COMMITTED
