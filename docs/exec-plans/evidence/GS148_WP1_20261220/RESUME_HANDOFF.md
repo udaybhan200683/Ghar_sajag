@@ -1553,7 +1553,9 @@ The base was `dc852225ce19efacfc9e9efcf43335c477b76d70`. Validated
 weighted-bound source/evidence is delivered in
 `4d8a1f7f6717654570b43721fbd70062959c682d`, pushed to the canonical branch;
 direct `git ls-remote` confirmed that exact remote HEAD. The pause/work-state
-documentation is the next narrow commit. Preserve the mixed-owner work-state
+direct `git ls-remote` confirmed that exact remote HEAD. The pause/work-state
+checkpoint is delivered in `b0ba6eb3965fb2e60892aa5d3dd4faacc04cbf82`, also
+pushed and directly verified. Preserve the remaining mixed-owner work-state
 changes and all unrelated dirty paths. Then update GS-148/GS-178 and set their
 workflow to OnHold for this requested pause without changing priority. On
 resume, first verify branch/direct remote/status and read this handoff. The
