@@ -584,6 +584,7 @@ void selected_rule_backlog_runtime_test() {
             current_worker.finish_hub_rule_decision_receipt(receipt,true);
         }
     };
+    const auto catchup_cycle_started=std::chrono::steady_clock::now();
     publish_batch(*worker,compacted_runtime,1000);
     publish_batch(*worker,compacted_runtime,1001);
     require(compacted_runtime.pending_hub_rule_decisions(32).size()==24,
@@ -625,8 +626,16 @@ void selected_rule_backlog_runtime_test() {
     require(continued_compacted && continued_compacted->bytes==0 &&
             continued_compacted->records==0 && continued_state->rule_intent_index_bytes()==0,
             "second lifecycle cycle reclaims completed stream payload and index allocation");
+    const auto catchup_cycle_us=static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-catchup_cycle_started).count());
+    const auto catchup_intents_per_second=catchup_cycle_us==0 ? 0ULL :
+        48000000ULL/catchup_cycle_us;
     std::cout<<"WP1_CLOUDSYNC_INTENT_CATCHUP batches=6 max_per_pass=8 initial=40 ";
-    std::cout<<"arrivals_during_drain=8 submitted=48 committed=48 effects=48 fifo=PASS restart=PASS\n";
+    std::cout<<"arrivals_during_drain=8 submitted=48 committed=48 effects=48 fifo=PASS restart=PASS "
+             <<"cycle_elapsed_us="<<catchup_cycle_us<<' '
+             <<"cycle_intents_per_second="<<catchup_intents_per_second
+             <<' '<<"measurement=host_in_process_no_network\n";
 
     RuntimeStateStore refill_state(disk,crypto,key);
     refill_state.bind_lifecycle_capacity(budget);

@@ -1675,3 +1675,28 @@ exact receipt, production v6/32 and accepted-obligation invariants unchanged;
 the semantic-local completion alternative and source-ordinal persistent
 format remain unapproved/unqualified. WP1 is incomplete, no layout is selected,
 and WP2 has not started.
+
+### 2026-12-28 active continuation — bounded host catch-up timing
+
+The selected backlog lifecycle now records one end-to-end host-fixture timing
+for 48 exact intent obligations, with eight live arrivals, a restart between
+drain phases, exact receipt selection and compaction. Normal host measured
+76,871 microseconds (624 intents/second); ASan/UBSan measured 746,908
+microseconds (64 intents/second). The timing is in-process and includes local
+recovery/persistence work; it is not a network throughput or S3 target result.
+The output label was corrected and both final stream runs pass. Logs:
+`M5_HOST_CATCHUP_METRIC_DELIMITER_NORMAL_20261228.log` and
+`M5_HOST_CATCHUP_METRIC_DELIMITER_ASAN_UBSAN_20261228.log`.
+
+Capacity-count provenance is explicit: the older 5 MiB ordinary fixture's
+4,708 admissions used an earlier 128-byte lifecycle-accounting revision;
+later full-accounting runs report 5,036 (refusal at 5,037) with the expanded
+168-byte manager. Treat these as distinct host accounting revisions, not a
+like-for-like improvement or complete alert-capacity result. The 5,036 ordinary
+fixture is not the mixed-alert 48-hour envelope.
+
+No production source or firmware image changed in this timing-only update.
+WP1 remains incomplete; no final layout is selected, production v6/32 remains
+authoritative, and WP2 has not started. The next executable WP1 work remains
+carry-in and repeated-outage qualification under continuing mixed-class
+arrivals, with exact selected-obligation ledgers and protected-reserve checks.

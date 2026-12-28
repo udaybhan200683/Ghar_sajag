@@ -514,3 +514,34 @@ discarded, and no partition is selected. The product contract must still
 dispose the semantic-local completion candidate, exact proof/replay lifetime,
 legacy accepted-event drain, and compatible reader/rollback behavior before
 any affected persistent writer can be enabled.
+
+### 2026-12-28 — bounded CloudSync catch-up host timing and fixture provenance
+
+The maintained `selected_rule_backlog_runtime_test()` now times one complete
+in-process catch-up cycle: two bounded passes over an existing 40-intent
+backlog, eight arrivals during drain, HubRuntime restart, four bounded passes
+over the remaining 32 obligations, exact receipt selection, and stream
+compaction. The normal host run measured 76,871 microseconds for 48 obligations
+(624 intents/second); the ASan/UBSan run measured 746,908 microseconds
+(64 intents/second). Logs are
+`M5_HOST_CATCHUP_METRIC_DELIMITER_NORMAL_20261228.log` and
+`M5_HOST_CATCHUP_METRIC_DELIMITER_ASAN_UBSAN_20261228.log`. These are single
+host-fixture measurements including local persistence, restart, and compaction;
+the deterministic backend is in-process and has no network. They do not measure
+ESP32-S3 service rate, backend/provider latency, or a stable arrival/drain rate.
+
+The ordinary 5 MiB count in the earlier `rule_capacity_isolated_final.log` is
+4,708 with a 128-byte lifecycle manager. Later full-accounting runs, including
+`M3_MIXED_INTENT_CAPACITY_REGRESSION_NORMAL_20261228.log`, report 5,036 and
+1,011,588 identity bytes with a 168-byte manager. These are results from
+different accounting revisions, not a like-for-like performance delta; both
+fixtures are ordinary-event host capacity checks and neither includes the
+source-weighted durable-intent envelope. The current 5 MiB test refuses the
+next ordinary event at ordinal 5,037, while still accepting the synthetic
+important-event follow-up. This result does not qualify the 48-hour mixed-alert
+workload or select a partition.
+
+Only the test's metric output changed in this continuation. The corrected
+normal stream regression and leak-enabled ASan/UBSan stream regression pass.
+No production firmware source changed, so no Engineering image was rebuilt for
+this test-only measurement.
