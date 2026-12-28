@@ -1507,3 +1507,65 @@ recompute admission/capacity using that source-attainable population. No
 semantic local completion contract or layout is selected. Production v6/32
 and source COMMITTED remain authoritative; WP1 is incomplete and WP2 has not
 started.
+
+### 2026-12-28 — M2 weighted rule-output sensitivity checkpoint
+
+Validated source/test milestone: the existing delayed HubRuntime cadence
+fixture remains the all-DoorOpen runtime witness. Normal `GS148_CASE=temporal`
+passes with 1,320 inputs before protected-intent refusal at synthetic 7.625
+MiB; 5,486 inputs before the 1.5 MiB identity boundary at the 64 MiB host
+profile; and all 6,550 inputs only with the host-only identity quota raised to
+2 MiB. The last profile selected 19,650 source-backed outputs plus 32
+carry-in, recovered the exact ledger, and kept the processing window at 32.
+This is synthetic host evidence, not target timer, LittleFS or commercial
+capacity PASS.
+
+Added `source_weighted_intent_envelope_test()` to the maintained storage
+correctness test. Under `2M+3O+3C+2R+T+W+P`, `C<=O+1`, N=6,550, T=3, W=3
+and P=32, maximum event output count is 19,651 and total modeled obligations
+are 19,689. The maximum-byte mixture among maximum-count cases is M=1,
+O=3,274, C=3,275, R=1. Existing compact maximum frames produce 5,102,677 B
+of source-event frame bytes, 5,116,842 B selected bytes including three timer
+liabilities, three morning windows, 32 maximum-frame carry-in intents and one
+181 B context; completion escrow is 1,594,809 B and live COW copy is modeled
+at 5,136,384 B. Normal and focused leak-enabled ASan/UBSan `weighted-bound`
+tests pass. The arithmetic test does not construct this mixed event sequence
+through HubRuntime.
+
+The source-weighted M5 table now gives 20,274,933 B for the current raw
+reference with fixed reserves. Host-probed context/source ordinal candidates
+remain unqualified; even the best raw-reference candidate sensitivity is
+14,688,754 B. A hypothetical semantic-local completion plus zero queued input
+bodies is 8,877,938 B, 882,546 B above the theoretical 7.625 MiB region
+before omitted proof/replay metadata, feature state, fragmentation and dynamic
+reserve. No product completion contract, persistent ordinal format or layout
+is selected. M5 details are in
+`M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`; the cadence and semantic
+comparison documents cross-reference the weighted result.
+
+A redundant full three-profile ASan rerun was stopped while CPU-bound; it is
+retained as `M2_SOURCE_WEIGHTED_BOUND_TEMPORAL_SAN_INTERRUPTED_20261228.log`.
+It is not PASS evidence. The earlier complete M2 temporal ASan/UBSan log
+remains valid, and the new arithmetic path passed its focused sanitizer case.
+No production firmware changed, so no Engineering build was repeated.
+
+The base was `dc852225ce19efacfc9e9efcf43335c477b76d70`. Validated
+weighted-bound source/evidence is delivered in
+`4d8a1f7f6717654570b43721fbd70062959c682d`, pushed to the canonical branch;
+direct `git ls-remote` confirmed that exact remote HEAD. The pause/work-state
+documentation is the next narrow commit. Preserve the mixed-owner work-state
+changes and all unrelated dirty paths. Then update GS-148/GS-178 and set their
+workflow to OnHold for this requested pause without changing priority. On
+resume, first verify branch/direct remote/status and read this handoff. The
+next executable WP1 task is a source-backed mixed-class HubRuntime trace and
+carry-in/catch-up bound, followed by the remaining semantic/raw capacity
+comparison. Keep production v6/32 and source-event backend COMMITTED
+authoritative; do not start WP2 or enable extended writes.
+
+WP1 remains incomplete. Outstanding items include a jointly attainable mixed
+class runtime witness, maximum carry-in after repeated outages, publication
+service rate under continued arrivals, production timer/configuration
+integration, integrated persistent ordinal reader and generation/rollback
+qualification, eligible old-reader rollback, actual target allocator/PSRAM/
+stack/timing, full 48-hour commercial capacity, and the product disposition
+for local semantic input completion. No physical operation occurred.

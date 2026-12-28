@@ -15808,3 +15808,17 @@ capacity or a changed completion contract. Evidence is in
 `M5_CLOUDSYNC_CATCHUP_*_20261228.log`; source and arithmetic remain documented
 in the WP1 M5 evaluation and handoff. Production v6/32 and source COMMITTED
 remain authoritative; WP1 is incomplete and WP2 has not started.
+
+### 2026-12-28 — GS-148/GS-178 M2 weighted rule-output checkpoint
+
+The M2 delayed HubRuntime cadence host case passes normally across its 7.625 MiB, 64 MiB default-identity and 64 MiB host-only enlarged-identity profiles. Results were 1,320 inputs before protected-intent refusal; 5,486 before the 1.5 MiB identity boundary; and 6,550 with the host-only quota raised to 2 MiB. The full diagnostic selected 19,650 source-backed outputs plus 32 carry-in, recovered the exact ledger and kept the worker view at 32. This is synthetic host behavior only; the target timer caller remains TEST_ONLY.
+
+A focused source-weighted arithmetic regression now evaluates the existing `2M+3O+3C+2R+T+W+P` bound (`C<=O+1`, N=6,550, T=3, W=3, P=32). It yields 19,651 maximum source-event outputs and 19,689 total obligations. The maximum compact-byte composition among maximum-count cases is M=1/O=3,274/C=3,275/R=1: 5,102,677 B event frames, 5,116,842 B selected bytes including timer/window/carry-in/context, 1,594,809 B future completion, 5,136,384 B modeled live copy. Normal and focused leak-enabled ASan/UBSan pass. This is arithmetic over source bounds, not a mixed-class HubRuntime witness.
+
+The M5 weighted raw-reference sensitivity is 20,274,933 B including current fixed reserves. Unqualified context/source ordinal candidates remain 14,688,754 B. A hypothetical semantic-local zero-input-body lower-bound sensitivity is 8,877,938 B, still 882,546 B over the theoretical 7.625 MiB region before proof/replay, feature state, fragmentation and dynamic reserve. No layout or local input-completion contract is selected. Production v6/32 and raw source-event backend COMMITTED remain authoritative.
+
+The redundant three-profile temporal sanitizer rerun was stopped while CPU-bound and retained with an INTERRUPTED filename; it is not PASS evidence. The previous full M2 temporal ASan/UBSan record remains valid; this turn's new weighted arithmetic case passed its focused sanitizer run. No production source changed and no Engineering rebuild was required. Evidence: `M2_SOURCE_WEIGHTED_BOUND_*_20261228.log`, `M2_HUB_RUNTIME_TEMPORAL_CADENCE_20261228.md`, and `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`.
+
+GS-148/GS-178 remain highest-priority but are paused at owner request after this validated host milestone; WP1 is incomplete and WP2 has not started. Next executable work is a source-backed mixed-class HubRuntime chronology/carry-in/catch-up test, then re-evaluate complete raw-reference versus semantic candidate liabilities. Remaining gaps include post-outage carry-in maximum, target timer/configuration integration, integrated ordinal reader/generation and eligible rollback, target allocator/PSRAM/stack/timing, full 48-hour capacity, and contract disposition for local semantic completion.
+
+Validated source/test/evidence commit `4d8a1f7f6717654570b43721fbd70062959c682d` was pushed and direct remote HEAD matched. The handoff/work-state checkpoint is being delivered separately so owner edits in this mixed file remain unstaged.
