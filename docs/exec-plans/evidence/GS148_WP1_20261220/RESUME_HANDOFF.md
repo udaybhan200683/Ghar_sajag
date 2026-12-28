@@ -1830,3 +1830,22 @@ Next: bounded per-source door state, durable future provenance and versioned
 semantic retirement manifest/copy/verify/recover. Production v6/32 remains
 authoritative. F10/F14 gain scoped host evidence and remain open; F01/F09
 and other historical dispositions remain binding. WP1 open, WP2 not started.
+
+### 2026-12-28 — GS-148/GS-178 independent door dependency checkpoint
+
+Fresh GSI11 candidates now select a bounded ten-source door reducer and
+versioned checkpoint extension with independent opening/closing EventKeys,
+chronology, timer latches and indoor motion evidence. Repeated opens preserve
+the first anchor; closing one source leaves the other open. Timer publication
+verifies original source authority through retained semantic input proof;
+identity compaction protects future timer and pending result dependencies.
+Two-source fixture: six exact obligations, 167 B computed checkpoint extension,
+120 B host row excluding dynamic strings. Normal and leak-enabled ASan/UBSan
+semantic, door, all-storage and stream cases PASS; shared C++ 1,578 checks
+each. Engineering build PASS, image 2,385,440 B, SHA-256
+`05a6d2a502cba8f5d673c5091308946b85d6675bbdae1ad9e6c0c3fa48a60dfb`.
+Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M4_INDEPENDENT_DOOR_DEPENDENCIES_20261228.md`.
+Production v6/32 remains authoritative. Next: semantic retirement manifest
+and copy/verify/publish/recover, historical reader compatibility, source slot
+reuse and target resource qualification. F10/F14 remain open with scope-limited
+host evidence; other historical dispositions binding. WP1 open, WP2 not started.

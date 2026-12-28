@@ -28,6 +28,17 @@ enum class RuleSignalKind {
 
 enum class RuleTone { Expected, Concern };
 
+struct DoorEpisode {
+    std::string source_id;
+    std::string physical_device_id;
+    std::string anchor_event_id;
+    EpochSeconds anchor_at{0};
+    EpochSeconds observed_at{0};
+    bool open{false};
+    bool alerted{false};
+    bool activity_seen{false};
+};
+
 struct ActivityRuleState {
     // Anchor used when the monitoring period begins before any activity has been observed. This lets
     // the inactivity rule detect "no activity at all for X hours" without depending on a GPIO event.
@@ -64,6 +75,12 @@ struct ActivityRuleState {
     std::optional<EpochSeconds> door_closed_at;
     bool post_door_activity_seen{false};
     bool post_door_inactivity_alerted{false};
+
+    // Selected only by the semantic candidate checkpoint.
+    bool independent_doors{false};
+    static constexpr std::size_t maximum_door_sources = 10;
+    std::vector<DoorEpisode> door_episodes;
+    std::optional<EpochSeconds> last_indoor_motion_at;
 };
 
 struct RuleEvaluationContext {
@@ -88,6 +105,7 @@ public:
     // night threshold decisions. A timer pass can emit three independently
     // anchored decisions. Runtime admission relies on this bounded batch.
     static constexpr std::size_t maximum_decisions_per_call = 3;
+    static bool activity_admission_ready(const ActivityRuleState&, const DomainEvent&);
 
     static bool event_overlaps_window(const DomainEvent& event, const RoutineConfig& config);
     static void apply_event(RoutineState& state, const RoutineConfig& config, const DomainEvent& event);

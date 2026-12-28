@@ -585,6 +585,12 @@ IdentityRetirementEligibility HubRuntime::identity_retirement_eligibility(
 
 IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility(
         const storage::IdentityCompactionRecord& record) {
+    if (activity_state_.independent_doors &&
+        (record.event_key == activity_state_.last_activity_event_id ||
+         std::any_of(activity_state_.door_episodes.begin(),activity_state_.door_episodes.end(),
+             [&](const DoorEpisode& door) { return door.anchor_event_id==record.event_key; }) ||
+         has_pending_hub_rule_decision_for_source(record.event_key)))
+        return IdentityRetirementEligibility::NotEligible;
     EventKey key;
     if (!durable_admission_open() || !replay_fence_ready_ || runtime_state_ == nullptr ||
         record.original_ordinal == 0 || record.original_ordinal > applied_boundary_ ||
@@ -1023,7 +1029,8 @@ bool HubRuntime::restore_from_journal() {
         // A checkpoint permits absence only through its own boundary. Any gap
         // after that boundary leaves an uncheckpointed reducer transition
         // unprovable, so recovery must fail closed rather than skip it.
-        if (ordinal != runtime.applied_boundary_ + 1U) return false;
+        if (ordinal != runtime.applied_boundary_ + 1U ||
+            !RulesCore::activity_admission_ready(runtime.activity_state_,event)) return false;
         auto signals = runtime.apply_committed_event(event,minute);
         CloudAuthorityBinding recovered_binding;
         const CloudAuthorityBinding* binding = nullptr;
@@ -1415,8 +1422,11 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config, HomeM
         !(*activity_authority_binding_ == authority);
     if (!authority_changed && activity_rules_configured_ &&
         !same_activity_config(activity_config_, config)) return false;
-    if (authority_changed)
+    if (authority_changed) {
+        const bool independent=activity_state_.independent_doors;
         activity_state_ = ActivityRuleState{};
+        activity_state_.independent_doors=independent;
+    }
     else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
         reset_morning_progress(activity_state_);
     activity_authority_binding_ = authority;
@@ -1441,7 +1451,11 @@ bool HubRuntime::configure_home_activity(const ActivityRuleConfig& config,
         !(*activity_authority_binding_ == authority);
     if (!authority_changed && activity_rules_configured_ &&
         !same_activity_config(activity_config_, config)) return false;
-    if (authority_changed) activity_state_ = ActivityRuleState{};
+    if (authority_changed) {
+        const bool independent=activity_state_.independent_doors;
+        activity_state_ = ActivityRuleState{};
+        activity_state_.independent_doors=independent;
+    }
     else if (activity_rules_configured_ && !same_morning_policy(activity_config_, config))
         reset_morning_progress(activity_state_);
     activity_authority_binding_ = authority;
@@ -1580,7 +1594,7 @@ void HubRuntime::start_activity_monitor(EpochSeconds at) {
 std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
         std::uint16_t local_minute, bool clock_trusted,
         const CloudAuthorityBinding* decision_authority) {
-    if(checkpoint_fault_) return {};
+    if(checkpoint_fault_ || (activity_state_.independent_doors && !decision_authority)) return {};
     if (activity_authority_binding_ &&
         (decision_authority == nullptr ||
          !(*decision_authority == *activity_authority_binding_))) return {};
@@ -1653,6 +1667,11 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
                 if (anchor.compare(0, sizeof(monitor_prefix) - 1, monitor_prefix) != 0)
                     intent.source_event_key = anchor;
             }
+        } else if (source_event_key.empty() && decision.kind == RuleSignalKind::PostDoorInactivity &&
+                   activity_state_.independent_doors) {
+            constexpr char prefix[] = "post-door-inactivity:";
+            if (decision.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
+                intent.source_event_key=decision.stable_key.substr(sizeof(prefix)-1);
         } else if (source_event_key.empty() &&
                    decision.kind == RuleSignalKind::PostDoorInactivity &&
                    !activity_state_.last_activity_event_id.empty()) {
@@ -1660,6 +1679,16 @@ bool HubRuntime::append_rule_decisions(const std::vector<RuleSignalDecision>& si
             // activity event. When a door-close timer fires, it is therefore
             // the exact close EventKey; monitor-only timers remain unbound.
             intent.source_event_key = activity_state_.last_activity_event_id;
+        }
+        // Timer anchors keep their original authenticated Home/epoch even
+        // when the source body will eventually be eligible for retirement.
+        if (activity_state_.independent_doors && source_event_key.empty() &&
+            !intent.source_event_key.empty()) {
+            storage::SemanticInputProof source;
+            if (!runtime_state_ || !runtime_state_->semantic_input_proof(intent.source_event_key,source) ||
+                source.authority.home_id!=authority->home_id ||
+                source.authority.hub_device_id!=authority->hub_device_id ||
+                source.authority.ownership_epoch!=authority->ownership_epoch) return false;
         }
         intent.origin_home_id = authority->home_id;
         intent.origin_hub_device_id = authority->hub_device_id;
@@ -1806,10 +1835,14 @@ bool HubRuntime::enable_rule_intent_stream(storage::IntentStreamLimits limits, b
     security::Bytes bytes;
     auto pending=std::move(pending_rule_decisions_);
     pending_rule_decisions_.clear();
+    activity_state_.independent_doors=semantic_candidate;
     const bool encoded=HubCheckpointCodec::encode(*this,bytes);
     pending_rule_decisions_=std::move(pending);
     if (!encoded || !runtime_state_->enable_rule_intent_stream(bytes,applied_boundary_,
-            pending_rule_decisions_,limits,semantic_candidate)) return false;
+            pending_rule_decisions_,limits,semantic_candidate)) {
+        activity_state_.independent_doors=false;
+        return false;
+    }
     pending_rule_decisions_.clear();
     return true;
 }

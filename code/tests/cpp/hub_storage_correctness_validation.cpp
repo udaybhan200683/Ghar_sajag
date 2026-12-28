@@ -3614,6 +3614,95 @@ void door_episode_intent_correlation_test() {
              <<"same_episode_obligations=3 independent_source_total=4 restart=EXACT\n";
 }
 
+void independent_door_candidate_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    auto key=storage_key();
+    MemorySegments segments(4U*1024U*1024U);
+    StateFiles files;
+    OutboxLimits limits; limits.completion_escrow_enabled=true;
+    DurableEventOutbox outbox(segments,crypto,key,limits);
+    LifecycleCapacity budget;
+    RuntimeStateStore state(files,crypto,key,true);
+    outbox.bind_lifecycle_capacity(budget); state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty && state.recover(0),"candidate empty recovery");
+    OutboxJournalBackend backend(outbox);
+    const gs::hub::CloudAuthorityBinding authority{"Home-Door","Hub-Door",3};
+    std::array<std::uint8_t,32> owner{}; owner.fill(0x39);
+    gs::ActivityRuleConfig rules;
+    rules.quiet_start_minute=0; rules.quiet_end_minute=0;
+    rules.door_open_timeout_seconds=30;
+    rules.daytime_inactivity_enabled=false; rules.morning_sequence_enabled=false;
+    rules.night_activity_enabled=false; rules.post_door_inactivity_enabled=true;
+    rules.post_door_inactivity_seconds=20;
+    auto admit=[&](gs::hub::HubRuntime& runtime,const std::string& source,unsigned seq,
+                   gs::EventKind kind,gs::EpochSeconds at) {
+        auto message=make_message(seq); message.node_id=source;
+        message.event_type=kind; message.sensor_type=gs::SensorType::Reed; message.location="entry";
+        message.occurred_at=at;
+        runtime.authorize_node(source,42,false);
+        auto source_owner=owner;
+        const std::uint8_t slot=source=="room1" ? 0 : 1;
+        source_owner[0]=static_cast<std::uint8_t>(0x39+slot);
+        require(runtime.authenticated_radio_message_callback(message,source,"device-"+source,
+            42,at,seq*1000,slot,9,source_owner),"candidate door authenticated admission");
+        auto processed=runtime.run_state_once(120,&authority);
+        require(processed && processed->ack==gs::AckClass::Durable,"candidate door durable ACK");
+        return processed->rule_signals;
+    };
+    std::string first,second,close_key;
+    {
+        gs::hub::HubRuntime runtime(32,backend); runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(),"candidate restores"); runtime.configure_activity_rules(rules);
+        require(runtime.enable_rule_intent_stream({64U*1024U,16U*1024U},true),"candidate mode selects");
+        require(admit(runtime,"room1",1,gs::EventKind::DoorOpen,1800001000).size()==1,"first door");
+        require(admit(runtime,"room2",2,gs::EventKind::DoorOpen,1800001010).size()==1,"second door");
+        require(admit(runtime,"room1",3,gs::EventKind::DoorOpen,1800001020).empty(),"repeat suppressed");
+        const auto& doors=runtime.activity_state().door_episodes;
+        require(doors.size()==2 && doors[0].anchor_at==1800001000 && doors[1].anchor_at==1800001010,
+                "independent opening anchors retained"); first=doors[0].anchor_event_id; second=doors[1].anchor_event_id;
+        require(admit(runtime,"room1",4,gs::EventKind::DoorClosed,1800001015).empty(),"stale close ignored");
+    }
+    {
+        gs::hub::HubRuntime runtime(32,backend); runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(),"concurrent door checkpoint restores");
+        runtime.configure_activity_rules(rules);
+        runtime.authorize_node("room1",42,false); runtime.authorize_node("room2",42,false);
+        auto due=runtime.activity_timers(1800001040,120,true,&authority);
+        require(due.size()==1 && due[0].stable_key=="door-left-open:"+first,"first timer exact anchor");
+        auto resolved=admit(runtime,"room1",5,gs::EventKind::DoorClosed,1800001041);
+        require(resolved.size()==1 && resolved[0].resolves_prior && resolved[0].stable_key=="door-left-open:"+first,
+                "closing first leaves second independent");
+        close_key=runtime.activity_state().door_episodes[0].anchor_event_id;
+        due=runtime.activity_timers(1800001061,120,true,&authority);
+        std::set<std::string> due_keys;
+        for(const auto& signal:due) due_keys.insert(signal.stable_key);
+        require(due.size()==2 && due_keys==std::set<std::string>{"door-left-open:"+second,
+                "post-door-inactivity:"+close_key},"bounded independent timer and exact close anchor");
+        const auto pending=runtime.pending_hub_rule_decisions(32);
+        require(pending.size()==6 && pending[4].decision.stable_key==due[0].stable_key &&
+                pending[5].decision.stable_key==due[1].stable_key &&
+                std::set<std::string>{pending[4].source_event_key,pending[5].source_event_key}==
+                    std::set<std::string>{second,close_key},
+                "both future timer obligations bind exact selected source identities in selected order");
+        std::size_t extension_bytes=13;
+        for(const auto& row:runtime.activity_state().door_episodes)
+            extension_bytes+=31+row.source_id.size()+row.physical_device_id.size()+row.anchor_event_id.size();
+        std::cout<<"WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes="<<extension_bytes<<"\n";
+    }
+    gs::ActivityRuleState bounded; bounded.independent_doors=true;
+    for (unsigned n=0;n<gs::ActivityRuleState::maximum_door_sources;++n) {
+        auto e=event(n+1); e.kind=gs::EventKind::DoorOpen; e.key.source_id="door"+std::to_string(n);
+        require(gs::RulesCore::activity_admission_ready(bounded,e),"bounded door slot available");
+        gs::RulesCore::apply_activity_event(bounded,rules,e,120);
+    }
+    auto overflow=event(99); overflow.kind=gs::EventKind::DoorOpen; overflow.key.source_id="overflow";
+    require(!gs::RulesCore::activity_admission_ready(bounded,overflow) &&
+            bounded.door_episodes.size()==gs::ActivityRuleState::maximum_door_sources,"no overwrite at door capacity");
+    std::cout<<"WP1_INDEPENDENT_DOORS sources=2 obligations=6 maximum_sources="
+             <<gs::ActivityRuleState::maximum_door_sources<<" row_bytes="<<sizeof(gs::DoorEpisode)<<"\n";
+}
+
 void lifecycle_capacity_test() {
     using gs::hub::storage::LifecycleCapacity;
     using gs::hub::storage::OutboxAdmission;
@@ -4340,7 +4429,7 @@ int main(int argc, char** argv) {
         }
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
-        if (selected == "door-episode") door_episode_intent_correlation_test();
+        if (selected == "door-episode") { door_episode_intent_correlation_test(); independent_door_candidate_test(); }
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();
             all_door_source_output_bound_test();

@@ -172,6 +172,16 @@ void RulesCore::start_activity_monitor(ActivityRuleState& state, EpochSeconds at
     state.inactivity_alerted = false;
 }
 
+bool RulesCore::activity_admission_ready(const ActivityRuleState& state, const DomainEvent& event) {
+    if (!state.independent_doors || event.is_test ||
+        (event.kind != EventKind::DoorOpen && event.kind != EventKind::DoorClosed)) return true;
+    return state.door_episodes.size() < ActivityRuleState::maximum_door_sources ||
+        std::any_of(state.door_episodes.begin(),state.door_episodes.end(),[&](const DoorEpisode& door) {
+            return door.source_id == event.key.source_id &&
+                door.physical_device_id == event.key.physical_device_id;
+        });
+}
+
 std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     ActivityRuleState& state,
     const ActivityRuleConfig& config,
@@ -181,7 +191,49 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     GS_TRACE(gs::log::Category::Rules, "S00", "apply_activity_event.enter", "-");
     std::vector<RuleSignalDecision> result;
     result.reserve(maximum_decisions_per_call);
-    if (event.is_test || event.kind == EventKind::MotionSummary) return result;
+    if (event.is_test || event.kind == EventKind::MotionSummary ||
+        !activity_admission_ready(state,event)) return result;
+    if (state.independent_doors && event.kind == EventKind::Motion) {
+        if (!state.last_indoor_motion_at || event.occurred_at > *state.last_indoor_motion_at)
+            state.last_indoor_motion_at = event.occurred_at;
+        for (auto& door:state.door_episodes)
+            if (!door.open && event.occurred_at >= door.anchor_at) door.activity_seen = true;
+    }
+    const bool independent_door = state.independent_doors &&
+        (event.kind == EventKind::DoorOpen || event.kind == EventKind::DoorClosed);
+    if (independent_door) {
+        auto door = std::find_if(state.door_episodes.begin(),state.door_episodes.end(),[&](const DoorEpisode& row) {
+            return row.source_id == event.key.source_id && row.physical_device_id == event.key.physical_device_id;
+        });
+        if (door != state.door_episodes.end() && event.occurred_at < door->observed_at) return result;
+        if (door == state.door_episodes.end()) {
+            state.door_episodes.push_back({event.key.source_id,event.key.physical_device_id,
+                event.key.str(),event.occurred_at,event.occurred_at,false,false,true});
+            door = std::prev(state.door_episodes.end());
+        }
+        door->observed_at = event.occurred_at;
+        if (event.kind == EventKind::DoorOpen && !door->open) {
+            door->open = true;
+            door->anchor_at = event.occurred_at;
+            door->anchor_event_id = event.key.str();
+            door->alerted = false;
+            door->activity_seen = false;
+            if (context.mode == HomeMode::Home && context.clock_trusted && config.quiet_hours_enabled &&
+                minute_in_window(local_minute,config.quiet_start_minute,config.quiet_end_minute))
+                result.push_back({RuleSignalKind::UnexpectedDoorOpen,RuleTone::Concern,
+                    "unexpected-door:"+event.key.str(),"quiet_hours",0,true,false});
+        } else if (event.kind == EventKind::DoorClosed && door->open) {
+            const auto duration = std::max<EpochSeconds>(0,event.occurred_at-door->anchor_at);
+            if (door->alerted || duration >= config.door_open_timeout_seconds)
+                result.push_back({RuleSignalKind::DoorClosedAfterLongOpen,RuleTone::Expected,
+                    "door-left-open:"+door->anchor_event_id,"door_closed",duration,true,true});
+            door->open = false;
+            door->anchor_at = event.occurred_at;
+            door->anchor_event_id = event.key.str();
+            door->alerted = false;
+            door->activity_seen = state.last_indoor_motion_at && *state.last_indoor_motion_at >= event.occurred_at;
+        }
+    }
     // Backlog remains chronological evidence in the journal/cloud, but must
     // not move live activity, morning or night state backwards.
     if (is_activity(event.kind) && state.last_activity_at &&
@@ -214,6 +266,7 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         state.inactivity_alerted = false;
         if (is_motion && state.door_closed_at.has_value()) state.post_door_activity_seen = true;
     }
+    if (independent_door) return result;
 
     if (is_motion && in_morning) {
         if (config.morning_steps.empty() && !config.morning_sequence_strict_order) {
@@ -432,7 +485,28 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
     const bool rules_eligible = context.mode == HomeMode::Home &&
         context.coverage == CoverageState::Covered && context.clock_trusted;
 
-    if (rules_eligible && state.door_opened_at.has_value() && !state.door_left_open_alerted) {
+    // At most one open and one post-close timer per pass, preserving the
+    // existing three-decision bound and leaving other due episodes selected.
+    if (rules_eligible && state.independent_doors) {
+        bool open_emitted=false, close_emitted=false;
+        for (auto& door:state.door_episodes) {
+            const auto duration=std::max<EpochSeconds>(0,now-door.anchor_at);
+            if (door.alerted) continue;
+            if (door.open && !open_emitted && duration>=config.door_open_timeout_seconds) {
+                door.alerted=true; open_emitted=true;
+                result.push_back({RuleSignalKind::DoorLeftOpen,RuleTone::Concern,
+                    "door-left-open:"+door.anchor_event_id,"door_open_timeout",duration,true,false});
+            } else if (!door.open && !close_emitted && !door.activity_seen &&
+                config.post_door_inactivity_enabled && duration>=config.post_door_inactivity_seconds) {
+                door.alerted=true; close_emitted=true;
+                result.push_back({RuleSignalKind::PostDoorInactivity,RuleTone::Concern,
+                    "post-door-inactivity:"+door.anchor_event_id,
+                    "no_indoor_activity_after_door_close",duration,true,false});
+            }
+        }
+    }
+
+    if (!state.independent_doors && rules_eligible && state.door_opened_at.has_value() && !state.door_left_open_alerted) {
         const auto duration = std::max<EpochSeconds>(0, now - *state.door_opened_at);
         if (duration >= config.door_open_timeout_seconds) {
             state.door_left_open_alerted = true;
@@ -460,7 +534,7 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
         }
     }
 
-    if (rules_eligible && config.post_door_inactivity_enabled && state.door_closed_at.has_value() &&
+    if (!state.independent_doors && rules_eligible && config.post_door_inactivity_enabled && state.door_closed_at.has_value() &&
         !state.post_door_activity_seen && !state.post_door_inactivity_alerted) {
         const auto duration = std::max<EpochSeconds>(0, now - *state.door_closed_at);
         if (duration >= config.post_door_inactivity_seconds) {

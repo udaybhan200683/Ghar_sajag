@@ -50,6 +50,25 @@ struct Codec {
         } else for(const auto& s:values){if(!ok)break;auto copy=s;scalar(copy);}
     }
 };
+// Candidate extension is bounded and carries each exact source and timer anchor.
+constexpr std::uint32_t kIndependentDoorVersion = 0x100;
+void independent_door_fields(Codec& c, ActivityRuleState& state) {
+    c.scalar(state.last_indoor_motion_at);
+    std::uint32_t count=state.door_episodes.size();
+    c.scalar(count);
+    if (!c.ok || count>ActivityRuleState::maximum_door_sources) { c.ok=false; return; }
+    if (c.reading) state.door_episodes.resize(count);
+    std::set<std::pair<std::string,std::string>> sources;
+    for (auto& door:state.door_episodes) {
+        c.scalar(door.source_id); c.scalar(door.physical_device_id);
+        c.scalar(door.anchor_event_id); c.scalar(door.anchor_at); c.scalar(door.observed_at);
+        c.scalar(door.open); c.scalar(door.alerted); c.scalar(door.activity_seen);
+        if (door.source_id.empty() || door.source_id.size()>64 ||
+            door.physical_device_id.size()>64 || door.anchor_event_id.empty() ||
+            door.anchor_event_id.size()>256 || door.anchor_at<=0 || door.observed_at<door.anchor_at ||
+            !sources.emplace(door.source_id,door.physical_device_id).second) c.ok=false;
+    }
+}
 void intent_fields(Codec& c, HubRuleDecisionIntent& intent) {
     c.scalar(intent.decision.kind); c.scalar(intent.decision.tone);
     c.scalar(intent.decision.stable_key); c.scalar(intent.decision.reason);
@@ -157,6 +176,7 @@ bool HubCheckpointCodec::encode_after_event(HubRuntime& r, const DomainEvent& ev
     preview->pending_rule_decisions_ = r.pending_rule_decisions_;
     if (r.runtime_state_ && r.runtime_state_->selected_intent_reference())
         preview->runtime_state_ = r.runtime_state_;
+    if (!RulesCore::activity_admission_ready(preview->activity_state_,event)) return false;
     const auto signals = preview->apply_committed_event(event, minute);
     const auto decision_time = event.received_at > 0
         ? event.received_at : event.occurred_at;
@@ -190,7 +210,8 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
     else if (extended_rule_state)
         version = 3;
     if (r.applied_morning_schedule_) version = 7;
-    c.scalar(version);
+    auto wire_version=version | (r.activity_state_.independent_doors ? kIndependentDoorVersion : 0U);
+    c.scalar(wire_version);
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
     c.scalar(r.routine_.config_.grace_end_at);
@@ -334,12 +355,18 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         policy_fields(c, *r.applied_morning_schedule_, r.policy_day_floor_, r.policy_reset_day_,
                       r.policy_reset_next_utc_, r.morning_next_utc_);
     }
+    if (r.activity_state_.independent_doors) independent_door_fields(c,r.activity_state_);
     return c.ok && bytes.size()<=64U*1024U;
 }
 bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& input) {
     if(input.size()>64U*1024U)return false;
     security::Bytes bytes=input; HubRuntime r(0,0); Codec c{bytes,true};
-    std::uint32_t version=0; c.scalar(version); if(version<1 || version>7)c.ok=false;
+    std::uint32_t version=0; c.scalar(version);
+    r.activity_state_.independent_doors=(version & kIndependentDoorVersion)!=0;
+    version &= ~kIndependentDoorVersion;
+    if (!c.ok || version<1 || version>7) return false;
+    if (r.activity_state_.independent_doors && (!target.runtime_state_ ||
+        !target.runtime_state_->semantic_selection_active())) return false;
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
     c.scalar(r.routine_.config_.grace_end_at);
@@ -517,6 +544,7 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
         policy_fields(c, *r.applied_morning_schedule_, r.policy_day_floor_, r.policy_reset_day_,
                       r.policy_reset_next_utc_, r.morning_next_utc_);
     }
+    if (r.activity_state_.independent_doors) independent_door_fields(c,r.activity_state_);
     if(!c.ok || c.at!=bytes.size() || r.routine_.config_.window_id!=r.routine_.state_.window_id ||
        static_cast<unsigned>(r.routine_.state_.mode)>static_cast<unsigned>(HomeMode::Privacy)||
        static_cast<unsigned>(r.routine_.state_.coverage)>static_cast<unsigned>(CoverageState::Fault)||
