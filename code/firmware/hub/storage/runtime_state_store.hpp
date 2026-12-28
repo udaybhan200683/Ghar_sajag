@@ -283,14 +283,13 @@ public:
                           std::optional<std::uint16_t> local_minute,
                           const IdentityOwnerEvidence* owner = nullptr,
                           const IdentityDecisionAuthorityContext* = nullptr);
-#ifndef ESP_PLATFORM
-    // Host-only format candidate. Production admission continues to write the
-    // legacy canonical-key row until the reader/rollback matrix qualifies it.
+    // Lossless binary EventKey row candidate. Automatic admission selects it
+    // only under the owner-approved semantic candidate checkpoint; the legacy
+    // source-COMMITTED writer remains on canonical-key rows.
     bool prepare_identity_compact_key_candidate(const DomainEvent&, std::uint64_t ordinal,
                           std::optional<std::uint16_t> local_minute,
                           const IdentityOwnerEvidence* owner = nullptr,
                           const IdentityDecisionAuthorityContext* = nullptr);
-#endif
     bool identity_context(const EventKey&, std::uint64_t ordinal,
                           std::optional<std::uint16_t>& local_minute,
                           const DomainEvent* expected_event = nullptr,

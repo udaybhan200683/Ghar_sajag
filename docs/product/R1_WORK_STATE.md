@@ -16072,3 +16072,37 @@ kept the timer unlatched/retryable and preserved the accepted ledger. The
 fixture reports HIGH/compound headroom unmet, so this pressure check is not
 capacity qualification. Repeated-outage/carry-in and approved workload
 capacity remain next-milestone work.
+
+### 2026-12-28 — semantic capacity investigation
+
+The actual HubRuntime semantic host profile accepted 6,216 delayed inputs
+across six nodes with 32 carry-in result obligations and a 30-hour source
+delay. It refused the next input at the fixed 1.5 MiB identity allowance:
+1,572,648 B used with 216 B free. At refusal it had retired 6,219 input
+bodies, reclaimed 2,487,433 B, retained 6,257 result obligations (6,225
+delayed plus 32 carry-in), 1,385,579 B of selected intent frames and
+506,817 B of future completion escrow. It
+supports the 3,946 headroom and 5,772 compound counts in this synthetic
+64 MiB profile, but not the 6,358 or 6,550 counts. The synthetic 4, 5, 7 and
+7.625 MiB runs refuse conservative protected-root/copy-reserve selection
+before event processing; these are not physical partition capacity results.
+
+Selected-root reuse reduced same-root proof-query state reads from
+78,154,315 to 591,689 (99.24%, 132.1x fewer) with no change in accepted
+population. Compact semantic EventKey rows remain lossless and 32 B smaller
+than canonical-key rows. Normal semantic-capacity and stream tests passed;
+focused semantic retirement passed normally and with ASan/UBSan leak
+detection for the corrected carry-in capacity scenario. Canonical ESP-IDF
+Engineering build passed: 2,395,968 B image,
+1,157,484 B Flash Code, 1,136,900 B Flash Data, 122,034 B DIRAM, and full
+16,384 B IRAM. Host capacity process used 9.39 s and 31,316 KiB peak RSS.
+Evidence and limits are recorded in
+`docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CAPACITY_INVESTIGATION_20261228.md`.
+
+This is host/build evidence, not commercial or physical acceptance. The
+30-hour C3 retention, repeated-outage/carry-in capacity, 6,358/6,550 input
+capacity, historical-reader/rollback and target heap/fragmentation remain
+open. Candidate authority-context reuse is a modeled next step only and is
+not included in capacity. Production v6/32 and legacy raw source-event
+COMMITTED remain authoritative. GS-148/178 remain In Progress; GS-176 remains
+the governing roadmap. WP1 is open; WP2 has not started.

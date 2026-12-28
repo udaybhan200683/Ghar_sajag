@@ -288,16 +288,21 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     if (future_completion > UINT32_MAX || !limits.maximum_bytes ||
         limits.protected_bytes > limits.maximum_bytes ||
         reference.bytes > limits.maximum_bytes || future_completion > limits.maximum_bytes-reference.bytes ||
-        !ensure_intent_stream() ||
-        ((!selected_intent_reference_ || !(*selected_intent_reference_ == reference)) &&
+        !ensure_intent_stream()) return fault();
+    const bool selection_changed=!selected_intent_reference_ ||
+        !(*selected_intent_reference_==reference);
+    if ((selection_changed &&
          !intent_ledger_->recover(reference,(v10 || semantic)?10:(v9?9:8))) ||
+        (!selection_changed && !intent_ledger_->selected_reference_matches(reference)) ||
         future_completion!=intent_ledger_->future_completion_bytes()) return fault();
     semantic_selection_ = semantic;
     set_intent_selection(reference,future_completion,limits);
     // After the authenticated selected prefix has been reconstructed, only
-    // the other bank is unselected. This also reclaims a candidate left by an
-    // interruption before root publication, without touching the authority.
-    if (!inspection_only_ && !intent_stream_->remove_unselected_bank(reference)) return fault();
+    // the other bank is unselected. Recover/advance already authenticated the
+    // selected prefix; cleanup is needed only when a different root is first
+    // adopted, not on every proof query against the same selected root.
+    if (selection_changed && !inspection_only_ &&
+        !intent_stream_->remove_unselected_bank(reference)) return fault();
     plain.erase(plain.begin(), plain.begin()+kIntentSelectionBytes);
     return true;
 }
@@ -838,7 +843,8 @@ bool RuntimeStateStore::semantic_input_proof(const std::string& event_key,
     security::Key32 checkpoint_digest{};
     if (!crypto_.hmac_sha256(key_, checkpoint, checkpoint_digest) ||
         !decode_checkpoint_selection(checkpoint) || !selected_intent_reference_ ||
-        !ensure_intent_stream() || !intent_stream_->scan(*selected_intent_reference_)) return false;
+        !ensure_intent_stream() ||
+        !intent_ledger_->selected_reference_matches(*selected_intent_reference_)) return false;
     std::uint64_t ordinal = 0;
     std::uint32_t offset = 0;
     if (!find_identity_index(event_key, ordinal, offset, found) || !found ||
@@ -943,7 +949,7 @@ bool RuntimeStateStore::host_semantic_local_completion_proof(
 
     const auto selected_intents=selected_intent_reference_;
     if (!selected_intents || !ensure_intent_stream() ||
-        !intent_stream_->scan(*selected_intents)) return fault();
+        !intent_ledger_->selected_reference_matches(*selected_intents)) return fault();
 
     const auto append_u8=[](Bytes& out,std::uint8_t value) { out.push_back(value); };
     const auto append_u32=[](Bytes& out,std::uint32_t value) {
@@ -1511,16 +1517,18 @@ bool RuntimeStateStore::prepare_identity(const DomainEvent& event, std::uint64_t
                                          std::optional<std::uint16_t> minute,
                                          const IdentityOwnerEvidence* owner,
                                          const IdentityDecisionAuthorityContext* decision_authority) {
-    return prepare_identity_impl(event, ordinal, minute, owner, decision_authority, false);
+    // Semantic selections use the already-supported lossless binary EventKey
+    // representation. Legacy v6/32 source-COMMITTED selections keep their
+    // established canonical-key row encoding.
+    return prepare_identity_impl(event, ordinal, minute, owner, decision_authority,
+                                 semantic_selection_);
 }
-#ifndef ESP_PLATFORM
 bool RuntimeStateStore::prepare_identity_compact_key_candidate(const DomainEvent& event,
         std::uint64_t ordinal, std::optional<std::uint16_t> minute,
         const IdentityOwnerEvidence* owner,
         const IdentityDecisionAuthorityContext* decision_authority) {
     return prepare_identity_impl(event, ordinal, minute, owner, decision_authority, true);
 }
-#endif
 bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uint64_t ordinal,
         std::optional<std::uint16_t> minute, const IdentityOwnerEvidence* owner,
         const IdentityDecisionAuthorityContext* decision_authority, bool compact_key_candidate) {

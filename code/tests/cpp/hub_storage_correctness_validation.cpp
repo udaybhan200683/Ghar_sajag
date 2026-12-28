@@ -2450,9 +2450,12 @@ void hub_runtime_delayed_temporal_bound_test(
         std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
         bool expanded_storage_profile=false,
         bool raised_host_identity_limit=false,
-        bool mixed_source_max_profile=false) {
+        bool mixed_source_max_profile=false,
+        bool semantic_candidate=false) {
     using gs::hub::HubRuleDecisionIntent;
     using gs::hub::storage::LifecycleCapacity;
+    using gs::hub::storage::BodyCompactionStats;
+    using gs::hub::storage::IdentityCompactionPlan;
     const auto mib_bytes=synthetic_capacity_bytes;
     constexpr std::uint64_t maximum_counter=std::numeric_limits<std::uint64_t>::max();
     constexpr std::uint64_t requested_inputs=6550;
@@ -2479,10 +2482,11 @@ void hub_runtime_delayed_temporal_bound_test(
     limits.segment_count=expanded_storage_profile?32U:16U;
     limits.completion_escrow_enabled=true;
     limits.body_retirement_enabled=true; // Host recovery oracle only.
+    limits.semantic_retirement_enabled=semantic_candidate;
     limits.protected_completion_bytes=51200;
     limits.filesystem_workspace_bytes=expanded_storage_profile?8U*1024U*1024U:768U*1024U;
     DurableEventOutbox outbox(disk,crypto,key,limits);
-    RuntimeStateStore state(disk,crypto,key);
+    RuntimeStateStore state(disk,crypto,key,semantic_candidate);
     if(raised_host_identity_limit) {
         require(expanded_storage_profile &&
                 state.set_host_identity_limit_for_test(2U*1024U*1024U),
@@ -2539,6 +2543,9 @@ void hub_runtime_delayed_temporal_bound_test(
 
     std::array<std::uint64_t,6> next_sequence{};
     next_sequence.fill(maximum_counter-requested_inputs-64U);
+    std::array<std::array<std::uint8_t,32>,6> semantic_owner_digests{};
+    for(std::uint8_t node=0;node<6;++node)
+        semantic_owner_digests[node].fill(static_cast<std::uint8_t>(0x40U+node));
     std::map<std::string,Bytes> accepted_payloads;
     std::vector<HubRuleDecisionIntent> expected_intents;
     const auto remember_signals=[&](const std::vector<gs::RuleSignalDecision>& signals,
@@ -2570,37 +2577,68 @@ void hub_runtime_delayed_temporal_bound_test(
             gs::hub::HubRuleDecisionRequest{left.decision,left.decided_at,left.source_event_key}.json_body()==
             gs::hub::HubRuleDecisionRequest{right.decision,right.decided_at,right.source_event_key}.json_body();
     };
+    const auto queue_authenticated_value=[&](std::uint8_t node,const gs::DomainEvent& value) {
+        auto message=make_message(value.key.sequence);
+        message.node_id=value.key.source_id;
+        message.session_id=value.key.session_id;
+        message.event_type=value.kind;
+        message.sensor_type=value.kind==gs::EventKind::Motion
+            ? gs::SensorType::Pir : gs::SensorType::Reed;
+        message.location=value.location;
+        message.monotonic_ms=value.monotonic_ms;
+        message.occurred_at=value.occurred_at;
+        const bool accepted=runtime.authenticated_radio_message_callback(message,value.key.source_id,
+            value.key.physical_device_id,value.key.session_id,value.received_at,
+            static_cast<std::uint64_t>(value.monotonic_ms),node,9,
+            semantic_owner_digests[node]);
+        if(!accepted) std::cerr<<"WP1_SEMANTIC_INPUT_QUEUE_REFUSAL slot="<<unsigned(node)
+            <<" event_key="<<value.key.str()<<" valid_message="<<gs::valid_node_message(message)
+            <<" admission_open="<<runtime.durable_admission_open()<<'\n';
+        return accepted;
+    };
 
-    // Preserve the supported carry-in instead of making the delayed-outage
-    // run start from an artificially empty intent population.
-    for(unsigned ordinal=0;ordinal<32;++ordinal) {
-        const auto node=ordinal%6;
-        auto value=event(++next_sequence[node]);
-        value.key.source_id=logical_id(node);
-        value.key.session_id=maximum_counter;
-        value.key.physical_device_id=physical_id(node);
-        value.kind=gs::EventKind::DoorOpen;
-        value.location=std::string(64,'z');
-        value.occurred_at=evaluation_time-3U*86400U+ordinal;
-        value.received_at=evaluation_time;
-        value.monotonic_ms=static_cast<gs::Milliseconds>(evaluation_time)*1000U;
-        Bytes payload;
-        require(gs::hub::HubJournal::encode_event_payload(value,payload) && payload.size()==208U,
-                "carry-in uses the maximum source-supported event encoding");
-        require(runtime.radio_callback(value),"carry-in event enters HubRuntime ingress");
-        const auto result=runtime.run_state_once(0,&authority);
-        require(result && result->ack==gs::AckClass::Durable &&
-                result->rule_signals.size()==1 &&
-                result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
-                "32 selected carry-in intents retain exact immediate rule output");
-        require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
-                "carry-in EventKey is unique");
-        remember_signals(result->rule_signals,value.received_at,value.key.str());
+    if(semantic_candidate) {
+        if(!runtime.enable_rule_intent_stream({static_cast<std::uint32_t>(mib_bytes),
+                static_cast<std::uint32_t>(protected_intent_envelope_bytes)},true)) {
+            std::cout<<"WP1_SEMANTIC_CAPACITY synthetic_capacity="<<mib_bytes
+                     <<" semantic_candidate=1 stop=semantic_selection_refusal"
+                     <<" refusal=protected_root_or_copy_reserve requested_inputs="
+                     <<requested_inputs<<" source_output_sensitivity=19651"
+                     <<" legacy_carry_in_supported=0\n";
+            return;
+        }
+    } else {
+        // Preserve the supported 32 legacy result obligations. The production
+        // source-COMMITTED reader remains the selection authority for them.
+        for(unsigned ordinal=0;ordinal<32;++ordinal) {
+            const auto node=ordinal%6;
+            auto value=event(++next_sequence[node]);
+            value.key.source_id=logical_id(node);
+            value.key.session_id=maximum_counter;
+            value.key.physical_device_id=physical_id(node);
+            value.kind=gs::EventKind::DoorOpen;
+            value.location=std::string(64,'z');
+            value.occurred_at=evaluation_time-3U*86400U+ordinal;
+            value.received_at=evaluation_time;
+            value.monotonic_ms=static_cast<gs::Milliseconds>(evaluation_time)*1000U;
+            Bytes payload;
+            require(gs::hub::HubJournal::encode_event_payload(value,payload) && payload.size()==208U,
+                    "carry-in uses the maximum source-supported event encoding");
+            require(runtime.radio_callback(value),"carry-in event enters HubRuntime ingress");
+            const auto result=runtime.run_state_once(0,&authority);
+            require(result && result->ack==gs::AckClass::Durable &&
+                    result->rule_signals.size()==1 &&
+                    result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                    "32 selected carry-in intents retain exact immediate rule output");
+            require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
+                    "carry-in EventKey is unique");
+            remember_signals(result->rule_signals,value.received_at,value.key.str());
+        }
+        require(runtime.pending_hub_rule_decisions(32).size()==32 &&
+                runtime.enable_rule_intent_stream({static_cast<std::uint32_t>(mib_bytes),
+                    static_cast<std::uint32_t>(protected_intent_envelope_bytes)},false),
+                "legacy delayed workload migrates 32 exact carry-in result obligations");
     }
-    require(runtime.pending_hub_rule_decisions(32).size()==32 &&
-            runtime.enable_rule_intent_stream({static_cast<std::uint32_t>(mib_bytes),
-                static_cast<std::uint32_t>(protected_intent_envelope_bytes)}),
-            "delayed workload begins with 32 exact carry-in intents migrated to selected stream");
 
     if(mixed_source_max_profile) {
         const auto prime_motion=[&](std::uint64_t sequence,gs::EpochSeconds occurred_at,
@@ -2618,11 +2656,13 @@ void hub_runtime_delayed_temporal_bound_test(
             Bytes payload;
             require(gs::hub::HubJournal::encode_event_payload(value,payload),
                     "mixed temporal carry-in motion keeps a canonical encoded payload");
-            require(runtime.radio_callback(value),
+            require(semantic_candidate
+                    ? queue_authenticated_value(static_cast<std::uint8_t>(node),value)
+                    : runtime.radio_callback(value),
                     "mixed temporal carry-in motion enters HubRuntime ingress");
             const auto result=runtime.run_state_once(0,&authority);
             require(result && result->ack==gs::AckClass::Durable &&
-                    result->rule_signals.empty(),
+                    (semantic_candidate || result->rule_signals.empty()),
                     "mixed temporal priming evidence is durable without adding pending output intents");
             require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
                     "mixed temporal priming EventKey is unique in the exact ledger");
@@ -2633,9 +2673,157 @@ void hub_runtime_delayed_temporal_bound_test(
         prime_motion(0,evaluation_time-30U*60U*60U-3U,"night-room");
         prime_motion(1,evaluation_time-30U*60U*60U-2U,"bedroom");
         prime_motion(2,evaluation_time-30U*60U*60U-1U,"bathroom");
-        require(runtime.pending_hub_rule_decisions(32).size()==32,
+        require(semantic_candidate || runtime.pending_hub_rule_decisions(32).size()==32,
                 "mixed temporal carry-in retains exactly 32 unresolved decisions after priming");
     }
+
+    if(semantic_candidate) {
+        // Start this outage profile with independently accepted result work
+        // from an earlier semantic generation. The input bodies that caused
+        // these obligations are already outside this selected generation;
+        // retaining the exact intent and completion escrow must not invent
+        // source COMMITTED receipts or reinsert source bodies.
+        std::vector<HubRuleDecisionIntent> carry_in;
+        carry_in.reserve(32);
+        for(std::uint64_t ordinal=0;ordinal<32;++ordinal) {
+            const auto node=static_cast<unsigned>(ordinal%6U);
+            HubRuleDecisionIntent intent;
+            intent.decision.kind=gs::RuleSignalKind::UnexpectedDoorOpen;
+            intent.decision.tone=gs::RuleTone::Concern;
+            intent.decision.stable_key="semantic-carry-in-"+std::to_string(ordinal);
+            intent.decision.reason="accepted concern retained across semantic capacity checkpoint";
+            intent.decision.create=true;
+            intent.decided_at=evaluation_time-delayed_source_age_seconds-
+                static_cast<gs::EpochSeconds>(32U-ordinal);
+            intent.source_event_key=gs::EventKey{logical_id(node),maximum_counter-1U,
+                ordinal+1U,physical_id(node)}.str();
+            intent.origin_home_id=authority.home_id;
+            intent.origin_hub_device_id=authority.hub_device_id;
+            intent.origin_ownership_epoch=authority.ownership_epoch;
+            carry_in.push_back(intent);
+        }
+        for(std::size_t offset=0;offset<carry_in.size();offset+=8U) {
+            Bytes selected_checkpoint;
+            require(gs::hub::HubCheckpointCodec::encode(runtime,selected_checkpoint),
+                    "semantic carry-in checkpoint encodes the selected reducer state");
+            const auto end=std::min(carry_in.size(),offset+8U);
+            const std::vector<HubRuleDecisionIntent> batch(
+                carry_in.begin()+static_cast<std::ptrdiff_t>(offset),
+                carry_in.begin()+static_cast<std::ptrdiff_t>(end));
+            require(state.save_checkpoint_with_rule_intents(selected_checkpoint,0,batch),
+                    "existing semantic result obligations publish through the selected intent ledger");
+        }
+        expected_intents.insert(expected_intents.end(),carry_in.begin(),carry_in.end());
+    }
+
+    gs::hub::durable::RetirementSnapshot retirement_snapshot;
+    gs::hub::durable::RetirementSnapshotReference retirement_reference;
+    std::array<std::uint64_t,6> durable_node_highwater{};
+    std::uint64_t semantic_body_bytes_reclaimed=0;
+    std::uint64_t semantic_identity_bytes_reclaimed=0;
+    std::uint64_t semantic_bodies_retired=0;
+    std::uint64_t semantic_body_compactions=0;
+    std::uint64_t semantic_identity_compactions=0;
+    std::uint64_t semantic_classification_reads=0;
+    std::uint64_t semantic_compaction_us=0;
+    std::string semantic_maintenance_refusal="none";
+    if(semantic_candidate) {
+        retirement_snapshot.storage_epoch=7;
+        retirement_snapshot.generation=1;
+        retirement_snapshot.occupancy_mask=0x003fU;
+        retirement_reference.bank=0;
+        retirement_reference.generation=1;
+        retirement_reference.digest.fill(0x59);
+        for(std::uint8_t node=0;node<6;++node) {
+            auto& report=retirement_snapshot.nodes[node];
+            durable_node_highwater[node]=next_sequence[node];
+            report.binding_digest=semantic_owner_digests[node];
+            report.enrollment_generation=9;
+            report.report_generation=1;
+            report.report_hmac.fill(static_cast<std::uint8_t>(0x70U+node));
+            report.current_origin_session=maximum_counter;
+            report.durable_admission_highwater=durable_node_highwater[node];
+        }
+        const auto initial_report_publish=outbox.publish_replay_fence_diagnostic(
+            7,retirement_reference,outbox.record_count());
+        const auto initial_report_bind=initial_report_publish==
+                gs::hub::storage::ReplayFencePublishResult::Published ||
+                initial_report_publish==gs::hub::storage::ReplayFencePublishResult::AlreadyPublished
+            ? runtime.bind_replay_fence_diagnostic(retirement_snapshot,7,retirement_reference,outbox)
+            : gs::hub::ReplayFenceBindResult::OutboxFenceMismatch;
+        if(initial_report_bind!=gs::hub::ReplayFenceBindResult::Bound)
+            std::cerr<<"WP1_SEMANTIC_REPORT_BIND_REFUSAL publish="
+                <<static_cast<unsigned>(initial_report_publish)<<" bind="
+                <<static_cast<unsigned>(initial_report_bind)<<" records="<<outbox.record_count()<<'\n';
+        require(initial_report_bind==gs::hub::ReplayFenceBindResult::Bound,
+                "semantic capacity starts with six selected owner-bound Node report floors");
+    }
+
+    const auto update_semantic_report_and_reclaim=[&](bool compact_identities) {
+        if(!semantic_candidate) return true;
+        bool changed=false;
+        for(std::uint8_t node=0;node<6;++node)
+            changed=changed || retirement_snapshot.nodes[node].durable_admission_highwater!=
+                durable_node_highwater[node];
+        if(changed) {
+            ++retirement_snapshot.generation;
+            retirement_reference.bank=static_cast<std::uint8_t>(retirement_snapshot.generation&1U);
+            retirement_reference.generation=retirement_snapshot.generation;
+            retirement_reference.digest.fill(static_cast<std::uint8_t>(
+                0x50U+(retirement_snapshot.generation%0x2fU)));
+            for(std::uint8_t node=0;node<6;++node) {
+                auto& report=retirement_snapshot.nodes[node];
+                report.report_generation=static_cast<std::uint32_t>(retirement_snapshot.generation);
+                report.report_hmac.fill(static_cast<std::uint8_t>(
+                    0x60U+((retirement_snapshot.generation+node)%0x1fU)));
+                report.durable_admission_highwater=durable_node_highwater[node];
+            }
+            if(!outbox.publish_replay_fence(7,retirement_reference,outbox.record_count()) ||
+               !runtime.bind_replay_fence(retirement_snapshot,7,retirement_reference,outbox)) {
+                semantic_maintenance_refusal="node_report_selection";
+                return false;
+            }
+        }
+        const auto compaction_started=std::chrono::steady_clock::now();
+        BodyCompactionStats stats;
+        const auto reclaim=runtime.compact_semantic_input_bodies(outbox,authority,stats);
+        semantic_compaction_us+=static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now()-compaction_started).count());
+        if(reclaim!=gs::hub::storage::ReclaimResult::Reclaimed &&
+           reclaim!=gs::hub::storage::ReclaimResult::NoRecords) {
+            semantic_maintenance_refusal="body_reclamation_"+
+                std::to_string(static_cast<unsigned>(reclaim));
+            return false;
+        }
+        ++semantic_body_compactions;
+        semantic_bodies_retired+=stats.retired_records;
+        if(stats.original_body_bytes>=stats.retained_body_bytes)
+            semantic_body_bytes_reclaimed+=stats.original_body_bytes-stats.retained_body_bytes;
+        semantic_classification_reads+=stats.classification_frame_reads;
+
+        if(compact_identities && state.semantic_selection_active()) {
+            const auto retain=[](void*,const gs::hub::storage::IdentityCompactionRecord&) {
+                return true;
+            };
+            IdentityCompactionPlan plan;
+            if(!runtime.plan_identity_compaction(retain,nullptr,plan)) {
+                semantic_maintenance_refusal="identity_plan";
+                return false;
+            }
+            if(plan.fenced_records!=0 || plan.revoked_records!=0) {
+                const auto before=state.identity_bytes();
+                if(!runtime.compact_identity_generation(4096U,plan)) {
+                    semantic_maintenance_refusal="identity_publication";
+                    return false;
+                }
+                const auto after=state.identity_bytes();
+                if(before>=after) semantic_identity_bytes_reclaimed+=before-after;
+                ++semantic_identity_compactions;
+            }
+        }
+        return true;
+    };
 
     std::uint64_t accepted_inputs=0;
     std::uint64_t selected_delayed_outputs=0;
@@ -2645,6 +2833,10 @@ void hub_runtime_delayed_temporal_bound_test(
     std::string refusal_stage="none";
     std::string refusal_charge="none";
     bool timer_deferred=false;
+    const auto queue_delayed_input=[&](std::uint8_t node,const gs::DomainEvent& value) {
+        if(!semantic_candidate) return runtime.radio_callback(value);
+        return queue_authenticated_value(node,value);
+    };
     for(std::uint64_t ordinal=0;ordinal<requested_inputs;++ordinal) {
         const auto node=static_cast<unsigned>(ordinal%6U);
         const auto event_evaluation_time=evaluation_time+ordinal*timer_cadence_seconds;
@@ -2663,7 +2855,7 @@ void hub_runtime_delayed_temporal_bound_test(
                 value.kind=gs::EventKind::DoorOpen;
                 value.location=std::string(64,'z');
             }
-        } else {
+        } else if(!semantic_candidate) {
             value.kind=gs::EventKind::DoorOpen;
             value.location=std::string(64,'z');
         }
@@ -2680,17 +2872,37 @@ void hub_runtime_delayed_temporal_bound_test(
                     : payload.size()==208U),
                 "maximum-field delayed door event and exact supported Motion location encode as measured");
         const auto identities_before=state.identities();
-        require(runtime.radio_callback(value),"delayed event enters bounded six-node ingress");
-        const auto result=runtime.run_state_once(0,&authority);
+        require(queue_delayed_input(static_cast<std::uint8_t>(node),value),
+                "delayed event enters bounded six-node ingress");
+        auto result=runtime.run_state_once(0,&authority);
         require(result.has_value(),"delayed HubRuntime produces an explicit admission result");
         if(result->ack!=gs::AckClass::Durable) {
-            const auto stage=static_cast<unsigned>(result->refusal_stage);
-            refusal_stage=std::to_string(stage);
-            if(result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity)
-                refusal_charge="intent_capacity";
-            else if(result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace)
-                refusal_charge="shared_outbox_capacity";
-            else refusal_charge="runtime_stage_"+refusal_stage;
+            if(semantic_candidate && update_semantic_report_and_reclaim(true)) {
+                const auto retry_identity_count=state.identities();
+                const auto retry_body_count=outbox.record_count();
+                if(queue_delayed_input(static_cast<std::uint8_t>(node),value))
+                    result=runtime.run_state_once(0,&authority);
+                if(result && result->ack!=gs::AckClass::Durable) {
+                    require(state.identities()==retry_identity_count &&
+                            outbox.record_count()==retry_body_count &&
+                            !state.has_prepared_identity() && runtime.durable_admission_open(),
+                            "semantic safe refusal leaves exact identity/body selection unchanged");
+                }
+            }
+            if(!result || result->ack!=gs::AckClass::Durable) {
+                const auto stage=result?static_cast<unsigned>(result->refusal_stage):0U;
+                refusal_stage=std::to_string(stage);
+                if(result && result->refusal_stage==gs::hub::AdmissionRefusalStage::IntentCapacity)
+                    refusal_charge="intent_capacity";
+                else if(result && result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace)
+                    refusal_charge="shared_outbox_capacity";
+                else refusal_charge=semantic_candidate?semantic_maintenance_refusal:
+                    "runtime_stage_"+refusal_stage;
+                stop_reason=semantic_candidate && semantic_maintenance_refusal!="none"
+                    ? "semantic_maintenance_refusal" : "event_refusal";
+                if(semantic_candidate) break;
+            }
+            if(result && result->ack!=gs::AckClass::Durable) {
             if(expanded_storage_profile &&
                     result->refusal_stage==gs::hub::AdmissionRefusalStage::OutboxWorkspace) {
                 gs::hub::storage::OutboxAdmissionRefusal direct_refusal=
@@ -2719,28 +2931,30 @@ void hub_runtime_delayed_temporal_bound_test(
                     "delayed capacity refusal precedes identity/body selection and preserves owner health");
             stop_reason="event_refusal";
             break;
+            }
         }
         if(mixed_source_max_profile) {
             if(value.kind==gs::EventKind::DoorOpen) {
-                require(result->rule_signals.size()==1 &&
+                ++accepted_opens;
+                if(!semantic_candidate) require(result->rule_signals.size()==1 &&
                         result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
                         "mixed delayed DoorOpen selects its exact quiet-hours output");
-                ++accepted_opens;
             } else if(value.kind==gs::EventKind::DoorClosed) {
-                require(result->rule_signals.size()==1 &&
+                ++accepted_closes;
+                if(!semantic_candidate) require(result->rule_signals.size()==1 &&
                         result->rule_signals.front().kind==gs::RuleSignalKind::DoorClosedAfterLongOpen,
                         "mixed delayed DoorClosed resolves the previously selected long-open episode");
-                ++accepted_closes;
             } else {
-                require(value.kind==gs::EventKind::Motion &&
-                        result->rule_signals.size()==3 &&
+                require(value.kind==gs::EventKind::Motion,
+                        "mixed temporal source population contains only motion and door classes");
+                ++accepted_motion;
+                if(!semantic_candidate) require(result->rule_signals.size()==3 &&
                         result->rule_signals[0].kind==gs::RuleSignalKind::MorningRoutineCompleted &&
                         result->rule_signals[1].kind==gs::RuleSignalKind::UnusualNightBathroomActivity &&
                         result->rule_signals[2].kind==gs::RuleSignalKind::UnusualNightCommonActivity,
                         "final mixed Motion completes morning progress and both eligible night rules atomically");
-                ++accepted_motion;
             }
-        } else {
+        } else if(!semantic_candidate) {
             require(result->rule_signals.size()==1 &&
                     result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
                     "each accepted delayed open selects one immediate quiet-hours output");
@@ -2748,6 +2962,7 @@ void hub_runtime_delayed_temporal_bound_test(
         require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
                 "delayed EventKey is unique in exact input ledger");
         ++accepted_inputs;
+        if(semantic_candidate) durable_node_highwater[node]=value.key.sequence;
         selected_delayed_outputs+=result->rule_signals.size();
         remember_signals(result->rule_signals,value.received_at,value.key.str());
 
@@ -2755,24 +2970,51 @@ void hub_runtime_delayed_temporal_bound_test(
                     static_cast<gs::Milliseconds>(event_evaluation_time)*1000U,
                     static_cast<gs::EpochSeconds>(event_evaluation_time)),
                 "delayed event cadence preserves authenticated six-node coverage");
-        const auto timers=runtime.activity_timers(event_evaluation_time,0,true,&authority);
+        auto timers=runtime.activity_timers(event_evaluation_time,0,true,&authority);
         std::vector<gs::RuleSignalKind> expected_timer_kinds;
-        if(mixed_source_max_profile && value.kind==gs::EventKind::DoorClosed) {
+        if(!semantic_candidate && mixed_source_max_profile && value.kind==gs::EventKind::DoorClosed) {
             expected_timer_kinds={gs::RuleSignalKind::DaytimeInactivity,
                                   gs::RuleSignalKind::PostDoorInactivity};
-        } else if(mixed_source_max_profile && value.kind==gs::EventKind::Motion) {
+        } else if(!semantic_candidate && mixed_source_max_profile && value.kind==gs::EventKind::Motion) {
             expected_timer_kinds={gs::RuleSignalKind::DaytimeInactivity};
-        } else if(mixed_source_max_profile || value.kind==gs::EventKind::DoorOpen) {
+        } else if(!semantic_candidate && (mixed_source_max_profile || value.kind==gs::EventKind::DoorOpen)) {
             expected_timer_kinds={gs::RuleSignalKind::DoorLeftOpen,
                                   gs::RuleSignalKind::DaytimeInactivity};
         }
+        if(semantic_candidate && timers.empty()) {
+            auto timer_candidate=runtime.activity_state();
+            const auto due=gs::RulesCore::evaluate_activity_timers(timer_candidate,rules,
+                event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+            if(!due.empty()) {
+                if(!update_semantic_report_and_reclaim(false)) {
+                    timer_deferred=true;
+                    stop_reason="semantic_maintenance_refusal";
+                    refusal_stage="timer_retry";
+                    refusal_charge=semantic_maintenance_refusal;
+                    break;
+                }
+                timers=runtime.activity_timers(event_evaluation_time,0,true,&authority);
+            }
+        }
         if(timers.empty()) {
+            if(semantic_candidate) {
+                auto timer_candidate=runtime.activity_state();
+                const auto due=gs::RulesCore::evaluate_activity_timers(timer_candidate,rules,
+                    event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+                if(!due.empty()) {
+                    timer_deferred=true;
+                    stop_reason="timer_intent_refusal";
+                    refusal_stage="timer_intent_capacity";
+                    refusal_charge="important_intent_reserve";
+                    break;
+                }
+            }
             auto candidate=runtime.activity_state();
             const auto due=gs::RulesCore::evaluate_activity_timers(candidate,rules,
                 event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
-            require(due.size()==expected_timer_kinds.size() &&
+            require(semantic_candidate || (due.size()==expected_timer_kinds.size() &&
                     std::equal(due.begin(),due.end(),expected_timer_kinds.begin(),
-                        [](const auto& signal,auto kind){return signal.kind==kind;}),
+                        [](const auto& signal,auto kind){return signal.kind==kind;})),
                     "empty timer result is the exact source-derived due batch at pressure");
             std::vector<HubRuleDecisionIntent> deferred;
             for(const auto& signal:due) {
@@ -2815,9 +3057,9 @@ void hub_runtime_delayed_temporal_bound_test(
             refusal_charge="important_intent_reserve";
             break;
         }
-        require(timers.size()==expected_timer_kinds.size() &&
+        require(semantic_candidate || (timers.size()==expected_timer_kinds.size() &&
                 std::equal(timers.begin(),timers.end(),expected_timer_kinds.begin(),
-                    [](const auto& signal,auto kind){return signal.kind==kind;}),
+                    [](const auto& signal,auto kind){return signal.kind==kind;})),
                 "each delayed source event selects its exact independently anchored timer batch");
         for(const auto& signal:timers) {
             std::string timer_source;
@@ -2836,16 +3078,25 @@ void hub_runtime_delayed_temporal_bound_test(
         }
     }
 
+    // Hold the Node retirement report until the workload boundary. This
+    // deliberately avoids assuming immediate Node retirement while exercising
+    // the complete worst-case outage population; the authenticated report and
+    // one semantic body compaction still measure eligible reclamation after it.
+    if(semantic_candidate && semantic_maintenance_refusal=="none")
+        (void)update_semantic_report_and_reclaim(true);
+
     require(accepted_inputs>=64,
             "actual selected HubRuntime stream exceeds legacy intent window in delayed replay");
     const auto expected_delayed_outputs=mixed_source_max_profile
         ? 3U*(accepted_opens+accepted_closes)+4U*accepted_motion
         : 3U*accepted_inputs;
-    require(accepted_inputs<=requested_inputs && selected_delayed_outputs==
-                expected_delayed_outputs-(timer_deferred?
-                    (mixed_source_max_profile && accepted_inputs==requested_inputs?1U:2U):0U),
-            "selected delayed outputs match the maintained runtime episode latches");
-    if(expanded_storage_profile && !raised_host_identity_limit) {
+    require(accepted_inputs<=requested_inputs &&
+            (semantic_candidate
+                ? 32U+selected_delayed_outputs==expected_intents.size()
+                : selected_delayed_outputs==expected_delayed_outputs-(timer_deferred?
+                    (mixed_source_max_profile && accepted_inputs==requested_inputs?1U:2U):0U)),
+            "selected delayed outputs match the exact maintained runtime ledger");
+    if(expanded_storage_profile && !raised_host_identity_limit && !semantic_candidate) {
         const auto max_identity_bytes=RuntimeStateStore::maximum_identity_bytes;
         const auto max_identity_records=max_identity_bytes/285U;
         require(stop_reason=="event_refusal" &&
@@ -2890,14 +3141,34 @@ void hub_runtime_delayed_temporal_bound_test(
                 "host-only enlarged identity diagnostic reaches the full source-weighted 6550-input runtime bound without changing production quota");
     }
     std::map<std::string,Bytes> recovered_payloads;
-    require(outbox.for_each([](void* opaque,std::uint64_t,const std::string& event_key,
-            const Bytes& payload) {
-        auto& ledger=*static_cast<std::map<std::string,Bytes>*>(opaque);
-        return ledger.emplace(event_key,payload).second;
-    },&recovered_payloads) && recovered_payloads==accepted_payloads,
-        "selected outbox preserves every exact delayed EventKey and payload");
+    if(semantic_candidate) {
+        const bool semantic_reclamation_observed=outbox.record_count()==accepted_payloads.size() &&
+                outbox.committed_frame_bytes()==0 &&
+                outbox.semantic_body_retired_through(outbox.record_count()) &&
+                semantic_bodies_retired>0 && semantic_body_bytes_reclaimed>0;
+        if(!semantic_reclamation_observed)
+            std::cerr<<"WP1_SEMANTIC_CAPACITY_RECLAIM_DIAGNOSTIC records="<<outbox.record_count()
+                     <<" accepted_bodies="<<accepted_payloads.size()
+                     <<" retired="<<semantic_bodies_retired
+                     <<" reclaimed_bytes="<<semantic_body_bytes_reclaimed
+                     <<" maintenance_refusal="<<semantic_maintenance_refusal
+                     <<" accepted_inputs="<<accepted_inputs
+                     <<" selected_outputs="<<selected_delayed_outputs
+                     <<" node_report_generation="<<retirement_snapshot.generation<<'\n';
+        require(semantic_reclamation_observed,
+                "semantic candidate reclaims input bodies while preserving the exact published ordinal boundary and result obligations");
+        require(state.identity_bytes()==state.identities()*253U,
+                "semantic selected identities use exact compact EventKey rows while retaining payload and authority digests");
+    } else {
+        require(outbox.for_each([](void* opaque,std::uint64_t,const std::string& event_key,
+                const Bytes& payload) {
+            auto& ledger=*static_cast<std::map<std::string,Bytes>*>(opaque);
+            return ledger.emplace(event_key,payload).second;
+        },&recovered_payloads) && recovered_payloads==accepted_payloads,
+            "selected outbox preserves every exact delayed EventKey and payload");
+    }
 
-    RuntimeStateStore recovered_state(disk,crypto,key);
+    RuntimeStateStore recovered_state(disk,crypto,key,semantic_candidate);
     if(raised_host_identity_limit) {
         require(recovered_state.set_host_identity_limit_for_test(2U*1024U*1024U),
                 "recovery uses the same isolated host identity quota as the full temporal diagnostic");
@@ -2905,6 +3176,11 @@ void hub_runtime_delayed_temporal_bound_test(
     recovered_state.bind_lifecycle_capacity(budget);
     gs::hub::HubRuntime recovered(32,backend);
     recovered.bind_runtime_state(recovered_state);
+    if(semantic_candidate) {
+        require(recovered_state.recover(outbox.record_count()) &&
+                recovered.bind_replay_fence(retirement_snapshot,7,retirement_reference,outbox),
+                "semantic capacity selected manifest, identity and latest Node report recover together");
+    }
     require(recovered.restore_from_journal(),
             "delayed runtime selected reducer and event/intent ledger recover");
     const auto actual_intents=recovered.pending_hub_rule_decisions(32);
@@ -2934,6 +3210,7 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" receipt_workspace_limit="<<limits.filesystem_workspace_bytes
              <<" requested_inputs="<<requested_inputs
              <<" mixed_source_max_profile="<<mixed_source_max_profile
+             <<" semantic_candidate="<<semantic_candidate
              <<" timer_cadence_seconds="<<timer_cadence_seconds
              <<" simulated_processing_span_seconds="<<
                 accepted_inputs*timer_cadence_seconds
@@ -2956,9 +3233,21 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" selected_intents="<<expected_intents.size()
              <<" bounded_processing_window="<<actual_intents.size()
              <<" selected_intent_bytes="<<recovered_state.selected_intent_reference()->bytes
+             <<" intent_index_bytes="<<recovered_state.rule_intent_index_bytes()
              <<" future_completion_bytes="<<*budget.future_intent_completion_bytes
              <<" copy_workspace="<<budget.copy_bytes()
              <<" important_intent_remaining="<<*budget.protected_intent_remaining_bytes
+             <<" semantic_retired_body_records="<<semantic_bodies_retired
+             <<" semantic_reclaimed_body_bytes="<<semantic_body_bytes_reclaimed
+             <<" semantic_identity_bytes_reclaimed="<<semantic_identity_bytes_reclaimed
+             <<" semantic_body_compactions="<<semantic_body_compactions
+             <<" semantic_identity_compactions="<<semantic_identity_compactions
+             <<" semantic_classification_frame_reads="<<semantic_classification_reads
+             <<" semantic_compaction_host_us="<<semantic_compaction_us
+             <<" semantic_maintenance_refusal="<<semantic_maintenance_refusal
+             <<" segment_read_calls="<<disk.read_calls
+             <<" segment_read_bytes="<<disk.read_bytes
+             <<" state_read_calls="<<disk.reads
              <<" recovery_exact_ledger=PASS\n";
 }
 
@@ -4994,6 +5283,17 @@ int main(int argc, char** argv) {
             hub_runtime_delayed_temporal_bound_test(
                 64ULL*1024ULL*1024ULL,true,true,true);
         }
+        if (selected == "semantic-capacity") {
+            // First measure the complete source-weighted candidate population
+            // with ample host space. The smaller budgets keep the unchanged
+            // source-derived protected-obligation envelope and report their
+            // actual selection/admission boundary.
+            hub_runtime_delayed_temporal_bound_test(
+                64ULL*1024ULL*1024ULL,true,false,true,true);
+            for(const auto capacity : {4ULL*1024ULL*1024ULL,5ULL*1024ULL*1024ULL,
+                    7ULL*1024ULL*1024ULL,7625ULL*1024ULL*1024ULL/1000ULL})
+                hub_runtime_delayed_temporal_bound_test(capacity,false,false,true,true);
+        }
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "door-episode") { door_episode_intent_correlation_test();
@@ -5023,6 +5323,7 @@ int main(int argc, char** argv) {
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch" && selected != "temporal" &&
             selected != "mixed-temporal" &&
+            selected != "semantic-capacity" &&
             selected != "weighted-bound" && selected != "door-episode" && selected != "semantic-retirement")
             throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";

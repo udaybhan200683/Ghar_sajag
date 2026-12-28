@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <array>
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
 #endif
@@ -22,7 +23,14 @@ public:
     static constexpr std::size_t maximum_contexts = 64;
     RuleIntentLedger(RuleIntentStream& stream, security::CommissioningCrypto& crypto,
                      const security::Key32& key) : stream_(stream), crypto_(crypto), key_(key) {}
-    ~RuleIntentLedger() { release(entries_); crypto_.secure_zero(key_.data(),key_.size()); }
+    ~RuleIntentLedger() {
+        release(entries_);
+        release(digest_index_);
+        if(source_index_) crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(source_index_),
+                source_index_capacity_*sizeof(SourceEntry));
+        release(source_index_);
+        crypto_.secure_zero(key_.data(),key_.size());
+    }
     RuleIntentLedger(const RuleIntentLedger&) = delete;
     RuleIntentLedger& operator=(const RuleIntentLedger&) = delete;
 
@@ -32,6 +40,13 @@ public:
         // decisions. Drop the old high-water index before reconstructing the
         // selected prefix so local metadata follows current obligations.
         release(entries_);entries_=nullptr;size_=0;capacity_=0;pending_=0;
+        ordinary_selected_bytes_=0;protected_selected_bytes_=0;
+        ordinary_pending_=0;protected_pending_=0;
+        release(digest_index_);digest_index_=nullptr;digest_index_capacity_=0;
+        if(source_index_) crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(source_index_),
+                source_index_capacity_*sizeof(SourceEntry));
+        release(source_index_);source_index_=nullptr;source_index_capacity_=0;
+        source_index_size_=0;source_index_tombstones_=0;
         contexts_.clear(); context_frame_bytes_.clear(); current_context_=no_context;
         pending_context_frame_bytes_=0;
         pending_payload_frame_bytes_=0;copy_context_frame_bytes_=0;
@@ -54,6 +69,9 @@ public:
         return selected_==selected && pending_context_frame_bytes_==0;
     }
     std::size_t pending_count() const { return pending_; }
+    bool selected_reference_matches(const IntentStreamReference& selected) const {
+        return selected_==selected && pending_context_frame_bytes_==0;
+    }
     // Upper bound for the actual alternate-bank candidate: unresolved payload
     // frames plus the selected context runs needed to replay them. Completed
     // tombstones and future completion escrow are not copied by compact_to().
@@ -61,37 +79,23 @@ public:
         return pending_==0?0:pending_payload_frame_bytes_+copy_context_frame_bytes_;
     }
     std::uint64_t future_completion_bytes() const { return pending_ * completion_frame_bytes; }
-    std::uint64_t ordinary_selected_bytes() const {
-        std::uint64_t bytes=0;
-        for(std::size_t n=0;n<size_;++n) if(!entries_[n].protected_intent) bytes+=entries_[n].storage_bytes;
-        return bytes;
+    std::uint64_t ordinary_selected_bytes() const { return ordinary_selected_bytes_; }
+    std::uint64_t protected_selected_bytes() const { return protected_selected_bytes_; }
+    std::uint64_t ordinary_future_completion_bytes() const { return ordinary_pending_*completion_frame_bytes; }
+    std::uint64_t protected_future_completion_bytes() const { return protected_pending_*completion_frame_bytes; }
+    std::size_t index_bytes() const {
+        return capacity_ * sizeof(Entry) + digest_index_capacity_ * sizeof(std::uint32_t) +
+            source_index_capacity_ * sizeof(SourceEntry);
     }
-    std::uint64_t protected_selected_bytes() const {
-        std::uint64_t bytes=0;
-        for(std::size_t n=0;n<size_;++n) if(entries_[n].protected_intent) bytes+=entries_[n].storage_bytes;
-        return bytes;
-    }
-    std::uint64_t ordinary_future_completion_bytes() const {
-        std::uint64_t count=0;
-        for(std::size_t n=0;n<size_;++n)
-            if(!entries_[n].completed && !entries_[n].protected_intent) ++count;
-        return count*completion_frame_bytes;
-    }
-    std::uint64_t protected_future_completion_bytes() const {
-        std::uint64_t count=0;
-        for(std::size_t n=0;n<size_;++n)
-            if(!entries_[n].completed && entries_[n].protected_intent) ++count;
-        return count*completion_frame_bytes;
-    }
-    std::size_t index_bytes() const { return capacity_ * sizeof(Entry); }
 
     bool find(const std::string& id, HubRuleDecisionIntent& intent, bool& found, bool& completed) {
         found=false;completed=false;
         security::Key32 digest{};
         if (!id_digest(id,digest)) return false;
-        for (std::size_t n=0;n<size_;++n) {
+        std::size_t n=0; bool digest_found=false;
+        if (!find_digest(digest,n,digest_found)) return false;
+        if (digest_found) {
             const auto& entry=entries_[n];
-            if (entry.digest != digest) continue;
             if (!entry.has_payload) {
                 found=true;completed=true;return false;
             }
@@ -112,9 +116,10 @@ public:
         if (id.empty() || !id_digest(id,id_hash) ||
             !HubCheckpointCodec::encode_intent(expected,canonical) ||
             !crypto_.hmac_sha256(key_,canonical,payload_hash)) return false;
-        for (std::size_t n=0;n<size_;++n) {
+        std::size_t n=0; bool digest_found=false;
+        if (!find_digest(id_hash,n,digest_found)) return false;
+        if (digest_found) {
             const auto& entry=entries_[n];
-            if (entry.digest!=id_hash) continue;
             found=true;completed=entry.completed;
             if (!crypto_.constant_time_equal(entry.payload_digest.data(),payload_hash.data(),payload_hash.size()))
                 return true;
@@ -144,16 +149,9 @@ public:
     bool has_pending_source(const std::string& source_event_key, bool& pending) {
         pending=false;
         if (source_event_key.empty()) return true;
-        for (std::size_t n=0;n<size_;++n) {
-            const auto& entry=entries_[n];
-            if (entry.completed) continue;
-            HubRuleDecisionIntent intent;
-            if (!entry.has_payload || !read(entry,selected_,intent)) return false;
-            if (intent.source_event_key==source_event_key) {
-                pending=true;
-                return true;
-            }
-        }
+        SourceDigest digest{};std::size_t slot=0;bool found=false;
+        if(!source_digest(source_event_key,digest) || !find_source(digest,slot,found)) return false;
+        pending=found && source_index_[slot].pending_count!=0;
         return true;
     }
 
@@ -163,7 +161,10 @@ public:
         frames.clear();
         ordinary_growth=0;
         protected_growth=0;
-        if (!reserve(size_+additions.size())) return false;
+        if (additions.size()>std::numeric_limits<std::size_t>::max()-size_ ||
+            additions.size()>std::numeric_limits<std::size_t>::max()-source_index_size_ ||
+            !reserve(size_+additions.size()) ||
+            !reserve_source_index(source_index_size_+additions.size())) return false;
         std::optional<RuleIntentRecordCodec::Context> context;
         if (current_context_!=no_context) context=contexts_[current_context_];
         std::size_t new_contexts=0;
@@ -205,10 +206,11 @@ public:
     bool prepare_completion(const HubRuleDecisionReceipt& receipt, IntentStreamFrame& frame) {
         security::Key32 digest{};
         if (!id_digest(receipt.decision_id,digest)) return false;
-        for (std::size_t n=0;n<size_;++n) {
+        std::size_t n=0;bool found=false;
+        if(!find_digest(digest,n,found) || !found) return false;
+        {
             auto& entry=entries_[n];
-            if (entry.completed) continue;
-            if (entry.digest!=digest) continue;
+            if (entry.completed) return false;
             HubRuleDecisionIntent intent;
             if (!read(entry,selected_,intent) || intent.decision_id()!=receipt.decision_id ||
                 !intent.origin_bound() || intent.origin_home_id!=receipt.home_id ||
@@ -297,8 +299,15 @@ public:
 
 private:
     using Bytes=security::Bytes;
+    using SourceDigest=std::array<std::uint8_t,16>;
+    struct SourceEntry {
+        SourceDigest digest{};
+        std::uint32_t pending_count{0};
+        std::uint8_t state{0}; // 0 empty, 1 occupied, 2 deleted probe-chain marker
+    };
     static constexpr std::uint32_t no_context=UINT32_MAX;
     static constexpr std::size_t no_entry=std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t no_source_slot=std::numeric_limits<std::size_t>::max();
     struct Entry {
         IntentStreamReference before;
         security::Key32 digest{};
@@ -334,6 +343,192 @@ private:
 #else
         std::free(memory);
 #endif
+    }
+    static std::uint64_t digest_hash(const security::Key32& digest) {
+        // The keyed HMAC digest remains the identity authority. This hash
+        // chooses only a RAM bucket; equality compares all authenticated bytes.
+        std::uint64_t hash=1469598103934665603ULL;
+        for(const auto byte:digest) { hash^=byte; hash*=1099511628211ULL; }
+        return hash;
+    }
+    bool reserve_digest_index(std::size_t wanted) {
+        if(wanted>std::numeric_limits<std::uint32_t>::max()) return false;
+        if(digest_index_capacity_!=0 && wanted<=digest_index_capacity_/2) return true;
+        if(wanted>std::numeric_limits<std::size_t>::max()/2) return false;
+        std::size_t next=128;
+        const auto minimum=wanted*2;
+        while(next<minimum) {
+            if(next>std::numeric_limits<std::size_t>::max()/2) return false;
+            next*=2;
+        }
+        if(next>std::numeric_limits<std::size_t>::max()/sizeof(std::uint32_t)) return false;
+        auto* replacement=static_cast<std::uint32_t*>(allocate(next*sizeof(std::uint32_t)));
+        if(!replacement) return false;
+        std::memset(replacement,0,next*sizeof(std::uint32_t));
+        for(std::size_t index=0;index<size_;++index) {
+            auto bucket=static_cast<std::size_t>(digest_hash(entries_[index].digest)&(next-1));
+            bool inserted=false;
+            for(std::size_t probe=0;probe<next;++probe) {
+                if(replacement[bucket]==0) {
+                    replacement[bucket]=static_cast<std::uint32_t>(index+1);
+                    inserted=true;break;
+                }
+                const auto prior=static_cast<std::size_t>(replacement[bucket]-1U);
+                if(prior>=size_ || entries_[prior].digest==entries_[index].digest) {
+                    release(replacement);return false;
+                }
+                bucket=(bucket+1)&(next-1);
+            }
+            if(!inserted) { release(replacement);return false; }
+        }
+        release(digest_index_);
+        digest_index_=replacement;digest_index_capacity_=next;
+        return true;
+    }
+    bool find_digest(const security::Key32& digest,std::size_t& index,bool& found) const {
+        index=0;found=false;
+        if(digest_index_capacity_==0) return size_==0;
+        auto bucket=static_cast<std::size_t>(digest_hash(digest)&(digest_index_capacity_-1));
+        for(std::size_t probe=0;probe<digest_index_capacity_;++probe) {
+            const auto stored=digest_index_[bucket];
+            if(stored==0) return true;
+            const auto selected=static_cast<std::size_t>(stored-1U);
+            if(selected>=size_) return false;
+            if(entries_[selected].digest==digest) { index=selected;found=true;return true; }
+            bucket=(bucket+1)&(digest_index_capacity_-1);
+        }
+        return false;
+    }
+    bool insert_digest(const security::Key32& digest,std::size_t index) {
+        if(digest_index_capacity_==0 || index>=std::numeric_limits<std::uint32_t>::max()) return false;
+        auto bucket=static_cast<std::size_t>(digest_hash(digest)&(digest_index_capacity_-1));
+        for(std::size_t probe=0;probe<digest_index_capacity_;++probe) {
+            auto& stored=digest_index_[bucket];
+            if(stored==0) { stored=static_cast<std::uint32_t>(index+1);return true; }
+            const auto selected=static_cast<std::size_t>(stored-1U);
+            if(selected>=size_ || entries_[selected].digest==digest) return false;
+            bucket=(bucket+1)&(digest_index_capacity_-1);
+        }
+        return false;
+    }
+    bool source_digest(const std::string& source,SourceDigest& digest) {
+        // This rebuildable lookup is only an eligibility accelerator. A
+        // truncated-digest collision can conservatively retain another
+        // source's identity; it cannot authorize retirement or affect any
+        // persisted identity, proof, or result obligation.
+        if(source.empty() || source.size()>256) return false;
+        Bytes canonical{'g','s','-','r','u','l','e','-','s','o','u','r','c','e',1};
+        canonical.insert(canonical.end(),source.begin(),source.end());
+        security::Key32 full{};
+        const bool okay=crypto_.hmac_sha256(key_,canonical,full);
+        crypto_.secure_zero(canonical.data(),canonical.size());
+        if(!okay) return false;
+        std::copy_n(full.begin(),digest.size(),digest.begin());
+        crypto_.secure_zero(full.data(),full.size());
+        return true;
+    }
+    static std::uint64_t source_hash(const SourceDigest& digest) {
+        std::uint64_t hash=1469598103934665603ULL;
+        for(const auto byte:digest) { hash^=byte; hash*=1099511628211ULL; }
+        return hash;
+    }
+    bool find_source(const SourceDigest& digest,std::size_t& slot,bool& found) const {
+        slot=no_source_slot;found=false;
+        if(source_index_capacity_==0) return source_index_size_==0;
+        auto bucket=static_cast<std::size_t>(source_hash(digest)&(source_index_capacity_-1));
+        auto first_deleted=no_source_slot;
+        for(std::size_t probe=0;probe<source_index_capacity_;++probe) {
+            const auto& entry=source_index_[bucket];
+            if(entry.state==0) {
+                slot=first_deleted==no_source_slot?bucket:first_deleted;
+                return true;
+            }
+            if(entry.state==2) {
+                if(first_deleted==no_source_slot) first_deleted=bucket;
+            } else if(entry.state==1 && entry.digest==digest) {
+                slot=bucket;found=true;return true;
+            } else if(entry.state!=1) return false;
+            bucket=(bucket+1)&(source_index_capacity_-1);
+        }
+        if(first_deleted!=no_source_slot) { slot=first_deleted;return true; }
+        return false;
+    }
+    bool reserve_source_index(std::size_t wanted) {
+        if(wanted==0 && source_index_size_==0) return true;
+        if(wanted>std::numeric_limits<std::uint32_t>::max()) return false;
+        const auto used_slots=source_index_size_+source_index_tombstones_;
+        if(source_index_capacity_!=0 && wanted<=source_index_capacity_/2 &&
+           used_slots+1<=source_index_capacity_/2) return true;
+        std::size_t next=source_index_capacity_==0?128:source_index_capacity_;
+        if(wanted>std::numeric_limits<std::size_t>::max()/2) return false;
+        const auto minimum=wanted*2;
+        while(next<minimum) {
+            if(next>std::numeric_limits<std::size_t>::max()/2) return false;
+            next*=2;
+        }
+        if(next<128) next=128;
+        if(next>std::numeric_limits<std::size_t>::max()/sizeof(SourceEntry)) return false;
+        auto* replacement=static_cast<SourceEntry*>(allocate(next*sizeof(SourceEntry)));
+        if(!replacement) return false;
+        for(std::size_t n=0;n<next;++n) ::new (replacement+n) SourceEntry{};
+        std::size_t inserted=0;
+        for(std::size_t n=0;n<source_index_capacity_;++n) {
+            const auto& old=source_index_[n];
+            if(old.state!=1) continue;
+            auto bucket=static_cast<std::size_t>(source_hash(old.digest)&(next-1));
+            bool placed=false;
+            for(std::size_t probe=0;probe<next;++probe) {
+                if(replacement[bucket].state==0) {
+                    replacement[bucket]=old;placed=true;++inserted;break;
+                }
+                if(replacement[bucket].digest==old.digest) {
+                    crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(replacement),next*sizeof(SourceEntry));
+                    release(replacement);return false;
+                }
+                bucket=(bucket+1)&(next-1);
+            }
+            if(!placed) {
+                crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(replacement),next*sizeof(SourceEntry));
+                release(replacement);return false;
+            }
+        }
+        if(inserted!=source_index_size_) {
+            crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(replacement),next*sizeof(SourceEntry));
+            release(replacement);return false;
+        }
+        if(source_index_) crypto_.secure_zero(reinterpret_cast<std::uint8_t*>(source_index_),
+                source_index_capacity_*sizeof(SourceEntry));
+        release(source_index_);
+        source_index_=replacement;source_index_capacity_=next;source_index_tombstones_=0;
+        return true;
+    }
+    bool add_pending_source(const std::string& source) {
+        if(source.empty()) return true;
+        SourceDigest digest{};std::size_t slot=0;bool found=false;
+        if(!source_digest(source,digest) || !find_source(digest,slot,found)) return false;
+        if(found) {
+            if(source_index_[slot].pending_count==UINT32_MAX) return false;
+            ++source_index_[slot].pending_count;return true;
+        }
+        if(!reserve_source_index(source_index_size_+1) || !find_source(digest,slot,found) || found ||
+           slot==no_source_slot) return false;
+        auto& entry=source_index_[slot];
+        if(entry.state==2) --source_index_tombstones_;
+        entry.digest=digest;entry.pending_count=1;entry.state=1;++source_index_size_;
+        return true;
+    }
+    bool remove_pending_source(const std::string& source) {
+        if(source.empty()) return true;
+        SourceDigest digest{};std::size_t slot=0;bool found=false;
+        if(!source_digest(source,digest) || !find_source(digest,slot,found) || !found ||
+           source_index_[slot].pending_count==0) return false;
+        auto& entry=source_index_[slot];
+        --entry.pending_count;
+        if(entry.pending_count==0) {
+            crypto_.secure_zero(entry.digest.data(),entry.digest.size());
+            entry.state=2;--source_index_size_;++source_index_tombstones_;
+        }
+        return true;
     }
     bool reserve(std::size_t wanted) {
         if (wanted<=capacity_) return true;
@@ -431,24 +626,45 @@ private:
                 entry.completed=true;entry.has_payload=false;
                 if(!std::any_of(entry.digest.begin(),entry.digest.end(),[](auto value){return value!=0;}) ||
                    !std::any_of(entry.payload_digest.begin(),entry.payload_digest.end(),[](auto value){return value!=0;}) ||
-                   !reserve(size_+1)) return false;
-                for(std::size_t n=0;n<size_;++n) if(entries_[n].digest==entry.digest) return false;
-                entries_[size_++]=entry;return true;
+                   size_>=std::numeric_limits<std::uint32_t>::max() ||
+                   !reserve(size_+1) || !reserve_digest_index(size_+1)) return false;
+                std::size_t existing=0;bool found=false;
+                if(!find_digest(entry.digest,existing,found) || found) return false;
+                auto& selected_bytes=entry.protected_intent?protected_selected_bytes_:ordinary_selected_bytes_;
+                if(entry.storage_bytes>UINT64_MAX-selected_bytes) return false;
+                const auto index=size_;
+                entries_[index]=entry;
+                if(!insert_digest(entry.digest,index)) return false;
+                selected_bytes+=entry.storage_bytes;
+                ++size_;return true;
             }
             if(payload.size()!=40) return false;
             if (pending_context_frame_bytes_!=0) return false;
             std::uint64_t original=0;
             for(unsigned i=0;i<8;++i) original|=static_cast<std::uint64_t>(payload[i])<<(8U*i);
             if(!original || original>=after.records) return false;
-            for(std::size_t n=0;n<size_;++n) if(entries_[n].before.records+1==original) {
+            std::size_t low=0,high=size_;
+            while(low<high) {
+                const auto middle=low+(high-low)/2;
+                if(entries_[middle].before.records+1<original) low=middle+1;
+                else high=middle;
+            }
+            if(low<size_ && entries_[low].before.records+1==original) {
+                const auto n=low;
                 auto& entry=entries_[n];
                 HubRuleDecisionIntent intent;Bytes exact;security::Key32 digest{};
                 if(entry.completed || !read(entry,selected,intent) ||
                    !HubCheckpointCodec::encode_intent(intent,exact) || !crypto_.hmac_sha256(key_,exact,digest) ||
                    !crypto_.constant_time_equal(digest.data(),payload.data()+8,digest.size())) return false;
+                if(!remove_pending_source(intent.source_event_key)) return false;
                 if(!remove_pending_from_compaction(n))return false;
+                auto& selected_bytes=entry.protected_intent?protected_selected_bytes_:ordinary_selected_bytes_;
+                auto& pending=entry.protected_intent?protected_pending_:ordinary_pending_;
+                const auto completion_bytes=after.bytes-before.bytes;
+                if(pending==0 || completion_bytes>UINT64_MAX-selected_bytes) return false;
                 entry.payload_digest=digest;entry.completed=true;
-                entry.storage_bytes+=after.bytes-before.bytes;--pending_;return true;
+                entry.storage_bytes+=completion_bytes;selected_bytes+=completion_bytes;
+                --pending;--pending_;return true;
             }
             return false;
         }
@@ -465,8 +681,14 @@ private:
         Bytes canonical;
         if(!id_digest(intent.decision_id(),entry.digest) ||
            !HubCheckpointCodec::encode_intent(intent,canonical) ||
-           !crypto_.hmac_sha256(key_,canonical,entry.payload_digest) || !reserve(size_+1)) return false;
-        for(std::size_t n=0;n<size_;++n) if(entries_[n].digest==entry.digest) return false;
+           !crypto_.hmac_sha256(key_,canonical,entry.payload_digest) ||
+           size_>=std::numeric_limits<std::uint32_t>::max() || !reserve(size_+1) ||
+           !reserve_digest_index(size_+1)) return false;
+        std::size_t existing=0;bool found=false;
+        if(!find_digest(entry.digest,existing,found) || found) return false;
+        auto& selected_bytes=entry.protected_intent?protected_selected_bytes_:ordinary_selected_bytes_;
+        auto& class_pending=entry.protected_intent?protected_pending_:ordinary_pending_;
+        if(entry.storage_bytes>UINT64_MAX-selected_bytes || class_pending==UINT64_MAX) return false;
         entry.payload_frame_bytes=after.bytes-before.bytes;
         if(entry.payload_frame_bytes>UINT64_MAX-pending_payload_frame_bytes_)return false;
         const auto index=size_;
@@ -482,7 +704,12 @@ private:
             compact_tail_=index;
         }
         pending_payload_frame_bytes_+=entry.payload_frame_bytes;
-        entries_[size_++]=entry;++pending_;return true;
+        const auto entry_index=size_;
+        entries_[entry_index]=entry;
+        if(!insert_digest(entry.digest,entry_index)) return false;
+        if(!add_pending_source(intent.source_event_key)) return false;
+        selected_bytes+=entry.storage_bytes;
+        ++class_pending;++size_;++pending_;return true;
     }
     RuleIntentStream& stream_;
     security::CommissioningCrypto& crypto_;
@@ -497,6 +724,12 @@ private:
     std::size_t compact_tail_{no_entry};
     Entry* entries_{nullptr};
     std::size_t size_{0},capacity_{0},pending_{0};
+    std::uint32_t* digest_index_{nullptr};
+    std::size_t digest_index_capacity_{0};
+    SourceEntry* source_index_{nullptr};
+    std::size_t source_index_capacity_{0},source_index_size_{0},source_index_tombstones_{0};
+    std::uint64_t ordinary_selected_bytes_{0},protected_selected_bytes_{0};
+    std::uint64_t ordinary_pending_{0},protected_pending_{0};
     std::uint8_t tombstone_version_{10};
 };
 
