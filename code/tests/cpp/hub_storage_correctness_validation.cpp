@@ -2194,7 +2194,8 @@ void maximum_identity_context_size_test() {
 void hub_runtime_delayed_temporal_bound_test(
         std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
         bool expanded_storage_profile=false,
-        bool raised_host_identity_limit=false) {
+        bool raised_host_identity_limit=false,
+        bool mixed_source_max_profile=false) {
     using gs::hub::HubRuleDecisionIntent;
     using gs::hub::storage::LifecycleCapacity;
     const auto mib_bytes=synthetic_capacity_bytes;
@@ -2206,10 +2207,13 @@ void hub_runtime_delayed_temporal_bound_test(
     constexpr std::uint64_t completion_bytes=
         gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
     const std::uint64_t protected_outputs_per_event=expanded_storage_profile?3U:2U;
-    const std::uint64_t protected_intent_envelope_bytes=
-        protected_outputs_per_event*requested_inputs*(227U+completion_bytes)+
-        32U*(382U+completion_bytes)+2U*(227U+completion_bytes)+
-        (268U+completion_bytes)+3U*(346U+completion_bytes);
+    const std::uint64_t protected_intent_envelope_bytes=mixed_source_max_profile
+        ? (4U*227U+3U*3274U*227U+3275U*(382U+227U+268U)+19651U*completion_bytes+
+            32U*(382U+completion_bytes)+(2U*227U+268U+3U*346U)+
+            6U*completion_bytes+181U)
+        : protected_outputs_per_event*requested_inputs*(227U+completion_bytes)+
+            32U*(382U+completion_bytes)+2U*(227U+completion_bytes)+
+            (268U+completion_bytes)+3U*(346U+completion_bytes);
     const gs::hub::CloudAuthorityBinding authority{"Home-A","Hub-A",7};
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -2259,6 +2263,23 @@ void hub_runtime_delayed_temporal_bound_test(
     rules.daytime_inactivity_seconds=300;
     rules.morning_sequence_enabled=false;
     rules.night_activity_enabled=false;
+    if(mixed_source_max_profile) {
+        rules.post_door_inactivity_enabled=true;
+        rules.post_door_inactivity_seconds=300;
+        rules.morning_sequence_enabled=true;
+        rules.morning_sequence_strict_order=true;
+        rules.morning_start_minute=0;rules.morning_end_minute=0;
+        rules.morning_sequence_window_seconds=86400;
+        rules.morning_steps={{"bedroom",true,true},{"bathroom",true,true},
+            {"night-room",true,true}};
+        rules.night_activity_enabled=true;
+        rules.night_start_minute=0;rules.night_end_minute=0;
+        rules.night_bathroom_location="night-room";
+        rules.night_common_location="night-room";
+        rules.night_bathroom_visit_threshold=1;
+        rules.night_common_visit_threshold=1;
+        rules.night_visit_merge_seconds=300;
+    }
     runtime.configure_activity_rules(rules);
 
     std::array<std::uint64_t,6> next_sequence{};
@@ -2277,6 +2298,9 @@ void hub_runtime_delayed_temporal_bound_test(
                 require(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0,
                         "door timer retains its source-key prefix");
                 intent.source_event_key=signal.stable_key.substr(sizeof(prefix)-1);
+            } else if(source_event_key.empty() &&
+                      signal.kind==gs::RuleSignalKind::PostDoorInactivity) {
+                intent.source_event_key=runtime.activity_state().last_activity_event_id;
             }
             intent.origin_home_id=authority.home_id;
             intent.origin_hub_device_id=authority.hub_device_id;
@@ -2323,9 +2347,45 @@ void hub_runtime_delayed_temporal_bound_test(
                 static_cast<std::uint32_t>(protected_intent_envelope_bytes)}),
             "delayed workload begins with 32 exact carry-in intents migrated to selected stream");
 
+    if(mixed_source_max_profile) {
+        const auto prime_motion=[&](std::uint64_t sequence,gs::EpochSeconds occurred_at,
+                                    const std::string& location) {
+            const unsigned node=static_cast<unsigned>(sequence%6U);
+            auto value=event(++next_sequence[node]);
+            value.key.source_id=logical_id(node);
+            value.key.session_id=maximum_counter;
+            value.key.physical_device_id=physical_id(node);
+            value.kind=gs::EventKind::Motion;
+            value.location=location;
+            value.occurred_at=occurred_at;
+            value.received_at=evaluation_time;
+            value.monotonic_ms=static_cast<gs::Milliseconds>(evaluation_time)*1000U;
+            Bytes payload;
+            require(gs::hub::HubJournal::encode_event_payload(value,payload),
+                    "mixed temporal carry-in motion keeps a canonical encoded payload");
+            require(runtime.radio_callback(value),
+                    "mixed temporal carry-in motion enters HubRuntime ingress");
+            const auto result=runtime.run_state_once(0,&authority);
+            require(result && result->ack==gs::AckClass::Durable &&
+                    result->rule_signals.empty(),
+                    "mixed temporal priming evidence is durable without adding pending output intents");
+            require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
+                    "mixed temporal priming EventKey is unique in the exact ledger");
+        };
+        // Strict order rejects the out-of-order night-room baseline without
+        // starting or advancing the morning sequence. The later Bedroom and
+        // Bathroom samples then anchor the same configured sequence.
+        prime_motion(0,evaluation_time-30U*60U*60U-3U,"night-room");
+        prime_motion(1,evaluation_time-30U*60U*60U-2U,"bedroom");
+        prime_motion(2,evaluation_time-30U*60U*60U-1U,"bathroom");
+        require(runtime.pending_hub_rule_decisions(32).size()==32,
+                "mixed temporal carry-in retains exactly 32 unresolved decisions after priming");
+    }
+
     std::uint64_t accepted_inputs=0;
     std::uint64_t selected_delayed_outputs=0;
     std::uint64_t timer_only_outputs=0;
+    std::uint64_t accepted_opens=0,accepted_closes=0,accepted_motion=0;
     std::string stop_reason="requested_population";
     std::string refusal_stage="none";
     std::string refusal_charge="none";
@@ -2337,8 +2397,21 @@ void hub_runtime_delayed_temporal_bound_test(
         value.key.source_id=logical_id(node);
         value.key.session_id=maximum_counter;
         value.key.physical_device_id=physical_id(node);
-        value.kind=gs::EventKind::DoorOpen;
-        value.location=std::string(64,'z');
+        if(mixed_source_max_profile) {
+            if(ordinal+1U==requested_inputs) {
+                value.kind=gs::EventKind::Motion;
+                value.location="night-room";
+            } else if(ordinal%2U==0U) {
+                value.kind=gs::EventKind::DoorClosed;
+                value.location=std::string(64,'z');
+            } else {
+                value.kind=gs::EventKind::DoorOpen;
+                value.location=std::string(64,'z');
+            }
+        } else {
+            value.kind=gs::EventKind::DoorOpen;
+            value.location=std::string(64,'z');
+        }
         // Chronological source observations arrive 30 hours late. The host
         // schedule advances one event and trusted timer evaluation per
         // five-second runtime cadence while maintaining six-node coverage.
@@ -2346,8 +2419,11 @@ void hub_runtime_delayed_temporal_bound_test(
         value.received_at=event_evaluation_time;
         value.monotonic_ms=static_cast<gs::Milliseconds>(event_evaluation_time)*1000U;
         Bytes payload;
-        require(gs::hub::HubJournal::encode_event_payload(value,payload) && payload.size()==208U,
-                "delayed source event keeps its measured maximum payload");
+        require(gs::hub::HubJournal::encode_event_payload(value,payload) &&
+                (value.kind==gs::EventKind::Motion
+                    ? (!payload.empty() && payload.size()<208U)
+                    : payload.size()==208U),
+                "maximum-field delayed door event and exact supported Motion location encode as measured");
         const auto identities_before=state.identities();
         require(runtime.radio_callback(value),"delayed event enters bounded six-node ingress");
         const auto result=runtime.run_state_once(0,&authority);
@@ -2389,13 +2465,35 @@ void hub_runtime_delayed_temporal_bound_test(
             stop_reason="event_refusal";
             break;
         }
-        require(result->rule_signals.size()==1 &&
-                result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
-                "each accepted delayed open selects one immediate quiet-hours output");
+        if(mixed_source_max_profile) {
+            if(value.kind==gs::EventKind::DoorOpen) {
+                require(result->rule_signals.size()==1 &&
+                        result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                        "mixed delayed DoorOpen selects its exact quiet-hours output");
+                ++accepted_opens;
+            } else if(value.kind==gs::EventKind::DoorClosed) {
+                require(result->rule_signals.size()==1 &&
+                        result->rule_signals.front().kind==gs::RuleSignalKind::DoorClosedAfterLongOpen,
+                        "mixed delayed DoorClosed resolves the previously selected long-open episode");
+                ++accepted_closes;
+            } else {
+                require(value.kind==gs::EventKind::Motion &&
+                        result->rule_signals.size()==3 &&
+                        result->rule_signals[0].kind==gs::RuleSignalKind::MorningRoutineCompleted &&
+                        result->rule_signals[1].kind==gs::RuleSignalKind::UnusualNightBathroomActivity &&
+                        result->rule_signals[2].kind==gs::RuleSignalKind::UnusualNightCommonActivity,
+                        "final mixed Motion completes morning progress and both eligible night rules atomically");
+                ++accepted_motion;
+            }
+        } else {
+            require(result->rule_signals.size()==1 &&
+                    result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                    "each accepted delayed open selects one immediate quiet-hours output");
+        }
         require(accepted_payloads.emplace(value.key.str(),std::move(payload)).second,
                 "delayed EventKey is unique in exact input ledger");
         ++accepted_inputs;
-        ++selected_delayed_outputs;
+        selected_delayed_outputs+=result->rule_signals.size();
         remember_signals(result->rule_signals,value.received_at,value.key.str());
 
         require(runtime.observe_authenticated_contact(logical_id(node),maximum_counter,
@@ -2403,13 +2501,24 @@ void hub_runtime_delayed_temporal_bound_test(
                     static_cast<gs::EpochSeconds>(event_evaluation_time)),
                 "delayed event cadence preserves authenticated six-node coverage");
         const auto timers=runtime.activity_timers(event_evaluation_time,0,true,&authority);
+        std::vector<gs::RuleSignalKind> expected_timer_kinds;
+        if(mixed_source_max_profile && value.kind==gs::EventKind::DoorClosed) {
+            expected_timer_kinds={gs::RuleSignalKind::DaytimeInactivity,
+                                  gs::RuleSignalKind::PostDoorInactivity};
+        } else if(mixed_source_max_profile && value.kind==gs::EventKind::Motion) {
+            expected_timer_kinds={gs::RuleSignalKind::DaytimeInactivity};
+        } else if(mixed_source_max_profile || value.kind==gs::EventKind::DoorOpen) {
+            expected_timer_kinds={gs::RuleSignalKind::DoorLeftOpen,
+                                  gs::RuleSignalKind::DaytimeInactivity};
+        }
         if(timers.empty()) {
             auto candidate=runtime.activity_state();
             const auto due=gs::RulesCore::evaluate_activity_timers(candidate,rules,
                 event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
-            require(due.size()==2 && due[0].kind==gs::RuleSignalKind::DoorLeftOpen &&
-                    due[1].kind==gs::RuleSignalKind::DaytimeInactivity,
-                    "empty timer result is the exact two-output due batch at pressure");
+            require(due.size()==expected_timer_kinds.size() &&
+                    std::equal(due.begin(),due.end(),expected_timer_kinds.begin(),
+                        [](const auto& signal,auto kind){return signal.kind==kind;}),
+                    "empty timer result is the exact source-derived due batch at pressure");
             std::vector<HubRuleDecisionIntent> deferred;
             for(const auto& signal:due) {
                 HubRuleDecisionIntent intent;
@@ -2422,22 +2531,26 @@ void hub_runtime_delayed_temporal_bound_test(
                     intent.source_event_key=signal.stable_key.substr(sizeof(prefix)-1);
                 } else if(signal.kind==gs::RuleSignalKind::DaytimeInactivity) {
                     intent.source_event_key=runtime.activity_state().last_activity_event_id;
+                } else if(signal.kind==gs::RuleSignalKind::PostDoorInactivity) {
+                    intent.source_event_key=runtime.activity_state().last_activity_event_id;
                 }
                 intent.origin_home_id=authority.home_id;
                 intent.origin_hub_device_id=authority.hub_device_id;
                 intent.origin_ownership_epoch=authority.ownership_epoch;
                 deferred.push_back(std::move(intent));
             }
-            std::uint64_t deferred_workspace=0,deferred_protected=0;
-            std::uint8_t failed_charge=UINT8_MAX;
-            gs::hub::storage::IntentAdmissionFailure failure=
-                gs::hub::storage::IntentAdmissionFailure::None;
-            const bool deferred_admission=state.rule_intent_admission_workspace(deferred,
-                deferred_workspace,deferred_protected,&failed_charge,&failure);
-            require(!deferred_admission &&
-                    failure==gs::hub::storage::IntentAdmissionFailure::SharedCapacity &&
-                    failed_charge==9,
-                    "actual HubRuntime timer deferral identifies protected-intent reserve charge");
+            if(!mixed_source_max_profile) {
+                std::uint64_t deferred_workspace=0,deferred_protected=0;
+                std::uint8_t failed_charge=UINT8_MAX;
+                gs::hub::storage::IntentAdmissionFailure failure=
+                    gs::hub::storage::IntentAdmissionFailure::None;
+                const bool deferred_admission=state.rule_intent_admission_workspace(deferred,
+                    deferred_workspace,deferred_protected,&failed_charge,&failure);
+                require(!deferred_admission &&
+                        failure==gs::hub::storage::IntentAdmissionFailure::SharedCapacity &&
+                        failed_charge==9,
+                        "actual HubRuntime timer deferral identifies protected-intent reserve charge");
+            }
             require(!runtime.activity_state().door_left_open_alerted &&
                     !runtime.activity_state().inactivity_alerted,
                     "failed atomic timer batch advances neither timer latch");
@@ -2447,10 +2560,10 @@ void hub_runtime_delayed_temporal_bound_test(
             refusal_charge="important_intent_reserve";
             break;
         }
-        require(timers.size()==2U &&
-                timers.front().kind==gs::RuleSignalKind::DoorLeftOpen &&
-                timers[1].kind==gs::RuleSignalKind::DaytimeInactivity,
-                "each delayed DoorOpen rearms its two independently anchored timer decisions");
+        require(timers.size()==expected_timer_kinds.size() &&
+                std::equal(timers.begin(),timers.end(),expected_timer_kinds.begin(),
+                    [](const auto& signal,auto kind){return signal.kind==kind;}),
+                "each delayed source event selects its exact independently anchored timer batch");
         for(const auto& signal:timers) {
             std::string timer_source;
             if(signal.kind==gs::RuleSignalKind::DoorLeftOpen) {
@@ -2458,6 +2571,8 @@ void hub_runtime_delayed_temporal_bound_test(
                 if(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
                     timer_source=signal.stable_key.substr(sizeof(prefix)-1);
             } else if(signal.kind==gs::RuleSignalKind::DaytimeInactivity) {
+                timer_source=runtime.activity_state().last_activity_event_id;
+            } else if(signal.kind==gs::RuleSignalKind::PostDoorInactivity) {
                 timer_source=runtime.activity_state().last_activity_event_id;
             }
             if(timer_source.empty()) ++timer_only_outputs;
@@ -2468,8 +2583,12 @@ void hub_runtime_delayed_temporal_bound_test(
 
     require(accepted_inputs>=64,
             "actual selected HubRuntime stream exceeds legacy intent window in delayed replay");
+    const auto expected_delayed_outputs=mixed_source_max_profile
+        ? 3U*(accepted_opens+accepted_closes)+4U*accepted_motion
+        : 3U*accepted_inputs;
     require(accepted_inputs<=requested_inputs && selected_delayed_outputs==
-                3U*accepted_inputs-(timer_deferred?2U:0U),
+                expected_delayed_outputs-(timer_deferred?
+                    (mixed_source_max_profile && accepted_inputs==requested_inputs?1U:2U):0U),
             "selected delayed outputs match the maintained runtime episode latches");
     if(expanded_storage_profile && !raised_host_identity_limit) {
         const auto max_identity_bytes=RuntimeStateStore::maximum_identity_bytes;
@@ -2485,14 +2604,35 @@ void hub_runtime_delayed_temporal_bound_test(
                 "expanded synthetic storage reaches the 1.5 MiB max-field identity limit and refuses before preparing the next identity");
     }
     if(raised_host_identity_limit) {
-        require(expanded_storage_profile && stop_reason=="requested_population" &&
+        const auto source_expected_outputs=mixed_source_max_profile
+            ? 3U*(requested_inputs-1U)+4U : 3U*requested_inputs;
+        const auto priming_source_events=mixed_source_max_profile?3U:0U;
+        const bool source_weighted_population_ok=expanded_storage_profile &&
+                stop_reason=="requested_population" &&
                 accepted_inputs==requested_inputs && selected_delayed_outputs==
-                    3U*requested_inputs && !timer_deferred &&
-                expected_intents.size()==32U+3U*requested_inputs &&
-                state.identities()==32U+requested_inputs &&
-                state.identity_bytes()==(32U+requested_inputs)*285U &&
-                state.identity_bytes()<=2U*1024U*1024U,
-                "host-only enlarged identity diagnostic reaches the full 6550-input runtime sensitivity without changing production quota");
+                    source_expected_outputs && !timer_deferred &&
+                (!mixed_source_max_profile ||
+                    (accepted_opens==3274U && accepted_closes==3275U && accepted_motion==1U)) &&
+                (!mixed_source_max_profile || timer_only_outputs==0U) &&
+                expected_intents.size()==32U+source_expected_outputs &&
+                state.identities()==32U+priming_source_events+requested_inputs &&
+                state.identity_bytes()==(32U+priming_source_events+requested_inputs)*285U &&
+                state.identity_bytes()<=2U*1024U*1024U;
+        if(!source_weighted_population_ok) {
+            std::cerr<<"WP1_MIXED_POPULATION_DIAGNOSTIC stop="<<stop_reason
+                     <<" accepted="<<accepted_inputs<<" opens="<<accepted_opens
+                     <<" closes="<<accepted_closes<<" motion="<<accepted_motion
+                     <<" outputs="<<selected_delayed_outputs
+                     <<" expected_outputs="<<source_expected_outputs
+                     <<" intents="<<expected_intents.size()
+                     <<" identities="<<state.identities()
+                     <<" expected_identities="<<(32U+priming_source_events+requested_inputs)
+                     <<" identity_bytes="<<state.identity_bytes()
+                     <<" expected_identity_bytes="<<
+                        ((32U+priming_source_events+requested_inputs)*285U)<<std::endl;
+        }
+        require(source_weighted_population_ok,
+                "host-only enlarged identity diagnostic reaches the full source-weighted 6550-input runtime bound without changing production quota");
     }
     std::map<std::string,Bytes> recovered_payloads;
     require(outbox.for_each([](void* opaque,std::uint64_t,const std::string& event_key,
@@ -2538,14 +2678,19 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" protected_outputs_per_event="<<protected_outputs_per_event
              <<" receipt_workspace_limit="<<limits.filesystem_workspace_bytes
              <<" requested_inputs="<<requested_inputs
+             <<" mixed_source_max_profile="<<mixed_source_max_profile
              <<" timer_cadence_seconds="<<timer_cadence_seconds
              <<" simulated_processing_span_seconds="<<
                 accepted_inputs*timer_cadence_seconds
              <<" source_delay_seconds="<<delayed_source_age_seconds
              <<" accepted_inputs="<<accepted_inputs
+             <<" accepted_opens="<<accepted_opens
+             <<" accepted_closes="<<accepted_closes
+             <<" accepted_motion="<<accepted_motion
              <<" carry_in=32 selected_delayed_outputs="<<selected_delayed_outputs
              <<" timer_only_outputs="<<timer_only_outputs
-             <<" source_output_sensitivity="<<(3U*requested_inputs)
+             <<" source_output_sensitivity="<<
+                (mixed_source_max_profile?3U*(requested_inputs-1U)+4U:3U*requested_inputs)
              <<" stop="<<stop_reason<<" refusal_stage="<<refusal_stage
              <<" refusal_charge="<<refusal_charge
              <<" filesystem_used="<<filesystem_used
@@ -3735,6 +3880,11 @@ int main(int argc, char** argv) {
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true);
             hub_runtime_delayed_temporal_bound_test(64ULL*1024ULL*1024ULL,true,true);
         }
+        if (selected == "mixed-temporal") {
+            source_weighted_intent_envelope_test();
+            hub_runtime_delayed_temporal_bound_test(
+                64ULL*1024ULL*1024ULL,true,true,true);
+        }
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
         if (selected == "all-door") {
@@ -3759,6 +3909,7 @@ int main(int argc, char** argv) {
         }
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch" && selected != "temporal" &&
+            selected != "mixed-temporal" &&
             selected != "weighted-bound") throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;

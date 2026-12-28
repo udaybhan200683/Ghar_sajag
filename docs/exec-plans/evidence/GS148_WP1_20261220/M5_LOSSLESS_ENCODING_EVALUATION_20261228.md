@@ -408,3 +408,47 @@ leak detection pass; evidence is in `M5_CLOUDSYNC_CATCHUP_*_20261228.log`.
 This establishes bounded worker batching and host lifecycle order only. It
 does not establish network throughput, target latency, arrival/drain
 stability, retry-service time or commercial outage capacity.
+
+### 2026-12-28 — mixed-class HubRuntime chronology witness
+
+The earlier statement that the joint mixed-class sequence remained
+unqualified is superseded for this specific source-weighted population. The
+maintained `GS148_CASE=mixed-temporal` HubRuntime path accepts 6,550 main
+inputs: 3,274 DoorOpen, 3,275 DoorClosed, and one Motion, with one preceding
+open in the exact carry-in state. The 32 source-backed carry-in intents are
+migrated into the host candidate stream; three no-output Motion primers
+establish strict morning-sequence state. One configured policy is retained
+throughout. The first out-of-order `night-room` sample cannot start the strict
+sequence; Bedroom and Bathroom do, and the final Motion completes it while
+both eligible night rules fire. Original observations are 30 hours behind
+receipt/evaluation time; event and timer evaluation cadence is five simulated
+seconds, with six authenticated nodes and periodic contact refresh.
+
+The run selects 19,651 exact generated output obligations, all with source
+anchors, and recovers those plus the 32 carry-in records exactly. No
+timer-only output is created. The selected processing view remains 32.
+Actual host counters and bytes are in
+`M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_QUALIFICATION_20261228.md` and its paired
+normal/ASan/UBSan logs. Both pass after removing an unnecessary in-test policy
+reconfiguration; the unchanged production RulesCore strict-order predicate
+rejects the out-of-order primer.
+
+This confirms a source-attainable mixed-class output population for this
+deterministic 6,550-input trace; it does not prove the commercial maximum
+under every chronology or configuration, carry-in above the tested 32, or
+concurrent CloudSync drain. The conservative count still adds `T=3`, `W=3`
+and `P=32` for 19,689 obligations. Host allocated bytes are not target
+LittleFS bytes. The M1-corrected full-envelope table remains modeled: the
+current raw-reference row is 18,989,653 B including fixed reserves;
+unqualified compact identity/context/source-ordinal candidates remain larger
+than the theoretical 7.625 MiB region. A hypothetical semantic local
+completion row is not a fit because proof/replay state, fragmentation, feature
+state, dynamic reserves and nonzero pending input bodies remain unqualified.
+No layout or semantic completion contract is selected.
+
+The M3 door episode test composition keeps three same-source decision rows
+(unexpected DoorOpen, long-open, close resolution) while projecting the first
+two to one incident. It does not reduce durable output obligations and does
+not establish external notification exactly-once behavior. Independent
+concerns remain independent; no three-to-one capacity reduction is applied.
+Production v6/32 and source-event backend COMMITTED remain authoritative.

@@ -517,3 +517,35 @@ recorded in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`. Carry-in above 32,
 policy/timer interaction and target scheduling remain unqualified. No layout
 or local-completion contract is selected, and production v6/32 plus raw
 source-COMMITTED remain authoritative.
+
+### 2026-12-28 — mixed-class HubRuntime witness update
+
+The mixed-class runtime population that the preceding section marked as
+unqualified is now exercised by the maintained HubRuntime test for one
+deterministic source-weighted profile. It accepts 3,274 DoorOpen, 3,275
+DoorClosed, and one Motion input, starting with one selected open; it keeps
+32 source-backed carry-in intents, six authenticated nodes, and a single
+strict-order morning policy. Main inputs have original timestamps 30 hours
+before receipt/evaluation, with five simulated seconds per event/timer pass.
+The trace selects 19,651 exact source-anchored outputs and recovers the
+accepted input payload and intent ledgers exactly. Normal and leak-enabled
+ASan/UBSan pass. Detailed counters and synthetic filesystem values are in
+`M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_QUALIFICATION_20261228.md`.
+
+This demonstrates joint attainability for that 6,550-input profile; it does
+not establish the maximum across every supported temporal/configuration
+state, carry-in beyond 32, concurrent publication drain, target allocation or
+commercial retention. The conservative model retains three timer liabilities
+and three local-day Morning-Check liabilities, for 19,689 obligations. No
+caregiver notification reduction is assumed: source output decisions keep
+separate stable IDs, and the isolated incident projection still retains each
+durable decision row. The semantic-local completion row remains only a
+candidate; raw source-COMMITTED and production v6/32 remain authoritative.
+
+With M1-corrected workspace arithmetic, current raw-reference source-maximum
+sensitivity is 18,989,653 B including the fixed reserves; even the unqualified
+host-probed identity/context/source ordinal candidate is 12,946,563 B. The
+hypothetical semantic-local 7,834,483 B row assumes zero queued input bodies
+and omits proof/replay metadata, feature state, fragmentation, dynamic
+reserves and nonzero backlog. Therefore neither candidate is a qualified
+layout fit, and no partition is selected.

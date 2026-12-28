@@ -1571,3 +1571,40 @@ integration, integrated persistent ordinal reader and generation/rollback
 qualification, eligible old-reader rollback, actual target allocator/PSRAM/
 stack/timing, full 48-hour commercial capacity, and the product disposition
 for local semantic input completion. No physical operation occurred.
+
+### 2026-12-28 active continuation — mixed HubRuntime witness delivered
+
+The previous M2 status above is superseded only for the mixed-class runtime
+witness. The maintained `GS148_CASE=mixed-temporal` test accepts 6,550 main
+source observations at five simulated seconds per event/timer pass, with
+original timestamps 30 hours behind receipt/evaluation time and six
+authenticated nodes. The profile is 3,274 DoorOpen, 3,275 DoorClosed, and one
+Motion, with one open selected in the exact carry-in state. It retains 32
+selected carry-in intents and uses one strict-order morning policy throughout.
+The trace selects 19,651 exact source-anchored outputs; restart recovers the
+exact event payload ledger and all 19,683 pending intents with a bounded
+32-intent processing view. The conservative model separately adds three
+timer and three daily-window liabilities for 19,689 obligations.
+
+Normal and leak-enabled ASan/UBSan pass on this exact test revision. Evidence:
+
+- `M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_FINAL2_NORMAL_20261228.log`
+- `M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_FINAL2_ASAN_UBSAN_20261228.log`
+- `M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_QUALIFICATION_20261228.md`
+
+No production source changed, so no firmware rebuild was needed. The test
+uses synthetic 64 MiB host capacity, a host-only 2 MiB identity quota, and an
+8 MiB receipt-workspace fixture. It does not establish target or commercial
+capacity, carry-in above 32, network drain concurrent with new arrivals, a
+maximum supported catch-up rate, or external notification exactly-once. The
+M3 incident projection retains all decision rows; no output-reduction ratio
+is credited. Raw source-COMMITTED and the production v6/32 writer remain
+authoritative.
+
+At this continuation GS-148 and GS-178 are In Progress / Highest. Next
+executable WP1 work: add a deterministic combined publication catch-up with
+new arrivals, restart, and exact ledger checks, then reconcile raw-reference
+and semantic-local candidates against the mixed trace. Continue the existing
+carry-in, reader/rollback and target-resource gaps; do not select a partition
+or enable an extended production writer from host evidence. WP1 remains
+incomplete and WP2 has not started.
