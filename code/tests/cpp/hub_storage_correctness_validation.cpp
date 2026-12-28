@@ -770,19 +770,153 @@ void selected_multi_rule_alert_test() {
     require(!recovered.acknowledge_hub_rule_decision(wrong) &&
             recovered.pending_hub_rule_decisions(32).size()==selected.size(),
             "wrong-authority completion cannot release a selected intent");
-    const gs::hub::HubRuleDecisionReceipt exact{selected.front().decision_id(),authority.home_id,
-        authority.hub_device_id,authority.ownership_epoch};
-    require(recovered.acknowledge_hub_rule_decision(exact) &&
-            !recovered.acknowledge_hub_rule_decision(exact) &&
-            recovered.pending_hub_rule_decisions(32).size()==selected.size()-1 &&
+    struct RuntimeAuthority final : gs::hub::CloudRuntimeAuthorityProvider {
+        gs::hub::CloudAuthorityBinding binding{"Home-A","Hub-A",7};
+        bool current_binding(gs::hub::CloudAuthorityBinding& out) override {
+            out=binding;return true;
+        }
+        bool original_event_owned(const gs::DomainEvent&,
+                const gs::hub::CloudAuthorityBinding& current) override {
+            return current==binding;
+        }
+        bool trusted_hub_time(gs::Milliseconds,
+                gs::hub::TrustedHubTimeSnapshot&) override { return false; }
+        bool active_nodes(const gs::hub::CloudAuthorityBinding&,
+                std::vector<gs::hub::CloudNodeEnrollment>& out) override {
+            out.clear();return true;
+        }
+    } provider;
+    struct IntentTransport final : gs::hub::CloudBackendTransport {
+        std::map<std::string,std::string> committed;
+        std::vector<std::string> order;
+        unsigned effects{0};
+        gs::hub::BackendCommitReply submit(
+                const gs::hub::BackendCommitRequest&) override { return {}; }
+        gs::hub::HubRuleDecisionReply submit_hub_rule_decision(
+                const gs::hub::CloudAuthorityBinding&,
+                const gs::hub::HubRuleDecisionRequest& request) override {
+            const auto id=request.decision_id();
+            const auto body=request.json_body();
+            if(id.empty() || body.empty())
+                return {gs::hub::HubRuleDecisionReplyStatus::InvalidResponse,false};
+            order.push_back(id);
+            const auto found=committed.find(id);
+            if(found!=committed.end() && found->second!=body)
+                return {gs::hub::HubRuleDecisionReplyStatus::Conflict,false};
+            const bool duplicate=found!=committed.end();
+            if(!duplicate) {
+                committed.emplace(id,body);
+                ++effects;
+            }
+            return {gs::hub::HubRuleDecisionReplyStatus::Committed,duplicate};
+        }
+    } transport;
+    gs::hub::CloudRuntimeAuthoritySource cloud_authority(provider);
+    gs::hub::CloudSyncWorker worker(recovered.journal(),recovered,cloud_authority,transport);
+    require(worker.refresh_hub_rule_decision_snapshot(),
+            "mixed multi-rule CloudSync snapshot refreshes before source COMMITTED");
+    const auto blocked=worker.run_hub_rule_decision_once(true,1000,2);
+    require(blocked.state==gs::hub::CloudWorkerState::Ready &&
+            blocked.submitted==0 && blocked.completed==0 &&
+            blocked.waiting_for_source_commit==selected.size() && transport.order.empty(),
+            "all overlapping source-backed decisions wait for their exact source COMMITTED");
+    require(outbox.mark_backend_completed(source.key.str()) &&
+            recovered.rule_decision_source_committed(source.key.str()),
+            "synthetic exact source COMMITTED is selected before mixed decision publication");
+    const auto publish_batch=[&](gs::hub::CloudSyncWorker& current_worker,
+            gs::hub::HubRuntime& owner,std::size_t expected_count,gs::Milliseconds now) {
+        require(current_worker.refresh_hub_rule_decision_snapshot(),
+                "mixed CloudSync backlog snapshot refreshes before bounded pass");
+        const auto result=current_worker.run_hub_rule_decision_once(true,now,2);
+        require(result.state==gs::hub::CloudWorkerState::Ready &&
+                result.submitted==expected_count && result.completed==expected_count &&
+                result.waiting_for_source_commit==0,
+                "mixed CloudSync worker respects its two-item publication batch");
+        std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
+        require(current_worker.take_hub_rule_decision_receipts(receipts) &&
+                receipts.size()==expected_count,
+                "mixed worker returns exactly its authenticated COMMITTED receipts");
+        for(const auto& receipt:receipts) {
+            require(owner.acknowledge_hub_rule_decision(receipt),
+                    "matching exact mixed COMMITTED receipt selects completion");
+            current_worker.finish_hub_rule_decision_receipt(receipt,true);
+        }
+    };
+    publish_batch(worker,recovered,2,1001);
+    require(recovered.pending_hub_rule_decisions(32).size()==2 &&
             budget.future_intent_completion_bytes &&
             *budget.future_intent_completion_bytes==exact_completion_bytes-
-                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
-            "one exact completion releases only its matching selected intent");
+                2U*gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+            "two exact mixed completions release only their own completion escrow");
+
+    recovered.authorize_node("room1",42,true);
+    auto later_door=event(2);
+    later_door.kind=gs::EventKind::DoorOpen;
+    later_door.occurred_at=1400;
+    later_door.received_at=1400;
+    later_door.monotonic_ms=1400000;
+    require(recovered.radio_callback(later_door),
+            "new door observation enters while mixed output catch-up remains pending");
+    // local_minute is a trusted household minute-of-day, not receipt time.
+    // Minute 100 is inside the default 60..300 quiet-hours window above.
+    const auto door_result=recovered.run_state_once(100,&authority);
+    if (!door_result || door_result->ack!=gs::AckClass::Durable ||
+        door_result->rule_signals.size()!=1 ||
+        door_result->rule_signals.front().kind!=gs::RuleSignalKind::UnexpectedDoorOpen) {
+        std::cout << "WP1_INTENT_LIVE_ARRIVAL_DIAGNOSTIC ack="
+                  << (door_result ? static_cast<unsigned>(door_result->ack) : 255U)
+                  << " signals=" << (door_result ? door_result->rule_signals.size() : 0U)
+                  << " minute=100 expected=quiet_hours_UNEXPECTED_DOOR_OPEN\n";
+    }
+    require(door_result && door_result->ack==gs::AckClass::Durable &&
+            door_result->rule_signals.size()==1 &&
+            door_result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+            "new DoorOpen selects its own exact rule decision behind older mixed intents");
+    gs::hub::HubRuleDecisionIntent later_intent;
+    later_intent.decision=door_result->rule_signals.front();
+    later_intent.decided_at=later_door.received_at;
+    later_intent.source_event_key=later_door.key.str();
+    later_intent.origin_home_id=authority.home_id;
+    later_intent.origin_hub_device_id=authority.hub_device_id;
+    later_intent.origin_ownership_epoch=authority.ownership_epoch;
+    require(outbox.mark_backend_completed(later_door.key.str()) &&
+            recovered.rule_decision_source_committed(later_door.key.str()),
+            "new door source has exact selected COMMITTED before publication");
+    auto expected_backlog=std::vector<gs::hub::HubRuleDecisionIntent>{
+        selected[2],selected[3],later_intent};
+    auto pending=recovered.pending_hub_rule_decisions(32);
+    require(pending.size()==expected_backlog.size() &&
+            std::equal(pending.begin(),pending.end(),expected_backlog.begin(),same_intent),
+            "live mixed-class arrival appends after the two older unresolved decisions");
+
+    RuntimeStateStore continued_state(disk,crypto,key);
+    continued_state.bind_lifecycle_capacity(budget);
+    gs::hub::HubRuntime continued(32,backend);
+    continued.bind_runtime_state(continued_state);
+    require(continued.restore_from_journal(),
+            "mixed old decisions and live door arrival survive restart before catch-up");
+    pending=continued.pending_hub_rule_decisions(32);
+    require(pending.size()==expected_backlog.size() &&
+            std::equal(pending.begin(),pending.end(),expected_backlog.begin(),same_intent),
+            "restart retains exact mixed FIFO payload and authority");
+    gs::hub::CloudSyncWorker continued_worker(continued.journal(),continued,
+        cloud_authority,transport);
+    publish_batch(continued_worker,continued,2,2001);
+    publish_batch(continued_worker,continued,1,2002);
+    require(continued.pending_hub_rule_decisions(32).empty() &&
+            transport.order.size()==5 && transport.committed.size()==5 &&
+            transport.effects==5,
+            "mixed catch-up completes every exact decision once across new arrivals");
+    for(std::size_t index=0;index<selected.size();++index)
+        require(transport.order[index]==selected[index].decision_id(),
+                "mixed output catch-up preserves original stable decision order");
+    require(transport.order.back()==later_intent.decision_id(),
+            "new door decision remains behind the older mixed backlog");
     std::cout << "WP1_INTENT_MULTI_RULE PASS immediate=3 timer_only=1 exact_restart=PASS "
               << "selected_bytes=" << reference->bytes
               << " index_bytes=" << selected_index_bytes
-              << " future_completion_bytes=" << *budget.future_intent_completion_bytes << '\n';
+              << " future_completion_bytes=" << *budget.future_intent_completion_bytes
+              << " cloud_batches=3 max_batch=2 initial_mixed=4 live_door=1 fifo=PASS recovery=PASS\n";
 }
 
 void selected_intent_source_commit_gate_test() {

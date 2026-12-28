@@ -1618,3 +1618,32 @@ as a network or target guarantee. Continue carry-in, reader/rollback and
 target-resource gaps. Do not select a partition or enable an extended
 production writer from host evidence. WP1 remains incomplete and WP2 has not
 started.
+
+### 2026-12-28 active continuation — mixed intent CloudSync live-arrival test
+
+The preceding “Next executable WP1 work” item is now completed for the
+focused host fixture. `selected_multi_rule_alert_test()` uses the maintained
+CloudSync worker with the existing 3-immediate/1-timer-only mixed source
+batch. It verifies zero decision submissions before exact source COMMITTED,
+two-item completion batches, exact completion-escrow release, a live DoorOpen
+arrival behind two unresolved older decisions, restart with exact FIFO
+payload/authority ledger, and one-time completion of all five IDs. Normal
+`GS148_CASE=stream` and leak-enabled ASan/UBSan pass. Evidence is recorded in
+`M3_MIXED_INTENT_CLOUDSYNC_CATCHUP_QUALIFICATION_20261228.md` and its paired
+normal/sanitizer logs.
+
+The initial new assertion failed because its fixture passed receipt time
+1400 as the trusted local minute-of-day; the corrected test passes minute 100
+inside the configured quiet-hours range. No production rule or durability
+predicate changed. This deterministic host backend does not establish real
+network service rate, external notification delivery, maximum outage carry-in,
+target timing, or 48-hour capacity. The test-only change required no
+Engineering firmware rebuild.
+
+Next executable WP1 work: qualify carry-in after interrupted/repeated
+outages and continuing mixed-class arrivals against the actual bounded worker
+and reserve accounting, then continue exact receipt/reader/rollback and
+target-resource gaps. The semantic-local completion alternative remains
+unapproved; raw source COMMITTED and production v6/32 remain authoritative.
+Do not select a layout, enable extended production writes, or start WP2 from
+this host result. WP1 remains incomplete.
