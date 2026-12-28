@@ -7,7 +7,9 @@
 
 #include "gs/domain.hpp"
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -31,9 +33,19 @@ enum class RuleTone { Expected, Concern };
 struct DoorEpisode {
     std::string source_id;
     std::string physical_device_id;
+    // Keep the original opening and current timer anchor independently: a
+    // close resolution can remain outstanding after the post-door anchor moves.
+    std::string opening_event_id;
     std::string anchor_event_id;
+    std::string last_event_id;
     EpochSeconds anchor_at{0};
     EpochSeconds observed_at{0};
+    std::uint64_t last_origin_session{0};
+    std::uint64_t last_sequence{0};
+    std::uint8_t enrollment_slot{0xff};
+    std::uint32_t enrollment_generation{0};
+    std::uint32_t replaced_enrollment_generation{0};
+    std::array<std::uint8_t,32> owner_binding_digest{};
     bool open{false};
     bool alerted{false};
     bool activity_seen{false};
@@ -80,6 +92,11 @@ struct ActivityRuleState {
     bool independent_doors{false};
     static constexpr std::size_t maximum_door_sources = 10;
     std::vector<DoorEpisode> door_episodes;
+    // Round-robin cursors are selected in the same authenticated checkpoint as
+    // their timer latches. A newly due/reused slot cannot continually jump the
+    // older due sources in its class.
+    std::uint8_t next_open_timer_slot{0};
+    std::uint8_t next_post_door_timer_slot{0};
     std::optional<EpochSeconds> last_indoor_motion_at;
 };
 
@@ -87,6 +104,10 @@ struct RuleEvaluationContext {
     HomeMode mode{HomeMode::Home};
     CoverageState coverage{CoverageState::Covered};
     bool clock_trusted{true};
+    std::uint8_t enrollment_slot{0xff};
+    std::uint32_t enrollment_generation{0};
+    std::array<std::uint8_t,32> owner_binding_digest{};
+    std::int8_t reusable_door_slot{-1};
 };
 
 struct RuleSignalDecision {
@@ -105,7 +126,8 @@ public:
     // night threshold decisions. A timer pass can emit three independently
     // anchored decisions. Runtime admission relies on this bounded batch.
     static constexpr std::size_t maximum_decisions_per_call = 3;
-    static bool activity_admission_ready(const ActivityRuleState&, const DomainEvent&);
+    static bool activity_admission_ready(const ActivityRuleState&, const DomainEvent&,
+                                         RuleEvaluationContext = {});
 
     static bool event_overlaps_window(const DomainEvent& event, const RoutineConfig& config);
     static void apply_event(RoutineState& state, const RoutineConfig& config, const DomainEvent& event);

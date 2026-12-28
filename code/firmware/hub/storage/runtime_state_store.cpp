@@ -1283,7 +1283,9 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         std::uint64_t head_ordinal=0;
         if(open(4,head,head_ordinal,plain)) {
             if (plain.size()<5) return fault();
-            const bool semantic_root = plain.size()>=203 && plain[3]==2;
+            const auto root_version = plain[3];
+            const bool semantic_root = plain.size()>=203 &&
+                (root_version==2 || root_version==3);
             if ((!semantic_root && (plain.size()!=130 || plain[3]!=1)) ||
                plain[0]!='G' || plain[1]!='I' || plain[2]!='C' ||
                plain[4]<1 || plain[4]>2 || head_ordinal==0 ||
@@ -1324,9 +1326,29 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
                     fence.durable_admission_highwater=get(plain,at);at+=8;
                     if (fence.origin_session==0 || fence.durable_admission_highwater==0)
                         return fault();
-                    for (std::size_t previous=0;previous<i;++previous)
-                        if (semantic_replay_fences_[previous].physical_device_id==fence.physical_device_id &&
-                            semantic_replay_fences_[previous].source_id==fence.source_id) return fault();
+                    if (root_version==3) {
+                        if (plain.size()-at<37) return fault();
+                        fence.enrollment_slot=plain[at++];
+                        fence.enrollment_generation=get32(plain,at);at+=4;
+                        std::copy_n(plain.begin()+at,32,fence.owner_binding_digest.begin());at+=32;
+                        const bool owner_unknown=fence.enrollment_slot==0xff;
+                        const bool owner_digest_empty=std::all_of(
+                            fence.owner_binding_digest.begin(),fence.owner_binding_digest.end(),
+                            [](std::uint8_t value){return value==0;});
+                        if ((owner_unknown && (fence.enrollment_generation!=0 || !owner_digest_empty)) ||
+                            (!owner_unknown && (fence.enrollment_slot>=10 ||
+                             fence.enrollment_generation==0 || owner_digest_empty))) return fault();
+                    } else {
+                        fence.enrollment_slot=0xff;
+                    }
+                    for (std::size_t previous=0;previous<i;++previous) {
+                        const auto& prior=semantic_replay_fences_[previous];
+                        if (prior.enrollment_slot==0xff && fence.enrollment_slot==0xff &&
+                            prior.physical_device_id==fence.physical_device_id &&
+                            prior.source_id==fence.source_id) return fault();
+                        if (prior.enrollment_slot!=0xff && fence.enrollment_slot!=0xff &&
+                            prior.enrollment_slot==fence.enrollment_slot) return fault();
+                    }
                 }
                 if (at!=plain.size() || semantic_compaction_checkpoint_boundary_==0 ||
                     std::all_of(semantic_manifest_digest_.begin(),semantic_manifest_digest_.end(),
@@ -1359,7 +1381,10 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
                     const auto& current=semantic_replay_fences_[i];
                     semantic_identity_roots_bound_=prior.physical_device_id==current.physical_device_id &&
                         prior.source_id==current.source_id && prior.origin_session==current.origin_session &&
-                        prior.durable_admission_highwater==current.durable_admission_highwater;
+                        prior.durable_admission_highwater==current.durable_admission_highwater &&
+                        prior.enrollment_slot==current.enrollment_slot &&
+                        prior.enrollment_generation==current.enrollment_generation &&
+                        prior.owner_binding_digest==current.owner_binding_digest;
                 }
             }
         } else {
@@ -1628,7 +1653,7 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
 }
 bool RuntimeStateStore::identity_context(const EventKey& key, std::uint64_t ordinal,
         std::optional<std::uint16_t>& minute, const DomainEvent* expected_event,
-        IdentityDecisionAuthorityContext* decision_authority) {
+        IdentityDecisionAuthorityContext* decision_authority, IdentityOwnerEvidence* owner) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if(!healthy() || ordinal==0 || ordinal>count_) return false;
@@ -1636,7 +1661,8 @@ bool RuntimeStateStore::identity_context(const EventKey& key, std::uint64_t ordi
     if(!find_identity_index(key.str(),indexed_ordinal,offset,found))return false;
     if(!found || indexed_ordinal!=ordinal)return false;
     Bytes frame;std::string exact;security::Key32 expected{};
-    if(!record_at(offset,ordinal,exact,minute,frame,&expected,nullptr,nullptr,
+    if (owner!=nullptr) *owner={};
+    if(!record_at(offset,ordinal,exact,minute,frame,&expected,owner,nullptr,
                   active_identity_file_.c_str(),decision_authority))return fault();
     if(expected_event){
         Bytes payload;security::Key32 digest{};
@@ -1733,13 +1759,34 @@ bool RuntimeStateStore::plan_identity_compaction(
         IdentityCompactionClassifier classify,
         IdentityCompactionRetainedVisitor visit_retained,
         void* context, IdentityCompactionPlan& plan) {
+    return plan_identity_compaction(classify,visit_retained,context,plan,nullptr,nullptr);
+}
+bool RuntimeStateStore::plan_identity_compaction(
+        IdentityCompactionClassifier classify,
+        IdentityCompactionRetainedVisitor visit_retained,
+        void* context, IdentityCompactionPlan& plan,
+        IdentityReplayFenceClassifier classify_fence, void* fence_context) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     plan = {};
     if (!healthy() || classify == nullptr || visit_retained == nullptr) return false;
     if (semantic_identity_compaction_) {
-        plan.replay_fences = semantic_replay_fences_;
-        plan.replay_fence_count = semantic_replay_fence_count_;
+        for (std::size_t i=0;i<semantic_replay_fence_count_;++i) {
+            const auto& prior=semantic_replay_fences_[i];
+            const auto disposition=classify_fence
+                ? classify_fence(fence_context,prior)
+                : IdentityReplayFenceDisposition::Retain;
+            if (disposition==IdentityReplayFenceDisposition::Invalid) {
+                plan.blocked_records=1;
+                return false;
+            }
+            if (disposition==IdentityReplayFenceDisposition::Superseded) continue;
+            if (plan.replay_fence_count>=plan.replay_fences.size()) {
+                plan.blocked_records=1;
+                return false;
+            }
+            plan.replay_fences[plan.replay_fence_count++]=prior;
+        }
     }
     bool head_found = false, log_found = false;
     Bytes source_head;
@@ -1789,9 +1836,13 @@ bool RuntimeStateStore::plan_identity_compaction(
                     return false;
                 }
                 std::size_t fence_index=0;
-                while (fence_index<plan.replay_fence_count &&
-                       (plan.replay_fences[fence_index].physical_device_id!=key.physical_device_id ||
-                        plan.replay_fences[fence_index].source_id!=key.source_id)) ++fence_index;
+                while (fence_index<plan.replay_fence_count) {
+                    const auto& prior=plan.replay_fences[fence_index];
+                    if (prior.enrollment_slot==record.owner.enrollment_slot &&
+                        prior.enrollment_generation==record.owner.enrollment_generation &&
+                        prior.owner_binding_digest==record.owner.binding_digest) break;
+                    ++fence_index;
+                }
                 if (fence_index==plan.replay_fence_count) {
                     if (plan.replay_fence_count==plan.replay_fences.size()) {
                         ++plan.blocked_records;
@@ -1803,8 +1854,17 @@ bool RuntimeStateStore::plan_identity_compaction(
                     fence.source_id=key.source_id;
                     fence.origin_session=key.session_id;
                     fence.durable_admission_highwater=key.sequence;
+                    fence.enrollment_slot=record.owner.enrollment_slot;
+                    fence.enrollment_generation=record.owner.enrollment_generation;
+                    fence.owner_binding_digest=record.owner.binding_digest;
                 } else {
                     auto& fence=plan.replay_fences[fence_index];
+                    if (fence.physical_device_id!=key.physical_device_id ||
+                        fence.source_id!=key.source_id) {
+                        ++plan.blocked_records;
+                        crypto_.secure_zero(chain.data(),chain.size());
+                        return false;
+                    }
                     if (key.session_id>fence.origin_session) {
                         fence.origin_session=key.session_id;
                         fence.durable_admission_highwater=key.sequence;
@@ -1815,6 +1875,10 @@ bool RuntimeStateStore::plan_identity_compaction(
                 }
             }
             ++plan.fenced_records;
+            continue;
+        }
+        if (disposition==IdentityCompactionDisposition::Revoked) {
+            ++plan.revoked_records;
             continue;
         }
         if (record.encoded_bytes > UINT32_MAX - plan.candidate_record_bytes ||
@@ -1869,6 +1933,9 @@ bool RuntimeStateStore::plan_identity_compaction(
         next.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
         next.insert(next.end(),fence.source_id.begin(),fence.source_id.end());
         u64(next,fence.origin_session);u64(next,fence.durable_admission_highwater);
+        next.push_back(fence.enrollment_slot);
+        u32(next,fence.enrollment_generation);
+        next.insert(next.end(),fence.owner_binding_digest.begin(),fence.owner_binding_digest.end());
         if (!crypto_.hmac_sha256(key_,next,plan.candidate_digest)) {
             crypto_.secure_zero(chain.data(),chain.size());
             crypto_.secure_zero(next.data(),next.size());
@@ -1890,7 +1957,7 @@ bool RuntimeStateStore::plan_identity_compaction(
     crypto_.secure_zero(chain.data(), chain.size());
     crypto_.secure_zero(final_head_digest.data(), final_head_digest.size());
     if (!stable || offset != bytes_ ||
-        plan.retained_records + plan.fenced_records != plan.source_records) {
+        plan.retained_records + plan.fenced_records + plan.revoked_records != plan.source_records) {
         ++plan.blocked_records;
         return fault();
     }
@@ -1907,7 +1974,8 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         IdentityCompactionAuthorityValidator authority_current,
         void* authority_context, std::uint32_t safety_reserve_bytes,
         IdentityCompactionPlan& result,
-        const security::Key32* semantic_manifest_digest) {
+        const security::Key32* semantic_manifest_digest,
+        IdentityReplayFenceClassifier classify_fence, void* fence_context) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     result={};
@@ -1942,7 +2010,8 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     };
     const auto noop=[](void*,const IdentityCompactionRecord&){return true;};
     IdentityCompactionPlan expected;
-    if(!plan_identity_compaction(dispatch_classifier,noop,&classifier_only,expected))return false;
+    if(!plan_identity_compaction(dispatch_classifier,noop,&classifier_only,expected,
+            classify_fence,fence_context))return false;
     std::uint64_t total=0,used=0;
     const auto reserve=std::max(safety_reserve_bytes,
         minimum_compaction_safety_reserve_bytes);
@@ -1980,12 +2049,14 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         return context.store->files_.state_append_sync(context.file,frame);
     };
     IdentityCompactionPlan written;
-    const bool staged=plan_identity_compaction(classify_copy,append_retained,&copy,written) &&
+    const bool staged=plan_identity_compaction(classify_copy,append_retained,&copy,written,
+            classify_fence,fence_context) &&
         written.source_head_digest==expected.source_head_digest &&
         written.candidate_digest==expected.candidate_digest &&
         written.candidate_record_bytes==expected.candidate_record_bytes &&
         written.retained_records==expected.retained_records &&
-        written.fenced_records==expected.fenced_records;
+        written.fenced_records==expected.fenced_records &&
+        written.revoked_records==expected.revoked_records;
     if(!staged || !files_.state_sync(candidate_file))return false;
 
     bool candidate_found=false;std::uint32_t candidate_size=0;
@@ -2018,16 +2089,19 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         context.offset+=static_cast<std::uint32_t>(candidate.size());return true;
     };
     IdentityCompactionPlan verified;
-    if(!plan_identity_compaction(classify_verify,verify_retained,&verify,verified) ||
+    if(!plan_identity_compaction(classify_verify,verify_retained,&verify,verified,
+            classify_fence,fence_context) ||
        verified.candidate_digest!=expected.candidate_digest ||
        verified.retained_records!=expected.retained_records ||
+       verified.fenced_records!=expected.fenced_records ||
+       verified.revoked_records!=expected.revoked_records ||
        verify.offset!=candidate_size || !authority_current ||
        !authority_current(authority_context))return false;
 
     // The candidate carries the original ordinal domain. The encrypted root
     // atomically switches the active generation and binds it to both the
     // exact source plan and the authenticated replay-fence publication.
-    Bytes root_plain{'G','I','C',static_cast<std::uint8_t>(semantic?2:1),candidate_slot};u64(root_plain,count_);
+    Bytes root_plain{'G','I','C',static_cast<std::uint8_t>(semantic?3:1),candidate_slot};u64(root_plain,count_);
     u32(root_plain,candidate_size);
     security::Key32 tail_digest{};
     if(candidate_size!=0) {
@@ -2054,6 +2128,10 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
             root_plain.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
             root_plain.insert(root_plain.end(),fence.source_id.begin(),fence.source_id.end());
             u64(root_plain,fence.origin_session);u64(root_plain,fence.durable_admission_highwater);
+            root_plain.push_back(fence.enrollment_slot);
+            u32(root_plain,fence.enrollment_generation);
+            root_plain.insert(root_plain.end(),fence.owner_binding_digest.begin(),
+                              fence.owner_binding_digest.end());
         }
     }
     Bytes root;Bytes observed;bool root_found=false;
@@ -2112,7 +2190,9 @@ bool RuntimeStateStore::semantic_identity_roots_match(const security::Key32& man
     return true;
 }
 
-bool RuntimeStateStore::semantic_replay_fence_rejects(const EventKey& key, bool& reject) {
+bool RuntimeStateStore::semantic_replay_fence_rejects(const EventKey& key,
+        std::uint8_t enrollment_slot, std::uint32_t enrollment_generation,
+        const std::array<std::uint8_t,32>& owner_binding_digest, bool& reject) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     reject=false;
@@ -2128,6 +2208,18 @@ bool RuntimeStateStore::semantic_replay_fence_rejects(const EventKey& key, bool&
         const auto& fence=semantic_replay_fences_[i];
         if (fence.physical_device_id!=key.physical_device_id || fence.source_id!=key.source_id)
             continue;
+        // GIC v2 floors did not bind the enrollment owner and remain
+        // conservative. GIC v3 floors apply to exactly one owner generation.
+        if (fence.enrollment_slot!=0xff) {
+            if (fence.enrollment_slot!=enrollment_slot) continue;
+            if (enrollment_generation<fence.enrollment_generation ||
+                (enrollment_generation==fence.enrollment_generation &&
+                 fence.owner_binding_digest!=owner_binding_digest)) {
+                reject=true;
+                return true;
+            }
+            if (enrollment_generation>fence.enrollment_generation) continue;
+        }
         reject=key.session_id<fence.origin_session ||
             (key.session_id==fence.origin_session &&
              key.sequence<=fence.durable_admission_highwater);

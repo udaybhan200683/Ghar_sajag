@@ -19,7 +19,8 @@ public:
                                   bool* intent_capacity_exhausted = nullptr,
                                   std::uint64_t* protected_intent_consumed = nullptr,
                                   std::vector<HubRuleDecisionIntent>* planned_intents = nullptr,
-                                  storage::IntentAdmissionFailure* intent_admission_failure = nullptr);
+                                  storage::IntentAdmissionFailure* intent_admission_failure = nullptr,
+                                  const storage::IdentityOwnerEvidence* event_owner = nullptr);
     static bool restore(HubRuntime&, const security::Bytes&);
 };
 }

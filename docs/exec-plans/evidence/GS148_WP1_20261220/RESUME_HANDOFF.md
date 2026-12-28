@@ -1923,3 +1923,36 @@ and unstaged. Next:
 repeated-outage/carry-in capacity and complete modular resource budgeting,
 alongside terminal source-slot reuse, timer fairness and historical
 reader/rollback qualification before format freeze.
+
+### 2026-12-28 — GS-148/GS-178 terminal source lifecycle and timer fairness
+
+This entry supersedes the preceding source-slot and timer-fairness gap text.
+The opt-in GSI11 candidate now reuses a terminal source row only after the
+door episode, future timer dependencies and source result obligations are
+resolved and the current authenticated owner evidence permits reuse. Durable
+row state binds opening/anchor/last EventKeys, occurrence and session/sequence
+watermarks, owner digest and enrollment generation. An older delayed tuple is
+ignored; a superseded enrollment is rejected by the replay fence. Independent
+open and post-door timers use separate persisted round-robin cursors.
+
+Normal and leak-enabled ASan/UBSan focused door fixtures pass ten sources,
+eleven successive replacements, owner generation transition, restart, delayed
+old observation and ten-source fairness in both timer classes. Runtime
+checkpoint/replay and semantic-retirement fixtures pass, including GIC v3
+owner-bound floors and legacy/current incompatible-reader behavior. The
+two-source checkpoint extension is 415 B; the host row is 240 B before dynamic
+string allocations, and the observed vector allocated 3,840 B for 16 row
+objects. GIC v3 adds 37 B per replay floor. Terminal lifecycle test time was
+66 us normally and 2,032 us with sanitizers. The canonical Engineering map
+shows +4,684 B Flash Code, unchanged 1,136,900 B Flash Data, unchanged
+122,034 B DIRAM and unchanged full 16,384/16,384 B IRAM. Current image:
+2,394,112 B, SHA-256
+`8094be96d346645e81a59615ddb688c0231844bf8994eecaf8cf6fc4710d5ef2`.
+Detailed evidence: `M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.
+
+Candidate remains opt-in; production v6/32 and legacy raw source-event
+COMMITTED remain authoritative. Host and Engineering build results are not
+physical or commercial qualification. F01–F15, C3-1, CAP-1 and BE-1 remain
+unchanged; F10/F14 remain open with scoped evidence. WP1 remains open and WP2
+has not started. Next: repeated-outage/carry-in capacity and complete resource
+budgeting with remaining historical-reader/rollback and target qualification.

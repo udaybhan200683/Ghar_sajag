@@ -3795,6 +3795,290 @@ void door_episode_intent_correlation_test() {
              <<"same_episode_obligations=3 independent_source_total=4 restart=EXACT\n";
 }
 
+void bounded_door_source_lifecycle_test() {
+    gs::ActivityRuleConfig config;
+    config.quiet_hours_enabled=false;
+    config.door_open_timeout_seconds=30;
+    config.post_door_inactivity_enabled=true;
+    config.post_door_inactivity_seconds=20;
+    config.daytime_inactivity_enabled=false;
+    config.morning_sequence_enabled=false;
+    config.night_activity_enabled=false;
+    gs::ActivityRuleState state;
+    state.independent_doors=true;
+    auto apply=[&](gs::DomainEvent event,const gs::RuleEvaluationContext& context) {
+        require(gs::RulesCore::activity_admission_ready(state,event,context),
+                "door lifecycle input passes bounded admission");
+        return gs::RulesCore::apply_activity_event(state,config,event,600,context);
+    };
+    const auto owner_context=[](std::uint8_t slot,std::uint32_t generation,
+            std::uint8_t digest,std::int8_t reusable=-1) {
+        gs::RuleEvaluationContext context;
+        context.enrollment_slot=slot;
+        context.enrollment_generation=generation;
+        context.owner_binding_digest.fill(digest);
+        context.reusable_door_slot=reusable;
+        return context;
+    };
+    const auto event_for=[](const std::string& source,const std::string& device,
+            std::uint64_t session,std::uint64_t sequence,gs::EventKind kind,
+            gs::EpochSeconds at) {
+        gs::DomainEvent event;
+        event.key={source,session,sequence,device};
+        event.kind=kind;
+        event.sensor_type=kind==gs::EventKind::Motion
+            ? gs::SensorType::Pir : gs::SensorType::Reed;
+        event.location="entry";
+        event.occurred_at=at;
+        event.received_at=at;
+        return event;
+    };
+    constexpr gs::EpochSeconds start=1800020000;
+    for (std::uint8_t slot=0;slot<gs::ActivityRuleState::maximum_door_sources;++slot) {
+        const auto source="door"+std::to_string(slot);
+        const auto device="device-"+source;
+        const auto context=owner_context(slot,1,static_cast<std::uint8_t>(slot+1));
+        const auto at=start+static_cast<gs::EpochSeconds>(slot)*10;
+        (void)apply(event_for(source,device,100+slot,1,gs::EventKind::DoorOpen,at),context);
+        (void)apply(event_for(source,device,100+slot,2,gs::EventKind::DoorClosed,at+2),context);
+        (void)apply(event_for(source,device,100+slot,3,gs::EventKind::Motion,at+3),context);
+    }
+    require(state.door_episodes.size()==gs::ActivityRuleState::maximum_door_sources &&
+            std::all_of(state.door_episodes.begin(),state.door_episodes.end(),
+                [](const gs::DoorEpisode& door){return !door.open && door.activity_seen;}),
+            "ten terminal sources retain independent resolved state");
+    const auto lifecycle_started=std::chrono::steady_clock::now();
+    for (std::uint32_t generation=2;generation<=12;++generation) {
+        const auto source="replacement-"+std::to_string(generation);
+        const auto device="device-"+source;
+        const auto context=owner_context(0,generation,
+            static_cast<std::uint8_t>(0x40U+generation),0);
+        const auto at=start+static_cast<gs::EpochSeconds>(generation)*100;
+        (void)apply(event_for(source,device,200+generation,1,gs::EventKind::DoorOpen,at),context);
+        require(state.door_episodes.size()==gs::ActivityRuleState::maximum_door_sources &&
+                state.door_episodes[0].source_id==source &&
+                state.door_episodes[0].enrollment_generation==generation &&
+                state.door_episodes[0].replaced_enrollment_generation==generation-1,
+                "terminal source slot reuses without losing enrollment watermark");
+        (void)apply(event_for(source,device,200+generation,2,gs::EventKind::DoorClosed,at+2),
+                    owner_context(0,generation,static_cast<std::uint8_t>(0x40U+generation)));
+        (void)apply(event_for(source,device,200+generation,3,gs::EventKind::Motion,at+3),
+                    owner_context(0,generation,static_cast<std::uint8_t>(0x40U+generation)));
+    }
+    const auto& latest=state.door_episodes[0];
+    auto delayed=event_for(latest.source_id,latest.physical_device_id,
+        latest.last_origin_session,1,gs::EventKind::DoorOpen,latest.observed_at+10);
+    const auto previous_anchor=latest.anchor_event_id;
+    const auto previous_event_watermark=latest.last_event_id;
+    require(gs::RulesCore::activity_admission_ready(state,delayed,
+                owner_context(0,12,0x4c)) &&
+            gs::RulesCore::apply_activity_event(state,config,delayed,600,
+                owner_context(0,12,0x4c)).empty() &&
+            !state.door_episodes[0].open && state.door_episodes[0].anchor_event_id==previous_anchor &&
+            state.door_episodes[0].last_event_id==previous_event_watermark &&
+            state.door_episodes[0].last_sequence==3,
+            "delayed same-source event cannot reopen or overwrite chronology");
+    auto old_owner=event_for(latest.source_id,latest.physical_device_id,
+        latest.last_origin_session+1,1,gs::EventKind::DoorOpen,latest.observed_at+20);
+    require(!gs::RulesCore::activity_admission_ready(state,old_owner,
+                owner_context(0,11,0x4b)),
+            "superseded enrollment cannot reopen a reused source slot");
+
+    gs::ActivityRuleState open_timers;
+    open_timers.independent_doors=true;
+    for (unsigned slot=0;slot<gs::ActivityRuleState::maximum_door_sources;++slot) {
+        gs::DoorEpisode door;
+        door.source_id="timer"+std::to_string(slot);
+        door.physical_device_id="timer-device"+std::to_string(slot);
+        door.anchor_event_id="timer-key-"+std::to_string(slot);
+        door.opening_event_id=door.anchor_event_id;
+        door.last_event_id=door.anchor_event_id;
+        door.anchor_at=1800030000;
+        door.observed_at=door.anchor_at;
+        door.open=true;
+        open_timers.door_episodes.push_back(door);
+    }
+    gs::RuleEvaluationContext timer_context;
+    const auto timer_now=1800030040;
+    std::vector<std::string> selected;
+    for (unsigned pass=0;pass<gs::ActivityRuleState::maximum_door_sources;++pass) {
+        const auto decisions=gs::RulesCore::evaluate_activity_timers(
+            open_timers,config,timer_now,600,timer_context);
+        require(decisions.size()==1,"one due door timer emits per bounded pass");
+        selected.push_back(decisions.front().stable_key);
+        if (pass==0) {
+            // A continuing arrival makes the first slot due again while the
+            // remaining original timers still wait.
+            open_timers.door_episodes[0].alerted=false;
+            open_timers.door_episodes[0].anchor_event_id="timer-key-new-arrival";
+        }
+    }
+    require(selected.front()=="door-left-open:timer-key-0" &&
+            selected[1]=="door-left-open:timer-key-1" &&
+            selected.back()=="door-left-open:timer-key-9" &&
+            open_timers.next_open_timer_slot==0,
+            "round-robin timer pass bounds every source despite continuing earlier arrivals");
+    gs::ActivityRuleState post_timers;
+    post_timers.independent_doors=true;
+    for (unsigned slot=0;slot<gs::ActivityRuleState::maximum_door_sources;++slot) {
+        gs::DoorEpisode door;
+        door.source_id="post"+std::to_string(slot);
+        door.physical_device_id="post-device"+std::to_string(slot);
+        door.anchor_event_id="post-key-"+std::to_string(slot);
+        door.last_event_id=door.anchor_event_id;
+        door.anchor_at=1800030000;
+        door.observed_at=door.anchor_at;
+        post_timers.door_episodes.push_back(door);
+    }
+    for (unsigned pass=0;pass<gs::ActivityRuleState::maximum_door_sources;++pass) {
+        const auto decisions=gs::RulesCore::evaluate_activity_timers(
+            post_timers,config,timer_now,600,timer_context);
+        require(decisions.size()==1 &&
+                decisions.front().kind==gs::RuleSignalKind::PostDoorInactivity,
+                "one due post-door timer emits per bounded pass");
+        if (pass==0) {
+            post_timers.door_episodes[0].alerted=false;
+            post_timers.door_episodes[0].anchor_event_id="post-key-new-arrival";
+        }
+    }
+    require(post_timers.next_post_door_timer_slot==0,
+            "post-door timer cursor rotates independently through all sources");
+    const auto lifecycle_host_us=std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now()-lifecycle_started).count();
+    std::cout<<"WP1_DOOR_SOURCE_LIFETIME rows="<<state.door_episodes.size()
+             <<" replacements=11 chronology=retained open_timer_fairness=10"
+             <<" post_timer_fairness=10 bounded_object_bytes="
+             <<gs::ActivityRuleState::maximum_door_sources*sizeof(gs::DoorEpisode)
+             <<" observed_vector_capacity="<<state.door_episodes.capacity()
+             <<" host_us_11_replacements_20_timer_passes="<<lifecycle_host_us<<"\n";
+}
+
+void door_source_owner_reuse_runtime_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    MemorySegments segments(4U*1024U*1024U);
+    StateFiles files;
+    OutboxLimits limits;
+    limits.completion_escrow_enabled=true;
+    limits.body_retirement_enabled=true;
+    limits.semantic_retirement_enabled=true;
+    DurableEventOutbox outbox(segments,crypto,key,limits);
+    LifecycleCapacity budget;
+    RuntimeStateStore state(files,crypto,key,true);
+    outbox.bind_lifecycle_capacity(budget);
+    state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty && state.recover(0),
+            "source-reuse runtime recovers empty candidate stores");
+    OutboxJournalBackend backend(outbox);
+    gs::hub::HubRuntime runtime(32,backend);
+    runtime.bind_runtime_state(state);
+    require(runtime.restore_from_journal() &&
+            runtime.enable_rule_intent_stream({64U*1024U,16U*1024U},true),
+            "source-reuse runtime selects candidate reducer state");
+    const gs::hub::CloudAuthorityBinding authority{"Home-Source-Reuse","Hub-Source-Reuse",3};
+    gs::ActivityRuleConfig rules;
+    rules.quiet_hours_enabled=false;
+    rules.door_open_timeout_seconds=30;
+    rules.post_door_inactivity_enabled=true;
+    rules.post_door_inactivity_seconds=20;
+    rules.daytime_inactivity_enabled=false;
+    rules.morning_sequence_enabled=false;
+    rules.night_activity_enabled=false;
+    runtime.configure_activity_rules(rules);
+
+    std::array<std::uint8_t,32> old_digest{}; old_digest.fill(0x31);
+    std::array<std::uint8_t,32> new_digest{}; new_digest.fill(0x72);
+    gs::hub::durable::RetirementSnapshot snapshot;
+    snapshot.storage_epoch=7;
+    snapshot.generation=1;
+    snapshot.occupancy_mask=1;
+    auto& node=snapshot.nodes[0];
+    node.binding_digest=old_digest;
+    node.enrollment_generation=1;
+    node.report_generation=1;
+    node.report_hmac.fill(0x41);
+    node.current_origin_session=42;
+    gs::hub::durable::RetirementSnapshotReference reference;
+    reference.bank=0;
+    reference.generation=1;
+    reference.digest.fill(0x51);
+    require(outbox.publish_replay_fence(7,reference,0) &&
+            runtime.bind_replay_fence(snapshot,7,reference,outbox),
+            "initial enrollment report binds source-reuse runtime");
+    auto admit=[&](gs::hub::HubRuntime& target,const std::string& source,
+            const std::string& device,std::uint64_t session,std::uint64_t sequence,
+            gs::EventKind kind,gs::EpochSeconds at,std::uint32_t generation,
+            const std::array<std::uint8_t,32>& digest) {
+        auto message=make_message(sequence);
+        message.node_id=source;
+        message.session_id=session;
+        message.event_type=kind;
+        message.sensor_type=kind==gs::EventKind::Motion
+            ? gs::SensorType::Pir : gs::SensorType::Reed;
+        message.location="entry";
+        message.occurred_at=at;
+        target.authorize_node(source,session,true);
+        require(target.authenticated_radio_message_callback(message,source,device,session,
+                    at,sequence*1000U,0,generation,digest),
+                "authenticated owner event enters source lifecycle");
+        const auto processed=target.run_state_once(600,&authority);
+        require(processed && processed->ack==gs::AckClass::Durable,
+                "source lifecycle event receives exact durable ACK");
+        return processed->rule_signals;
+    };
+    constexpr gs::EpochSeconds start=1800040000;
+    require(admit(runtime,"room-old","device-old",42,1,gs::EventKind::DoorOpen,
+                start,1,old_digest).empty(),"old owner opens source episode");
+    require(admit(runtime,"room-old","device-old",42,2,gs::EventKind::DoorClosed,
+                start+2,1,old_digest).empty(),"old owner closes source episode");
+    require(admit(runtime,"room-old","device-old",42,3,gs::EventKind::Motion,
+                start+3,1,old_digest).empty() &&
+            runtime.activity_state().door_episodes.size()==1 &&
+            runtime.activity_state().door_episodes[0].activity_seen,
+            "indoor motion resolves the old source post-door dependency");
+
+    snapshot.generation=2;
+    node.binding_digest=new_digest;
+    node.enrollment_generation=2;
+    node.report_generation=2;
+    node.report_hmac.fill(0x73);
+    node.current_origin_session=43;
+    reference.bank=1;
+    reference.generation=2;
+    reference.digest.fill(0x74);
+    require(outbox.publish_replay_fence(7,reference,3) &&
+            runtime.bind_replay_fence(snapshot,7,reference,outbox),
+            "newer enrollment report selects its source ownership boundary");
+    require(admit(runtime,"room-new","device-new",43,1,gs::EventKind::DoorOpen,
+                start+10,2,new_digest).empty() &&
+            runtime.activity_state().door_episodes.size()==1 &&
+            runtime.activity_state().door_episodes[0].source_id=="room-new" &&
+            runtime.activity_state().door_episodes[0].enrollment_generation==2 &&
+            runtime.activity_state().door_episodes[0].replaced_enrollment_generation==1,
+            "terminal source slot reuses only for its newer authenticated enrollment");
+
+    gs::hub::HubRuntime restarted(32,backend);
+    restarted.bind_runtime_state(state);
+    require(restarted.bind_replay_fence(snapshot,7,reference,outbox) &&
+            restarted.restore_from_journal() &&
+            restarted.activity_state().door_episodes.size()==1 &&
+            restarted.activity_state().door_episodes[0].source_id=="room-new" &&
+            restarted.activity_state().door_episodes[0].replaced_enrollment_generation==1,
+            "reused source watermark and owner generation survive restart");
+    auto stale=make_message(4);
+    stale.node_id="room-old";
+    stale.session_id=42;
+    stale.event_type=gs::EventKind::DoorOpen;
+    stale.sensor_type=gs::SensorType::Reed;
+    stale.occurred_at=start+20;
+    require(!restarted.authenticated_radio_message_callback(stale,"room-old","device-old",42,
+                start+20,4000,0,1,old_digest),
+            "superseded source owner is rejected before it can reopen a reused episode");
+    std::cout<<"WP1_DOOR_SOURCE_RUNTIME reuse=1 owner_generation=1->2 restart=EXACT"
+             <<" superseded_owner=REJECTED\n";
+}
+
 void independent_door_candidate_test(bool retire=false) {
     using namespace gs::hub::storage;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -3904,6 +4188,14 @@ void independent_door_candidate_test(bool retire=false) {
         }
         auto due=runtime.activity_timers(1800001040,120,true,&authority);
         require(due.size()==1 && due[0].stable_key=="door-left-open:"+first,"first timer exact anchor");
+        Bytes open_cursor_checkpoint;
+        require(gs::hub::HubCheckpointCodec::encode(runtime,open_cursor_checkpoint),
+                "selected open timer cursor encodes in the authenticated checkpoint");
+        gs::hub::HubRuntime open_cursor_recovered(32,backend);
+        open_cursor_recovered.bind_runtime_state(state);
+        require(gs::hub::HubCheckpointCodec::restore(open_cursor_recovered,open_cursor_checkpoint) &&
+                open_cursor_recovered.activity_state().next_open_timer_slot==1,
+                "open timer round-robin cursor survives checkpoint reconstruction");
         auto resolved=admit(runtime,"room1",5,gs::EventKind::DoorClosed,1800001041);
         require(resolved.size()==1 && resolved[0].resolves_prior && resolved[0].stable_key=="door-left-open:"+first,
                 "closing first leaves second independent");
@@ -3932,9 +4224,19 @@ void independent_door_candidate_test(bool retire=false) {
                 std::set<std::string>{pending[4].source_event_key,pending[5].source_event_key}==
                     std::set<std::string>{second,close_key},
                 "both future timer obligations bind exact selected source identities in selected order");
-        std::size_t extension_bytes=13;
+        Bytes timer_checkpoint;
+        require(gs::hub::HubCheckpointCodec::encode(runtime,timer_checkpoint),
+                "both timer cursors encode after independently due work");
+        gs::hub::HubRuntime timer_checkpoint_recovered(32,backend);
+        timer_checkpoint_recovered.bind_runtime_state(state);
+        require(gs::hub::HubCheckpointCodec::restore(timer_checkpoint_recovered,timer_checkpoint) &&
+                timer_checkpoint_recovered.activity_state().next_open_timer_slot==0 &&
+                timer_checkpoint_recovered.activity_state().next_post_door_timer_slot==1,
+                "independent open and post-door cursors survive checkpoint reconstruction");
+        std::size_t extension_bytes=15;
         for(const auto& row:runtime.activity_state().door_episodes)
-            extension_bytes+=31+row.source_id.size()+row.physical_device_id.size()+row.anchor_event_id.size();
+            extension_bytes+=96+row.source_id.size()+row.physical_device_id.size()+
+                row.anchor_event_id.size()+row.opening_event_id.size()+row.last_event_id.size();
         std::cout<<"WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes="<<extension_bytes<<"\n";
     }
     gs::ActivityRuleState bounded; bounded.independent_doors=true;
@@ -4676,7 +4978,9 @@ int main(int argc, char** argv) {
         }
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
-        if (selected == "door-episode") { door_episode_intent_correlation_test(); independent_door_candidate_test(); }
+        if (selected == "door-episode") { door_episode_intent_correlation_test();
+            bounded_door_source_lifecycle_test(); door_source_owner_reuse_runtime_test();
+            independent_door_candidate_test(); }
         if (selected == "semantic-retirement") { independent_door_candidate_test(true); host_semantic_local_completion_proof_test(true); }
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();

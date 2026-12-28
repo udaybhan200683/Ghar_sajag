@@ -16012,3 +16012,34 @@ applicable build evidence. Detailed logs are
 `M4_SEMANTIC_IDENTITY_REPEAT_NORMAL_20261228.log` and
 `M4_SEMANTIC_IDENTITY_REPEAT_ASAN_UBSAN_20261228.log` in the GS-148 evidence
 directory. Production v6/32 remains authoritative and WP1 remains open.
+
+### 2026-12-28 — GS-148/GS-178 terminal source lifecycle and timer fairness
+
+The GSI11 candidate now has bounded terminal door-source row reuse with
+authenticated owner-generation and chronology watermarks. Reuse is refused
+while an episode, timer or accepted source-result dependency remains. Delayed
+old tuples do not mutate newer reducer state, and a replaced enrollment is
+rejected before it can reopen the row. Separate open-door and post-door
+round-robin cursors advance in the selected checkpoint only when the durable
+result obligation is accepted.
+
+Ten sources survived eleven replacements; both timer classes served all ten
+due rows in ten evaluations despite an earlier slot becoming due again. The
+owner-generation 1→2 row reuse reconstructed exactly after restart. Focused
+normal and ASan/UBSan leak-detection door and semantic-retirement checks passed,
+as did the runtime checkpoint/replay host target and canonical S3 Engineering
+build. The two-source checkpoint extension is 415 B; host `DoorEpisode` row
+size is 240 B excluding dynamic strings, with 3,840 B measured vector storage
+for 16 row objects. GIC v3 adds 37 B per owner-bound replay floor. The S3 link
+map adds 4,684 B Flash Code, with DIRAM unchanged at 122,034 B and IRAM still
+full at 16,384/16,384 B. Full results:
+`docs/exec-plans/evidence/GS148_WP1_20261220/M4_TERMINAL_SOURCE_LIFECYCLE_20261228.md`.
+
+Production v6/32, legacy raw source-event COMMITTED, accepted legacy
+obligations and TEST_ONLY original-event handling remain authoritative. No
+hardware operation or production activation occurred. F01–F15, C3-1, CAP-1
+and BE-1 dispositions are unchanged; F10/F14 retain scoped evidence and remain
+open. GS-148/178 stay In Progress; GS-176 roadmap status is unchanged. WP1
+stays open, WP2 has not started. Next: repeated-outage/carry-in capacity,
+complete resource budgeting and remaining historical-reader/rollback and
+target qualification.

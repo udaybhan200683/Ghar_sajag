@@ -70,7 +70,8 @@ struct AuthenticatedCloudContact {
 
 enum class IdentityRetirementEligibility : std::uint8_t {
     NotEligible,
-    EligibleWithDurableReplayFence
+    EligibleWithDurableReplayFence,
+    EligibleAfterEnrollmentSupersession
 };
 
 enum class ReplayFenceBindResult : std::uint8_t {
@@ -332,9 +333,12 @@ private:
     };
     IdentityRetirementEligibility identity_record_retirement_eligibility(
         const storage::IdentityCompactionRecord&);
+    RuleEvaluationContext activity_event_context(
+        const DomainEvent&, const storage::IdentityOwnerEvidence*) const;
     friend class HubCheckpointCodec;
     std::vector<RuleSignalDecision> apply_committed_event(
-        const DomainEvent& event, std::optional<std::uint16_t> local_minute);
+        const DomainEvent& event, std::optional<std::uint16_t> local_minute,
+        const storage::IdentityOwnerEvidence* owner = nullptr);
     bool append_rule_decisions(const std::vector<RuleSignalDecision>& signals,
                                EpochSeconds decided_at,
                                const std::string& source_event_key,

@@ -172,14 +172,35 @@ void RulesCore::start_activity_monitor(ActivityRuleState& state, EpochSeconds at
     state.inactivity_alerted = false;
 }
 
-bool RulesCore::activity_admission_ready(const ActivityRuleState& state, const DomainEvent& event) {
+bool RulesCore::activity_admission_ready(const ActivityRuleState& state, const DomainEvent& event,
+        RuleEvaluationContext context) {
     if (!state.independent_doors || event.is_test ||
         (event.kind != EventKind::DoorOpen && event.kind != EventKind::DoorClosed)) return true;
-    return state.door_episodes.size() < ActivityRuleState::maximum_door_sources ||
-        std::any_of(state.door_episodes.begin(),state.door_episodes.end(),[&](const DoorEpisode& door) {
-            return door.source_id == event.key.source_id &&
-                door.physical_device_id == event.key.physical_device_id;
-        });
+    for (std::size_t i=0;i<state.door_episodes.size();++i) {
+        const auto& door=state.door_episodes[i];
+        if (door.source_id!=event.key.source_id ||
+            door.physical_device_id!=event.key.physical_device_id) continue;
+        if (context.reusable_door_slot==static_cast<std::int8_t>(i)) return true;
+        if (event.occurred_at<door.observed_at ||
+            event.key.session_id<door.last_origin_session ||
+            (event.key.session_id==door.last_origin_session &&
+             event.key.sequence<=door.last_sequence))
+            return true; // retain delayed raw input, ignore its reducer effect
+        const bool owner_known=context.enrollment_slot!=0xff && context.enrollment_generation!=0;
+        const bool row_owner_known=door.enrollment_slot!=0xff && door.enrollment_generation!=0;
+        if (owner_known && row_owner_known &&
+            (context.enrollment_slot!=door.enrollment_slot ||
+             context.enrollment_generation!=door.enrollment_generation ||
+             context.owner_binding_digest!=door.owner_binding_digest)) return false;
+        if (owner_known && !row_owner_known) return false;
+        // A repeated OPEN while the same episode is open is a harmless
+        // observation. A new episode may reuse the row only after the runtime
+        // has proved its timer and result dependencies resolved.
+        return event.kind!=EventKind::DoorOpen || door.open;
+    }
+    return state.door_episodes.size()<ActivityRuleState::maximum_door_sources ||
+        (context.reusable_door_slot>=0 &&
+         static_cast<std::size_t>(context.reusable_door_slot)<state.door_episodes.size());
 }
 
 std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
@@ -191,8 +212,25 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     GS_TRACE(gs::log::Category::Rules, "S00", "apply_activity_event.enter", "-");
     std::vector<RuleSignalDecision> result;
     result.reserve(maximum_decisions_per_call);
-    if (event.is_test || event.kind == EventKind::MotionSummary ||
-        !activity_admission_ready(state,event)) return result;
+    if (event.is_test || !activity_admission_ready(state,event,context)) return result;
+    if (state.independent_doors && event.kind!=EventKind::DoorOpen &&
+        event.kind!=EventKind::DoorClosed) {
+        const auto door=std::find_if(state.door_episodes.begin(),state.door_episodes.end(),
+            [&](const DoorEpisode& row) {
+                return row.source_id==event.key.source_id &&
+                    row.physical_device_id==event.key.physical_device_id;
+            });
+        if (door!=state.door_episodes.end() && event.occurred_at>=door->observed_at &&
+            (event.key.session_id>door->last_origin_session ||
+             (event.key.session_id==door->last_origin_session &&
+              event.key.sequence>door->last_sequence))) {
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
+        }
+    }
+    if (event.kind==EventKind::MotionSummary) return result;
     if (state.independent_doors && event.kind == EventKind::Motion) {
         if (!state.last_indoor_motion_at || event.occurred_at > *state.last_indoor_motion_at)
             state.last_indoor_motion_at = event.occurred_at;
@@ -205,33 +243,137 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         auto door = std::find_if(state.door_episodes.begin(),state.door_episodes.end(),[&](const DoorEpisode& row) {
             return row.source_id == event.key.source_id && row.physical_device_id == event.key.physical_device_id;
         });
-        if (door != state.door_episodes.end() && event.occurred_at < door->observed_at) return result;
-        if (door == state.door_episodes.end()) {
-            state.door_episodes.push_back({event.key.source_id,event.key.physical_device_id,
-                event.key.str(),event.occurred_at,event.occurred_at,false,false,true});
-            door = std::prev(state.door_episodes.end());
+        const bool owner_known=context.enrollment_slot!=0xff && context.enrollment_generation!=0;
+        std::size_t door_index=door==state.door_episodes.end()
+            ? state.door_episodes.size()
+            : static_cast<std::size_t>(std::distance(state.door_episodes.begin(),door));
+        if (door==state.door_episodes.end() && context.reusable_door_slot>=0) {
+            door_index=static_cast<std::size_t>(context.reusable_door_slot);
+            if (door_index>=state.door_episodes.size()) return result;
+            door=state.door_episodes.begin()+static_cast<std::ptrdiff_t>(door_index);
         }
-        door->observed_at = event.occurred_at;
-        if (event.kind == EventKind::DoorOpen && !door->open) {
-            door->open = true;
-            door->anchor_at = event.occurred_at;
-            door->anchor_event_id = event.key.str();
-            door->alerted = false;
-            door->activity_seen = false;
-            if (context.mode == HomeMode::Home && context.clock_trusted && config.quiet_hours_enabled &&
+        const bool same_source_before_reuse=door!=state.door_episodes.end() &&
+            door->source_id==event.key.source_id &&
+            door->physical_device_id==event.key.physical_device_id;
+        const bool owner_matches_before_reuse=door!=state.door_episodes.end() && owner_known &&
+            door->enrollment_slot==context.enrollment_slot &&
+            door->enrollment_generation==context.enrollment_generation &&
+            door->owner_binding_digest==context.owner_binding_digest;
+        const bool authorized_replacement=context.reusable_door_slot==
+            static_cast<std::int8_t>(door_index) &&
+            (!same_source_before_reuse || (owner_known && !owner_matches_before_reuse));
+        if (door!=state.door_episodes.end() && !authorized_replacement &&
+            (event.occurred_at<door->observed_at ||
+             event.key.session_id<door->last_origin_session ||
+             (event.key.session_id==door->last_origin_session &&
+              event.key.sequence<=door->last_sequence))) return result;
+        const bool row_owner_known=door!=state.door_episodes.end() &&
+            door->enrollment_slot!=0xff && door->enrollment_generation!=0;
+        if (door!=state.door_episodes.end() && owner_known && row_owner_known &&
+            (context.enrollment_slot!=door->enrollment_slot ||
+             context.enrollment_generation!=door->enrollment_generation ||
+             context.owner_binding_digest!=door->owner_binding_digest) &&
+            context.reusable_door_slot!=static_cast<std::int8_t>(door_index)) return result;
+        if (door!=state.door_episodes.end() && owner_known && !row_owner_known) return result;
+        const bool replacing=door!=state.door_episodes.end() &&
+            context.reusable_door_slot==static_cast<std::int8_t>(door_index) &&
+            (door->source_id!=event.key.source_id ||
+             door->physical_device_id!=event.key.physical_device_id ||
+             (owner_known && (door->enrollment_slot!=context.enrollment_slot ||
+              door->enrollment_generation!=context.enrollment_generation ||
+              door->owner_binding_digest!=context.owner_binding_digest)));
+        if (replacing) {
+            const auto prior_generation=std::max(door->enrollment_generation,
+                                                  door->replaced_enrollment_generation);
+            *door=DoorEpisode{};
+            door->replaced_enrollment_generation=prior_generation;
+        }
+        if (door == state.door_episodes.end()) {
+            if (state.door_episodes.size()>=ActivityRuleState::maximum_door_sources) return result;
+            state.door_episodes.emplace_back();
+            door=std::prev(state.door_episodes.end());
+            door->source_id=event.key.source_id;
+            door->physical_device_id=event.key.physical_device_id;
+            door->anchor_event_id=event.key.str();
+            door->anchor_at=event.occurred_at;
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
+            door->activity_seen=state.last_indoor_motion_at &&
+                *state.last_indoor_motion_at>=event.occurred_at;
+            if (owner_known) {
+                door->enrollment_slot=context.enrollment_slot;
+                door->enrollment_generation=context.enrollment_generation;
+                door->owner_binding_digest=context.owner_binding_digest;
+            }
+        } else if (replacing) {
+            door->source_id=event.key.source_id;
+            door->physical_device_id=event.key.physical_device_id;
+            door->anchor_event_id=event.key.str();
+            door->anchor_at=event.occurred_at;
+            door->activity_seen=state.last_indoor_motion_at &&
+                *state.last_indoor_motion_at>=event.occurred_at;
+            if (owner_known) {
+                door->enrollment_slot=context.enrollment_slot;
+                door->enrollment_generation=context.enrollment_generation;
+                door->owner_binding_digest=context.owner_binding_digest;
+            }
+        }
+        if (door->source_id.empty()) {
+            door->source_id=event.key.source_id;
+            door->physical_device_id=event.key.physical_device_id;
+            if (owner_known) {
+                door->enrollment_slot=context.enrollment_slot;
+                door->enrollment_generation=context.enrollment_generation;
+                door->owner_binding_digest=context.owner_binding_digest;
+            }
+        }
+        if (event.kind==EventKind::DoorOpen && door->open) {
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
+        } else if (event.kind==EventKind::DoorOpen) {
+            if (context.reusable_door_slot!=static_cast<std::int8_t>(door_index) &&
+                !replacing && !door->opening_event_id.empty()) return result;
+            door->open=true;
+            door->anchor_at=event.occurred_at;
+            door->anchor_event_id=event.key.str();
+            door->opening_event_id=event.key.str();
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
+            door->alerted=false;
+            door->activity_seen=false;
+            if (context.mode==HomeMode::Home && context.clock_trusted &&
+                config.quiet_hours_enabled &&
                 minute_in_window(local_minute,config.quiet_start_minute,config.quiet_end_minute))
                 result.push_back({RuleSignalKind::UnexpectedDoorOpen,RuleTone::Concern,
                     "unexpected-door:"+event.key.str(),"quiet_hours",0,true,false});
-        } else if (event.kind == EventKind::DoorClosed && door->open) {
-            const auto duration = std::max<EpochSeconds>(0,event.occurred_at-door->anchor_at);
-            if (door->alerted || duration >= config.door_open_timeout_seconds)
+        } else if (door->open) {
+            const auto duration=std::max<EpochSeconds>(0,event.occurred_at-door->anchor_at);
+            if (door->alerted || duration>=config.door_open_timeout_seconds)
                 result.push_back({RuleSignalKind::DoorClosedAfterLongOpen,RuleTone::Expected,
-                    "door-left-open:"+door->anchor_event_id,"door_closed",duration,true,true});
-            door->open = false;
-            door->anchor_at = event.occurred_at;
-            door->anchor_event_id = event.key.str();
-            door->alerted = false;
-            door->activity_seen = state.last_indoor_motion_at && *state.last_indoor_motion_at >= event.occurred_at;
+                    "door-left-open:"+door->opening_event_id,"door_closed",duration,true,true});
+            door->open=false;
+            door->anchor_at=event.occurred_at;
+            door->anchor_event_id=event.key.str();
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
+            door->alerted=false;
+            door->activity_seen=state.last_indoor_motion_at &&
+                *state.last_indoor_motion_at>=event.occurred_at;
+        } else {
+            // A later close observation advances source chronology but does
+            // not reset or duplicate the existing post-door timer anchor.
+            door->observed_at=event.occurred_at;
+            door->last_event_id=event.key.str();
+            door->last_origin_session=event.key.session_id;
+            door->last_sequence=event.key.sequence;
         }
     }
     // Backlog remains chronological evidence in the journal/cloud, but must
@@ -486,24 +628,38 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
         context.coverage == CoverageState::Covered && context.clock_trusted;
 
     // At most one open and one post-close timer per pass, preserving the
-    // existing three-decision bound and leaving other due episodes selected.
+    // existing three-decision bound. Each class rotates independently; a
+    // newly due source at an earlier vector slot cannot jump the older waiters.
     if (rules_eligible && state.independent_doors) {
-        bool open_emitted=false, close_emitted=false;
-        for (auto& door:state.door_episodes) {
-            const auto duration=std::max<EpochSeconds>(0,now-door.anchor_at);
-            if (door.alerted) continue;
-            if (door.open && !open_emitted && duration>=config.door_open_timeout_seconds) {
-                door.alerted=true; open_emitted=true;
-                result.push_back({RuleSignalKind::DoorLeftOpen,RuleTone::Concern,
-                    "door-left-open:"+door.anchor_event_id,"door_open_timeout",duration,true,false});
-            } else if (!door.open && !close_emitted && !door.activity_seen &&
-                config.post_door_inactivity_enabled && duration>=config.post_door_inactivity_seconds) {
-                door.alerted=true; close_emitted=true;
-                result.push_back({RuleSignalKind::PostDoorInactivity,RuleTone::Concern,
-                    "post-door-inactivity:"+door.anchor_event_id,
-                    "no_indoor_activity_after_door_close",duration,true,false});
+        const auto select_one=[&](std::uint8_t& cursor,bool open_timer) {
+            const auto count=state.door_episodes.size();
+            if (count==0) { cursor=0; return; }
+            const auto start=static_cast<std::size_t>(cursor)%count;
+            for (std::size_t offset=0;offset<count;++offset) {
+                const auto index=(start+offset)%count;
+                auto& door=state.door_episodes[index];
+                const auto duration=std::max<EpochSeconds>(0,now-door.anchor_at);
+                const bool due=open_timer
+                    ? door.open && !door.alerted && duration>=config.door_open_timeout_seconds
+                    : !door.open && !door.alerted && !door.activity_seen &&
+                        config.post_door_inactivity_enabled &&
+                        duration>=config.post_door_inactivity_seconds;
+                if (!due) continue;
+                door.alerted=true;
+                cursor=static_cast<std::uint8_t>((index+1U)%count);
+                if (open_timer)
+                    result.push_back({RuleSignalKind::DoorLeftOpen,RuleTone::Concern,
+                        "door-left-open:"+door.anchor_event_id,"door_open_timeout",duration,true,false});
+                else
+                    result.push_back({RuleSignalKind::PostDoorInactivity,RuleTone::Concern,
+                        "post-door-inactivity:"+door.anchor_event_id,
+                        "no_indoor_activity_after_door_close",duration,true,false});
+                return;
             }
-        }
+            cursor=static_cast<std::uint8_t>(start);
+        };
+        select_one(state.next_open_timer_slot,true);
+        select_one(state.next_post_door_timer_slot,false);
     }
 
     if (!state.independent_doors && rules_eligible && state.door_opened_at.has_value() && !state.door_left_open_alerted) {

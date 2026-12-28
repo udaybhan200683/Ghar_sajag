@@ -621,7 +621,8 @@ IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility
     if (activity_state_.independent_doors &&
         (record.event_key == activity_state_.last_activity_event_id ||
          std::any_of(activity_state_.door_episodes.begin(),activity_state_.door_episodes.end(),
-             [&](const DoorEpisode& door) { return door.anchor_event_id==record.event_key; }) ||
+             [&](const DoorEpisode& door) { return door.anchor_event_id==record.event_key ||
+                 door.opening_event_id==record.event_key || door.last_event_id==record.event_key; }) ||
          has_pending_hub_rule_decision_for_source(record.event_key)))
         return IdentityRetirementEligibility::NotEligible;
     EventKey key;
@@ -635,14 +636,19 @@ IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility
         (!semantic && !journal_.cloud_completed(key) &&
          (journal_.contains(key) ||
           record.original_ordinal > journal_.absent_body_retirement_boundary())) ||
-        replay_snapshot_.nodes[record.owner.enrollment_slot].enrollment_generation !=
-            record.owner.enrollment_generation ||
-        replay_snapshot_.nodes[record.owner.enrollment_slot].binding_digest !=
-            record.owner.binding_digest ||
-        !retirement_proves_node_durable_retirement(replay_snapshot_,
-            record.owner.enrollment_slot, record.owner.enrollment_generation,
-            key.session_id, key.sequence))
+        record.owner.enrollment_slot>=durable::kMaxRetirementNodes)
         return IdentityRetirementEligibility::NotEligible;
+    const bool slot_occupied=(replay_snapshot_.occupancy_mask&
+        (1U<<record.owner.enrollment_slot))!=0;
+    const auto& current_owner=replay_snapshot_.nodes[record.owner.enrollment_slot];
+    if (semantic && slot_occupied &&
+        current_owner.enrollment_generation>record.owner.enrollment_generation)
+        return IdentityRetirementEligibility::EligibleAfterEnrollmentSupersession;
+    if (!slot_occupied || current_owner.enrollment_generation!=record.owner.enrollment_generation ||
+        current_owner.binding_digest!=record.owner.binding_digest ||
+        !retirement_proves_node_durable_retirement(replay_snapshot_,
+            record.owner.enrollment_slot,record.owner.enrollment_generation,
+            key.session_id,key.sequence)) return IdentityRetirementEligibility::NotEligible;
     return IdentityRetirementEligibility::EligibleWithDurableReplayFence;
 }
 
@@ -666,17 +672,39 @@ bool HubRuntime::plan_identity_compaction(storage::IdentityCompactionRetainedVis
             return storage::IdentityCompactionDisposition::Blocked;
         if (plan_context->runtime->journal_.contains(key))
             return storage::IdentityCompactionDisposition::Retain;
-        return plan_context->runtime->identity_record_retirement_eligibility(record) ==
-                IdentityRetirementEligibility::EligibleWithDurableReplayFence
-            ? storage::IdentityCompactionDisposition::Fenced
-            : storage::IdentityCompactionDisposition::Retain;
+        const auto eligibility=plan_context->runtime->identity_record_retirement_eligibility(record);
+        if (eligibility==IdentityRetirementEligibility::EligibleWithDurableReplayFence)
+            return storage::IdentityCompactionDisposition::Fenced;
+        if (eligibility==IdentityRetirementEligibility::EligibleAfterEnrollmentSupersession)
+            return storage::IdentityCompactionDisposition::Revoked;
+        return storage::IdentityCompactionDisposition::Retain;
     };
     auto visit = [](void* context, const storage::IdentityCompactionRecord& record) {
         auto* plan_context = static_cast<PlanContext*>(context);
         return plan_context->visitor(plan_context->visitor_context, record);
     };
+    auto classify_existing_fence=[](void* context,
+            const storage::IdentityReplayFenceSummary& fence) {
+        auto* runtime=static_cast<HubRuntime*>(context);
+        if (fence.enrollment_slot==0xff) return storage::IdentityReplayFenceDisposition::Retain;
+        if (fence.enrollment_slot>=durable::kMaxRetirementNodes ||
+            fence.enrollment_generation==0 ||
+            std::all_of(fence.owner_binding_digest.begin(),fence.owner_binding_digest.end(),
+                [](std::uint8_t value){return value==0;}))
+            return storage::IdentityReplayFenceDisposition::Invalid;
+        if ((runtime->replay_snapshot_.occupancy_mask&(1U<<fence.enrollment_slot))==0)
+            return storage::IdentityReplayFenceDisposition::Retain;
+        if (runtime->replay_snapshot_.nodes[fence.enrollment_slot].enrollment_generation>
+                fence.enrollment_generation)
+            return storage::IdentityReplayFenceDisposition::Superseded;
+        const auto& current=runtime->replay_snapshot_.nodes[fence.enrollment_slot];
+        if (current.enrollment_generation!=fence.enrollment_generation ||
+            current.binding_digest!=fence.owner_binding_digest)
+            return storage::IdentityReplayFenceDisposition::Invalid;
+        return storage::IdentityReplayFenceDisposition::Retain;
+    };
     const bool planned = runtime_state_->plan_identity_compaction(
-        classifier, visit, &context, plan);
+        classifier, visit, &context, plan,classify_existing_fence,this);
     if (!planned || !durable_admission_open() || !replay_fence_ready_ ||
         replay_epoch_ != fence_epoch || replay_reference_.bank != fence_reference.bank ||
         replay_reference_.generation != fence_reference.generation ||
@@ -720,10 +748,33 @@ bool HubRuntime::compact_identity_generation(std::uint32_t safety_reserve_bytes,
         // A retained body still participates in outbox replay and must keep its
         // exact identity row even when the backend and Node have completed.
         if(runtime.journal_.contains(key))return storage::IdentityCompactionDisposition::Retain;
-        return runtime.identity_record_retirement_eligibility(record)==
-                IdentityRetirementEligibility::EligibleWithDurableReplayFence
+        const auto eligibility=runtime.identity_record_retirement_eligibility(record);
+        if (eligibility==IdentityRetirementEligibility::EligibleAfterEnrollmentSupersession)
+            return storage::IdentityCompactionDisposition::Revoked;
+        return eligibility==IdentityRetirementEligibility::EligibleWithDurableReplayFence
             ? storage::IdentityCompactionDisposition::Fenced
             : storage::IdentityCompactionDisposition::Retain;
+    };
+    const auto classify_fence=[](void* opaque,
+            const storage::IdentityReplayFenceSummary& fence) {
+        auto& runtime=*static_cast<Context*>(opaque)->runtime;
+        if (fence.enrollment_slot==0xff)
+            return storage::IdentityReplayFenceDisposition::Retain;
+        if (fence.enrollment_slot>=durable::kMaxRetirementNodes ||
+            fence.enrollment_generation==0 ||
+            std::all_of(fence.owner_binding_digest.begin(),fence.owner_binding_digest.end(),
+                [](std::uint8_t value){return value==0;}))
+            return storage::IdentityReplayFenceDisposition::Invalid;
+        if ((runtime.replay_snapshot_.occupancy_mask&(1U<<fence.enrollment_slot))==0)
+            return storage::IdentityReplayFenceDisposition::Retain;
+        if (runtime.replay_snapshot_.nodes[fence.enrollment_slot].enrollment_generation>
+                fence.enrollment_generation)
+            return storage::IdentityReplayFenceDisposition::Superseded;
+        const auto& current=runtime.replay_snapshot_.nodes[fence.enrollment_slot];
+        if (current.enrollment_generation!=fence.enrollment_generation ||
+            current.binding_digest!=fence.owner_binding_digest)
+            return storage::IdentityReplayFenceDisposition::Invalid;
+        return storage::IdentityReplayFenceDisposition::Retain;
     };
     security::Bytes authority{'R','F',1};
     const auto epoch_wide=static_cast<std::uint64_t>(epoch);
@@ -738,7 +789,8 @@ bool HubRuntime::compact_identity_generation(std::uint32_t safety_reserve_bytes,
         return false;
     const bool compacted=runtime_state_->compact_identity(classify,&context,authority,epoch,
         reference.generation,reference.bank,reference.digest,still_current,&context,
-        safety_reserve_bytes,plan,semantic?&semantic_manifest_digest:nullptr);
+        safety_reserve_bytes,plan,semantic?&semantic_manifest_digest:nullptr,
+        classify_fence,&context);
     return compacted && (!semantic ||
         runtime_state_->semantic_identity_roots_match(semantic_manifest_digest));
 }
@@ -790,9 +842,13 @@ bool HubRuntime::authenticated_radio_message_callback(
     if (replay_fence_ready_ && (enrollment_slot >= durable::kMaxRetirementNodes ||
         enrollment_generation == 0 || std::all_of(owner_binding_digest.begin(),
             owner_binding_digest.end(), [](std::uint8_t b) { return b == 0; }))) return false;
+    // The selected Node report is also the owner boundary for a reclaimed
+    // source slot. Do not admit observations from a superseded enrollment.
+    if (replay_fence_ready_ && !report_owner_matches) return false;
     if (runtime_state_ != nullptr) {
         bool semantic_replay=false;
-        if (!runtime_state_->semantic_replay_fence_rejects(event.key,semantic_replay)) {
+        if (!runtime_state_->semantic_replay_fence_rejects(event.key,enrollment_slot,
+                enrollment_generation,owner_binding_digest,semantic_replay)) {
             replay_fence_fault_=true;
             return false;
         }
@@ -1071,16 +1127,18 @@ bool HubRuntime::restore_from_journal() {
         replay.last_ordinal = ordinal;
         std::optional<std::uint16_t> minute;
         storage::IdentityDecisionAuthorityContext decision_context;
+        storage::IdentityOwnerEvidence owner;
         if (runtime.runtime_state_ &&
             !runtime.runtime_state_->identity_context(event.key,ordinal,minute,&event,
-                                                       &decision_context)) return false;
+                                                       &decision_context,&owner)) return false;
         if (ordinal <= runtime.applied_boundary_) return true;
         // A checkpoint permits absence only through its own boundary. Any gap
         // after that boundary leaves an uncheckpointed reducer transition
         // unprovable, so recovery must fail closed rather than skip it.
+        const auto rule_context=runtime.activity_event_context(event,&owner);
         if (ordinal != runtime.applied_boundary_ + 1U ||
-            !RulesCore::activity_admission_ready(runtime.activity_state_,event)) return false;
-        auto signals = runtime.apply_committed_event(event,minute);
+            !RulesCore::activity_admission_ready(runtime.activity_state_,event,rule_context)) return false;
+        auto signals = runtime.apply_committed_event(event,minute,&owner);
         CloudAuthorityBinding recovered_binding;
         const CloudAuthorityBinding* binding = nullptr;
         if (decision_context.bound()) {
@@ -1105,14 +1163,14 @@ bool HubRuntime::restore_from_journal() {
 }
 
 std::vector<RuleSignalDecision> HubRuntime::apply_committed_event(
-    const DomainEvent& event, std::optional<std::uint16_t> local_minute) {
+    const DomainEvent& event, std::optional<std::uint16_t> local_minute,
+    const storage::IdentityOwnerEvidence* owner) {
     coverage_.observe(event.key.source_id, event.received_at, event.battery_mv);
     routine_.set_coverage(coverage_.current(event.received_at));
     routine_.apply(event);
     state_applied_ = true;
     if (local_minute.has_value()) {
-        const RuleEvaluationContext context{
-            routine_.state().mode, coverage_.current(event.received_at), true};
+        const RuleEvaluationContext context=activity_event_context(event,owner);
         return RulesCore::apply_activity_event(
             activity_state_, activity_config_, event, *local_minute, context);
     }
@@ -1127,6 +1185,48 @@ std::vector<RuleSignalDecision> HubRuntime::apply_committed_event(
         activity_state_.inactivity_alerted = false;
     }
     return {};
+}
+
+RuleEvaluationContext HubRuntime::activity_event_context(
+        const DomainEvent& event, const storage::IdentityOwnerEvidence* owner) const {
+    RuleEvaluationContext context{routine_.state().mode,
+        coverage_.current(event.received_at),true};
+    if (owner!=nullptr && owner->authenticated()) {
+        context.enrollment_slot=owner->enrollment_slot;
+        context.enrollment_generation=owner->enrollment_generation;
+        context.owner_binding_digest=owner->binding_digest;
+    }
+    if (!activity_state_.independent_doors || owner==nullptr || !owner->authenticated() ||
+        (event.kind!=EventKind::DoorOpen && event.kind!=EventKind::DoorClosed)) return context;
+
+    const bool owner_current=replay_fence_ready_ &&
+        owner->enrollment_slot<durable::kMaxRetirementNodes &&
+        (replay_snapshot_.occupancy_mask&(1U<<owner->enrollment_slot))!=0 &&
+        replay_snapshot_.nodes[owner->enrollment_slot].enrollment_generation==
+            owner->enrollment_generation &&
+        replay_snapshot_.nodes[owner->enrollment_slot].binding_digest==owner->binding_digest;
+    for (std::size_t index=0;index<activity_state_.door_episodes.size();++index) {
+        const auto& door=activity_state_.door_episodes[index];
+        if (door.open || (!door.activity_seen && !door.alerted &&
+                activity_config_.post_door_inactivity_enabled)) continue;
+        if (door.enrollment_slot==0xff || door.enrollment_generation==0) continue;
+        const bool same_source=door.source_id==event.key.source_id &&
+            door.physical_device_id==event.key.physical_device_id;
+        const bool same_owner=same_source && door.enrollment_slot==owner->enrollment_slot &&
+            door.enrollment_generation==owner->enrollment_generation &&
+            door.owner_binding_digest==owner->binding_digest;
+        const bool replacement=owner_current && door.enrollment_slot==owner->enrollment_slot &&
+            owner->enrollment_generation>
+                std::max(door.enrollment_generation,door.replaced_enrollment_generation);
+        if (!same_owner && !replacement) continue;
+        if ((!door.opening_event_id.empty() &&
+             has_pending_hub_rule_decision_for_source(door.opening_event_id)) ||
+            (!door.anchor_event_id.empty() &&
+             has_pending_hub_rule_decision_for_source(door.anchor_event_id))) continue;
+        context.reusable_door_slot=static_cast<std::int8_t>(index);
+        break;
+    }
+    return context;
 }
 
 // @requirements F04, F05, F06, F07, F08, F09, F10, E03, E06, AI05, NFR-01
@@ -1154,6 +1254,7 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
         ingress_owner = owner_it->second.evidence;
         ingress_identity_owners_.erase(owner_it);
     }
+    storage::IdentityOwnerEvidence event_owner=ingress_owner;
     // Hub receipt time is observation metadata, not a Node-authored field.
     // Keep the original durable timestamp across authenticated retries. All
     // Node payload fields still pass the exact identity digest check below.
@@ -1254,6 +1355,7 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                  prepared_owner.enrollment_generation!=ingress_owner.enrollment_generation ||
                  prepared_owner.binding_digest!=ingress_owner.binding_digest))
                 return ProcessResult{event->key,AckClass::Rejected,false,{}};
+            if (prepared_owner.authenticated()) event_owner=prepared_owner;
             // A prepared identity can outlive a failed/unpublished event head.
             // Continue the same transaction so the outbox can finish publication.
             // Its original local-time context is part of the durable identity
@@ -1300,7 +1402,8 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
             if (!HubCheckpointCodec::encode_after_event(*this, *event, local_minute,
                     decision_authority, next_checkpoint, &intent_workspace,
                     &intent_capacity_exhausted, &protected_intent_consumed,
-                    &preflighted_intents, &intent_admission_failure))
+                    &preflighted_intents, &intent_admission_failure,
+                    event_owner.authenticated()?&event_owner:nullptr))
                 return ProcessResult{event->key, AckClass::Rejected, false, {},
                     intent_capacity_exhausted ? AdmissionRefusalStage::IntentCapacity
                                               : AdmissionRefusalStage::ReducerCheckpointPreview,
@@ -1357,7 +1460,8 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
         !runtime_state_->identity_context(event->key,journal_.size(),local_minute,&*event))) {
         checkpoint_fault_=true; return ProcessResult{event->key,AckClass::Rejected,false,{}};
     }
-    auto signals = apply_committed_event(*event, local_minute);
+    auto signals = apply_committed_event(*event, local_minute,
+        event_owner.authenticated()?&event_owner:nullptr);
     const auto decision_time = event->received_at > 0
         ? event->received_at : event->occurred_at;
     bool intent_capacity_exhausted = false;

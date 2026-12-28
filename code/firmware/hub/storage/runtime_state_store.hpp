@@ -130,13 +130,18 @@ struct IdentityReplayFenceSummary {
     std::string source_id;
     std::uint64_t origin_session{0};
     std::uint64_t durable_admission_highwater{0};
+    std::uint8_t enrollment_slot{0xff};
+    std::uint32_t enrollment_generation{0};
+    std::array<std::uint8_t,32> owner_binding_digest{};
 };
-enum class IdentityCompactionDisposition : std::uint8_t { Retain, Fenced, Blocked };
+enum class IdentityCompactionDisposition : std::uint8_t { Retain, Fenced, Revoked, Blocked };
+enum class IdentityReplayFenceDisposition : std::uint8_t { Retain, Superseded, Invalid };
 struct IdentityCompactionPlan {
     std::uint64_t source_records{0};
     std::uint32_t source_bytes{0};
     std::uint64_t retained_records{0};
     std::uint64_t fenced_records{0};
+    std::uint64_t revoked_records{0};
     std::uint64_t blocked_records{0};
     std::uint32_t candidate_record_bytes{0};
     // During planning this is the record-only lower bound. A compaction run
@@ -156,6 +161,8 @@ using IdentityCompactionClassifier = IdentityCompactionDisposition (*)(
     void*, const IdentityCompactionRecord&);
 using IdentityCompactionRetainedVisitor = bool (*)(
     void*, const IdentityCompactionRecord&);
+using IdentityReplayFenceClassifier = IdentityReplayFenceDisposition (*)(
+    void*, const IdentityReplayFenceSummary&);
 using IdentityCompactionAuthorityValidator = bool (*)(void*);
 // All files belong to the SAME serialized LittleFS writer as the event log.
 // replace is atomic old-or-new with a durability barrier; append_sync may tear.
@@ -287,7 +294,8 @@ public:
     bool identity_context(const EventKey&, std::uint64_t ordinal,
                           std::optional<std::uint16_t>& local_minute,
                           const DomainEvent* expected_event = nullptr,
-                          IdentityDecisionAuthorityContext* = nullptr);
+                          IdentityDecisionAuthorityContext* = nullptr,
+                          IdentityOwnerEvidence* owner = nullptr);
     // Finds exact retry identities independently of outbox body retention.
     // `payload_matches` is false when an authenticated key is reused with
     // different immutable event contents; callers must reject that conflict.
@@ -307,6 +315,10 @@ public:
     bool plan_identity_compaction(IdentityCompactionClassifier,
                                  IdentityCompactionRetainedVisitor,
                                  void* context, IdentityCompactionPlan&);
+    bool plan_identity_compaction(IdentityCompactionClassifier,
+                                 IdentityCompactionRetainedVisitor,
+                                 void* context, IdentityCompactionPlan&,
+                                 IdentityReplayFenceClassifier, void* fence_context);
     bool compact_identity(IdentityCompactionClassifier, void* classifier_context,
                           const security::Bytes& replay_authority,
                           std::uint64_t replay_epoch,
@@ -317,14 +329,18 @@ public:
                           void* authority_context,
                           std::uint32_t safety_reserve_bytes,
                           IdentityCompactionPlan&,
-                          const security::Key32* semantic_manifest_digest = nullptr);
+                          const security::Key32* semantic_manifest_digest = nullptr,
+                          IdentityReplayFenceClassifier classify_fence = nullptr,
+                          void* fence_context = nullptr);
     bool compaction_authority_matches(std::uint64_t replay_epoch,
                                       std::uint64_t replay_generation,
                                       std::uint8_t replay_bank,
                                       const security::Key32& replay_digest) const;
     bool semantic_identity_compaction_active() const;
     bool semantic_identity_roots_match(const security::Key32& manifest_digest);
-    bool semantic_replay_fence_rejects(const EventKey&, bool& reject);
+    bool semantic_replay_fence_rejects(const EventKey&, std::uint8_t enrollment_slot,
+        std::uint32_t enrollment_generation,
+        const std::array<std::uint8_t,32>& owner_binding_digest, bool& reject);
     // Called only after the event outbox's authenticated publication succeeds.
     bool confirm_event_publication(std::uint64_t boundary);
     bool healthy() const {
