@@ -1601,10 +1601,20 @@ M3 incident projection retains all decision rows; no output-reduction ratio
 is credited. Raw source-COMMITTED and the production v6/32 writer remain
 authoritative.
 
-At this continuation GS-148 and GS-178 are In Progress / Highest. Next
-executable WP1 work: add a deterministic combined publication catch-up with
-new arrivals, restart, and exact ledger checks, then reconcile raw-reference
-and semantic-local candidates against the mixed trace. Continue the existing
-carry-in, reader/rollback and target-resource gaps; do not select a partition
-or enable an extended production writer from host evidence. WP1 remains
-incomplete and WP2 has not started.
+At this continuation GS-148 and GS-178 are In Progress / Highest. The
+raw-reference versus semantic-local table has now been recalculated for the
+mixed source-weighted population in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`:
+current raw reference 20,274,933 B, best unqualified raw ordinal/compact
+identity candidate 13,588,610 B, semantic-local with zero queued input bodies
+8,877,938 B. The theoretical outbox region is 7,995,392 B; even the semantic
+row exceeds it by 882,546 B before omitted proof/replay, feature, backlog,
+fragmentation and target costs. These are modeled sensitivities, not capacity
+qualification.
+
+Next executable WP1 work: add a deterministic combined publication catch-up
+with mixed-class new arrivals, restart, exact receipts and exact ledger
+checks; then measure bounded worker service in host time without treating it
+as a network or target guarantee. Continue carry-in, reader/rollback and
+target-resource gaps. Do not select a partition or enable an extended
+production writer from host evidence. WP1 remains incomplete and WP2 has not
+started.

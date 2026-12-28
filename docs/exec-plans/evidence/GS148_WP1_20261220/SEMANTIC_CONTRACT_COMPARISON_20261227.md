@@ -549,3 +549,32 @@ hypothetical semantic-local 7,834,483 B row assumes zero queued input bodies
 and omits proof/replay metadata, feature state, fragmentation, dynamic
 reserves and nonzero backlog. Therefore neither candidate is a qualified
 layout fit, and no partition is selected.
+
+### 2026-12-28 — corrected comparison uses the larger mixed source population
+
+The values above that use 18,989,653 B (current raw reference), 12,946,563 B
+(best raw ordinal candidate), and 7,834,483 B (semantic-local zero-body
+candidate) apply to the all-DoorOpen 19,688-row subset and are superseded for
+the larger mixed source-weighted population. With the same M1 live-copy
+formula and current fixed reserve, the current raw-reference sensitivity is
+20,274,933 B. Host ordinal candidates range from 19,054,270 B for the context
+ordinal with current identity, down to 13,588,610 B for both context/source
+ordinals plus the compact identity candidate. All ordinal formats remain
+unqualified persistent-reader candidates.
+
+Under the same mixed population, semantic-local input completion with both
+ordinal candidates and zero queued input bodies is 8,877,938 B, 882,546 B
+above the theoretical 7.625 MiB region before local proof/replay, feature
+state, context churn, nonzero input backlog, fragmentation or target
+allocation. This is a lower-bound sensitivity, not a layout fit or a proof
+that every practical future layout is infeasible. Full dimensions and actual
+trace bytes are in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md` and
+`M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_QUALIFICATION_20261228.md`.
+
+The same trace selected 19,651 exact source-anchored output obligations and
+recovered the input and intent ledgers exactly. Its 4,939,434 B selected
+intent payload, 1,594,323 B future completion escrow and 4,956,160 B measured
+host copy workspace are not interchangeable with the modeled source-maximum
+bytes. Neither trace nor projection changes the current completion contract:
+production v6/32 and raw source-event backend COMMITTED remain authoritative;
+no output reduction is credited; no partition is selected.

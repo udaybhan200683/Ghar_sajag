@@ -452,3 +452,65 @@ two to one incident. It does not reduce durable output obligations and does
 not establish external notification exactly-once behavior. Independent
 concerns remain independent; no three-to-one capacity reduction is applied.
 Production v6/32 and source-event backend COMMITTED remain authoritative.
+
+### 2026-12-28 — M1-corrected source-weighted raw/semantic comparison
+
+The M1-corrected table immediately above used the all-DoorOpen 19,688-row
+subset and is superseded for the larger source-weighted mixture by this table.
+This keeps exact per-kind source maxima, the 16-segment live-copy formula,
+and future completion escrow as a separate dimension. The raw reference and
+the semantic-local candidate use the same 19,689 obligation population and
+the same 1,822,720 B currently modeled fixed reserves; incident projection
+does not reduce the output rows.
+
+```text
+copy = max(round4(body) + 16 * 4096,
+           round4(identity), round4(live unresolved selected intents)) + 16384
+subtotal = identity + selected intents + intent completion + bodies
+         + event receipt workspace + copy
+total = subtotal + 1,822,720 B current fixed reserves
+```
+
+| Source-weighted candidate | Identity B | Selected intents B | Intent completion B | Bodies B | Event receipts B | Live copy B | Subtotal B | Total B |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Existing identity and stable-context frames | 2,647,170 | 5,116,842 | 1,594,809 | 2,634,000 | 1,323,008 | 5,136,384 | 18,452,213 | 20,274,933 |
+| Unqualified compact identity candidate | 1,547,026 | 5,116,842 | 1,594,809 | 2,634,000 | 1,323,008 | 5,136,384 | 17,352,069 | 19,174,789 |
+| Existing identity plus one-byte context ordinal | 2,647,170 | 4,506,483 | 1,594,809 | 2,634,000 | 1,323,008 | 4,526,080 | 17,231,550 | 19,054,270 |
+| Existing identity plus context and source ordinals | 2,647,170 | 1,947,303 | 1,594,809 | 2,634,000 | 1,323,008 | 2,719,744 | 12,866,034 | 14,688,754 |
+| Compact identity plus both ordinal candidates, raw reference | 1,547,026 | 1,947,303 | 1,594,809 | 2,634,000 | 1,323,008 | 2,719,744 | 11,765,890 | 13,588,610 |
+| Same ordinal candidates, semantic-local completion, zero queued input bodies | 1,547,026 | 1,947,303 | 1,594,809 | 0 | 0 | 1,966,080 | 7,055,218 | 8,877,938 |
+
+The theoretical 7.625 MiB region is 7,995,392 B. The best raw-reference row
+shown is 13,588,610 B, and the semantic-local row is 882,546 B over the
+theoretical region even under its zero-input-body assumption. That semantic
+row omits local proof/replay bytes, features, a nonzero queued input backlog,
+context churn, target allocation/fragmentation and any reserve changes. The
+identity and source/context ordinal encodings are host candidates, not
+integrated persistent readers. These rows therefore do not qualify a layout
+or prove the semantic candidate infeasible on every future practical layout;
+they show that neither path can be called a fit on the present assumptions.
+
+The 1,822,720 B fixed-reserve operand is the existing model's 512 KiB global
+protected capacity, 620 KiB future report reservation, 384 KiB allocator
+allowance, 136 KiB checkpoint workspace and 128 KiB publication workspace.
+It is not target allocation evidence. The test-enforced ordinary/important
+intent admission distinction remains intact, but its exact target reservation
+and overlap with all staged/maintenance liabilities are not qualified by this
+table; fragmentation and additional simultaneous workspace remain open.
+
+This is a modeled full-envelope comparison, not a direct allocated-byte
+measurement of a mixed trace. The actual mixed host trace measures 2,633,779 B
+body frames, 1,876,725 B identity bytes, 4,939,434 B selected intent bytes,
+1,594,323 B completion escrow and 4,956,160 B copy workspace at 19,683
+selected records, in a synthetic 64 MiB filesystem. It does not run in the
+theoretical 7.625 MiB configuration, and it does not qualify LittleFS
+rounding, fragmentation, timer scheduling, concurrent CloudSync drain or the
+48-hour commercial envelope. Detailed trace evidence is in
+`M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_QUALIFICATION_20261228.md`.
+
+The current source-COMMITTED obligation and production v6/32 writer remain
+authoritative. No backend raw-event promise is replaced, no event or intent is
+discarded, and no partition is selected. The product contract must still
+dispose the semantic-local completion candidate, exact proof/replay lifetime,
+legacy accepted-event drain, and compatible reader/rollback behavior before
+any affected persistent writer can be enabled.

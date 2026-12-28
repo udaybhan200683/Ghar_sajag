@@ -116,14 +116,19 @@ scopes; representative sizes are not used as a capacity proof.
 ## Incident and semantic architecture disposition
 
 The runtime trace demonstrates 19,651 exact rule-output obligations for its
-inputs; it does not assert 19,651 caregiver notifications. Existing source
-identity and intent completion remain distinct. Same-source DoorOpen concern,
-timeout, and close-resolution decisions have separate stable decision IDs.
-The isolated GS-178 door episode tests project the quiet-hours and timeout
-concerns to one incident and apply the close as resolution, but preserve all
-three durable decision rows. They do not establish external notification
-provider exactly-once delivery or a reduced durable population. Independent
-inactivity, security, and assistance concerns remain distinct.
+inputs; it does not assert 19,651 caregiver notifications. `RulesCore` uses
+`unexpected-door:<EventKey>` for the quiet-hours decision and
+`door-left-open:<EventKey>` for the later timeout and close-resolution
+relationship. The backend's `hub_rule_decisions.py` stores each stable
+decision row and correlates the two same-source concerns under one
+`door-episode` incident projection. Integration tests
+`test_19_same_door_episode_correlates_rules_but_keeps_exact_decisions` and
+`test_20_late_door_concerns_cannot_reopen_an_already_committed_resolution`
+verify separate decision identities, one incident's OPEN/UPDATE/RESOLVE
+projection, an independent later door episode, and late concern ordering.
+They do not establish external notification provider exactly-once delivery or
+a reduced durable population. Independent inactivity, security, and
+assistance concerns remain distinct.
 
 The existing raw-reference/source-COMMITTED path is still authoritative. A
 semantic local-processing completion path remains a product/persistence
