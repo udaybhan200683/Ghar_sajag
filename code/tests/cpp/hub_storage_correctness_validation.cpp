@@ -3517,15 +3517,139 @@ void host_semantic_local_completion_proof_test(bool retire_multi=false) {
         require(multi_outbox.backend_completed(multi_input_key,raw_completed) && !raw_completed &&
                 multi_runtime.pending_hub_rule_decisions(32).empty(),"result completion preserves absent raw receipt");
         require(multi_state.semantic_input_proof(multi_input_key,multi_input_proof),"refresh after output completion");
+        auto later_message=make_message(2);
+        later_message.location="bedroom";
+        require(multi_runtime.authenticated_radio_message_callback(later_message,"room1",
+                    "device-room1",42,1800000301,2000,0,9,owner_digest),
+                "later activity supersedes the input timer anchor");
+        const auto later_processed=multi_runtime.run_state_once(61,&authority);
+        require(later_processed && later_processed->ack==gs::AckClass::Durable &&
+                multi_state.identities()==2,
+                "later checkpoint keeps the newer source identity selected");
+        snapshot.generation=2;
+        node.report_generation=2;
+        node.report_hmac.fill(0x65);
+        node.durable_admission_highwater=2;
+        reference.bank=1;
+        reference.generation=2;
+        reference.digest.fill(0x66);
+        require(multi_outbox.publish_replay_fence(7,reference,2) &&
+                multi_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox),
+                "advanced Node retirement report selects the checkpoint boundary");
+        IdentityCompactionPlan identity_plan;
+        const auto retain_identity=[](void*,const IdentityCompactionRecord&) { return true; };
+        require(multi_runtime.plan_identity_compaction(retain_identity,nullptr,identity_plan) &&
+                identity_plan.fenced_records==1 && identity_plan.retained_records==1 &&
+                identity_plan.replay_fence_count==1,
+                "only the semantically retired, dependency-free identity is eligible");
+        const auto planned_identity=identity_plan;
+        const auto previous_identity_head_bytes=multi_files.files.at("identity.head").size();
+        const auto identity_reads_before=multi_files.reads;
+        const auto identity_compaction_started=std::chrono::steady_clock::now();
+        multi_files.persist_then_fail="identity.head";
+        require(!multi_runtime.compact_identity_generation(4096,identity_plan) && multi_files.halted,
+                "identity root publication interruption leaves restart-selected state");
+        const auto identity_compaction_us=std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now()-identity_compaction_started).count();
+        const auto identity_compaction_reads=multi_files.reads-identity_reads_before;
+        StateFiles recovered_files=multi_files;
+        recovered_files.halted=false;
+        multi_files.halted=false;
+        StateFiles conflicting_checkpoint_files=recovered_files;
+        RuntimeStateStore conflicting_checkpoint_writer(conflicting_checkpoint_files,crypto,key,true);
+        Bytes conflicting_checkpoint;std::uint64_t conflicting_boundary=0;bool conflicting_found=false;
+        require(conflicting_checkpoint_writer.recover(2) &&
+                conflicting_checkpoint_writer.load_checkpoint(conflicting_checkpoint,
+                    conflicting_boundary,conflicting_found) && conflicting_found &&
+                conflicting_boundary==2,"cross-root fixture loads its authenticated selected checkpoint");
+        conflicting_checkpoint.push_back(0x5a);
+        require(conflicting_checkpoint_writer.save_checkpoint(conflicting_checkpoint,conflicting_boundary),
+                "cross-root fixture publishes a different authenticated checkpoint at the same boundary");
+        const auto conflicting_checkpoint_before_recovery=conflicting_checkpoint_files.files;
+        RuntimeStateStore conflicting_checkpoint_reader(conflicting_checkpoint_files,crypto,key,true);
+        require(!conflicting_checkpoint_reader.recover(2) &&
+                conflicting_checkpoint_files.files==conflicting_checkpoint_before_recovery,
+                "same-boundary checkpoint mismatch fails closed before identity-bank cleanup");
+        StateFiles incompatible_files=recovered_files;
+        const auto incompatible_before=incompatible_files.files;
+        RuntimeStateStore incompatible_reader(incompatible_files,crypto,key);
+        require(!incompatible_reader.recover(2) && incompatible_files.files==incompatible_before,
+                "older reader rejects semantic identity root before file mutation");
+        RuntimeStateStore recovered_state(recovered_files,crypto,key,true);
+        recovered_state.bind_lifecycle_capacity(multi_budget);
+        require(recovered_state.recover(2) && recovered_state.semantic_identity_compaction_active() &&
+                recovered_state.identities()==1 && recovered_files.files.count("identity.log"),
+                "interrupted identity generation recovers without early bank cleanup");
+        OutboxJournalBackend recovered_backend(multi_outbox);
+        gs::hub::HubRuntime recovered_runtime(32,recovered_backend);
+        recovered_runtime.bind_runtime_state(recovered_state);
+        require(recovered_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox),
+                "semantic manifest/checkpoint/Node report bind before reducer replay");
+        require(recovered_runtime.restore_from_journal(),
+                "identity recovery restores reducer checkpoint after root binding");
+        recovered_runtime.authorize_node("room1",42,true);
+        require(recovered_files.files.count("identity.log")==0,
+                "manifest, checkpoint, report and identity root bind before cleanup");
+        require(!recovered_runtime.authenticated_radio_message_callback(multi_message,"room1",
+                    "device-room1",42,1800000302,3000,0,9,owner_digest),
+                "replay floor rejects an old exact key after its identity row is reclaimed");
+        auto conflicting_message=multi_message;
+        conflicting_message.location="changed-payload";
+        require(!recovered_runtime.authenticated_radio_message_callback(conflicting_message,"room1",
+                    "device-room1",42,1800000303,3001,0,9,owner_digest),
+                "replay floor rejects a conflicting payload for the reclaimed key");
+        auto fresh_message=make_message(3);
+        fresh_message.location="living-room";
+        require(recovered_runtime.authenticated_radio_message_callback(fresh_message,"room1",
+                    "device-room1",42,1800000304,3002,0,9,owner_digest),
+                "fresh sequence above the retained replay floor is admitted");
+        auto changed_owner_digest=owner_digest;
+        changed_owner_digest.fill(0x71);
+        snapshot.generation=3;
+        node.enrollment_generation=10;
+        node.binding_digest=changed_owner_digest;
+        node.report_generation=3;
+        node.report_hmac.fill(0x72);
+        node.current_origin_session=43;
+        node.durable_admission_highwater=0;
+        reference.bank=2;
+        reference.generation=3;
+        reference.digest.fill(0x73);
+        recovered_runtime.authorize_node("room1",43,true);
+        require(multi_outbox.publish_replay_fence(7,reference,2) &&
+                recovered_runtime.bind_replay_fence(snapshot,7,reference,multi_outbox) &&
+                !recovered_runtime.authenticated_radio_message_callback(multi_message,"room1",
+                    "device-room1",43,1800000305,3003,0,10,changed_owner_digest),
+                "re-enrollment retains the previous session replay floor");
+        auto next_enrollment_message=make_message(1);
+        next_enrollment_message.session_id=43;
+        require(recovered_runtime.authenticated_radio_message_callback(next_enrollment_message,"room1",
+                    "device-room1",43,1800000306,3004,0,10,changed_owner_digest),
+                "monotonic new enrollment session passes the prior replay floor");
+        std::cout<<"WP1_SEMANTIC_IDENTITY_RECLAIM source_bytes="<<planned_identity.source_bytes
+                 <<" retained_bytes="<<planned_identity.candidate_record_bytes
+                 <<" reclaimed_bytes="<<planned_identity.source_bytes-planned_identity.candidate_record_bytes
+                 <<" selected_rows="<<planned_identity.retained_records
+                 <<" replay_fences="<<static_cast<unsigned>(planned_identity.replay_fence_count)
+                 <<" root_bytes="<<recovered_files.files.at("identity.head").size()
+                 <<" root_growth="<<static_cast<std::int64_t>(recovered_files.files.at("identity.head").size())-
+                    static_cast<std::int64_t>(previous_identity_head_bytes)
+                 <<" transaction_reads="<<identity_compaction_reads
+                 <<" transaction_host_us="<<identity_compaction_us
+                 <<" required_workspace="<<planned_identity.candidate_record_bytes+
+                    std::max<std::uint32_t>(4096,RuntimeStateStore::minimum_compaction_safety_reserve_bytes)+2048U
+                 <<"\n";
         std::cout<<"WP1_RETIRED_MULTI_OUTPUT outputs=2 raw_receipt=UNSET reclaimed="
                  <<stats.original_body_bytes-stats.retained_body_bytes<<"\n";
     }
     RuntimeStateStore legacy_reader(multi_files,crypto,key);
-    require(!legacy_reader.recover(1),"default reader rejects semantic selection");
+    require(!legacy_reader.recover(retire_multi?2:1),"default reader rejects semantic selection");
     RuntimeStateStore semantic_reader(multi_files,crypto,key,true);
-    require(semantic_reader.recover(1) && semantic_reader.semantic_selection_active() &&
-            semantic_reader.verify_semantic_input_proof(multi_input_proof),
-            "candidate selection and input proof survive restart");
+    require(semantic_reader.recover(retire_multi?2:1) && semantic_reader.semantic_selection_active() &&
+            (retire_multi ? (!semantic_reader.verify_semantic_input_proof(multi_input_proof) &&
+                             semantic_reader.identities()==1)
+                          : semantic_reader.verify_semantic_input_proof(multi_input_proof)),
+            "candidate selection preserves the retained identity and rejects the reclaimed proof");
     std::cout<<"WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version="<<proof.version
              <<" ordinal="<<proof.event_ordinal<<" boundary="<<proof.checkpoint_boundary
              <<" output_count="<<pending.size()<<" authenticated_owner=1"

@@ -2250,6 +2250,24 @@ bool DurableEventOutbox::replay_fence_matches(std::uint32_t storage_epoch,
         lifecycle_report_digest_ == reference.digest;
 }
 
+bool DurableEventOutbox::semantic_retirement_checkpoint_digest(security::Key32& digest) const {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
+    digest.fill(0);
+    if (!initialized_ || faulted_ || !semantic_body_manifest_ || body_boundary_ == 0 ||
+        std::all_of(semantic_checkpoint_digest_.begin(), semantic_checkpoint_digest_.end(),
+                    [](std::uint8_t value) { return value == 0; })) return false;
+    digest = semantic_checkpoint_digest_;
+    return true;
+}
+
+bool DurableEventOutbox::semantic_body_retired_through(std::uint64_t ordinal) const {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return initialized_ && !faulted_ && semantic_body_manifest_ && ordinal != 0 &&
+        ordinal <= body_boundary_;
+}
+
 bool DurableEventOutbox::publish_replay_fence(std::uint32_t storage_epoch,
         const durable::ReportSnapshotReference& reference,
         std::uint64_t reducer_checkpoint_boundary) {
@@ -2897,9 +2915,11 @@ ReclaimResult DurableEventOutbox::compact_event_bodies(
     if (!decode_publication(original_head, ordinal, publication_digest) || ordinal != published_ordinal_) {
         faulted_ = true; return ReclaimResult::RestartRequired;
     }
+    const bool had_semantic_manifest = semantic_body_manifest_;
     body_manifest_ = true;
     semantic_body_manifest_=semantic;
-    semantic_checkpoint_digest_=authorization.semantic_checkpoint_digest;
+    if (semantic && !had_semantic_manifest)
+        semantic_checkpoint_digest_=authorization.semantic_checkpoint_digest;
     stats.classification_frame_reads+=copied.stats.classification_frame_reads+verified.stats.classification_frame_reads;
     independent_completion_generation_ = false;
     body_bank_ = candidate_bank;

@@ -15928,3 +15928,36 @@ open. Next: repeated-outage/carry-in and resource budgeting alongside
 remaining compatibility work before format freeze. F10/F14 retain scoped
 host evidence and stay open; all other historical dispositions remain
 binding. WP1 open, WP2 not started.
+
+### 2026-12-28 — GS-148/GS-178 semantic identity lifetime and recovery
+
+GSI11 candidate identity compaction now publishes authenticated GIC v2 roots
+that bind the semantic checkpoint digest recorded by the retirement manifest,
+reducer checkpoint boundary/digest, selected Node retirement report and
+bounded source replay floors. Exact owner/report checks, selected
+checkpoint coverage, retired body state and no active timer/anchor/result
+dependency are required before identity reclamation. Reclaimed keys stay
+replay-protected across restart and enrollment changes; retained rows continue
+to distinguish exact retries from payload conflicts. A same-boundary
+checkpoint/root mismatch fails closed before identity cleanup. GIC v1 and
+production v6/32 with legacy raw COMMITTED remain unchanged.
+
+Focused normal semantic-retirement and legacy identity tests, full normal
+storage regression, leak-enabled ASan/UBSan semantic and storage runs, and the
+canonical Engineering build passed. Host identity fixture: 176 B reclaimed,
+206 B selected-root growth, 18,608 B required workspace, 31 state-file read
+calls and 221 us transaction time. Engineering image: 2,389,424 B,
+SHA-256 `259d58547b676be3feec2f9fd740a3640fc0ad331c1506a2b09b7a79974b36f7`;
+Engineering build reports IRAM 16,384/16,384 B. This is host/build evidence,
+not physical, commercial retention, target read/write, or runtime resource
+qualification. Detailed evidence and raw logs are in
+`docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_IDENTITY_LIFETIME_20261228.md`.
+
+The door model remains bounded at ten simultaneous sources and never evicts
+active episodes. Terminal source-slot reuse requires durable per-source
+chronology watermarks and remains required before WP1 format/layout freeze;
+timer fairness, historical reader/rollback, mixed-state transition, repeated
+outage/carry-in and complete target resource budgeting remain open. F01–F15,
+C3-1, CAP-1 and BE-1 dispositions are unchanged; F10/F14 retain scoped host
+evidence and remain open. WP1 stays open, GS-148/178 remain In Progress, and
+WP2 has not started. Production v6/32 remains authoritative.

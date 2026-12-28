@@ -120,6 +120,14 @@ bool OutboxJournalBackend::for_each_with_ordinal(OrdinalEventVisitor visitor,
     return outbox_.for_each(decode_and_visit, &visit);
 }
 
+bool OutboxJournalBackend::semantic_retirement_checkpoint_digest(security::Key32& digest) const {
+    return outbox_.semantic_retirement_checkpoint_digest(digest);
+}
+
+bool OutboxJournalBackend::semantic_body_retired_through(std::uint64_t ordinal) const {
+    return outbox_.semantic_body_retired_through(ordinal);
+}
+
 bool OutboxJournalBackend::cloud_completed(const EventKey& key) const {
     if (!outbox_.healthy()) return false;
     bool completed = false;

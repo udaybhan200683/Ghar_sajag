@@ -468,6 +468,17 @@ std::uint64_t HubJournal::absent_body_retirement_boundary() const {
     return backend_ != nullptr ? backend_->absent_body_retirement_boundary() : 0;
 }
 
+bool HubJournal::semantic_retirement_checkpoint_digest(security::Key32& digest) const {
+    digest.fill(0);
+    return backend_ != nullptr && backend_->healthy() &&
+        backend_->semantic_retirement_checkpoint_digest(digest);
+}
+
+bool HubJournal::semantic_body_retired_through(std::uint64_t ordinal) const {
+    return backend_ != nullptr && backend_->healthy() &&
+        backend_->semantic_body_retired_through(ordinal);
+}
+
 std::uint64_t HubJournal::backend_completion_retired_through() const {
     return backend_ != nullptr ? backend_->backend_completion_retired_through() : 0;
 }

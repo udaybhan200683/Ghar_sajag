@@ -125,6 +125,12 @@ struct IdentityCompactionRecord {
     IdentityOwnerEvidence owner{};
     IdentityDecisionAuthorityContext decision_authority{};
 };
+struct IdentityReplayFenceSummary {
+    std::string physical_device_id;
+    std::string source_id;
+    std::uint64_t origin_session{0};
+    std::uint64_t durable_admission_highwater{0};
+};
 enum class IdentityCompactionDisposition : std::uint8_t { Retain, Fenced, Blocked };
 struct IdentityCompactionPlan {
     std::uint64_t source_records{0};
@@ -137,10 +143,13 @@ struct IdentityCompactionPlan {
     // raises it to candidate bytes plus the enforced free-space reserve.
     std::uint32_t minimum_temporary_bytes{0};
     std::uint32_t temporary_safety_reserve_bytes{0};
+    std::uint32_t semantic_root_bytes{0};
     // Authenticated fingerprints of the exact source head and ordered future
     // retained-row stream. These are planning evidence, not publication roots.
     security::Key32 source_head_digest{};
     security::Key32 candidate_digest{};
+    std::array<IdentityReplayFenceSummary, 10> replay_fences{};
+    std::uint8_t replay_fence_count{0};
     bool complete{false};
 };
 using IdentityCompactionClassifier = IdentityCompactionDisposition (*)(
@@ -307,11 +316,15 @@ public:
                           IdentityCompactionAuthorityValidator authority_current,
                           void* authority_context,
                           std::uint32_t safety_reserve_bytes,
-                          IdentityCompactionPlan&);
+                          IdentityCompactionPlan&,
+                          const security::Key32* semantic_manifest_digest = nullptr);
     bool compaction_authority_matches(std::uint64_t replay_epoch,
                                       std::uint64_t replay_generation,
                                       std::uint8_t replay_bank,
                                       const security::Key32& replay_digest) const;
+    bool semantic_identity_compaction_active() const;
+    bool semantic_identity_roots_match(const security::Key32& manifest_digest);
+    bool semantic_replay_fence_rejects(const EventKey&, bool& reject);
     // Called only after the event outbox's authenticated publication succeeds.
     bool confirm_event_publication(std::uint64_t boundary);
     bool healthy() const {
@@ -427,6 +440,13 @@ private:
     std::uint8_t replay_bank_{0};
     security::Key32 replay_digest_{};
     security::Key32 compacted_plan_digest_{};
+    bool semantic_identity_compaction_{false};
+    bool semantic_identity_roots_bound_{false};
+    security::Key32 semantic_manifest_digest_{};
+    std::uint64_t semantic_compaction_checkpoint_boundary_{0};
+    security::Key32 semantic_compaction_checkpoint_digest_{};
+    std::array<IdentityReplayFenceSummary, 10> semantic_replay_fences_{};
+    std::uint8_t semantic_replay_fence_count_{0};
     bool compacted_{false};
     std::size_t checkpoint_bytes_{0};
     std::uint64_t cursor_ordinal_{0};

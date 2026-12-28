@@ -5,6 +5,7 @@
 #include "storage/durable_event_outbox.hpp"
 #include "cloud_sync/cloud_sync.hpp"
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -34,6 +35,40 @@ constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV9{'G','S','I',9};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',10};
 constexpr std::array<std::uint8_t, 4> kSemanticSelectionMagic{'G','S','I',11};
 constexpr std::size_t kIntentSelectionBytes = 65;
+bool parse_semantic_event_key(const std::string& text, EventKey& key) {
+    const auto number = [&](std::size_t& at, char terminator, std::uint64_t& value) {
+        if (at >= text.size()) return false;
+        const auto begin = text.data() + at;
+        const auto end = text.data() + text.size();
+        const auto parsed = std::from_chars(begin, end, value);
+        if (parsed.ec != std::errc{} || parsed.ptr == begin || parsed.ptr == end ||
+            *parsed.ptr != terminator) return false;
+        at = static_cast<std::size_t>(parsed.ptr - text.data()) + 1U;
+        return true;
+    };
+    if (text.empty() || text[0] != 'p') return false;
+    std::size_t at = 1;
+    std::uint64_t physical_size = 0, source_size = 0;
+    if (!number(at, ':', physical_size) || physical_size == 0 || physical_size > 64 ||
+        physical_size > text.size() - at) return false;
+    std::string physical = text.substr(at, static_cast<std::size_t>(physical_size));
+    at += static_cast<std::size_t>(physical_size);
+    if (at >= text.size() || text[at++] != 'n' ||
+        !number(at, ':', source_size) || source_size == 0 || source_size > 24 ||
+        source_size > text.size() - at) return false;
+    std::string source = text.substr(at, static_cast<std::size_t>(source_size));
+    at += static_cast<std::size_t>(source_size);
+    std::uint64_t session = 0, sequence = 0;
+    if (at >= text.size() || text[at++] != 's' || !number(at, 'q', session) ||
+        at > text.size() || session == 0) return false;
+    if (at >= text.size()) return false;
+    const auto begin = text.data() + at;
+    const auto parsed = std::from_chars(begin, text.data() + text.size(), sequence);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || sequence == 0)
+        return false;
+    key = EventKey{std::move(source), session, sequence, std::move(physical)};
+    return key.str() == text;
+}
 void* allocate_identity_index(std::size_t bytes) {
 #ifdef ESP_PLATFORM
     return heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -295,11 +330,11 @@ bool RuntimeStateStore::publish_checkpoint_object(const Bytes& plain, std::uint6
     Bytes previous; std::uint64_t old_boundary=0; bool old_found=false;
     if(!read_checkpoint_object(previous,old_boundary,old_found)) return false;
     bool head_found=false;Bytes identity_head;
-    if(!read_object(kHead,identity_head,head_found,256))return fault();
+    if(!read_object(kHead,identity_head,head_found,2048))return fault();
     if(count_==0 && !head_found) {
         Bytes genesis;
         if(!seal(2,0,Bytes(32,0),genesis)||!files_.state_replace(kHead,genesis)||
-           !read_object(kHead,identity_head,head_found,256)||!head_found||identity_head!=genesis)
+           !read_object(kHead,identity_head,head_found,2048)||!head_found||identity_head!=genesis)
             return fault();
         // A crash here before the first checkpoint is safely unavailable.
     }
@@ -1153,7 +1188,7 @@ bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpo
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (!key_valid_) return false;
     Bytes head, plain; bool found=false; std::uint64_t ordinal=0, boundary=0;
-    if (!read_object(kHead,head,found,256) ||
+    if (!read_object(kHead,head,found,2048) ||
         (found && (!open(2,head,ordinal,plain) || plain.size()!=32)) ||
         ordinal!=(event ? 1U : 0U) || (event && !found)) return false;
     bool exists=false; std::uint32_t size=0;
@@ -1195,7 +1230,7 @@ bool RuntimeStateStore::overlap_inventory_current() {
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     Bytes head; bool found=false, exists=false; std::uint32_t size=0;
     return inspection_only_ && healthy() &&
-        read_object(kHead,head,found,256) && found && head==inspection_head_ &&
+        read_object(kHead,head,found,2048) && found && head==inspection_head_ &&
         files_.state_size(active_identity_file_.c_str(),exists,size) && exists && size==bytes_;
 }
 
@@ -1203,6 +1238,16 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         InitialEmptyValidator validate_empty, void* context, bool inspection) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    const bool prior_semantic_roots_bound=semantic_identity_roots_bound_;
+    const auto prior_replay_epoch=replay_epoch_;
+    const auto prior_replay_generation=replay_generation_;
+    const auto prior_replay_bank=replay_bank_;
+    const auto prior_replay_digest=replay_digest_;
+    const auto prior_manifest_digest=semantic_manifest_digest_;
+    const auto prior_checkpoint_boundary=semantic_compaction_checkpoint_boundary_;
+    const auto prior_checkpoint_digest=semantic_compaction_checkpoint_digest_;
+    const auto prior_replay_fences=semantic_replay_fences_;
+    const auto prior_replay_fence_count=semantic_replay_fence_count_;
     inspection_only_=inspection;
     inspection_head_.clear();
     // Evaluate the owner proof before ordinary recovery can truncate a tail.
@@ -1218,6 +1263,10 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     active_slot_=0;active_identity_file_="identity.log";compacted_=false;
     replay_epoch_=replay_generation_=0;replay_bank_=0;replay_digest_.fill(0);
     compacted_plan_digest_.fill(0);
+    semantic_identity_compaction_=false;semantic_identity_roots_bound_=false;
+    semantic_manifest_digest_.fill(0);semantic_compaction_checkpoint_boundary_=0;
+    semantic_compaction_checkpoint_digest_.fill(0);semantic_replay_fences_={};
+    semantic_replay_fence_count_=0;
     clear_identity_index();
     if(!key_valid_) return fault();
     // Reject candidate state before identity tail truncation or bank cleanup.
@@ -1229,13 +1278,17 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         std::equal(kSemanticSelectionMagic.begin(),kSemanticSelectionMagic.end(),
                    selected_checkpoint.begin()) && !semantic_candidate_allowed_) return fault();
     Bytes head,plain; bool found=false,exists=false; std::uint32_t size=0;
-    if(!read_object(kHead,head,found,256)) return fault();
+    if(!read_object(kHead,head,found,2048)) return fault();
     if(found) {
         std::uint64_t head_ordinal=0;
         if(open(4,head,head_ordinal,plain)) {
-            if(plain.size()!=130 || plain[0]!='G' || plain[1]!='I' || plain[2]!='C' ||
-               plain[3]!=1 || plain[4]<1 || plain[4]>2 || head_ordinal==0 ||
+            if (plain.size()<5) return fault();
+            const bool semantic_root = plain.size()>=203 && plain[3]==2;
+            if ((!semantic_root && (plain.size()!=130 || plain[3]!=1)) ||
+               plain[0]!='G' || plain[1]!='I' || plain[2]!='C' ||
+               plain[4]<1 || plain[4]>2 || head_ordinal==0 ||
                get(plain,5)!=head_ordinal) return fault();
+            if (semantic_root && !semantic_candidate_allowed_) return fault();
             active_slot_=plain[4];
             active_identity_file_=active_slot_==1 ? "identity.a" : "identity.b";
             count_=head_ordinal;bytes_=get32(plain,13);
@@ -1243,6 +1296,72 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
             std::copy_n(plain.begin()+66,32,replay_digest_.begin());
             std::copy_n(plain.begin()+98,32,compacted_plan_digest_.begin());
             compacted_=true;
+            semantic_identity_compaction_=semantic_root;
+            if (semantic_root) {
+                std::copy_n(plain.begin()+130,32,semantic_manifest_digest_.begin());
+                semantic_compaction_checkpoint_boundary_=get(plain,162);
+                std::copy_n(plain.begin()+170,32,semantic_compaction_checkpoint_digest_.begin());
+                const auto fence_count=plain[202];
+                if (fence_count>semantic_replay_fences_.size()) return fault();
+                semantic_replay_fence_count_=fence_count;
+                std::size_t at=203;
+                for (std::size_t i=0;i<fence_count;++i) {
+                    if (at>=plain.size()) return fault();
+                    const auto physical_size=plain[at++];
+                    if (physical_size==0 || physical_size>64 || physical_size>plain.size()-at)
+                        return fault();
+                    auto& fence=semantic_replay_fences_[i];
+                    fence.physical_device_id.assign(plain.begin()+at,plain.begin()+at+physical_size);
+                    at+=physical_size;
+                    if (at>=plain.size()) return fault();
+                    const auto source_size=plain[at++];
+                    if (source_size==0 || source_size>24 || source_size>plain.size()-at)
+                        return fault();
+                    fence.source_id.assign(plain.begin()+at,plain.begin()+at+source_size);
+                    at+=source_size;
+                    if (plain.size()-at<16) return fault();
+                    fence.origin_session=get(plain,at);at+=8;
+                    fence.durable_admission_highwater=get(plain,at);at+=8;
+                    if (fence.origin_session==0 || fence.durable_admission_highwater==0)
+                        return fault();
+                    for (std::size_t previous=0;previous<i;++previous)
+                        if (semantic_replay_fences_[previous].physical_device_id==fence.physical_device_id &&
+                            semantic_replay_fences_[previous].source_id==fence.source_id) return fault();
+                }
+                if (at!=plain.size() || semantic_compaction_checkpoint_boundary_==0 ||
+                    std::all_of(semantic_manifest_digest_.begin(),semantic_manifest_digest_.end(),
+                        [](std::uint8_t value){return value==0;}) ||
+                    std::all_of(semantic_compaction_checkpoint_digest_.begin(),
+                        semantic_compaction_checkpoint_digest_.end(),
+                        [](std::uint8_t value){return value==0;}) ||
+                    !selected_found || selected_boundary<semantic_compaction_checkpoint_boundary_)
+                    return fault();
+                security::Key32 selected_digest{};
+                if (!crypto_.hmac_sha256(key_,selected_checkpoint,selected_digest) ||
+                    (selected_boundary==semantic_compaction_checkpoint_boundary_ &&
+                     selected_digest!=semantic_compaction_checkpoint_digest_)) return fault();
+                // Startup binds the cross-root selection before runtime replay.
+                // Runtime replay re-authenticates this same state root; retain
+                // that binding only when the selected report, manifest,
+                // checkpoint anchor, and replay floors are unchanged.
+                semantic_identity_roots_bound_=prior_semantic_roots_bound &&
+                    prior_replay_epoch==replay_epoch_ &&
+                    prior_replay_generation==replay_generation_ &&
+                    prior_replay_bank==replay_bank_ &&
+                    prior_replay_digest==replay_digest_ &&
+                    prior_manifest_digest==semantic_manifest_digest_ &&
+                    prior_checkpoint_boundary==semantic_compaction_checkpoint_boundary_ &&
+                    prior_checkpoint_digest==semantic_compaction_checkpoint_digest_ &&
+                    prior_replay_fence_count==semantic_replay_fence_count_;
+                for (std::size_t i=0;semantic_identity_roots_bound_ &&
+                     i<semantic_replay_fence_count_;++i) {
+                    const auto& prior=prior_replay_fences[i];
+                    const auto& current=semantic_replay_fences_[i];
+                    semantic_identity_roots_bound_=prior.physical_device_id==current.physical_device_id &&
+                        prior.source_id==current.source_id && prior.origin_session==current.origin_session &&
+                        prior.durable_admission_highwater==current.durable_admission_highwater;
+                }
+            }
         } else {
             if(!open(2,head,count_,plain)||plain.size()!=32) return fault();
             active_slot_=0;active_identity_file_="identity.log";
@@ -1314,11 +1433,11 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
         return fault();
     // Non-authoritative candidate files are safe to remove only after the
     // selected generation has been authenticated and indexed successfully.
-    if(compacted_) {
+    if(compacted_ && !semantic_identity_compaction_) {
         if(active_slot_!=1 && !files_.state_remove("identity.a"))return fault();
         if(active_slot_!=2 && !files_.state_remove("identity.b"))return fault();
         if(!files_.state_remove(kIdentities))return fault();
-    } else {
+    } else if(!compacted_) {
         if(!files_.state_remove("identity.a") || !files_.state_remove("identity.b"))
             return fault();
     }
@@ -1478,17 +1597,32 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
     if(!record_at(bytes_,ordinal,exact,m,verify,nullptr,nullptr,nullptr,
                   active_identity_file_.c_str(),&verified_context)||verify!=frame) return fault();
     if(compacted_) {
-        Bytes root{'G','I','C',1,active_slot_};u64(root,ordinal);
+        Bytes root{'G','I','C',static_cast<std::uint8_t>(semantic_identity_compaction_?2:1),active_slot_};u64(root,ordinal);
         u32(root,bytes_+static_cast<std::uint32_t>(frame.size()));
         root.insert(root.end(),digest.begin(),digest.end());
         u64(root,replay_epoch_);u64(root,replay_generation_);root.push_back(replay_bank_);
         root.insert(root.end(),replay_digest_.begin(),replay_digest_.end());
         root.insert(root.end(),compacted_plan_digest_.begin(),compacted_plan_digest_.end());
+        if(semantic_identity_compaction_) {
+            root.insert(root.end(),semantic_manifest_digest_.begin(),semantic_manifest_digest_.end());
+            u64(root,semantic_compaction_checkpoint_boundary_);
+            root.insert(root.end(),semantic_compaction_checkpoint_digest_.begin(),
+                        semantic_compaction_checkpoint_digest_.end());
+            root.push_back(semantic_replay_fence_count_);
+            for(std::size_t i=0;i<semantic_replay_fence_count_;++i) {
+                const auto& fence=semantic_replay_fences_[i];
+                root.push_back(static_cast<std::uint8_t>(fence.physical_device_id.size()));
+                root.insert(root.end(),fence.physical_device_id.begin(),fence.physical_device_id.end());
+                root.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
+                root.insert(root.end(),fence.source_id.begin(),fence.source_id.end());
+                u64(root,fence.origin_session);u64(root,fence.durable_admission_highwater);
+            }
+        }
         if(!seal(4,ordinal,root,head))return fault();
     }
     if(!files_.state_replace(kHead,head)) return fault();
     bool found=false;
-    if(!read_object(kHead,verify,found,256)||!found||verify!=head) return fault();
+    if(!read_object(kHead,verify,found,2048)||!found||verify!=head) return fault();
     if(!insert_identity_index(canonical, ordinal, bytes_)) return fault();
     count_=ordinal; bytes_+=frame.size(); return true;
 }
@@ -1603,10 +1737,14 @@ bool RuntimeStateStore::plan_identity_compaction(
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     plan = {};
     if (!healthy() || classify == nullptr || visit_retained == nullptr) return false;
+    if (semantic_identity_compaction_) {
+        plan.replay_fences = semantic_replay_fences_;
+        plan.replay_fence_count = semantic_replay_fence_count_;
+    }
     bool head_found = false, log_found = false;
     Bytes source_head;
     std::uint32_t log_size = 0;
-    if (!read_object(kHead, source_head, head_found, 256) ||
+    if (!read_object(kHead, source_head, head_found, 2048) ||
         !files_.state_size(active_identity_file_.c_str(), log_found, log_size) ||
         log_size != bytes_ || (count_ != 0 && (!head_found || !log_found))) {
         plan.blocked_records = 1;
@@ -1643,6 +1781,39 @@ bool RuntimeStateStore::plan_identity_compaction(
             return false;
         }
         if (disposition == IdentityCompactionDisposition::Fenced) {
+            if (semantic_selection_) {
+                EventKey key;
+                if (!parse_semantic_event_key(record.event_key, key)) {
+                    ++plan.blocked_records;
+                    crypto_.secure_zero(chain.data(), chain.size());
+                    return false;
+                }
+                std::size_t fence_index=0;
+                while (fence_index<plan.replay_fence_count &&
+                       (plan.replay_fences[fence_index].physical_device_id!=key.physical_device_id ||
+                        plan.replay_fences[fence_index].source_id!=key.source_id)) ++fence_index;
+                if (fence_index==plan.replay_fence_count) {
+                    if (plan.replay_fence_count==plan.replay_fences.size()) {
+                        ++plan.blocked_records;
+                        crypto_.secure_zero(chain.data(),chain.size());
+                        return false;
+                    }
+                    auto& fence=plan.replay_fences[plan.replay_fence_count++];
+                    fence.physical_device_id=key.physical_device_id;
+                    fence.source_id=key.source_id;
+                    fence.origin_session=key.session_id;
+                    fence.durable_admission_highwater=key.sequence;
+                } else {
+                    auto& fence=plan.replay_fences[fence_index];
+                    if (key.session_id>fence.origin_session) {
+                        fence.origin_session=key.session_id;
+                        fence.durable_admission_highwater=key.sequence;
+                    } else if (key.session_id==fence.origin_session) {
+                        fence.durable_admission_highwater=std::max(
+                            fence.durable_admission_highwater,key.sequence);
+                    }
+                }
+            }
             ++plan.fenced_records;
             continue;
         }
@@ -1690,11 +1861,26 @@ bool RuntimeStateStore::plan_identity_compaction(
         }
         crypto_.secure_zero(next.data(), next.size());
     }
+    for (std::size_t i=0;i<plan.replay_fence_count;++i) {
+        const auto& fence=plan.replay_fences[i];
+        Bytes next(plan.candidate_digest.begin(),plan.candidate_digest.end());
+        next.push_back(static_cast<std::uint8_t>(fence.physical_device_id.size()));
+        next.insert(next.end(),fence.physical_device_id.begin(),fence.physical_device_id.end());
+        next.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
+        next.insert(next.end(),fence.source_id.begin(),fence.source_id.end());
+        u64(next,fence.origin_session);u64(next,fence.durable_admission_highwater);
+        if (!crypto_.hmac_sha256(key_,next,plan.candidate_digest)) {
+            crypto_.secure_zero(chain.data(),chain.size());
+            crypto_.secure_zero(next.data(),next.size());
+            return fault();
+        }
+        crypto_.secure_zero(next.data(),next.size());
+    }
     bool final_head_found = false, final_log_found = false;
     Bytes final_head;
     std::uint32_t final_log_size = 0;
     security::Key32 final_head_digest{};
-    const bool stable = read_object(kHead, final_head, final_head_found, 256) &&
+    const bool stable = read_object(kHead, final_head, final_head_found, 2048) &&
         files_.state_size(active_identity_file_.c_str(), final_log_found, final_log_size) &&
         final_head_found == head_found && final_log_found == log_found &&
         final_log_size == log_size && final_head == source_head &&
@@ -1720,7 +1906,8 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         const security::Key32& replay_digest,
         IdentityCompactionAuthorityValidator authority_current,
         void* authority_context, std::uint32_t safety_reserve_bytes,
-        IdentityCompactionPlan& result) {
+        IdentityCompactionPlan& result,
+        const security::Key32* semantic_manifest_digest) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     result={};
@@ -1729,13 +1916,24 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
                               !CONFIG_GS_IDENTITY_COMPACTION_ENABLED)
     (void)classify;(void)classifier_context;(void)replay_authority;(void)replay_epoch;(void)replay_generation;
     (void)replay_bank;(void)replay_digest;(void)authority_current;(void)authority_context;
-    (void)safety_reserve_bytes;
+    (void)safety_reserve_bytes;(void)semantic_manifest_digest;
     return false;
 #endif
     if(!healthy() || classify==nullptr || replay_authority.empty() ||
        replay_generation==0 || replay_epoch==0 || replay_bank>=3 ||
        std::all_of(replay_digest.begin(),replay_digest.end(),[](std::uint8_t b){return b==0;}))
         return false;
+    const bool semantic=semantic_selection_active();
+    if (semantic != (semantic_manifest_digest!=nullptr) ||
+        (semantic && std::all_of(semantic_manifest_digest->begin(),semantic_manifest_digest->end(),
+                                 [](std::uint8_t value){return value==0;}))) return false;
+    Bytes selected_checkpoint;
+    std::uint64_t checkpoint_boundary=0;
+    bool checkpoint_found=false;
+    security::Key32 checkpoint_digest{};
+    if (semantic && (!read_checkpoint_object(selected_checkpoint,checkpoint_boundary,checkpoint_found) ||
+        !checkpoint_found || checkpoint_boundary!=count_ || committed_highwater_!=count_ ||
+        !crypto_.hmac_sha256(key_,selected_checkpoint,checkpoint_digest))) return false;
     struct ClassifierOnly { IdentityCompactionClassifier classifier; void* context; } classifier_only{
         classify,classifier_context};
     const auto dispatch_classifier=[](void* opaque,const IdentityCompactionRecord& record) {
@@ -1748,8 +1946,9 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     std::uint64_t total=0,used=0;
     const auto reserve=std::max(safety_reserve_bytes,
         minimum_compaction_safety_reserve_bytes);
+    const std::uint64_t semantic_root_workspace=semantic ? 2048U : 0U;
     const std::uint64_t required_temporary=
-        static_cast<std::uint64_t>(expected.candidate_record_bytes)+reserve;
+        static_cast<std::uint64_t>(expected.candidate_record_bytes)+reserve+semantic_root_workspace;
     if(required_temporary>UINT32_MAX || !files_.state_capacity(total,used) ||
        used>total || required_temporary>total-used)return false;
     if (lifecycle_capacity_ && !lifecycle_capacity_->permits(total, used,
@@ -1828,7 +2027,7 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     // The candidate carries the original ordinal domain. The encrypted root
     // atomically switches the active generation and binds it to both the
     // exact source plan and the authenticated replay-fence publication.
-    Bytes root_plain{'G','I','C',1,candidate_slot};u64(root_plain,count_);
+    Bytes root_plain{'G','I','C',static_cast<std::uint8_t>(semantic?2:1),candidate_slot};u64(root_plain,count_);
     u32(root_plain,candidate_size);
     security::Key32 tail_digest{};
     if(candidate_size!=0) {
@@ -1843,10 +2042,26 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     u64(root_plain,replay_epoch);u64(root_plain,replay_generation);root_plain.push_back(replay_bank);
     root_plain.insert(root_plain.end(),replay_digest.begin(),replay_digest.end());
     root_plain.insert(root_plain.end(),expected.candidate_digest.begin(),expected.candidate_digest.end());
+    if (semantic) {
+        root_plain.insert(root_plain.end(),semantic_manifest_digest->begin(),semantic_manifest_digest->end());
+        u64(root_plain,checkpoint_boundary);
+        root_plain.insert(root_plain.end(),checkpoint_digest.begin(),checkpoint_digest.end());
+        root_plain.push_back(expected.replay_fence_count);
+        for (std::size_t i=0;i<expected.replay_fence_count;++i) {
+            const auto& fence=expected.replay_fences[i];
+            root_plain.push_back(static_cast<std::uint8_t>(fence.physical_device_id.size()));
+            root_plain.insert(root_plain.end(),fence.physical_device_id.begin(),fence.physical_device_id.end());
+            root_plain.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
+            root_plain.insert(root_plain.end(),fence.source_id.begin(),fence.source_id.end());
+            u64(root_plain,fence.origin_session);u64(root_plain,fence.durable_admission_highwater);
+        }
+    }
     Bytes root;Bytes observed;bool root_found=false;
-    if(!seal(4,count_,root_plain,root) || !files_.state_replace(kHead,root) ||
-       !read_object(kHead,observed,root_found,256) || !root_found || observed!=root ||
+    if(!seal(4,count_,root_plain,root) || root.size()>UINT32_MAX ||
+       !files_.state_replace(kHead,root) ||
+       !read_object(kHead,observed,root_found,2048) || !root_found || observed!=root ||
        !authority_current(authority_context))return fault();
+    expected.semantic_root_bytes=static_cast<std::uint32_t>(root.size());
     if(!recover(committed_highwater_))return false;
     result=expected;
     return true;
@@ -1865,5 +2080,59 @@ bool RuntimeStateStore::compaction_authority_matches(std::uint64_t replay_epoch,
     // root; a later generation cannot retract previously proven retirement.
     return replay_bank<3 && std::any_of(replay_digest.begin(),replay_digest.end(),
                                          [](std::uint8_t b){return b!=0;});
+}
+
+bool RuntimeStateStore::semantic_identity_compaction_active() const {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    return healthy() && semantic_identity_compaction_;
+}
+
+bool RuntimeStateStore::semantic_identity_roots_match(const security::Key32& manifest_digest) {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    if (!healthy() || !semantic_identity_compaction_ || !semantic_selection_ ||
+        selected_intent_reference_ == std::nullopt || manifest_digest != semantic_manifest_digest_)
+        return false;
+    Bytes checkpoint;
+    std::uint64_t boundary=0;
+    bool found=false;
+    security::Key32 digest{};
+    if (!read_checkpoint_object(checkpoint,boundary,found) || !found ||
+        boundary<semantic_compaction_checkpoint_boundary_ ||
+        !crypto_.hmac_sha256(key_,checkpoint,digest) ||
+        (boundary==semantic_compaction_checkpoint_boundary_ &&
+         digest!=semantic_compaction_checkpoint_digest_)) return false;
+    if (!semantic_identity_roots_bound_) {
+        if ((active_slot_!=1 && !files_.state_remove("identity.a")) ||
+            (active_slot_!=2 && !files_.state_remove("identity.b")) ||
+            !files_.state_remove(kIdentities)) return false;
+        semantic_identity_roots_bound_=true;
+    }
+    return true;
+}
+
+bool RuntimeStateStore::semantic_replay_fence_rejects(const EventKey& key, bool& reject) {
+    auto lifecycle_lock = lock_lifecycle();
+    const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    reject=false;
+    if (!healthy()) return false;
+    if (!semantic_identity_compaction_) return true;
+    if (!semantic_identity_roots_bound_) return false;
+    std::uint64_t ordinal=0;
+    std::uint32_t offset=0;
+    bool found=false;
+    if (!find_identity_index(key.str(),ordinal,offset,found)) return false;
+    if (found) return true;
+    for (std::size_t i=0;i<semantic_replay_fence_count_;++i) {
+        const auto& fence=semantic_replay_fences_[i];
+        if (fence.physical_device_id!=key.physical_device_id || fence.source_id!=key.source_id)
+            continue;
+        reject=key.session_id<fence.origin_session ||
+            (key.session_id==fence.origin_session &&
+             key.sequence<=fence.durable_admission_highwater);
+        return true;
+    }
+    return true;
 }
 } // namespace gs::hub::storage

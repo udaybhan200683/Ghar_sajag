@@ -1876,3 +1876,45 @@ open. Next: repeated-outage/carry-in and resource budgeting alongside
 remaining compatibility work before format freeze. F10/F14 retain scoped
 host evidence and stay open; all other historical dispositions remain
 binding. WP1 open, WP2 not started.
+
+### 2026-12-28 — GS-148/GS-178 semantic identity lifetime and recovery
+
+The opt-in GSI11 candidate now uses authenticated GIC v2 identity roots,
+binding the semantic checkpoint digest recorded by the retirement manifest,
+reducer checkpoint boundary/digest, selected Node retirement report and
+bounded per-source replay floors. Identity
+reclamation requires exact authenticated owner/report evidence, completed
+semantic body retirement, selected checkpoint coverage and no live timer,
+anchor or result dependency. Reclaimed EventKeys are rejected by the
+authenticated source/session floor; retained identity rows keep exact
+duplicate/conflict checks. GIC v1 and the production v6/32/raw-COMMITTED path
+remain unchanged.
+
+Root publication interruption, restart before inactive-file cleanup, current
+reader rejection before mutation, same-boundary authenticated checkpoint
+mismatch, replay/conflict after reclamation, newer sequence admission and
+enrollment/session transition passed in the focused fixture. Normal storage
+regressions, legacy identity compaction, leak-enabled ASan/UBSan, and the
+canonical Engineering build passed. Host identity fixture: 176 B reclaimed,
+206 B root growth, 18,608 B workspace, 31 state-file reads and 221 us normal
+host time. Engineering image is 2,389,424 B, SHA-256
+`259d58547b676be3feec2f9fd740a3640fc0ad331c1506a2b09b7a79974b36f7`.
+Evidence: `M4_SEMANTIC_IDENTITY_LIFETIME_20261228.md` and paired logs.
+
+This supersedes the prior statement that identity reclamation was blocked
+pending replay-lifetime implementation; the candidate implementation now
+exists and has host/build evidence, while compatibility and physical
+qualification remain open. Door-state capacity stays bounded at ten; active
+episodes are never evicted. Terminal source-slot reuse still needs a durable
+per-source chronology watermark and remains required before WP1 format/layout
+freeze. Simultaneous timer fairness and target resource costs remain
+unqualified. F01–F15, C3-1, CAP-1 and BE-1 dispositions remain unchanged; F10
+and F14 retain scoped host evidence and remain open. Production v6/32 remains
+authoritative, WP1 stays open and WP2 has not started.
+
+Current worktree: `feature/r1-commercial-baseline`, based on
+`246bc61b6e678267e4f63a57d7340334320ab9b0`; all owner changes are preserved.
+The active task's source and evidence are being selectively delivered. Next:
+repeated-outage/carry-in capacity and complete modular resource budgeting,
+alongside terminal source-slot reuse, timer fairness and historical
+reader/rollback qualification before format freeze.

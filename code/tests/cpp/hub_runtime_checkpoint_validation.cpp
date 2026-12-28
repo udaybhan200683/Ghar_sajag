@@ -31,12 +31,14 @@ public:
     std::string fail_read;
     bool halted=false;
     std::size_t writes=0;
+    std::size_t reads=0;
     bool state_size(const char* n,bool& found,std::uint32_t& size) override {
         if(halted)return false;
         found=files.count(n);size=found?files[n].size():0;return true;
     }
     bool state_read(const char* n,std::uint32_t offset,std::uint8_t* out,std::size_t size) override {
         if(halted || fail_read==n || !files.count(n) || offset+size>files[n].size())return false;
+        ++reads;
         std::copy_n(files[n].data()+offset,size,out);return true;
     }
     bool state_append_sync(const char* n,const Bytes& data) override {

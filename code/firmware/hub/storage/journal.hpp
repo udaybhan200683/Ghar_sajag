@@ -65,6 +65,8 @@ public:
     virtual std::uint64_t absent_body_retirement_boundary() const {
         return backend_completion_retired_through();
     }
+    virtual bool semantic_retirement_checkpoint_digest(security::Key32&) const { return false; }
+    virtual bool semantic_body_retired_through(std::uint64_t) const { return false; }
     virtual bool acknowledge_cloud(const EventKey&) { return false; }
 };
 
@@ -118,6 +120,8 @@ public:
     std::size_t cloud_completed_count() const;
     std::uint64_t backend_completion_retired_through() const;
     std::uint64_t absent_body_retirement_boundary() const;
+    bool semantic_retirement_checkpoint_digest(security::Key32&) const;
+    bool semantic_body_retired_through(std::uint64_t ordinal) const;
     std::size_t size() const;
     bool storage_fault() const;
     bool persistent() const;

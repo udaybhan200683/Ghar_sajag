@@ -376,6 +376,8 @@ public:
         const std::lock_guard<std::recursive_mutex> lock(mutex_);
         return std::max(retired_through_, body_boundary_);
     }
+    bool semantic_retirement_checkpoint_digest(security::Key32&) const;
+    bool semantic_body_retired_through(std::uint64_t ordinal) const;
     ReclaimResult reclaim_completed_history(const RetirementAuthorization& authorization);
     std::uint64_t retired_through() const {
         auto lifecycle_lock = lock_lifecycle();

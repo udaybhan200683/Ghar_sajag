@@ -422,10 +422,29 @@ ReplayFenceBindResult HubRuntime::bind_replay_fence_diagnostic(
     if (!outbox.replay_fence_matches(storage_epoch, reference))
         return fail(ReplayFenceBindResult::OutboxFenceMismatch);
 
+    const auto* selected_recovery=durability_owner_ ? durability_owner_->recovery_state() : nullptr;
+    if (durability_owner_ != nullptr) {
+        if (selected_recovery == nullptr || !selected_recovery->checkpoint.report_snapshot)
+            return fail(ReplayFenceBindResult::SelectedCheckpointMissing);
+        if (selected_recovery->checkpoint.report_snapshot->bank != reference.bank ||
+            selected_recovery->checkpoint.report_snapshot->generation != reference.generation ||
+            selected_recovery->checkpoint.report_snapshot->digest != reference.digest)
+            return fail(ReplayFenceBindResult::SelectedCheckpointMismatch);
+    }
+    if (runtime_state_ != nullptr && runtime_state_->semantic_identity_compaction_active()) {
+        auto selected_lifecycle_lock=runtime_state_->lock_lifecycle();
+        security::Key32 manifest_digest{};
+        if (!runtime_state_->compaction_authority_matches(storage_epoch,reference.generation,
+                reference.bank,reference.digest) ||
+            !outbox.semantic_retirement_checkpoint_digest(manifest_digest) ||
+            !runtime_state_->semantic_identity_roots_match(manifest_digest))
+            return fail(ReplayFenceBindResult::SelectedCheckpointMismatch);
+    }
+
     // Reclamation callbacks may hold the outbox lock. Do not acquire it from
     // inside the replay gate.
     std::unique_lock<std::mutex> lock(replay_gate_mutex_);
-    const auto* recovered = durability_owner_ ? durability_owner_->recovery_state() : nullptr;
+    const auto* recovered = selected_recovery;
     if (durability_owner_ != nullptr) {
         if (recovered == nullptr || !recovered->checkpoint.report_snapshot) {
             lock.unlock();
@@ -585,11 +604,20 @@ IdentityRetirementEligibility HubRuntime::identity_retirement_eligibility(
 
 IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility(
         const storage::IdentityCompactionRecord& record) {
-    // Keep all candidate identities until the semantic replay-fence lifetime
-    // contract is qualified. In particular an absent semantic body is not a
-    // raw COMMITTED receipt and cannot use the legacy absent-body GC predicate.
-    if (runtime_state_ && runtime_state_->semantic_selection_active())
-        return IdentityRetirementEligibility::NotEligible;
+    const bool semantic=runtime_state_ && runtime_state_->semantic_selection_active();
+    if (semantic) {
+        EventKey key;
+        security::Key32 manifest_digest{};
+        if (!parse_identity_event_key(record.event_key,key) || journal_.contains(key) ||
+            !journal_.semantic_body_retired_through(record.original_ordinal) ||
+            !journal_.semantic_retirement_checkpoint_digest(manifest_digest) ||
+            !record.decision_authority.bound() ||
+            (activity_authority_binding_ &&
+             (record.decision_authority.home_id!=activity_authority_binding_->home_id ||
+              record.decision_authority.hub_device_id!=activity_authority_binding_->hub_device_id ||
+              record.decision_authority.ownership_epoch!=activity_authority_binding_->ownership_epoch)))
+            return IdentityRetirementEligibility::NotEligible;
+    }
     if (activity_state_.independent_doors &&
         (record.event_key == activity_state_.last_activity_event_id ||
          std::any_of(activity_state_.door_episodes.begin(),activity_state_.door_episodes.end(),
@@ -604,7 +632,7 @@ IdentityRetirementEligibility HubRuntime::identity_record_retirement_eligibility
                     [](std::uint8_t b) { return b == 0; }) ||
         !parse_identity_event_key(record.event_key, key) || key.source_id.empty() ||
         key.session_id == 0 || key.sequence == 0 ||
-        (!journal_.cloud_completed(key) &&
+        (!semantic && !journal_.cloud_completed(key) &&
          (journal_.contains(key) ||
           record.original_ordinal > journal_.absent_body_retirement_boundary())) ||
         replay_snapshot_.nodes[record.owner.enrollment_slot].enrollment_generation !=
@@ -670,6 +698,7 @@ bool HubRuntime::compact_identity_generation(std::uint32_t safety_reserve_bytes,
     plan={};
     if(!durable_admission_open() || !replay_fence_ready_ || runtime_state_==nullptr)
         return false;
+    auto selected_lifecycle_lock=runtime_state_->lock_lifecycle();
     const auto reference=replay_reference_;
     const auto epoch=replay_epoch_;
     struct Context { HubRuntime* runtime; durable::RetirementSnapshotReference reference;
@@ -703,8 +732,15 @@ bool HubRuntime::compact_identity_generation(std::uint32_t safety_reserve_bytes,
         static_cast<std::uint8_t>(reference.generation>>(i*8U)));
     authority.push_back(reference.bank);
     authority.insert(authority.end(),reference.digest.begin(),reference.digest.end());
-    return runtime_state_->compact_identity(classify,&context,authority,epoch,reference.generation,
-        reference.bank,reference.digest,still_current,&context,safety_reserve_bytes,plan);
+    security::Key32 semantic_manifest_digest{};
+    const bool semantic=runtime_state_->semantic_selection_active();
+    if (semantic && !journal_.semantic_retirement_checkpoint_digest(semantic_manifest_digest))
+        return false;
+    const bool compacted=runtime_state_->compact_identity(classify,&context,authority,epoch,
+        reference.generation,reference.bank,reference.digest,still_current,&context,
+        safety_reserve_bytes,plan,semantic?&semantic_manifest_digest:nullptr);
+    return compacted && (!semantic ||
+        runtime_state_->semantic_identity_roots_match(semantic_manifest_digest));
 }
 
 std::optional<std::uint32_t> HubRuntime::authoritative_storage_epoch() const {
@@ -754,6 +790,14 @@ bool HubRuntime::authenticated_radio_message_callback(
     if (replay_fence_ready_ && (enrollment_slot >= durable::kMaxRetirementNodes ||
         enrollment_generation == 0 || std::all_of(owner_binding_digest.begin(),
             owner_binding_digest.end(), [](std::uint8_t b) { return b == 0; }))) return false;
+    if (runtime_state_ != nullptr) {
+        bool semantic_replay=false;
+        if (!runtime_state_->semantic_replay_fence_rejects(event.key,semantic_replay)) {
+            replay_fence_fault_=true;
+            return false;
+        }
+        if (semantic_replay) return false;
+    }
     if (report_owner_matches && retirement_proves_node_durable_retirement(
             replay_snapshot_, enrollment_slot, enrollment_generation,
             event.key.session_id, event.key.sequence)) {
