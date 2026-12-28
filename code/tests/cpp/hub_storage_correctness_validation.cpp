@@ -516,14 +516,81 @@ void selected_rule_backlog_runtime_test() {
     require(full_window.size()==32 &&
             std::equal(full_window.begin(),full_window.end(),continuing_intents.begin(),same_intent),
             "a refilled durable stream keeps the original bounded 32-item processing window");
-    for(std::size_t n=0;n<16;++n) {
-        const auto pending=compacted_runtime.pending_hub_rule_decisions(1);
-        require(pending.size()==1 && same_intent(pending.front(),continuing_intents[n]),
-                "partial catch-up drains the exact oldest source obligation");
-        complete_source_intent(compacted_runtime,pending.front());
-    }
+    struct RuntimeAuthority final : gs::hub::CloudRuntimeAuthorityProvider {
+        gs::hub::CloudAuthorityBinding binding{"home","hub",1};
+        bool current_binding(gs::hub::CloudAuthorityBinding& out) override {
+            out=binding;return true;
+        }
+        bool original_event_owned(const gs::DomainEvent&,
+                const gs::hub::CloudAuthorityBinding& current) override {
+            return current==binding;
+        }
+        bool trusted_hub_time(gs::Milliseconds,
+                gs::hub::TrustedHubTimeSnapshot&) override { return false; }
+        bool active_nodes(const gs::hub::CloudAuthorityBinding&,
+                std::vector<gs::hub::CloudNodeEnrollment>& out) override {
+            out.clear();return true;
+        }
+    } provider;
+    struct IntentTransport final : gs::hub::CloudBackendTransport {
+        std::map<std::string,std::string> committed;
+        std::vector<std::string> submission_order;
+        unsigned effects{0};
+        gs::hub::BackendCommitReply submit(
+                const gs::hub::BackendCommitRequest&) override { return {}; }
+        gs::hub::HubRuleDecisionReply submit_hub_rule_decision(
+                const gs::hub::CloudAuthorityBinding&,
+                const gs::hub::HubRuleDecisionRequest& request) override {
+            const auto id=request.decision_id();
+            const auto body=request.json_body();
+            if (id.empty() || body.empty())
+                return {gs::hub::HubRuleDecisionReplyStatus::InvalidResponse,false};
+            submission_order.push_back(id);
+            const auto found=committed.find(id);
+            if (found!=committed.end() && found->second!=body)
+                return {gs::hub::HubRuleDecisionReplyStatus::Conflict,false};
+            const bool duplicate=found!=committed.end();
+            if (!duplicate) {
+                committed.emplace(id,body);
+                ++effects;
+            }
+            return {gs::hub::HubRuleDecisionReplyStatus::Committed,duplicate};
+        }
+    } transport;
+    gs::hub::CloudRuntimeAuthoritySource cloud_authority(provider);
+    std::unique_ptr<gs::hub::CloudSyncWorker> worker=std::make_unique<gs::hub::CloudSyncWorker>(
+        compacted_runtime.journal(),compacted_runtime,cloud_authority,transport);
+    const auto mark_source_committed=[&](const gs::hub::HubRuleDecisionIntent& intent) {
+        require(!intent.source_event_key.empty() &&
+                outbox.mark_backend_completed(intent.source_event_key) &&
+                compacted_runtime.rule_decision_source_committed(intent.source_event_key),
+                "synthetic fixture selects exact source COMMITTED before decision publication");
+    };
+    for(const auto& intent:continuing_intents) mark_source_committed(intent);
+    const auto publish_batch=[&](gs::hub::CloudSyncWorker& current_worker,
+                                 gs::hub::HubRuntime& owner,gs::Milliseconds now) {
+        require(current_worker.refresh_hub_rule_decision_snapshot(),
+                "bounded CloudSync owner snapshot refreshes before each pass");
+        const auto result=current_worker.run_hub_rule_decision_once(true,now,8);
+        require(result.state==gs::hub::CloudWorkerState::Ready && result.submitted==8 &&
+                result.completed==8 && result.waiting_for_source_commit==0,
+                "one CloudSync pass publishes exactly eight eligible source-backed decisions");
+        std::vector<gs::hub::HubRuleDecisionReceipt> receipts;
+        require(current_worker.take_hub_rule_decision_receipts(receipts) && receipts.size()==8,
+                "bounded CloudSync pass hands back exactly its eight COMMITTED receipts");
+        for(const auto& receipt:receipts) {
+            require(owner.acknowledge_hub_rule_decision(receipt),
+                    "CloudSync exact COMMITTED receipt selects matching intent completion");
+            current_worker.finish_hub_rule_decision_receipt(receipt,true);
+        }
+    };
+    publish_batch(*worker,compacted_runtime,1000);
+    publish_batch(*worker,compacted_runtime,1001);
+    require(compacted_runtime.pending_hub_rule_decisions(32).size()==24,
+            "two bounded CloudSync passes leave the exact 24-item older backlog");
     for(unsigned n=81;n<=88;++n)
         continuing_intents.push_back(admit_source_intent(compacted_runtime,n));
+    for(std::size_t n=40;n<continuing_intents.size();++n) mark_source_committed(continuing_intents[n]);
     full_window=compacted_runtime.pending_hub_rule_decisions(32);
     require(full_window.size()==32 &&
             std::equal(full_window.begin(),full_window.end(),continuing_intents.begin()+16,same_intent),
@@ -540,12 +607,17 @@ void selected_rule_backlog_runtime_test() {
     require(full_window.size()==32 &&
             std::equal(full_window.begin(),full_window.end(),continuing_intents.begin()+16,same_intent),
             "restart preserves exact FIFO order across the live-arrival suffix");
-    for(std::size_t n=16;n<continuing_intents.size();++n) {
-        const auto pending=continued_runtime->pending_hub_rule_decisions(1);
-        require(pending.size()==1 && same_intent(pending.front(),continuing_intents[n]),
-                "bounded recovery window exposes every continuing-arrival obligation in order");
-        complete_source_intent(*continued_runtime,pending.front());
-    }
+    worker=std::make_unique<gs::hub::CloudSyncWorker>(continued_runtime->journal(),
+        *continued_runtime,cloud_authority,transport);
+    for(std::size_t batch=0;batch<4;++batch)
+        publish_batch(*worker,*continued_runtime,2000+batch);
+    require(transport.submission_order.size()==continuing_intents.size() &&
+            transport.committed.size()==continuing_intents.size() &&
+            transport.effects==continuing_intents.size(),
+            "bounded worker commits every exact decision once across continuing arrivals");
+    for(std::size_t n=0;n<continuing_intents.size();++n)
+        require(transport.submission_order[n]==continuing_intents[n].decision_id(),
+                "bounded CloudSync catch-up preserves FIFO decision identity");
     require(continued_runtime->pending_hub_rule_decisions(32).empty() &&
             continued_state->compact_rule_intent_stream(),
             "completed continued-arrival batch compacts from selected exact state");
@@ -553,6 +625,8 @@ void selected_rule_backlog_runtime_test() {
     require(continued_compacted && continued_compacted->bytes==0 &&
             continued_compacted->records==0 && continued_state->rule_intent_index_bytes()==0,
             "second lifecycle cycle reclaims completed stream payload and index allocation");
+    std::cout<<"WP1_CLOUDSYNC_INTENT_CATCHUP batches=6 max_per_pass=8 initial=40 ";
+    std::cout<<"arrivals_during_drain=8 submitted=48 committed=48 effects=48 fifo=PASS restart=PASS\n";
 
     RuntimeStateStore refill_state(disk,crypto,key);
     refill_state.bind_lifecycle_capacity(budget);

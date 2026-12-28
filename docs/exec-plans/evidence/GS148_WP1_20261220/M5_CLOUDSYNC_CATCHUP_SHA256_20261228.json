@@ -1,0 +1,15 @@
+{
+  "checkpoint": "bounded CloudSync selected-intent catch-up under continued arrivals",
+  "date_utc": "2026-12-28",
+  "base_commit": "8886871b63ea6b5db1b44da14e63656f8ea162f0",
+  "files": {
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "5967ff7fbd79055f9a97783c019e5d2251053c54e67e897bace70095122c64af",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_LOSSLESS_ENCODING_EVALUATION_20261228.md": "98914c5896e4eb844be1195d54133652c778426dbb673fd1b968eebbdd741d4f",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md": "a33a8ee2f6e454b8eb2ea576851c613a829bf65236d08399a1289dd4db299fc6",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md": "0ec44afa65c53b6d689d567bd517aabf72df8c12efa7182ad4bbd2a33803ce37",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CLOUDSYNC_CATCHUP_NORMAL_20261228.log": "b8ab85520b44bbb9cec53a247d21937fe64c964726d7cde159a2251d9acfdf22",
+    "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CLOUDSYNC_CATCHUP_ASAN_UBSAN_20261228.log": "f3f5db19ba1b4d33fe9c3227739b7f22bd1dc5893ebda45c4e1de220fed407bf"
+  },
+  "qualification_scope": "Deterministic host worker batches, exact synthetic source-event and decision COMMITTED receipts, FIFO recovery across restart. No wire throughput, target timing, or 48-hour capacity claim.",
+  "mixed_owner_file_note": "docs/product/R1_WORK_STATE.md contains unrelated owner changes; this milestone appends one task-owned entry and stages only that entry."
+}

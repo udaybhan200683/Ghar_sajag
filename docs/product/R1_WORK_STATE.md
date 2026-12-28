@@ -15792,3 +15792,19 @@ table is in `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`.
 
 GS-148/GS-178 remain In Progress; WP1 remains incomplete, production v6/32
 and source COMMITTED remain authoritative, and GS-147 WP2 has not started.
+
+### 2026-12-28 — GS-148/GS-178 bounded CloudSync catch-up regression
+
+The maintained legacy `CloudSyncWorker::run_hub_rule_decision_once` path now
+has deterministic selected-stream coverage. Six passes capped at eight
+decisions drain 40 initial selected intents plus eight arrivals accepted
+during catch-up. A restart occurs after the first 16 completions; the 32
+remaining obligations recover and drain in exact FIFO stable-ID order. Each
+synthetic fixture input has exact source-event COMMITTED state before its
+decision publication; exact COMMITTED decision receipts select completion.
+Normal stream and ASan/UBSan with leak detection pass. This is a host worker
+batch and recovery check, not transport throughput, target timing, 48-hour
+capacity or a changed completion contract. Evidence is in
+`M5_CLOUDSYNC_CATCHUP_*_20261228.log`; source and arithmetic remain documented
+in the WP1 M5 evaluation and handoff. Production v6/32 and source COMMITTED
+remain authoritative; WP1 is incomplete and WP2 has not started.

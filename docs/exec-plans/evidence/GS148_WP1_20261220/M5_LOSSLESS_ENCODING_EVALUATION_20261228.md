@@ -314,3 +314,16 @@ This is a bounded host lifecycle regression, not publication-throughput or
 48-hour carry-in qualification. Normal and ASan/UBSan with leak detection
 pass; logs are `M5_REPEATED_INTENT_LIFECYCLE_NORMAL_20261228.log` and
 `M5_REPEATED_INTENT_LIFECYCLE_ASAN_UBSAN_20261228.log`.
+
+The same selected-stream scenario now drives the maintained legacy
+`CloudSyncWorker::run_hub_rule_decision_once` path. After 16 of 40 source-backed
+intents are drained in two passes, eight live arrivals are selected behind
+the remaining 24. Restart restores those 32 exact pending records; four more
+worker passes, each capped at eight, commit all remaining obligations in FIFO
+order. The deterministic transport observes 48 distinct stable decision IDs
+and 48 effects. The fixture explicitly selects synthetic exact source-event
+COMMITTED receipts before decision publication. Normal and ASan/UBSan with
+leak detection pass; evidence is in `M5_CLOUDSYNC_CATCHUP_*_20261228.log`.
+This establishes bounded worker batching and host lifecycle order only. It
+does not establish network throughput, target latency, arrival/drain
+stability, retry-service time or commercial outage capacity.

@@ -468,3 +468,13 @@ pressure: partial exact source completion, arrivals while catch-up is active,
 restart, FIFO drain, compaction and a second refill. Normal and leak-enabled
 ASan/UBSan pass. This verifies the tested lifecycle batch, not maximum carry-in
 after repeated outages, service throughput or a commercial 48-hour envelope.
+
+The maintained legacy intent publisher was then exercised in the same
+selected-stream fixture: six passes at the eight-item worker cap drained 40
+initial obligations and eight arrivals added during catch-up, with a restart
+between passes. All source-event COMMITTED evidence in this scenario is
+synthetic and exact; outputs retained stable-ID FIFO order with no duplicate
+effect. This does not revise the source COMMITTED contract or prove service
+throughput. The semantic-local lower bound remains incomplete pending its
+proof/replay metadata, feature state, queued inputs and compatible-reader
+contract.

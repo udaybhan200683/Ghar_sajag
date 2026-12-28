@@ -1484,3 +1484,26 @@ first-binding dimensions. Source-ordinal persistence remains a candidate
 requiring an integrated versioned reader and generation/rollback coverage.
 WP1 remains incomplete; production v6/32 is authoritative; WP2 has not
 started.
+
+### 2026-12-28 continuation — bounded CloudSync intent catch-up
+
+The selected-stream test now drives the maintained legacy
+`CloudSyncWorker::run_hub_rule_decision_once` path with a deterministic host
+backend. It runs two batches of eight from an initial 40-intent population,
+adds eight new accepted source-backed intents while 24 older obligations
+remain, restarts, then runs four more eight-item batches. The worker reports
+48 submitted/COMMITTED results in exact stable-ID FIFO order; each selected
+intent completion follows exact source-event COMMITTED state and a matching
+decision receipt. Normal and ASan/UBSan with leak detection pass. Logs:
+`M5_CLOUDSYNC_CATCHUP_NORMAL_20261228.log` and
+`M5_CLOUDSYNC_CATCHUP_ASAN_UBSAN_20261228.log`.
+
+This is a bounded host batch/recovery result. The event and decision receipts
+are synthetic; no wire service rate, target latency, deadline, or 48-hour
+capacity is inferred. Existing lost-reply/idempotent retry coverage remains
+separate. Next executable work: qualify actual HubRuntime delayed/carry-in
+temporal population and timer cadence under the supported chronology, then
+recompute admission/capacity using that source-attainable population. No
+semantic local completion contract or layout is selected. Production v6/32
+and source COMMITTED remain authoritative; WP1 is incomplete and WP2 has not
+started.
