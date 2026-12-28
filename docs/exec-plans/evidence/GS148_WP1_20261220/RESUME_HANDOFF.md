@@ -1912,9 +1912,11 @@ unqualified. F01–F15, C3-1, CAP-1 and BE-1 dispositions remain unchanged; F10
 and F14 retain scoped host evidence and remain open. Production v6/32 remains
 authoritative, WP1 stays open and WP2 has not started.
 
-Current worktree: `feature/r1-commercial-baseline`, based on
-`246bc61b6e678267e4f63a57d7340334320ab9b0`; all owner changes are preserved.
-The active task's source and evidence are being selectively delivered. Next:
+Source, tests and evidence are committed as
+`c1c7ff3d37b04590da8af815c17ec0821684b3d5` and pushed to
+`feature/r1-commercial-baseline`; independent `git ls-remote` verification
+matches local HEAD. All 165 pre-existing owner dirty paths remain preserved
+and unstaged. Next:
 repeated-outage/carry-in capacity and complete modular resource budgeting,
 alongside terminal source-slot reuse, timer fairness and historical
 reader/rollback qualification before format freeze.
