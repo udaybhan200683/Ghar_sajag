@@ -2044,3 +2044,12 @@ legacy source-event COMMITTED remain authoritative. WP1 remains open; WP2 has
 not started.
 The timed normal host capacity run was 33.13 s wall time with 33,988 KiB peak
 host RSS; this is not a target execution estimate.
+
+M6 validated source, tests and detailed evidence are in implementation commit
+`c32c39e0326e9c4fb8385186808690844bf94801`. It was pushed to
+`feature/r1-commercial-baseline`; independent `git ls-remote` returned the same
+HEAD. All remaining unrelated worktree changes were preserved and left
+unstaged. Next: repeated-outage capacity using the physical partition split,
+full 48 h S3 / 30 h C3 retention, target allocator/resource qualification and
+remaining compatible-reader/rollback acceptance. WP1 stays open; WP2 has not
+started.

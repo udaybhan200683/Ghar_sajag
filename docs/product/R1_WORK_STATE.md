@@ -16138,3 +16138,10 @@ GS-148/178 remain In Progress, GS-176 remains the governing roadmap, WP1 stays
 open and WP2 has not started.
 The timed normal host capacity run took 33.13 s and peaked at 33,988 KiB RSS;
 these are host measurements, not target estimates.
+
+M6 source/test/evidence commit `c32c39e0326e9c4fb8385186808690844bf94801` was
+pushed to `feature/r1-commercial-baseline` and independently matched by
+`git ls-remote`. Remaining unrelated worktree entries were preserved and left
+unstaged. Next approved work remains full repeated-outage capacity and
+physical-partition split qualification, followed by target allocator/resource
+and reader/rollback acceptance. WP1 remains open; WP2 has not started.
