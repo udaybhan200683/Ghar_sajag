@@ -1700,3 +1700,9 @@ WP1 remains incomplete; no final layout is selected, production v6/32 remains
 authoritative, and WP2 has not started. The next executable WP1 work remains
 carry-in and repeated-outage qualification under continuing mixed-class
 arrivals, with exact selected-obligation ledgers and protected-reserve checks.
+The final normal full-capacity run against this exact test source passes in
+`M5_FINAL_CAPACITY_NORMAL_20261228.log`: ordinary 4/5 MiB counts are 3,447 /
+5,036; separate synthetic mixed-alert counts are 2,473 / 3,830 / 6,510 / 6,659
+at 4 / 5 / 7 / 7.625 MiB; and the maximum-field all-door case safely refuses
+after 1,533 inputs at 7.625 MiB. These separate host fixtures are not a full
+commercial capacity qualification or a layout selection.

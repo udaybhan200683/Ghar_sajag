@@ -545,3 +545,14 @@ Only the test's metric output changed in this continuation. The corrected
 normal stream regression and leak-enabled ASan/UBSan stream regression pass.
 No production firmware source changed, so no Engineering image was rebuilt for
 this test-only measurement.
+
+The full normal capacity case against the same corrected test source also
+passes; its complete retained output is
+`M5_FINAL_CAPACITY_NORMAL_20261228.log`. It reports the ordinary fixture at
+3,447 (4 MiB) and 5,036 (5 MiB), the separate synthetic mixed-alert fixture at
+2,473/3,830/6,510/6,659 across 4/5/7/7.625 MiB, and the maximum-field all-door
+fixture at 1,533 inputs before protected-intent refusal at 7.625 MiB. The
+delayed 6,550-input HubRuntime diagnostic reaches its requested endpoint only
+under the 64 MiB host profile with a host-only identity quota increase. These
+are distinct host fixtures; the 64 MiB diagnostic and 7.625 MiB refusal do not
+establish a supported partition or commercial 48-hour capacity.
