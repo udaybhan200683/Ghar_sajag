@@ -34,6 +34,8 @@ constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV8{'G','S','I',8};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV9{'G','S','I',9};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',10};
 constexpr std::array<std::uint8_t, 4> kSemanticSelectionMagic{'G','S','I',11};
+constexpr std::array<std::uint8_t, 4> kSemanticProgressiveSelectionMagic{'G','S','I',12};
+constexpr std::size_t kMaximumIdentityAuthorityContexts = 64;
 constexpr std::size_t kIntentSelectionBytes = 65;
 bool parse_semantic_event_key(const std::string& text, EventKey& key) {
     const auto number = [&](std::size_t& at, char terminator, std::uint64_t& value) {
@@ -266,9 +268,13 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         std::equal(kIntentSelectionMagic.begin(), kIntentSelectionMagic.end(), plain.begin());
     const bool semantic = plain.size() >= kSemanticSelectionMagic.size() &&
         std::equal(kSemanticSelectionMagic.begin(), kSemanticSelectionMagic.end(), plain.begin());
-    if (semantic && !semantic_candidate_allowed_) return fault();
-    if (!v8 && !v9 && !v10 && !semantic) {
+    const bool semantic_progressive = plain.size() >= kSemanticProgressiveSelectionMagic.size() &&
+        std::equal(kSemanticProgressiveSelectionMagic.begin(),
+                   kSemanticProgressiveSelectionMagic.end(), plain.begin());
+    if ((semantic || semantic_progressive) && !semantic_candidate_allowed_) return fault();
+    if (!v8 && !v9 && !v10 && !semantic && !semantic_progressive) {
         semantic_selection_ = false;
+        semantic_progressive_reserve_ = false;
         selected_intent_reference_.reset();
         intent_selected_bytes_ = 0;
         intent_completion_bytes_ = 0;
@@ -292,10 +298,11 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     const bool selection_changed=!selected_intent_reference_ ||
         !(*selected_intent_reference_==reference);
     if ((selection_changed &&
-         !intent_ledger_->recover(reference,(v10 || semantic)?10:(v9?9:8))) ||
+         !intent_ledger_->recover(reference,(v10 || semantic || semantic_progressive)?10:(v9?9:8))) ||
         (!selection_changed && !intent_ledger_->selected_reference_matches(reference)) ||
         future_completion!=intent_ledger_->future_completion_bytes()) return fault();
-    semantic_selection_ = semantic;
+    semantic_selection_ = semantic || semantic_progressive;
+    semantic_progressive_reserve_ = semantic_progressive;
     set_intent_selection(reference,future_completion,limits);
     // After the authenticated selected prefix has been reconstructed, only
     // the other bank is unselected. Recover/advance already authenticated the
@@ -312,7 +319,9 @@ bool RuntimeStateStore::encode_checkpoint_selection(const Bytes& plain,
     if (!reference) { output = plain; return true; }
     if (plain.empty() || plain.size() > maximum_checkpoint_bytes - kIntentSelectionBytes ||
         future_completion > UINT32_MAX) return false;
-    const auto& magic = semantic_selection_ ? kSemanticSelectionMagic : kIntentSelectionMagic;
+    const auto& magic = semantic_selection_
+        ? (semantic_progressive_reserve_ ? kSemanticProgressiveSelectionMagic : kSemanticSelectionMagic)
+        : kIntentSelectionMagic;
     output.assign(magic.begin(), magic.end());
     output.push_back(reference->bank);
     u32(output,reference->bytes);
@@ -416,23 +425,31 @@ bool RuntimeStateStore::intent_frame_budget(const std::vector<IntentStreamFrame>
         intent_completion_bytes_ - future_completion_bytes : 0;
     const auto protected_used=intent_ledger_->protected_selected_bytes()+
         intent_ledger_->protected_future_completion_bytes()+protected_growth;
-    if (protected_used>limits.protected_bytes) {
+    if (!semantic_progressive_reserve_ && protected_used>limits.protected_bytes) {
         if (failure) *failure=IntentAdmissionFailure::ProtectedReserve;
         return false;
     }
-    const auto remaining_protected=limits.protected_bytes-protected_used;
+    const auto remaining_protected=protected_used>=limits.protected_bytes
+        ? 0U : limits.protected_bytes-protected_used;
     const auto protected_reserve_growth=remaining_protected>intent_protected_remaining_bytes_?
         remaining_protected-intent_protected_remaining_bytes_:0;
     const auto protected_release=intent_protected_remaining_bytes_>remaining_protected?
         intent_protected_remaining_bytes_-remaining_protected:0;
     if (protected_consumed) *protected_consumed=protected_release;
     if (lifecycle_capacity_) {
+        // A transaction containing only protected result growth may consume
+        // the shared protected headroom reserved for those obligations. It
+        // still reserves the intent stream's own remaining floor and every
+        // exact future completion frame. Mixed/ordinary growth keeps the
+        // global reserve intact.
+        const bool protected_admission=accepted_completion ||
+            (semantic_progressive_reserve_ && protected_growth!=0 && ordinary_growth==0);
         // An exact receipt completes an existing selected obligation. The
         // important-event admission reserve may already have been used by
         // its protected source event; completion is backed by its own future
         // frame escrow and must not require that admission reserve again.
         if (!lifecycle_capacity_->permits(total,used,allocation_growth+protected_reserve_growth,
-                                         accepted_completion,0,0,false,true,
+                                         protected_admission,0,0,false,true,
                                          growth,escrow_growth,escrow_release,protected_release,
                                          failed_shared_charge)) {
             if (failure) *failure=IntentAdmissionFailure::SharedCapacity;
@@ -511,7 +528,7 @@ bool RuntimeStateStore::save_checkpoint_with_intent_frames(const Bytes& plain, s
             if (failure) *failure=IntentSelectionFailure::CapacityOrdinaryReserve;
             return false;
         }
-        if (intent_ledger_->protected_selected_bytes()+
+        if (!semantic_progressive_reserve_ && intent_ledger_->protected_selected_bytes()+
             intent_ledger_->protected_future_completion_bytes()+protected_growth>
                 limits.protected_bytes) {
             if (failure) *failure=IntentSelectionFailure::CapacityProtectedReserve;
@@ -565,6 +582,7 @@ bool RuntimeStateStore::enable_rule_intent_stream(const Bytes& plain,std::uint64
     std::vector<IntentStreamFrame> frames;std::uint64_t ordinary=0,protected_bytes=0;
     if (!intent_ledger_->prepare_additions(legacy,frames,ordinary,protected_bytes)) return false;
     semantic_selection_ = semantic_candidate;
+    semantic_progressive_reserve_ = semantic_candidate;
     const bool saved = save_checkpoint_with_intent_frames(plain,boundary,frames,limits,
         legacy.size()*RuleIntentLedger::completion_frame_bytes,ordinary,protected_bytes);
     if (!saved && semantic_candidate) return fault();
@@ -1093,7 +1111,9 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
         std::string& key, std::optional<std::uint16_t>& minute, Bytes& frame,
         security::Key32* event_digest, IdentityOwnerEvidence* owner,
         std::uint64_t* actual_ordinal, const char* file,
-        IdentityDecisionAuthorityContext* decision_authority) {
+        IdentityDecisionAuthorityContext* decision_authority,
+        std::vector<IdentityAuthorityContextEntry>* contexts,
+        std::uint16_t* authority_encoded_bytes) {
     std::uint8_t prefix[4]{};
     if(!files_.state_read(file,offset,prefix,4)) return false;
     const std::uint32_t n=std::uint32_t(prefix[0])|(std::uint32_t(prefix[1])<<8)|
@@ -1108,11 +1128,21 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
         return false;
     if(actual_ordinal)*actual_ordinal=ordinal;
     if (decision_authority != nullptr) *decision_authority = {};
+    if (authority_encoded_bytes != nullptr) *authority_encoded_bytes = 0;
     const bool owner_format = (plain[0] & 0x80U) != 0;
     const bool decision_context_format = (plain[0] & 0x40U) != 0;
     const bool compact_key_format = (plain[0] & 0x20U) != 0;
-    if ((plain[0] & 0x1eU) != 0 || (decision_context_format && !owner_format))
+    const bool source_context_format = (plain[0] & 0x04U) != 0;
+    const bool context_anchor_format = (plain[0] & 0x08U) != 0;
+    const bool context_reference_format = (plain[0] & 0x10U) != 0;
+    if ((plain[0] & 0x02U) != 0 ||
+        (context_anchor_format && context_reference_format) ||
+        ((context_anchor_format || context_reference_format) &&
+         (!decision_context_format || !owner_format)) ||
+        (source_context_format && !(context_anchor_format || context_reference_format)) ||
+        (decision_context_format && !owner_format))
         return false;
+    auto* registry = contexts != nullptr ? contexts : &identity_authority_contexts_;
     const auto m=std::uint16_t(plain[1])|(std::uint16_t(plain[2])<<8);
     const bool has_minute = (plain[0] & 1U) != 0;
     if(has_minute && m>=1440) return false;
@@ -1120,48 +1150,102 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
     if(event_digest)std::copy_n(plain.begin()+3,32,event_digest->begin());
     std::size_t key_offset = 35;
     if (owner != nullptr) *owner = {};
+    IdentityOwnerEvidence parsed_owner{};
+    IdentityDecisionAuthorityContext parsed_authority{};
+    if (source_context_format && context_reference_format) {
+        if (!compact_key_format || plain.size()!=35U+17U) return false;
+        const auto context_id=plain[key_offset++];
+        const auto sequence=get(plain,key_offset);key_offset+=8U;
+        const auto decided_at=static_cast<EpochSeconds>(get(plain,key_offset));key_offset+=8U;
+        if (context_id==0 || context_id>registry->size() || context_id>64U || sequence==0)
+            return false;
+        const auto& context=(*registry)[context_id-1U];
+        if (context.id!=context_id || context.source_id.empty() ||
+            context.physical_device_id.empty() || context.origin_session==0) return false;
+        parsed_owner=context.owner;
+        parsed_authority.home_id=context.home_id;
+        parsed_authority.hub_device_id=context.hub_device_id;
+        parsed_authority.ownership_epoch=context.ownership_epoch;
+        parsed_authority.decided_at_utc=decided_at;
+        if (!parsed_authority.bound()) return false;
+        key=EventKey{context.source_id,context.origin_session,sequence,
+                     context.physical_device_id}.str();
+        if (key.empty() || key.size()>256U) return false;
+        if (owner!=nullptr) *owner=parsed_owner;
+        if (decision_authority!=nullptr) *decision_authority=parsed_authority;
+        if (authority_encoded_bytes!=nullptr) *authority_encoded_bytes=17U;
+        return true;
+    }
     if (owner_format) {
         if (plain.size() < 72) return false;
-        IdentityOwnerEvidence parsed;
-        parsed.enrollment_slot = plain[35];
-        parsed.enrollment_generation = static_cast<std::uint32_t>(plain[36]) |
+        parsed_owner.enrollment_slot = plain[35];
+        parsed_owner.enrollment_generation = static_cast<std::uint32_t>(plain[36]) |
             (static_cast<std::uint32_t>(plain[37]) << 8) |
             (static_cast<std::uint32_t>(plain[38]) << 16) |
             (static_cast<std::uint32_t>(plain[39]) << 24);
-        std::copy_n(plain.begin() + 40, 32, parsed.binding_digest.begin());
-        if (parsed.enrollment_slot == 0xff) {
-            if (parsed.enrollment_generation != 0 || std::any_of(
-                    parsed.binding_digest.begin(), parsed.binding_digest.end(),
+        std::copy_n(plain.begin() + 40, 32, parsed_owner.binding_digest.begin());
+        if (parsed_owner.enrollment_slot == 0xff) {
+            if (parsed_owner.enrollment_generation != 0 || std::any_of(
+                    parsed_owner.binding_digest.begin(), parsed_owner.binding_digest.end(),
                     [](std::uint8_t b) { return b != 0; })) return false;
-        } else if (!parsed.authenticated()) return false;
-        if (owner != nullptr) *owner = parsed;
+        } else if (!parsed_owner.authenticated()) return false;
+        if (owner != nullptr) *owner = parsed_owner;
         key_offset = 72;
     }
-    if (decision_context_format) {
+    if (decision_context_format && context_reference_format) {
+        if (plain.size() < key_offset + 9U) return false;
+        const auto context_id = plain[key_offset++];
+        if (context_id == 0 || context_id > registry->size() || context_id > 64U)
+            return false;
+        const auto& context = (*registry)[context_id - 1U];
+        if (context.id != context_id) return false;
+        parsed_authority.home_id = context.home_id;
+        parsed_authority.hub_device_id = context.hub_device_id;
+        parsed_authority.ownership_epoch = context.ownership_epoch;
+        parsed_authority.decided_at_utc = static_cast<EpochSeconds>(get(plain, key_offset));
+        key_offset += 8U;
+        if (!parsed_authority.bound()) return false;
+    } else if (decision_context_format) {
         if (plain.size() < key_offset + 19) return false;
-        IdentityDecisionAuthorityContext parsed;
         std::size_t at = key_offset;
         if (plain[at++] != 1) return false;
         const auto home_size = plain[at++];
         if (home_size == 0 || home_size > 64 || at + home_size + 1 > plain.size())
             return false;
-        parsed.home_id.assign(plain.begin() + at, plain.begin() + at + home_size);
+        parsed_authority.home_id.assign(plain.begin() + at, plain.begin() + at + home_size);
         at += home_size;
         const auto hub_size = plain[at++];
         if (hub_size == 0 || hub_size > 64 || at + hub_size + 16 > plain.size())
             return false;
-        parsed.hub_device_id.assign(plain.begin() + at, plain.begin() + at + hub_size);
+        parsed_authority.hub_device_id.assign(plain.begin() + at, plain.begin() + at + hub_size);
         at += hub_size;
-        parsed.ownership_epoch = get(plain, at);
+        parsed_authority.ownership_epoch = get(plain, at);
         at += 8;
-        parsed.decided_at_utc = static_cast<EpochSeconds>(get(plain, at));
+        parsed_authority.decided_at_utc = static_cast<EpochSeconds>(get(plain, at));
         at += 8;
-        if (!parsed.bound()) return false;
+        if (!parsed_authority.bound()) return false;
         key_offset = at;
-        if (decision_authority != nullptr) *decision_authority = std::move(parsed);
-    } else if (decision_authority != nullptr) {
-        *decision_authority = {};
+        if (context_anchor_format && !source_context_format) {
+            if (key_offset >= plain.size()) return false;
+            const auto context_id = plain[key_offset++];
+            if (context_id == 0 || context_id > 64U) return false;
+            IdentityAuthorityContextEntry context;
+            context.id=context_id;context.home_id=parsed_authority.home_id;
+            context.hub_device_id=parsed_authority.hub_device_id;
+            context.ownership_epoch=parsed_authority.ownership_epoch;
+            if (context_id <= registry->size()) {
+                const auto& prior = (*registry)[context_id - 1U];
+                if (prior.id != context.id || prior.home_id != context.home_id ||
+                    prior.hub_device_id != context.hub_device_id ||
+                    prior.ownership_epoch != context.ownership_epoch) return false;
+            } else {
+                if (context_id != registry->size() + 1U ||
+                    registry->size() >= kMaximumIdentityAuthorityContexts) return false;
+                registry->push_back(std::move(context));
+            }
+        }
     }
+    if (decision_authority!=nullptr) *decision_authority=parsed_authority;
     if (!compact_key_format) {
         key.assign(plain.begin()+key_offset,plain.end());
         return !key.empty() && key.size()<=256;
@@ -1177,7 +1261,8 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
                          plain.begin() + key_offset + physical_size);
     key_offset += physical_size;
     const auto source_size = plain[key_offset++];
-    if (source_size == 0 || source_size > 24U || key_offset + source_size + 16U != plain.size())
+    if (source_size == 0 || source_size > 24U ||
+        key_offset + source_size + 16U + (source_context_format && context_anchor_format ? 1U : 0U) != plain.size())
         return false;
     std::string source(plain.begin() + key_offset,
                        plain.begin() + key_offset + source_size);
@@ -1185,7 +1270,45 @@ bool RuntimeStateStore::record_at(std::uint32_t offset, std::uint64_t expected,
     const auto session = get(plain, key_offset);
     const auto sequence = get(plain, key_offset + 8U);
     if (session == 0 || sequence == 0) return false;
-    key = EventKey{std::move(source), session, sequence, std::move(physical)}.str();
+    key = EventKey{source, session, sequence, physical}.str();
+    if (source_context_format && context_anchor_format) {
+        const auto context_id=plain.back();
+        if (context_id==0 || context_id>64U) return false;
+        IdentityAuthorityContextEntry context;
+        context.id=context_id;context.source_id=source;
+        context.physical_device_id=physical;
+        context.origin_session=session;context.owner=parsed_owner;
+        context.home_id=parsed_authority.home_id;
+        context.hub_device_id=parsed_authority.hub_device_id;
+        context.ownership_epoch=parsed_authority.ownership_epoch;
+        if (context_id<=registry->size()) {
+            const auto& prior=(*registry)[context_id-1U];
+            if (prior.id!=context.id || prior.source_id!=context.source_id ||
+                prior.physical_device_id!=context.physical_device_id ||
+                prior.origin_session!=context.origin_session ||
+                prior.owner.enrollment_slot!=context.owner.enrollment_slot ||
+                prior.owner.enrollment_generation!=context.owner.enrollment_generation ||
+                prior.owner.binding_digest!=context.owner.binding_digest ||
+                prior.home_id!=context.home_id || prior.hub_device_id!=context.hub_device_id ||
+                prior.ownership_epoch!=context.ownership_epoch) return false;
+        } else {
+            if (context_id!=registry->size()+1U ||
+                registry->size()>=kMaximumIdentityAuthorityContexts) return false;
+            registry->push_back(context);
+        }
+        const auto compact_key_bytes=2U+physical.size()+source.size()+16U;
+        if (authority_encoded_bytes!=nullptr)
+            *authority_encoded_bytes=static_cast<std::uint16_t>(37U+
+                (19U+context.home_id.size()+context.hub_device_id.size())+
+                compact_key_bytes+1U);
+    } else if (parsed_authority.bound() && compact_key_format) {
+        const auto key_bytes=2U+physical.size()+source.size()+16U;
+        const auto authority_bytes=context_reference_format ? 9U :
+            (19U+parsed_authority.home_id.size()+parsed_authority.hub_device_id.size());
+        if (authority_encoded_bytes!=nullptr)
+            *authority_encoded_bytes=static_cast<std::uint16_t>(37U+authority_bytes+key_bytes+
+                (context_anchor_format ? 1U : 0U));
+    }
     return !key.empty() && key.size()<=256;
 }
 bool RuntimeStateStore::inspect_initial(const DomainEvent* event, Bytes& checkpoint,
@@ -1262,6 +1385,8 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     if (validate_empty && !proven_empty) return fault();
     ready_=false; faulted_=false; count_=0; bytes_=0; cursor_ordinal_=0; cursor_offset_=0;
     semantic_selection_=false;
+    semantic_progressive_reserve_=false;
+    identity_authority_contexts_.clear();
     selected_intent_reference_.reset();
     intent_selected_bytes_=0;intent_completion_bytes_=0;intent_protected_remaining_bytes_=0;
     intent_compaction_bytes_=0;
@@ -1269,7 +1394,8 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     active_slot_=0;active_identity_file_="identity.log";compacted_=false;
     replay_epoch_=replay_generation_=0;replay_bank_=0;replay_digest_.fill(0);
     compacted_plan_digest_.fill(0);
-    semantic_identity_compaction_=false;semantic_identity_roots_bound_=false;
+    semantic_identity_compaction_=false;semantic_identity_source_context_compaction_=false;
+    semantic_identity_roots_bound_=false;
     semantic_manifest_digest_.fill(0);semantic_compaction_checkpoint_boundary_=0;
     semantic_compaction_checkpoint_digest_.fill(0);semantic_replay_fences_={};
     semantic_replay_fence_count_=0;
@@ -1280,9 +1406,16 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     std::uint64_t selected_boundary=0;
     bool selected_found=false;
     if (!read_checkpoint_object(selected_checkpoint,selected_boundary,selected_found)) return false;
-    if (selected_found && selected_checkpoint.size()>=kSemanticSelectionMagic.size() &&
+    const bool selected_semantic_v11 = selected_found &&
+        selected_checkpoint.size()>=kSemanticSelectionMagic.size() &&
         std::equal(kSemanticSelectionMagic.begin(),kSemanticSelectionMagic.end(),
-                   selected_checkpoint.begin()) && !semantic_candidate_allowed_) return fault();
+                   selected_checkpoint.begin());
+    const bool selected_semantic_v12 = selected_found &&
+        selected_checkpoint.size()>=kSemanticProgressiveSelectionMagic.size() &&
+        std::equal(kSemanticProgressiveSelectionMagic.begin(),
+                   kSemanticProgressiveSelectionMagic.end(),selected_checkpoint.begin());
+    if ((selected_semantic_v11 || selected_semantic_v12) && !semantic_candidate_allowed_)
+        return fault();
     Bytes head,plain; bool found=false,exists=false; std::uint32_t size=0;
     if(!read_object(kHead,head,found,2048)) return fault();
     if(found) {
@@ -1291,7 +1424,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
             if (plain.size()<5) return fault();
             const auto root_version = plain[3];
             const bool semantic_root = plain.size()>=203 &&
-                (root_version==2 || root_version==3);
+                (root_version==2 || root_version==3 || root_version==4);
             if ((!semantic_root && (plain.size()!=130 || plain[3]!=1)) ||
                plain[0]!='G' || plain[1]!='I' || plain[2]!='C' ||
                plain[4]<1 || plain[4]>2 || head_ordinal==0 ||
@@ -1305,6 +1438,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
             std::copy_n(plain.begin()+98,32,compacted_plan_digest_.begin());
             compacted_=true;
             semantic_identity_compaction_=semantic_root;
+            semantic_identity_source_context_compaction_=semantic_root && root_version>=4;
             if (semantic_root) {
                 std::copy_n(plain.begin()+130,32,semantic_manifest_digest_.begin());
                 semantic_compaction_checkpoint_boundary_=get(plain,162);
@@ -1332,7 +1466,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
                     fence.durable_admission_highwater=get(plain,at);at+=8;
                     if (fence.origin_session==0 || fence.durable_admission_highwater==0)
                         return fault();
-                    if (root_version==3) {
+                    if (root_version>=3) {
                         if (plain.size()-at<37) return fault();
                         fence.enrollment_slot=plain[at++];
                         fence.enrollment_generation=get32(plain,at);at+=4;
@@ -1476,7 +1610,8 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
 }
 bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
         std::uint64_t ordinal, std::size_t checkpoint_size, std::uint64_t& workspace,
-        const IdentityDecisionAuthorityContext* decision_authority) {
+        const IdentityDecisionAuthorityContext* decision_authority,
+        const IdentityOwnerEvidence* owner) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     workspace = 0;
@@ -1489,13 +1624,50 @@ bool RuntimeStateStore::admission_workspace(const DomainEvent& event,
     const auto rounded = [](std::uint64_t n) { return (n + 4095U) / 4096U * 4096U; };
     workspace = rounded(checkpoint_size + 41U);
     if (ordinal > count_) {
-        std::uint64_t row_bytes = 117U + canonical.size();
+        const bool compact_key=semantic_selection_ && event.key.source_id.size()<=24U &&
+            event.key.physical_device_id.size()<=64U && event.key.session_id!=0 &&
+            event.key.sequence!=0;
+        const std::uint64_t key_bytes=compact_key
+            ? 2U+event.key.physical_device_id.size()+event.key.source_id.size()+16U
+            : canonical.size();
+        std::uint64_t authority_bytes=0;
+        bool source_context_reference=false;
+        const bool source_context_mode=semantic_selection_ &&
+            semantic_identity_source_context_compaction_ && decision_authority!=nullptr;
         if (decision_authority != nullptr) {
             if (!decision_authority->bound() || decision_authority->home_id.size() > 64 ||
                 decision_authority->hub_device_id.size() > 64) return false;
-            row_bytes += 19U + decision_authority->home_id.size() +
-                         decision_authority->hub_device_id.size();
+            authority_bytes=19U+decision_authority->home_id.size()+
+                decision_authority->hub_device_id.size();
+            if (semantic_selection_ && semantic_identity_compaction_) {
+                const auto matching=std::find_if(identity_authority_contexts_.begin(),
+                    identity_authority_contexts_.end(),[&](const auto& context) {
+                        return context.home_id==decision_authority->home_id &&
+                            context.hub_device_id==decision_authority->hub_device_id &&
+                            context.ownership_epoch==decision_authority->ownership_epoch &&
+                            (!semantic_identity_source_context_compaction_ ||
+                             (context.source_id==event.key.source_id &&
+                              context.physical_device_id==event.key.physical_device_id &&
+                              context.origin_session==event.key.session_id &&
+                              context.owner.enrollment_slot==(owner?owner->enrollment_slot:0xff) &&
+                              context.owner.enrollment_generation==(owner?owner->enrollment_generation:0) &&
+                              context.owner.binding_digest==(owner?owner->binding_digest:
+                                  std::array<std::uint8_t,32>{})));
+                    });
+                if (matching!=identity_authority_contexts_.end()) {
+                    source_context_reference=semantic_identity_source_context_compaction_;
+                    authority_bytes=source_context_reference?17U:9U;
+                } else if (identity_authority_contexts_.size()<kMaximumIdentityAuthorityContexts) {
+                    if (semantic_identity_source_context_compaction_)
+                        authority_bytes=37U+key_bytes+authority_bytes+1U;
+                    else ++authority_bytes; // New authority-only anchor.
+                } else if (semantic_identity_source_context_compaction_) {
+                    authority_bytes=37U+key_bytes+authority_bytes;
+                }
+            }
         }
+        const std::uint64_t row_bytes = source_context_mode
+            ? 80U+authority_bytes : 117U+key_bytes+authority_bytes;
         if (count_ == UINT64_MAX || ordinal != count_ + 1U ||
             row_bytes > identity_limit - bytes_ || row_bytes > 768U) return false;
         workspace += rounded(bytes_ + row_bytes) - rounded(bytes_) + 4096U;
@@ -1560,8 +1732,42 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
     if(!reserve_identity_index(identity_index_size_ + 1U)) return false;
     const bool has_decision_authority = decision_authority != nullptr;
     const bool has_owner_format = true; // Preserve the established authenticated owner-row layout.
+    const IdentityOwnerEvidence empty_owner{};
+    const auto& stored_owner=owner!=nullptr?*owner:empty_owner;
+    const bool source_context_encoding=semantic_selection_ &&
+        semantic_identity_source_context_compaction_ && has_decision_authority;
+    bool use_context_reference=false, use_context_anchor=false;
+    std::uint8_t authority_context_id=0;
+    if (semantic_selection_ && semantic_identity_compaction_ && has_decision_authority) {
+        for (const auto& context : identity_authority_contexts_) {
+            if (context.home_id==decision_authority->home_id &&
+                context.hub_device_id==decision_authority->hub_device_id &&
+                context.ownership_epoch==decision_authority->ownership_epoch &&
+                (!semantic_identity_source_context_compaction_ ||
+                 (context.source_id==key.source_id &&
+                  context.physical_device_id==key.physical_device_id &&
+                  context.origin_session==key.session_id &&
+                  context.owner.enrollment_slot==stored_owner.enrollment_slot &&
+                  context.owner.enrollment_generation==stored_owner.enrollment_generation &&
+                  context.owner.binding_digest==stored_owner.binding_digest))) {
+                use_context_reference=true;
+                authority_context_id=context.id;
+                break;
+            }
+        }
+        if (!use_context_reference &&
+            identity_authority_contexts_.size()<kMaximumIdentityAuthorityContexts) {
+            use_context_anchor=true;
+            authority_context_id=static_cast<std::uint8_t>(identity_authority_contexts_.size()+1U);
+        }
+    }
     Bytes plain{static_cast<std::uint8_t>((has_owner_format ? 0x80U : 0U) |
-                    (has_decision_authority ? 0x40U : 0U) | (minute.has_value() ? 1U : 0U)),
+                    (has_decision_authority ? 0x40U : 0U) |
+                    (use_context_anchor ? 0x08U : 0U) |
+                    (use_context_reference ? 0x10U : 0U) |
+                    ((source_context_encoding && (use_context_anchor || use_context_reference))
+                        ? 0x04U : 0U) |
+                    (minute.has_value() ? 1U : 0U)),
                 std::uint8_t(minute.value_or(0)),
                 std::uint8_t(minute.value_or(0)>>8)},blob,frame;
     if (compact_key_candidate) plain[0] |= 0x20U;
@@ -1570,31 +1776,60 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
        !crypto_.hmac_sha256(key_,payload,digest_of_event))return fault();
     crypto_.secure_zero(payload.data(),payload.size());
     plain.insert(plain.end(),digest_of_event.begin(),digest_of_event.end());
-    if (has_owner_format) {
-        const IdentityOwnerEvidence empty_owner{};
-        const auto& stored_owner = owner != nullptr ? *owner : empty_owner;
-        plain.push_back(stored_owner.enrollment_slot);
-        for (unsigned i = 0; i < 4; ++i)
-            plain.push_back(static_cast<std::uint8_t>(stored_owner.enrollment_generation >> (i * 8U)));
-        plain.insert(plain.end(), stored_owner.binding_digest.begin(), stored_owner.binding_digest.end());
-    }
-    if (has_decision_authority) {
-        plain.push_back(1);
-        plain.push_back(static_cast<std::uint8_t>(decision_authority->home_id.size()));
-        plain.insert(plain.end(), decision_authority->home_id.begin(), decision_authority->home_id.end());
-        plain.push_back(static_cast<std::uint8_t>(decision_authority->hub_device_id.size()));
-        plain.insert(plain.end(), decision_authority->hub_device_id.begin(),
-                     decision_authority->hub_device_id.end());
-        u64(plain, decision_authority->ownership_epoch);
-        u64(plain, static_cast<std::uint64_t>(decision_authority->decided_at_utc));
+    const auto key_bytes = compact_key_candidate
+        ? 2U + key.physical_device_id.size() + key.source_id.size() + 16U
+        : canonical.size();
+    std::uint64_t context_storage_bytes=0;
+    if (source_context_encoding && use_context_reference) {
+        plain.push_back(authority_context_id);
+        u64(plain,key.sequence);
+        u64(plain,static_cast<std::uint64_t>(decision_authority->decided_at_utc));
+        context_storage_bytes=17U;
+    } else {
+        if (has_owner_format) {
+            plain.push_back(stored_owner.enrollment_slot);
+            for (unsigned i = 0; i < 4; ++i)
+                plain.push_back(static_cast<std::uint8_t>(stored_owner.enrollment_generation >> (i * 8U)));
+            plain.insert(plain.end(), stored_owner.binding_digest.begin(), stored_owner.binding_digest.end());
+        }
+        if (has_decision_authority && use_context_reference) {
+            // GIC3 authority-only context reference compatibility.
+            plain.push_back(authority_context_id);
+            u64(plain,static_cast<std::uint64_t>(decision_authority->decided_at_utc));
+            context_storage_bytes=9U;
+        } else if (has_decision_authority) {
+            plain.push_back(1);
+            plain.push_back(static_cast<std::uint8_t>(decision_authority->home_id.size()));
+            plain.insert(plain.end(), decision_authority->home_id.begin(), decision_authority->home_id.end());
+            plain.push_back(static_cast<std::uint8_t>(decision_authority->hub_device_id.size()));
+            plain.insert(plain.end(), decision_authority->hub_device_id.begin(),
+                         decision_authority->hub_device_id.end());
+            u64(plain, decision_authority->ownership_epoch);
+            u64(plain, static_cast<std::uint64_t>(decision_authority->decided_at_utc));
+            if (use_context_anchor && !source_context_encoding) plain.push_back(authority_context_id);
+        }
+        if (compact_key_candidate) {
+            plain.push_back(static_cast<std::uint8_t>(key.physical_device_id.size()));
+            plain.insert(plain.end(), key.physical_device_id.begin(), key.physical_device_id.end());
+            plain.push_back(static_cast<std::uint8_t>(key.source_id.size()));
+            plain.insert(plain.end(), key.source_id.begin(), key.source_id.end());
+            u64(plain, key.session_id);
+            u64(plain, key.sequence);
+        } else {
+            plain.insert(plain.end(),canonical.begin(),canonical.end());
+        }
+        if (source_context_encoding) {
+            context_storage_bytes=37U+key_bytes+19U+decision_authority->home_id.size()+
+                decision_authority->hub_device_id.size()+(use_context_anchor?1U:0U);
+            if (use_context_anchor) plain.push_back(authority_context_id);
+        } else if (has_decision_authority && !use_context_reference) {
+            context_storage_bytes=19U+decision_authority->home_id.size()+
+                decision_authority->hub_device_id.size()+(use_context_anchor?1U:0U);
+        }
     }
     if (lifecycle_capacity_) {
-        const std::uint64_t key_bytes = compact_key_candidate
-            ? 2U + key.physical_device_id.size() + key.source_id.size() + 16U
-            : canonical.size();
-        const std::uint64_t row_bytes = 117U + key_bytes +
-            (has_decision_authority ? 19U + decision_authority->home_id.size() +
-                                     decision_authority->hub_device_id.size() : 0U);
+        const std::uint64_t row_bytes = source_context_encoding
+            ? 80U+context_storage_bytes : 117U+key_bytes+context_storage_bytes;
         const bool important = !is_ordinary_motion(event.kind);
         std::uint64_t total = 0, used = 0;
         const auto identity_limit=identity_limit_bytes();
@@ -1606,16 +1841,6 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
                 LifecycleCapacity::rounded(bytes_ + row_bytes) -
                 LifecycleCapacity::rounded(bytes_) + 4096U,
                 important, 0, row_bytes)) return false;
-    }
-    if (compact_key_candidate) {
-        plain.push_back(static_cast<std::uint8_t>(key.physical_device_id.size()));
-        plain.insert(plain.end(), key.physical_device_id.begin(), key.physical_device_id.end());
-        plain.push_back(static_cast<std::uint8_t>(key.source_id.size()));
-        plain.insert(plain.end(), key.source_id.begin(), key.source_id.end());
-        u64(plain, key.session_id);
-        u64(plain, key.sequence);
-    } else {
-        plain.insert(plain.end(),canonical.begin(),canonical.end());
     }
     if(!seal(1,ordinal,plain,blob)) return fault();
     const auto n=blob.size(); frame={std::uint8_t(n),std::uint8_t(n>>8),std::uint8_t(n>>16),std::uint8_t(n>>24)};
@@ -1630,7 +1855,9 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
     if(!record_at(bytes_,ordinal,exact,m,verify,nullptr,nullptr,nullptr,
                   active_identity_file_.c_str(),&verified_context)||verify!=frame) return fault();
     if(compacted_) {
-        Bytes root{'G','I','C',static_cast<std::uint8_t>(semantic_identity_compaction_?2:1),active_slot_};u64(root,ordinal);
+        const auto root_version=semantic_identity_source_context_compaction_?4U:
+            (semantic_identity_compaction_?3U:1U);
+        Bytes root{'G','I','C',static_cast<std::uint8_t>(root_version),active_slot_};u64(root,ordinal);
         u32(root,bytes_+static_cast<std::uint32_t>(frame.size()));
         root.insert(root.end(),digest.begin(),digest.end());
         u64(root,replay_epoch_);u64(root,replay_generation_);root.push_back(replay_bank_);
@@ -1649,6 +1876,10 @@ bool RuntimeStateStore::prepare_identity_impl(const DomainEvent& event, std::uin
                 root.push_back(static_cast<std::uint8_t>(fence.source_id.size()));
                 root.insert(root.end(),fence.source_id.begin(),fence.source_id.end());
                 u64(root,fence.origin_session);u64(root,fence.durable_admission_highwater);
+                root.push_back(fence.enrollment_slot);
+                u32(root,fence.enrollment_generation);
+                root.insert(root.end(),fence.owner_binding_digest.begin(),
+                            fence.owner_binding_digest.end());
             }
         }
         if(!seal(4,ordinal,root,head))return fault();
@@ -1813,6 +2044,9 @@ bool RuntimeStateStore::plan_identity_compaction(
     if (!crypto_.hmac_sha256(key_, chain, plan.candidate_digest)) return fault();
 
     std::uint32_t offset = 0;
+    std::uint64_t retained_source_bytes=0;
+    std::vector<IdentityAuthorityContextEntry> planned_authority_contexts;
+    if (semantic_selection_) planned_authority_contexts.reserve(8);
     for (std::uint64_t row = 0; row < identity_index_size_; ++row) {
         IdentityCompactionRecord record;
         Bytes frame;
@@ -1820,7 +2054,8 @@ bool RuntimeStateStore::plan_identity_compaction(
         if (!record_at(offset, compacted_ ? 0 : row+1, record.event_key,
                        record.local_minute, frame, &record.payload_digest,
                        &record.owner,&ordinal,active_identity_file_.c_str(),
-                       &record.decision_authority) ||
+                       &record.decision_authority, nullptr,
+                       &record.authority_encoded_bytes) ||
             ordinal==0 || ordinal>count_) {
             plan.blocked_records = 1;
             crypto_.secure_zero(chain.data(), chain.size());
@@ -1889,14 +2124,76 @@ bool RuntimeStateStore::plan_identity_compaction(
             ++plan.revoked_records;
             continue;
         }
-        if (record.encoded_bytes > UINT32_MAX - plan.candidate_record_bytes ||
+        std::uint32_t candidate_encoded_bytes=record.encoded_bytes;
+        if (semantic_selection_) {
+            if (record.authority_encoded_bytes>record.encoded_bytes) {
+                ++plan.blocked_records;
+                crypto_.secure_zero(chain.data(),chain.size());
+                return fault();
+            }
+            auto authority_bytes=std::uint64_t{0};
+            if (record.decision_authority.bound()) {
+                EventKey source_key;
+                if (!parse_semantic_event_key(record.event_key,source_key)) {
+                    ++plan.blocked_records;
+                    crypto_.secure_zero(chain.data(),chain.size());
+                    return false;
+                }
+                std::uint8_t context_id=0;
+                for (const auto& candidate_context:planned_authority_contexts) {
+                    if (candidate_context.source_id==source_key.source_id &&
+                        candidate_context.physical_device_id==source_key.physical_device_id &&
+                        candidate_context.origin_session==source_key.session_id &&
+                        candidate_context.owner.enrollment_slot==record.owner.enrollment_slot &&
+                        candidate_context.owner.enrollment_generation==record.owner.enrollment_generation &&
+                        candidate_context.owner.binding_digest==record.owner.binding_digest &&
+                        candidate_context.home_id==record.decision_authority.home_id &&
+                        candidate_context.hub_device_id==record.decision_authority.hub_device_id &&
+                        candidate_context.ownership_epoch==record.decision_authority.ownership_epoch) {
+                        context_id=candidate_context.id;
+                        break;
+                    }
+                }
+                if (context_id!=0) {
+                    authority_bytes=17U;
+                    ++plan.authority_context_references;
+                } else {
+                    const auto compact_key_bytes=2U+source_key.physical_device_id.size()+
+                        source_key.source_id.size()+16U;
+                    authority_bytes=37U+compact_key_bytes+
+                        19U+record.decision_authority.home_id.size()+
+                        record.decision_authority.hub_device_id.size();
+                    if (planned_authority_contexts.size()<kMaximumIdentityAuthorityContexts) {
+                        ++authority_bytes; // Anchor id follows the exact EventKey components.
+                        const auto next_id=static_cast<std::uint8_t>(planned_authority_contexts.size()+1U);
+                        IdentityAuthorityContextEntry next;
+                        next.id=next_id;next.source_id=source_key.source_id;
+                        next.physical_device_id=source_key.physical_device_id;
+                        next.origin_session=source_key.session_id;next.owner=record.owner;
+                        next.home_id=record.decision_authority.home_id;
+                        next.hub_device_id=record.decision_authority.hub_device_id;
+                        next.ownership_epoch=record.decision_authority.ownership_epoch;
+                        planned_authority_contexts.push_back(std::move(next));
+                    }
+                }
+            }
+            const auto base_bytes=record.encoded_bytes-record.authority_encoded_bytes;
+            if (authority_bytes>UINT32_MAX-base_bytes) {
+                ++plan.blocked_records;
+                crypto_.secure_zero(chain.data(),chain.size());
+                return fault();
+            }
+            candidate_encoded_bytes=static_cast<std::uint32_t>(base_bytes+authority_bytes);
+        }
+        if (candidate_encoded_bytes > UINT32_MAX - plan.candidate_record_bytes ||
             !visit_retained(context, record)) {
             ++plan.blocked_records;
             crypto_.secure_zero(chain.data(), chain.size());
             return false;
         }
         ++plan.retained_records;
-        plan.candidate_record_bytes += record.encoded_bytes;
+        plan.candidate_record_bytes += candidate_encoded_bytes;
+        retained_source_bytes+=record.encoded_bytes;
 
         Bytes next(plan.candidate_digest.begin(), plan.candidate_digest.end());
         u64(next, record.original_ordinal);
@@ -1969,6 +2266,9 @@ bool RuntimeStateStore::plan_identity_compaction(
         ++plan.blocked_records;
         return fault();
     }
+    plan.authority_context_count=static_cast<std::uint8_t>(planned_authority_contexts.size());
+    if (semantic_selection_ && retained_source_bytes>plan.candidate_record_bytes)
+        plan.authority_context_saved_bytes=retained_source_bytes-plan.candidate_record_bytes;
     plan.minimum_temporary_bytes = plan.candidate_record_bytes;
     plan.complete = true;
     return true;
@@ -2037,8 +2337,10 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     if(!files_.state_remove(candidate_file) || !files_.state_replace(candidate_file,Bytes{}))
         return false;
     struct CopyContext { RuntimeStateStore* store; const char* file;
-        IdentityCompactionClassifier classifier; void* classifier_context; } copy{
-            this,candidate_file,classify,classifier_context};
+        IdentityCompactionClassifier classifier; void* classifier_context;
+        std::vector<IdentityAuthorityContextEntry> contexts; } copy{
+            this,candidate_file,classify,classifier_context,{}};
+    if (semantic) copy.contexts.reserve(8);
     const auto classify_copy=[](void* opaque,const IdentityCompactionRecord& record) {
         auto& context=*static_cast<CopyContext*>(opaque);
         return context.classifier(context.classifier_context,record);
@@ -2048,12 +2350,101 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
         std::uint64_t indexed=0;std::uint32_t offset=0;bool found=false;
         if(!context.store->find_identity_index(record.event_key,indexed,offset,found) ||
            !found || indexed!=record.original_ordinal)return false;
-        Bytes frame;std::string key;std::optional<std::uint16_t> minute;
-        std::uint64_t actual=0;
-        if(!context.store->record_at(offset,indexed,key,minute,frame,nullptr,nullptr,&actual,
-                    context.store->active_identity_file_.c_str()) || actual!=indexed ||
-           key!=record.event_key || minute!=record.local_minute ||
-           frame.size()!=record.encoded_bytes)return false;
+        Bytes frame;
+        if (!context.store->semantic_selection_) {
+            std::string key;std::optional<std::uint16_t> minute;std::uint64_t actual=0;
+            if(!context.store->record_at(offset,indexed,key,minute,frame,nullptr,nullptr,&actual,
+                        context.store->active_identity_file_.c_str()) || actual!=indexed ||
+               key!=record.event_key || minute!=record.local_minute ||
+               frame.size()!=record.encoded_bytes)return false;
+        } else {
+            EventKey exact_key;
+            if (!parse_semantic_event_key(record.event_key,exact_key)) return false;
+            std::uint8_t context_id=0;
+            for (const auto& candidate_context:context.contexts) {
+                if (candidate_context.source_id==exact_key.source_id &&
+                    candidate_context.physical_device_id==exact_key.physical_device_id &&
+                    candidate_context.origin_session==exact_key.session_id &&
+                    candidate_context.owner.enrollment_slot==record.owner.enrollment_slot &&
+                    candidate_context.owner.enrollment_generation==record.owner.enrollment_generation &&
+                    candidate_context.owner.binding_digest==record.owner.binding_digest &&
+                    candidate_context.home_id==record.decision_authority.home_id &&
+                    candidate_context.hub_device_id==record.decision_authority.hub_device_id &&
+                    candidate_context.ownership_epoch==record.decision_authority.ownership_epoch) {
+                    context_id=candidate_context.id;
+                    break;
+                }
+            }
+            const bool source_context_reference=record.decision_authority.bound() && context_id!=0;
+            const bool source_context_anchor=record.decision_authority.bound() && context_id==0 &&
+                context.contexts.size()<kMaximumIdentityAuthorityContexts;
+            if (source_context_anchor)
+                context_id=static_cast<std::uint8_t>(context.contexts.size()+1U);
+            Bytes plain{static_cast<std::uint8_t>(0x80U|0x20U|
+                    (record.decision_authority.bound()?0x40U:0U) |
+                    (source_context_reference?0x04U|0x10U:0U) |
+                    (source_context_anchor?0x04U|0x08U:0U) |
+                    (record.local_minute?1U:0U)),
+                static_cast<std::uint8_t>(record.local_minute.value_or(0)),
+                static_cast<std::uint8_t>(record.local_minute.value_or(0)>>8U)};
+            plain.insert(plain.end(),record.payload_digest.begin(),record.payload_digest.end());
+            std::uint16_t new_context_bytes=0;
+            if (source_context_reference) {
+                plain.push_back(context_id);
+                u64(plain,exact_key.sequence);
+                u64(plain,static_cast<std::uint64_t>(record.decision_authority.decided_at_utc));
+                new_context_bytes=17;
+            } else {
+                plain.push_back(record.owner.enrollment_slot);
+                for(unsigned i=0;i<4;++i)plain.push_back(
+                    static_cast<std::uint8_t>(record.owner.enrollment_generation>>(i*8U)));
+                plain.insert(plain.end(),record.owner.binding_digest.begin(),
+                             record.owner.binding_digest.end());
+                if (record.decision_authority.bound()) {
+                    plain.push_back(1);
+                    plain.push_back(static_cast<std::uint8_t>(record.decision_authority.home_id.size()));
+                    plain.insert(plain.end(),record.decision_authority.home_id.begin(),
+                                 record.decision_authority.home_id.end());
+                    plain.push_back(static_cast<std::uint8_t>(record.decision_authority.hub_device_id.size()));
+                    plain.insert(plain.end(),record.decision_authority.hub_device_id.begin(),
+                                 record.decision_authority.hub_device_id.end());
+                    u64(plain,record.decision_authority.ownership_epoch);
+                    u64(plain,static_cast<std::uint64_t>(record.decision_authority.decided_at_utc));
+                }
+                plain.push_back(static_cast<std::uint8_t>(exact_key.physical_device_id.size()));
+                plain.insert(plain.end(),exact_key.physical_device_id.begin(),exact_key.physical_device_id.end());
+                plain.push_back(static_cast<std::uint8_t>(exact_key.source_id.size()));
+                plain.insert(plain.end(),exact_key.source_id.begin(),exact_key.source_id.end());
+                u64(plain,exact_key.session_id);u64(plain,exact_key.sequence);
+                if (source_context_anchor) {
+                    plain.push_back(context_id);
+                    IdentityAuthorityContextEntry next;
+                    next.id=context_id;next.source_id=exact_key.source_id;
+                    next.physical_device_id=exact_key.physical_device_id;
+                    next.origin_session=exact_key.session_id;next.owner=record.owner;
+                    next.home_id=record.decision_authority.home_id;
+                    next.hub_device_id=record.decision_authority.hub_device_id;
+                    next.ownership_epoch=record.decision_authority.ownership_epoch;
+                    context.contexts.push_back(std::move(next));
+                }
+                if (record.decision_authority.bound()) {
+                    const auto compact_key_bytes=2U+exact_key.physical_device_id.size()+
+                        exact_key.source_id.size()+16U;
+                    new_context_bytes=static_cast<std::uint16_t>(37U+compact_key_bytes+
+                        19U+record.decision_authority.home_id.size()+
+                        record.decision_authority.hub_device_id.size()+
+                        (source_context_anchor?1U:0U));
+                }
+            }
+            Bytes blob;
+            if (!context.store->seal(1,indexed,plain,blob) || blob.size()>UINT32_MAX) return false;
+            frame.reserve(blob.size()+4U);
+            u32(frame,static_cast<std::uint32_t>(blob.size()));
+            frame.insert(frame.end(),blob.begin(),blob.end());
+            const auto expected_size=record.encoded_bytes-record.authority_encoded_bytes+
+                new_context_bytes;
+            if (frame.size()!=expected_size) return false;
+        }
         return context.store->files_.state_append_sync(context.file,frame);
     };
     IdentityCompactionPlan written;
@@ -2070,12 +2461,15 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     bool candidate_found=false;std::uint32_t candidate_size=0;
     if(!files_.state_size(candidate_file,candidate_found,candidate_size) || !candidate_found ||
        candidate_size!=expected.candidate_record_bytes)return false;
-    // Re-read every candidate frame and compare it byte-for-byte with the
-    // retained source stream. This authenticates the staged generation before
-    // a root can select it and keeps memory bounded to one frame.
+    // Re-read every candidate frame and compare its authenticated logical
+    // identity, owner, payload and authority with the retained source stream.
+    // Semantic rows may use a compact context reference, so byte equality is
+    // neither expected nor required.
     struct VerifyContext { RuntimeStateStore* store; const char* file; std::uint32_t offset{0};
-        IdentityCompactionClassifier classifier; void* classifier_context; } verify{
-            this,candidate_file,0,classify,classifier_context};
+        IdentityCompactionClassifier classifier; void* classifier_context;
+        std::vector<IdentityAuthorityContextEntry> contexts; } verify{
+            this,candidate_file,0,classify,classifier_context,{}};
+    if (semantic) verify.contexts.reserve(8);
     const auto classify_verify=[](void* opaque,const IdentityCompactionRecord& record) {
         auto& context=*static_cast<VerifyContext*>(opaque);
         return context.classifier(context.classifier_context,record);
@@ -2087,13 +2481,25 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
            !found || indexed!=record.original_ordinal)return false;
         Bytes source,candidate;std::string source_key,candidate_key;
         std::optional<std::uint16_t> source_minute,candidate_minute;std::uint64_t actual=0;
+        security::Key32 source_digest{},candidate_digest{};
+        IdentityOwnerEvidence source_owner{},candidate_owner{};
+        IdentityDecisionAuthorityContext source_authority{},candidate_authority{};
         if(!context.store->record_at(source_offset,indexed,source_key,source_minute,source,
-                nullptr,nullptr,&actual,context.store->active_identity_file_.c_str()) ||
+                &source_digest,&source_owner,&actual,context.store->active_identity_file_.c_str(),
+                &source_authority) ||
            actual!=indexed ||
            !context.store->record_at(context.offset,0,candidate_key,candidate_minute,candidate,
-                nullptr,nullptr,&actual,context.file) || actual!=indexed ||
-           candidate!=source || candidate_key!=record.event_key ||
-           candidate_minute!=record.local_minute)return false;
+                &candidate_digest,&candidate_owner,&actual,context.file,&candidate_authority,
+                &context.contexts) || actual!=indexed ||
+           candidate_key!=record.event_key || candidate_minute!=record.local_minute ||
+           source_digest!=candidate_digest ||
+           source_owner.enrollment_slot!=candidate_owner.enrollment_slot ||
+           source_owner.enrollment_generation!=candidate_owner.enrollment_generation ||
+           source_owner.binding_digest!=candidate_owner.binding_digest ||
+           source_authority.home_id!=candidate_authority.home_id ||
+           source_authority.hub_device_id!=candidate_authority.hub_device_id ||
+           source_authority.ownership_epoch!=candidate_authority.ownership_epoch ||
+           source_authority.decided_at_utc!=candidate_authority.decided_at_utc)return false;
         context.offset+=static_cast<std::uint32_t>(candidate.size());return true;
     };
     IdentityCompactionPlan verified;
@@ -2109,13 +2515,16 @@ bool RuntimeStateStore::compact_identity(IdentityCompactionClassifier classify,
     // The candidate carries the original ordinal domain. The encrypted root
     // atomically switches the active generation and binds it to both the
     // exact source plan and the authenticated replay-fence publication.
-    Bytes root_plain{'G','I','C',static_cast<std::uint8_t>(semantic?3:1),candidate_slot};u64(root_plain,count_);
+    Bytes root_plain{'G','I','C',static_cast<std::uint8_t>(semantic?4:1),candidate_slot};u64(root_plain,count_);
     u32(root_plain,candidate_size);
     security::Key32 tail_digest{};
     if(candidate_size!=0) {
         Bytes last;std::uint32_t at=0;std::string key;std::optional<std::uint16_t> minute;
+        std::vector<IdentityAuthorityContextEntry> tail_contexts;
+        if (semantic) tail_contexts.reserve(8);
         while(at<candidate_size) {
-            if(!record_at(at,0,key,minute,last,nullptr,nullptr,nullptr,candidate_file))return false;
+            if(!record_at(at,0,key,minute,last,nullptr,nullptr,nullptr,candidate_file,
+                          nullptr,&tail_contexts))return false;
             at+=static_cast<std::uint32_t>(last.size());
         }
         if(at!=candidate_size || !crypto_.hmac_sha256(key_,last,tail_digest))return fault();

@@ -1997,3 +1997,50 @@ costs included. That candidate is not implemented or counted toward capacity.
 Preserve production v6/32, exact raw source-event COMMITTED, existing
 historical-reader/rollback requirements, and the 48h S3/30h C3 acceptance
 targets. WP1 remains open; WP2 has not started.
+
+### 2026-12-28 — M6 authenticated identity and semantic capacity
+
+This M6 entry supersedes the preceding 6,216-input identity-limit result and
+static small-budget selection-refusal statement for the new semantic candidate.
+GIC4 now stores 97 B per measured identity plus 157 B per authenticated source,
+owner and authority context (six contexts in the 6,550-input profile). The
+selected identity population is 636,292 B versus the previous 1,657,150 B for
+6,550 short-context rows: 1,020,858 B saved (61.6%). Context registry is capped
+at 64; no identity quota increase occurred. GSI12 preserves legacy GSI11
+reading, rejects unsupported semantic state before mutation, and progressively
+reserves exact selected obligations/completion frames while retaining the
+protected floor and independent workspace liabilities.
+
+The maintained HubRuntime host capacity run accepted 4,507/6,197/6,550/6,550
+observations in synthetic 4/5/7/7.625 MiB envelopes. The 4 MiB profile exceeds
+HIGH headroom 3,946 but does not reach compound baseline 5,772; 5 MiB reaches
+5,772 but not 6,358 headroom; 7 MiB accepts the 6,550 envelope. At full
+population, 6,594 exact obligations include 32 carry-in, all 6,553 published
+bodies were retired, 2,620,979 B body bytes were reclaimed and final retained
+body bytes were zero. The 4 MiB next-input diagnostic identifies the shared
+`intent_completion_workspace` boundary; the old static preflight against the
+19,651-output sensitivity bound is no longer the refusal. These aggregate host
+budgets do not model the physical 4 MiB LittleFS/256 KiB NVS split, metadata or
+fragmentation, and do not qualify 48 h S3/30 h C3 retention.
+
+A separate HubRuntime two-outage transition passed three inputs, two carry-in
+results, partial exact-result drain, restart, timer result from a reclaimed
+body anchor, second-outage arrivals, another restart and exact completion of
+four meaningful results with no raw receipts or duplicate effects. Normal and
+leak-enabled ASan/UBSan semantic-capacity, semantic, semantic-retirement and
+stream cases passed. Canonical ESP-IDF 6.0.3 Engineering build and partition
+verification passed: app 2,399,488 B, SHA-256
+`0db14b35ff08a0c1b268b3af36c018d780dac76bc46d9ef16f35234d41721788`; Flash
+Code 1,160,992 B, Flash Data 1,136,916 B, DIRAM 122,034/341,760 B and IRAM
+16,384/16,384 B. Existing non-fatal `retirement_ack_sent` warning remains.
+Detailed metrics and exact logs: `M6_SEMANTIC_IDENTITY_CAPACITY_20261228.md`.
+
+N16R8 remains conditionally sufficient as a candidate platform only. The
+current 4 MiB outbox candidate misses compound workloads in this host model;
+7 MiB is a host storage candidate, not a selected partition. Target heap/PSRAM,
+fragmentation, full-duration repeated outages, timer/voice/AI resources, reader
+rollback and physical qualification remain open. Production v6/32 and exact
+legacy source-event COMMITTED remain authoritative. WP1 remains open; WP2 has
+not started.
+The timed normal host capacity run was 33.13 s wall time with 33,988 KiB peak
+host RSS; this is not a target execution estimate.

@@ -16106,3 +16106,35 @@ open. Candidate authority-context reuse is a modeled next step only and is
 not included in capacity. Production v6/32 and legacy raw source-event
 COMMITTED remain authoritative. GS-148/178 remain In Progress; GS-176 remains
 the governing roadmap. WP1 is open; WP2 has not started.
+
+### 2026-12-28 — M6 semantic identity and capacity update
+
+GSI12/GIC4 selected semantic state now reuses bounded authenticated source,
+owner and authority contexts. At 6,550 short-context identities, measured
+storage is 636,292 B versus 1,657,150 B before context reuse (1,020,858 B / 61.6%
+saved), with no identity quota increase. GSI12 progressively charges exact
+selected result and completion obligations; the 19,651 source sensitivity
+bound no longer blocks semantic selection up front. Legacy GSI11 reads and
+fail-closed older-reader behavior remain.
+
+Normal and leak-enabled ASan/UBSan HubRuntime host profiles accepted 4,507,
+6,197 and 6,550 observations under synthetic 4, 5, 7 and 7.625 MiB budgets.
+The 4 MiB case reaches HIGH headroom (3,946) but not compound baseline (5,772);
+5 MiB reaches 5,772 but not 6,358 headroom; 7 MiB reaches 6,550. A separate
+two-outage transition preserves exact carry-in/results across partial drain,
+restarts, timer-after-body-retirement, second-outage arrivals and duplicate or
+conflicting replay. These host envelopes are not physical partition geometry,
+48 h S3/30 h C3 retention or commercial capacity qualification. The M6 report
+and logs are in `docs/exec-plans/evidence/GS148_WP1_20261220/`.
+
+Canonical Engineering build and partition verification passed with a 2,399,488
+B TEST_ONLY app (SHA-256
+`0db14b35ff08a0c1b268b3af36c018d780dac76bc46d9ef16f35234d41721788`), Flash
+Code 1,160,992 B, Flash Data 1,136,916 B, DIRAM 122,034/341,760 B and full
+IRAM 16,384/16,384 B. N16R8 remains conditional; heap/PSRAM high-water,
+fragmentation, full repeated-outage capacity and compatible rollback remain
+open. Production v6/32 and raw source-event COMMITTED remain authoritative.
+GS-148/178 remain In Progress, GS-176 remains the governing roadmap, WP1 stays
+open and WP2 has not started.
+The timed normal host capacity run took 33.13 s and peaked at 33,988 KiB RSS;
+these are host measurements, not target estimates.

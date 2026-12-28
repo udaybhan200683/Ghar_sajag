@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gs::hub { class HubRuntime; struct HubRuleDecisionIntent; struct HubRuleDecisionReceipt; struct CloudAuthorityBinding; }
 namespace gs::hub::storage {
@@ -83,6 +84,18 @@ struct IdentityDecisionAuthorityContext {
                ownership_epoch == 0 && decided_at_utc == 0;
     }
 };
+// Bounded context dictionary reconstructed from authenticated GIC3 rows.
+// Decision time remains independently bound in each identity record.
+struct IdentityAuthorityContextEntry {
+    std::uint8_t id{0};
+    std::string source_id;
+    std::string physical_device_id;
+    std::uint64_t origin_session{0};
+    IdentityOwnerEvidence owner{};
+    std::string home_id;
+    std::string hub_device_id;
+    std::uint64_t ownership_epoch{0};
+};
 // Versioned evidence reconstructed from the authenticated selected identity and
 // checkpoint. The identity digest remains available independently of the body.
 struct SemanticInputProof {
@@ -124,6 +137,7 @@ struct IdentityCompactionRecord {
     security::Key32 payload_digest{};
     IdentityOwnerEvidence owner{};
     IdentityDecisionAuthorityContext decision_authority{};
+    std::uint16_t authority_encoded_bytes{0};
 };
 struct IdentityReplayFenceSummary {
     std::string physical_device_id;
@@ -155,6 +169,9 @@ struct IdentityCompactionPlan {
     security::Key32 candidate_digest{};
     std::array<IdentityReplayFenceSummary, 10> replay_fences{};
     std::uint8_t replay_fence_count{0};
+    std::uint8_t authority_context_count{0};
+    std::uint64_t authority_context_references{0};
+    std::uint64_t authority_context_saved_bytes{0};
     bool complete{false};
 };
 using IdentityCompactionClassifier = IdentityCompactionDisposition (*)(
@@ -278,7 +295,8 @@ public:
     }
     bool admission_workspace(const DomainEvent&, std::uint64_t ordinal,
                              std::size_t checkpoint_size, std::uint64_t& bytes,
-                             const IdentityDecisionAuthorityContext* = nullptr);
+                             const IdentityDecisionAuthorityContext* = nullptr,
+                             const IdentityOwnerEvidence* = nullptr);
     bool prepare_identity(const DomainEvent&, std::uint64_t ordinal,
                           std::optional<std::uint16_t> local_minute,
                           const IdentityOwnerEvidence* owner = nullptr,
@@ -416,6 +434,7 @@ private:
     std::unique_ptr<RuleIntentStream> intent_stream_;
     std::unique_ptr<RuleIntentLedger> intent_ledger_;
     bool semantic_selection_{false};
+    bool semantic_progressive_reserve_{false};
     const bool semantic_candidate_allowed_;
     std::optional<IntentStreamReference> selected_intent_reference_;
     IntentStreamLimits intent_limits_{};
@@ -429,7 +448,9 @@ private:
                    IdentityOwnerEvidence* owner = nullptr,
                    std::uint64_t* actual_ordinal = nullptr,
                    const char* file = "identity.log",
-                   IdentityDecisionAuthorityContext* = nullptr);
+                   IdentityDecisionAuthorityContext* = nullptr,
+                   std::vector<IdentityAuthorityContextEntry>* contexts = nullptr,
+                   std::uint16_t* authority_encoded_bytes = nullptr);
     bool reserve_identity_index(std::size_t required);
     bool insert_identity_index(const std::string& key, std::uint64_t ordinal,
                                std::uint32_t offset);
@@ -456,12 +477,14 @@ private:
     security::Key32 replay_digest_{};
     security::Key32 compacted_plan_digest_{};
     bool semantic_identity_compaction_{false};
+    bool semantic_identity_source_context_compaction_{false};
     bool semantic_identity_roots_bound_{false};
     security::Key32 semantic_manifest_digest_{};
     std::uint64_t semantic_compaction_checkpoint_boundary_{0};
     security::Key32 semantic_compaction_checkpoint_digest_{};
     std::array<IdentityReplayFenceSummary, 10> semantic_replay_fences_{};
     std::uint8_t semantic_replay_fence_count_{0};
+    std::vector<IdentityAuthorityContextEntry> identity_authority_contexts_;
     bool compacted_{false};
     std::size_t checkpoint_bytes_{0};
     std::uint64_t cursor_ordinal_{0};

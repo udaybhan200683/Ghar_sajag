@@ -1409,7 +1409,8 @@ std::optional<ProcessResult> HubRuntime::run_state_once(
                                               : AdmissionRefusalStage::ReducerCheckpointPreview,
                     storage::IntentSelectionFailure::None, intent_admission_failure};
             if (!runtime_state_->admission_workspace(*event, journal_.size() + 1U,
-                    next_checkpoint.size(), workspace, decision_context_ptr))
+                    next_checkpoint.size(), workspace, decision_context_ptr,
+                    event_owner.authenticated()?&event_owner:nullptr))
                 return ProcessResult{event->key, AckClass::Rejected, false, {},
                     AdmissionRefusalStage::IdentityWorkspace};
             if (intent_workspace > UINT64_MAX - workspace)
