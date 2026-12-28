@@ -1732,3 +1732,50 @@ Final-source full `GS148_CASE=capacity` also passes in
 `M5_SUSTAINED_ARRIVAL_FULL_CAPACITY_NORMAL_20261228.log`. It retains the same
 separate fixture outcomes as the earlier final capacity run; no output is
 interpreted as a target-qualified 48-hour guarantee or partition selection.
+
+### Current architectural clarification
+
+GS-181 #12800 records the owner-approved S3 semantic local-completion
+architecture. Earlier descriptions in this handoff of that architecture as
+unapproved or merely an alternative are historical and superseded. The
+existing production v6/32 writer and source-event COMMITTED contract remain
+in force until a compatible replacement is qualified. The host proof candidate
+does not establish persistent proof/replay qualification or authorize input
+body retirement. Continue GS-148/GS-178 M3 incident correlation and M4 durable
+semantic processing; WP1 remains open and WP2 has not started.
+
+### 2026-12-28 — completed M3/M4 host implementation checkpoint
+
+The shared RulesCore now suppresses a repeated same-source DoorOpen concern
+within an active episode while retaining the first opening EventKey and timer
+anchor. Measured selected durable output population for the exact repeated-open
+case changed from two outputs to one, a reduction of one output (50% only for
+that case). Continued-open and close transitions remain distinct obligations;
+restart preserves three obligations for that episode, and a later independent
+source raises the selected population to four. No prior accepted obligation
+was removed. Concurrent multi-source door timer fan-out remains a bounded
+state-model follow-up.
+
+The existing host M4 proof candidate now tests zero, one and multiple output
+observations, exact identity/payload and authority, checkpoint/root ownership,
+stale proof rejection and refresh, tamper/conflict rejection, restart digest
+reconstruction and lost backend reply. The meaningful-result COMMITTED path
+does not fabricate raw source-event COMMITTED. The proof is host-only and
+reconstructed from selected checkpoint/root state; no standalone proof-history
+stream or server-verifiable wire contract is qualified. Production v6/32 and
+legacy source-event COMMITTED remain authoritative; no writer activation or
+input-body retirement occurred.
+
+Final evidence: normal and leak-enabled ASan/UBSan `cpp-test` each pass 1,578
+checks; the focused M3/M4 semantic/door cases and full bounded capacity/recovery
+case pass; the canonical ESP-IDF 6.0.3 Engineering build passes with the
+seven-entry outbox partition profile. Exact logs, observed failures and
+corrections are recorded in `M3_M4_VALIDATION_CORRECTIONS_20261228.md`.
+These results are host/build evidence only, not commercial 48-hour/30-hour,
+six-node, connected <10-second APK, or physical qualification.
+
+Next WP1 milestone: persistent proof/replay qualification and eligible input
+retirement, then repeated-outage capacity and resource qualification in the
+GS-176 sequence. GS-148/GS-178 remain In Progress, WP1 remains open, and WP2
+has not started. GS-181 #12800 is owner-approved; earlier handoff text calling
+semantic local completion unapproved is superseded by that decision.

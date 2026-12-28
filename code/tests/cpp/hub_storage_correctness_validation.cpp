@@ -194,7 +194,11 @@ void rule_backlog_capacity_boundary_test() {
     runtime.configure_activity_rules(rules);
     const gs::hub::CloudAuthorityBinding authority{"gs177-test-product","hub-e072a1d38d34",1};
     for (unsigned ordinal = 1; ordinal <= 33; ++ordinal) {
-        auto e = event(ordinal); e.kind = gs::EventKind::DoorOpen;
+        auto e = event(ordinal);
+        const auto independent_source="room"+std::to_string(ordinal);
+        e.key=gs::EventKey(independent_source,42,ordinal,"device-"+independent_source);
+        e.kind = gs::EventKind::DoorOpen;
+        runtime.authorize_node(independent_source,42,ordinal==1U);
         require(runtime.radio_callback(e), "quiet-hour door queued");
         const auto result = runtime.run_state_once(100, &authority);
         require(result && result->ack ==
@@ -211,20 +215,28 @@ void rule_backlog_capacity_boundary_test() {
             reboot.pending_hub_rule_decisions(32).size() == 32,
             "restart lost pending rule intents");
     reboot.authorize_node("room1", 42, true);
-    auto retry = event(33); retry.kind = gs::EventKind::DoorOpen;
+    auto retry = event(33);
+    retry.key=gs::EventKey("room33",42,33,"device-room33");
+    retry.kind = gs::EventKind::DoorOpen;
+    reboot.authorize_node("room33",42,false);
     require(reboot.radio_callback(retry), "rejected rule event retry queued");
     const auto result = reboot.run_state_once(100, &authority);
     require(result && result->ack == gs::AckClass::Rejected && state.identities() == 32,
             "restart bypassed rule backlog admission predicate");
     const auto intents = reboot.pending_hub_rule_decisions(32);
     std::set<std::string> decision_ids;
+    std::set<std::string> independent_sources;
     std::size_t request_bytes = 0;
     for (const auto& intent : intents) {
         require(decision_ids.insert(intent.decision_id()).second,
                 "duplicate pending intent");
+        require(independent_sources.insert(intent.source_event_key).second,
+                "independent door concern lost its source identity");
         request_bytes += gs::hub::HubRuleDecisionRequest{
             intent.decision, intent.decided_at, intent.source_event_key}.json_body().size();
     }
+    require(independent_sources.size()==32,
+            "32-source intent boundary did not preserve independent concerns");
     auto daytime = event(34);
     daytime.kind = gs::EventKind::Motion;
     require(reboot.radio_callback(daytime), "ordinary event queued at intent boundary");
@@ -330,6 +342,18 @@ void rule_backlog_capacity_boundary_test() {
 }
 
 void selected_rule_backlog_runtime_test() {
+    const auto opening_event=[](unsigned episode) {
+        auto value=event(static_cast<std::uint64_t>(episode)*2U-1U);
+        value.kind=gs::EventKind::DoorOpen;
+        value.location="entry";
+        return value;
+    };
+    const auto closing_event=[](unsigned episode) {
+        auto value=event(static_cast<std::uint64_t>(episode)*2U);
+        value.kind=gs::EventKind::DoorClosed;
+        value.location="entry";
+        return value;
+    };
     const auto same_intent=[](const gs::hub::HubRuleDecisionIntent& left,
                               const gs::hub::HubRuleDecisionIntent& right) {
         return left.decision_id()==right.decision_id() &&
@@ -353,11 +377,23 @@ void selected_rule_backlog_runtime_test() {
     require(runtime.restore_from_journal(),"stream runtime recovery");
     runtime.authorize_node("room1",42,true);
     gs::ActivityRuleConfig rules;runtime.configure_activity_rules(rules);
+    gs::RoutineConfig routine_window;
+    routine_window.window_id="door-stream-window";
+    routine_window.start_at=1;
+    routine_window.end_at=10000;
+    routine_window.qualifying_locations.insert("bedroom");
+    runtime.start_window(routine_window,gs::HomeMode::Home);
     const gs::hub::CloudAuthorityBinding authority{"home","hub",1};
     for(unsigned n=1;n<=32;++n) {
-        auto e=event(n);e.kind=gs::EventKind::DoorOpen;
-        require(runtime.radio_callback(e) && runtime.run_state_once(100,&authority)->ack==gs::AckClass::Durable,
+        auto e=opening_event(n);
+        const auto opened=runtime.radio_callback(e)?runtime.run_state_once(100,&authority):std::nullopt;
+        require(opened && opened->ack==gs::AckClass::Durable && opened->rule_signals.size()==1,
                 "legacy pending before stream migration");
+        const auto closed_event=closing_event(n);
+        const auto closed=runtime.radio_callback(closed_event)
+            ? runtime.run_state_once(100,&authority):std::nullopt;
+        require(closed && closed->ack==gs::AckClass::Durable && closed->rule_signals.empty(),
+                "short same-source episode closes without another obligation");
     }
     const auto legacy=runtime.pending_hub_rule_decisions(32);
     require(legacy.size()==32,"legacy queue reaches the original boundary");
@@ -367,9 +403,15 @@ void selected_rule_backlog_runtime_test() {
             std::equal(legacy.begin(),legacy.end(),migrated.begin(),same_intent),
             "legacy migration preserves exact intent payload order and authority");
     for(unsigned n=33;n<=40;++n) {
-        auto e=event(n);e.kind=gs::EventKind::DoorOpen;
-        require(runtime.radio_callback(e) && runtime.run_state_once(100,&authority)->ack==gs::AckClass::Durable,
+        auto e=opening_event(n);
+        const auto opened=runtime.radio_callback(e)?runtime.run_state_once(100,&authority):std::nullopt;
+        require(opened && opened->ack==gs::AckClass::Durable && opened->rule_signals.size()==1,
                 "stream persists intent beyond legacy limit");
+        const auto closed_event=closing_event(n);
+        const auto closed=runtime.radio_callback(closed_event)
+            ? runtime.run_state_once(100,&authority):std::nullopt;
+        require(closed && closed->ack==gs::AckClass::Durable && closed->rule_signals.empty(),
+                "stream episode close retains the exact one-open intent");
     }
     auto first=runtime.pending_hub_rule_decisions(32);
     require(first.size()==32,"stream publication window remains bounded");
@@ -378,14 +420,15 @@ void selected_rule_backlog_runtime_test() {
                                const Bytes& payload) {
         auto& ledger=*static_cast<std::map<std::string,Bytes>*>(context);
         return ledger.emplace(event_key,payload).second;
-    },&accepted_events) && accepted_events.size()==40,
+    },&accepted_events) && accepted_events.size()==80,
         "stream fixture retains the complete original EventKey population");
     for(unsigned n=1;n<=40;++n) {
-        auto original=event(n);original.kind=gs::EventKind::DoorOpen;
-        Bytes payload;
-        require(gs::hub::HubJournal::encode_event_payload(original,payload) &&
-                accepted_events.at(original.key.str())==payload,
-                "extended intent acceptance preserved exact source EventKey payload");
+        for(const auto& original:{opening_event(n),closing_event(n)}) {
+            Bytes payload;
+            require(gs::hub::HubJournal::encode_event_payload(original,payload) &&
+                    accepted_events.at(original.key.str())==payload,
+                    "extended intent acceptance preserved exact source EventKey payload");
+        }
     }
     const gs::hub::HubRuleDecisionReceipt receipt{first[0].decision_id(),authority.home_id,authority.hub_device_id,authority.ownership_epoch};
     require(runtime.acknowledge_hub_rule_decision(receipt) && !runtime.acknowledge_hub_rule_decision(receipt),
@@ -398,7 +441,7 @@ void selected_rule_backlog_runtime_test() {
     auto after=reboot->pending_hub_rule_decisions(32);
     require(after.size()==32 &&
             std::equal(after.begin(),after.begin()+31,first.begin()+1,same_intent) &&
-            after[31].source_event_key==event(33).key.str(),
+            after[31].source_event_key==opening_event(33).key.str(),
             "restart preserves pending order exact payload authority and extended suffix");
     std::set<std::string> completed_sources{first[0].source_event_key};
     std::vector<gs::hub::HubRuleDecisionIntent> completed_intents{first[0]};
@@ -460,17 +503,17 @@ void selected_rule_backlog_runtime_test() {
             "resolved local history is released after exact backend COMMITTED");
     compacted_runtime.authorize_node("room1",42,true);
     for(unsigned n=1;n<=40;++n) {
-        auto duplicate=event(n);duplicate.kind=gs::EventKind::DoorOpen;
-        require(compacted_runtime.radio_callback(duplicate),"completed original replay queues");
-        const auto retry=compacted_runtime.run_state_once(700+n);
-        require(retry && retry->ack==gs::AckClass::Durable && !retry->state_changed &&
-                retry->rule_signals.empty() && compacted_runtime.pending_hub_rule_decisions(32).empty(),
-                "completed original replay cannot recreate a published caregiver intent");
+        for(const auto& duplicate:{opening_event(n),closing_event(n)}) {
+            require(compacted_runtime.radio_callback(duplicate),"completed original replay queues");
+            const auto retry=compacted_runtime.run_state_once(700+n);
+            require(retry && retry->ack==gs::AckClass::Durable && !retry->state_changed &&
+                    retry->rule_signals.empty() && compacted_runtime.pending_hub_rule_decisions(32).empty(),
+                    "completed original replay cannot recreate a published caregiver intent");
+        }
     }
 
     const auto admit_source_intent=[&](gs::hub::HubRuntime& owner,unsigned sequence) {
-        auto source=event(sequence);
-        source.kind=gs::EventKind::DoorOpen;
+        auto source=opening_event(sequence);
         require(owner.radio_callback(source),"continuing source arrival enters the bounded ingress");
         const auto processed=owner.run_state_once(100U,&authority);
         if (!processed || processed->ack!=gs::AckClass::Durable ||
@@ -494,6 +537,11 @@ void selected_rule_backlog_runtime_test() {
         intent.origin_home_id=authority.home_id;
         intent.origin_hub_device_id=authority.hub_device_id;
         intent.origin_ownership_epoch=authority.ownership_epoch;
+        const auto closed_event=closing_event(sequence);
+        require(owner.radio_callback(closed_event),"continuing source close enters the bounded ingress");
+        const auto closed=owner.run_state_once(101U,&authority);
+        require(closed && closed->ack==gs::AckClass::Durable && closed->rule_signals.empty(),
+                "continuing source episode closes without creating another obligation");
         return intent;
     };
     const auto complete_source_intent=[&](gs::hub::HubRuntime& owner,
@@ -2210,6 +2258,7 @@ void all_door_source_output_bound_test() {
     unsigned delayed_outputs=0;
     for(unsigned n=0;n<delayed_population;++n) {
         auto delayed=value;
+        delayed.key.source_id=std::string(23,'r')+(n%2U==0U?'a':'b');
         delayed.key.sequence=n+1;
         delayed.occurred_at=value.occurred_at+n;
         delayed.received_at=evaluation_time;
@@ -3359,12 +3408,182 @@ void host_semantic_local_completion_proof_test() {
             timer_proof.decision_authority.home_id==authority.home_id &&
             timer_proof.selected_intents==timer_state.selected_intent_reference(),
             "timer-only proof binds selected exact intent and authority without inventing EventKey");
+
+    MemorySegments multi_segments(4U*1024U*1024U);
+    StateFiles multi_files;
+    DurableEventOutbox multi_outbox(multi_segments,crypto,key,limits);
+    LifecycleCapacity multi_budget;
+    RuntimeStateStore multi_state(multi_files,crypto,key);
+    multi_outbox.bind_lifecycle_capacity(multi_budget);
+    multi_state.bind_lifecycle_capacity(multi_budget);
+    require(multi_outbox.recover()==OutboxRecovery::Empty && multi_state.recover(0),
+            "multi-output proof fixture recovers empty durable stores");
+    OutboxJournalBackend multi_backend(multi_outbox);
+    gs::hub::HubRuntime multi_runtime(32,multi_backend);
+    multi_runtime.bind_runtime_state(multi_state);
+    require(multi_runtime.restore_from_journal(),"multi-output runtime restores");
+    multi_runtime.authorize_node("room1",42,true);
+    gs::ActivityRuleConfig multi_rules;
+    multi_rules.quiet_hours_enabled=false;
+    multi_rules.daytime_inactivity_enabled=false;
+    multi_rules.morning_sequence_enabled=false;
+    multi_rules.night_start_minute=0;
+    multi_rules.night_end_minute=1439;
+    multi_rules.night_bathroom_location="bathroom";
+    multi_rules.night_common_location="bathroom";
+    multi_rules.night_bathroom_visit_threshold=0;
+    multi_rules.night_common_visit_threshold=0;
+    multi_rules.post_door_inactivity_enabled=false;
+    multi_runtime.configure_activity_rules(multi_rules);
+    require(multi_runtime.enable_rule_intent_stream({64U*1024U,16U*1024U}),
+            "multi-output proof fixture selects its exact intent root");
+    auto multi_message=make_message(1);
+    multi_message.event_type=gs::EventKind::Motion;
+    multi_message.location="bathroom";
+    require(multi_runtime.authenticated_radio_message_callback(multi_message,"room1",
+                "device-room1",42,1800000300,1000,0,9,owner_digest),
+            "multi-output source observation enters through authenticated ownership");
+    const auto multi_processed=multi_runtime.run_state_once(60,&authority);
+    require(multi_processed && multi_processed->ack==gs::AckClass::Durable &&
+            multi_processed->rule_signals.size()==2,
+            "one observation preserves both independent bounded night contributions");
+    const auto multi_pending=multi_runtime.pending_hub_rule_decisions(32);
+    require(multi_pending.size()==2,
+            "multiple exact output obligations remain selected for one observation");
+    auto multi_input_event=gs::domain_event_from_node_message(multi_message,1800000300);
+    multi_input_event.key.physical_device_id="device-room1";
+    const auto multi_input_key=multi_input_event.key.str();
+    for(const auto& intent:multi_pending) {
+        HostSemanticLocalCompletionProof multi_proof;
+        require(multi_state.host_semantic_local_completion_proof(intent,1,multi_proof) &&
+                multi_state.verify_host_semantic_local_completion_proof(multi_proof) &&
+                multi_proof.canonical_event_key==multi_input_key &&
+                multi_proof.selected_intents==multi_state.selected_intent_reference(),
+                "each independently selected output has a proof for the same exact input and root");
+    }
     std::cout<<"WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version="<<proof.version
              <<" ordinal="<<proof.event_ordinal<<" boundary="<<proof.checkpoint_boundary
              <<" output_count="<<pending.size()<<" authenticated_owner=1"
              <<" semantic_host_result_receipt=EXACT raw_input_receipt=UNSET"
              <<" production_retirement=NOT_AUTHORIZED"
              <<" restart_digest=EXACT\n";
+}
+
+void door_episode_intent_correlation_test() {
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    MemorySegments segments(4U*1024U*1024U);
+    StateFiles files;
+    OutboxLimits limits;
+    limits.completion_escrow_enabled=true;
+    DurableEventOutbox outbox(segments,crypto,key,limits);
+    LifecycleCapacity budget;
+    RuntimeStateStore state(files,crypto,key);
+    outbox.bind_lifecycle_capacity(budget);
+    state.bind_lifecycle_capacity(budget);
+    require(outbox.recover()==OutboxRecovery::Empty && state.recover(0),
+            "door episode output fixture recovers empty stores");
+    OutboxJournalBackend backend(outbox);
+    const gs::hub::CloudAuthorityBinding authority{"Home-Door","Hub-Door",3};
+    std::array<std::uint8_t,32> owner_digest{};
+    owner_digest.fill(0x39);
+    gs::ActivityRuleConfig rules;
+    rules.quiet_start_minute=0;
+    rules.quiet_end_minute=0;
+    rules.door_open_timeout_seconds=30;
+    rules.daytime_inactivity_enabled=false;
+    rules.morning_sequence_enabled=false;
+    rules.night_activity_enabled=false;
+    rules.post_door_inactivity_enabled=false;
+    std::string opening_key;
+    {
+        gs::hub::HubRuntime runtime(32,backend);
+        runtime.bind_runtime_state(state);
+        require(runtime.restore_from_journal(),"door episode runtime restores");
+        runtime.authorize_node("room1",42,true);
+        runtime.configure_activity_rules(rules);
+        require(runtime.enable_rule_intent_stream({64U*1024U,16U*1024U}),
+                "door episode runtime selects durable intent root");
+        auto open=make_message(1);
+        open.event_type=gs::EventKind::DoorOpen;
+        open.sensor_type=gs::SensorType::Reed;
+        open.location="entry";
+        require(runtime.authenticated_radio_message_callback(open,"room1",
+                    "device-room1",42,1800001000,1000,0,9,owner_digest),
+                "first door opening enters through authenticated Node admission");
+        const auto result=runtime.run_state_once(120,&authority);
+        require(result && result->ack==gs::AckClass::Durable &&
+                result->rule_signals.size()==1 &&
+                result->rule_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+                "first episode selects one immediate durable concern");
+        const auto first_pending=runtime.pending_hub_rule_decisions(32);
+        require(first_pending.size()==1,"first durable output population is one");
+        opening_key=first_pending.front().source_event_key;
+    }
+    {
+        gs::hub::HubRuntime recovered(32,backend);
+        recovered.bind_runtime_state(state);
+        require(recovered.restore_from_journal(),"door episode reducer recovers after restart");
+        recovered.authorize_node("room1",42,true);
+        recovered.configure_activity_rules(rules);
+        auto repeated=make_message(2);
+        repeated.event_type=gs::EventKind::DoorOpen;
+        repeated.sensor_type=gs::SensorType::Reed;
+        repeated.location="entry";
+        require(recovered.authenticated_radio_message_callback(repeated,"room1",
+                    "device-room1",42,1800001010,2000,0,9,owner_digest),
+                "repeated open observation enters after restart");
+        const auto duplicate_result=recovered.run_state_once(120,&authority);
+        const auto after_repeat=recovered.pending_hub_rule_decisions(32);
+        require(duplicate_result && duplicate_result->ack==gs::AckClass::Durable &&
+                duplicate_result->rule_signals.empty() && after_repeat.size()==1 &&
+                after_repeat.front().source_event_key==opening_key,
+                "restart preserves one accepted output and repeated open adds none");
+        const auto continued=recovered.activity_timers(1800001030,120,true,&authority);
+        require(continued.size()==1 && continued.front().kind==gs::RuleSignalKind::DoorLeftOpen,
+                "continued open still creates its required long-open transition");
+        auto close=make_message(3);
+        close.event_type=gs::EventKind::DoorClosed;
+        close.sensor_type=gs::SensorType::Reed;
+        close.location="entry";
+        require(recovered.authenticated_radio_message_callback(close,"room1",
+                    "device-room1",42,1800001040,3000,0,9,owner_digest),
+                "close observation enters through authenticated Node admission");
+        const auto closed=recovered.run_state_once(121,&authority);
+        require(closed && closed->ack==gs::AckClass::Durable &&
+                closed->rule_signals.size()==1 && closed->rule_signals.front().resolves_prior,
+                "close resolves the same accepted episode");
+        const auto resolved_pending=recovered.pending_hub_rule_decisions(32);
+        require(resolved_pending.size()==3 &&
+                resolved_pending[0].source_event_key==opening_key &&
+                resolved_pending[1].source_event_key==opening_key,
+                "one repeated episode retains three required durable transitions");
+    }
+    {
+        gs::hub::HubRuntime recovered(32,backend);
+        recovered.bind_runtime_state(state);
+        require(recovered.restore_from_journal(),"resolved door obligations recover after second restart");
+        recovered.authorize_node("room1",42,true);
+        recovered.configure_activity_rules(rules);
+        require(recovered.pending_hub_rule_decisions(32).size()==3,
+                "restart preserves exact three-obligation resolved episode population");
+        recovered.authorize_node("side-door",42,true);
+        auto independent=make_message(4);
+        independent.node_id="side-door";
+        independent.event_type=gs::EventKind::DoorOpen;
+        independent.sensor_type=gs::SensorType::Reed;
+        independent.location="side-entry";
+        require(recovered.authenticated_radio_message_callback(independent,"side-door",
+                    "device-side-door",42,1800001050,4000,0,9,owner_digest),
+                "independent door source enters through its enrollment");
+        const auto independent_result=recovered.run_state_once(120,&authority);
+        require(independent_result && independent_result->rule_signals.size()==1 &&
+                recovered.pending_hub_rule_decisions(32).size()==4,
+                "independent source keeps its own durable concern output");
+    }
+    std::cout<<"WP1_DOOR_EPISODE_DURABLE_OUTPUTS repeated_open_added=0 "
+             <<"same_episode_obligations=3 independent_source_total=4 restart=EXACT\n";
 }
 
 void lifecycle_capacity_test() {
@@ -4093,6 +4312,7 @@ int main(int argc, char** argv) {
         }
         if (selected == "weighted-bound") source_weighted_intent_envelope_test();
         if (selected == "semantic") host_semantic_local_completion_proof_test();
+        if (selected == "door-episode") door_episode_intent_correlation_test();
         if (selected == "all-door") {
             intent_completion_copy_boundary_test();
             all_door_source_output_bound_test();
@@ -4116,7 +4336,8 @@ int main(int argc, char** argv) {
         if (selected != "stream" && selected != "capacity" && selected != "all-door" && selected != "semantic" && selected != "option-a-privacy" && selected != "option-a" && selected != "first-repro" && selected != "empty-repro" && selected != "all" && selected != "admission" && selected != "roots" &&
             selected != "epoch" && selected != "temporal" &&
             selected != "mixed-temporal" &&
-            selected != "weighted-bound") throw std::runtime_error("unknown correctness case");
+            selected != "weighted-bound" && selected != "door-episode")
+            throw std::runtime_error("unknown correctness case");
         std::cout << "PASS: GS148 bounded admission and recovery correctness\n";
         return 0;
     } catch (const std::exception& e) {

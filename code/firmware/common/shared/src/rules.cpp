@@ -6,8 +6,72 @@
 #include "gs/logging.hpp"
 
 #include <algorithm>
+#include <limits>
 
 namespace gs {
+
+namespace {
+
+bool event_key_has_source(const std::string& key, const std::string& source_id) {
+    if (key.empty() || source_id.empty()) return false;
+    const auto legacy_prefix=source_id+":";
+    if (key.compare(0,legacy_prefix.size(),legacy_prefix)==0) {
+        const auto session_end=key.find(':',legacy_prefix.size());
+        if (session_end!=std::string::npos && session_end>legacy_prefix.size() &&
+            session_end+1U<key.size()) {
+            const auto digits=[](const std::string& value,std::size_t begin,std::size_t end) {
+                return begin<end && std::all_of(value.begin()+static_cast<std::ptrdiff_t>(begin),
+                    value.begin()+static_cast<std::ptrdiff_t>(end),[](char c) {
+                        return c>='0' && c<='9';
+                    });
+            };
+            if (digits(key,legacy_prefix.size(),session_end) &&
+                digits(key,session_end+1U,key.size())) return true;
+        }
+    }
+    if (key.front() != 'p') return false;
+
+    std::size_t cursor = 1U;
+    const auto read_length = [&key](std::size_t& position, char terminal,
+                                    std::size_t& value) {
+        if (position >= key.size() || key[position] < '0' || key[position] > '9')
+            return false;
+        value = 0U;
+        while (position < key.size() && key[position] >= '0' && key[position] <= '9') {
+            const auto digit = static_cast<std::size_t>(key[position] - '0');
+            if (value > (std::numeric_limits<std::size_t>::max() - digit) / 10U)
+                return false;
+            value = value * 10U + digit;
+            ++position;
+        }
+        if (position >= key.size() || key[position] != terminal) return false;
+        ++position;
+        return true;
+    };
+
+    std::size_t physical_length = 0U;
+    if (!read_length(cursor, ':', physical_length) ||
+        physical_length > key.size() - cursor) return false;
+    cursor += physical_length;
+    if (cursor >= key.size() || key[cursor++] != 'n') return false;
+
+    std::size_t encoded_source_length = 0U;
+    if (!read_length(cursor, ':', encoded_source_length) ||
+        encoded_source_length > key.size() - cursor ||
+        encoded_source_length != source_id.size() ||
+        key.compare(cursor, encoded_source_length, source_id) != 0) return false;
+    cursor += encoded_source_length;
+    if (cursor >= key.size() || key[cursor++] != 's') return false;
+    const auto session_start = cursor;
+    while (cursor < key.size() && key[cursor] >= '0' && key[cursor] <= '9') ++cursor;
+    if (cursor == session_start || cursor >= key.size() || key[cursor++] != 'q')
+        return false;
+    const auto sequence_start = cursor;
+    while (cursor < key.size() && key[cursor] >= '0' && key[cursor] <= '9') ++cursor;
+    return cursor == key.size() && cursor > sequence_start;
+}
+
+} // namespace
 
 bool RulesCore::event_overlaps_window(const DomainEvent& event, const RoutineConfig& config) {
     GS_TRACE(gs::log::Category::Rules, "S00", "event_overlaps_window.enter", "-");
@@ -314,6 +378,15 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     }
 
     if (event.kind == EventKind::DoorOpen) {
+        // Door contacts can report repeated open observations while the same
+        // episode is already active. Keep the first opening as the episode
+        // identity so duplicate observations neither restart the timeout nor
+        // create another durable concern obligation. A close clears this
+        // anchor, allowing the next opening to start a distinct episode.
+        if (state.door_opened_at.has_value()) {
+            if (event_key_has_source(state.door_open_event_id, event.key.source_id))
+                return result;
+        }
         state.door_closed_at.reset();
         state.post_door_activity_seen = false;
         state.post_door_inactivity_alerted = false;

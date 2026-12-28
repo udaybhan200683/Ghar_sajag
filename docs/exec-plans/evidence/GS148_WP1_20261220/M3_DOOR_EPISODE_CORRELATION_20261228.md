@@ -18,6 +18,16 @@ appear as two separate caregiver incident cards. The separate selected S3
 decisions remain meaningful and must not be merged or removed from the durable
 obligation ledger.
 
+The maintained shared `RulesCore` also accepted every distinct `DoorOpen`
+from the same node while its episode was active as a replacement opening.
+This reset the timeout anchor and could emit another quiet-hours concern for
+repeated observations of one still-open contact. The reducer now retains that
+node's first opening EventKey until a close and ignores further open
+observations from the same source during the episode. A different node keeps
+its independent concern output. This avoids duplicate output obligations at
+their source while preserving the long-open transition and close resolution.
+A close clears the anchor, so the next open starts a new episode.
+
 ## Implemented candidate
 
 The existing test-only `HubRuleDecisionCommit` path now derives a common
@@ -64,6 +74,34 @@ The test proves two exact rule-decision records share one incident when they
 reference one opening, the close decision resolves that incident, a different
 opening stays independent, and restart preserves the projected state.
 
+The shared RulesCore regression is in `code/tests/cpp/test_main.cpp`. It
+verifies that two same-source DoorOpen observations in one active episode
+produce one immediate concern signal and retain the first EventKey/time
+anchor; DoorLeftOpen and close resolution still follow; an open after close
+starts a fresh episode; and another source retains its independent concern.
+Final normal and leak-enabled ASan/UBSan `cpp-test` each pass 1,578 checks.
+The exact final outputs are `M3_RULESCORE_CORRELATION_FINAL_NORMAL_20261228.log`
+and `M3_RULESCORE_CORRELATION_FINAL_ASAN_UBSAN_20261228.log`.
+
+The authenticated HubRuntime regression measures selected durable output
+population across restart. Before the source-key decoder correction, the first
+opening selected one output and the repeated same-source observation selected
+a second (`selected=2`). With the final correction, the repeated observation
+adds zero: the selected population stays at one. In this exact two-observation
+case that is one fewer selected output (2 to 1, 50%); it is not a workload-wide
+ratio. The required long-open and
+same-source close transitions bring that episode to three durable obligations.
+Restart preserves all three, and a later independent source raises the exact
+population to four. The test prints
+`repeated_open_added=0 same_episode_obligations=3 independent_source_total=4`
+and retains the first opening EventKey on the continued-open and close
+obligations. No previously accepted obligation is removed. The 32-intent
+capacity boundary uses 32 separately authorized source identities and checks
+32 unique source keys, so it still exercises independent concerns.
+
+This measures local selected rule obligations. It does not count caregiver
+push jobs or provider effects.
+
 The adversarial ordering regression passed separately and with the existing
 receipt/idempotency and door lifecycle cases. It commits both raw door source
 events first, then commits the exact close decision before either opening
@@ -76,6 +114,20 @@ is `M3_DOOR_OUT_OF_ORDER_REGRESSION_20261228.log`.
 
 ## Limits
 
+- This shared reducer correction handles repeated open observations from the
+  same node during one active episode. It keeps quiet-hours, long-open and
+  close transitions as separate durable obligations with exact provenance.
+  The earlier backend incident projection groups related decisions into one
+  logical incident while preserving their decision history. This host result
+  does not establish a general reduction ratio for other source mixes.
+- Production v6/32 and source-event COMMITTED remain authoritative. The
+  regression does not switch the production writer or change backend source
+  receipt requirements.
+- `ActivityRuleState` still owns one active door episode. This case proves
+  independence for sequential source episodes and keeps distinct source
+  concerns separately selected; concurrent open-door timer fan-out across
+  multiple sources remains a bounded state-model/compatibility follow-up.
+
 - The rule-decision test composition persists the alert projection and exposes
   the decision timeline. It does not enqueue caregiver push jobs or exercise a
   provider; notification delivery and provider idempotency remain owned by
@@ -86,16 +138,46 @@ is `M3_DOOR_OUT_OF_ORDER_REGRESSION_20261228.log`.
 - The ordering case uses the explicit GS-178 test composition and authenticated
   synthetic Hub mTLS requests. It does not prove production backend rollout or
   caregiver push behavior.
-- This test-composition incident grouping does not combine durable rule
-  decisions and does not reduce intent counts, completion receipts, completion
-  escrow, or the conservative storage envelope.
+- Backend incident projection keeps exact decision rows separate. The S3
+  same-source episode correction reduces one duplicate selected output in the
+  tested repeated-open case; completion receipts, completion escrow and the
+  conservative storage envelope are unchanged.
 - No real backend, caregiver APK, physical sensor, target resources, push
   notification, or commercial 48-hour capacity qualification is established.
 
 ## Next executable work
 
-Add independent same-source concern coverage, then continue the M4
-production-proof/reader/retirement
-compatibility contract and GS-176 #12864 historical finding/test reconciliation.
+Continue M4 durable proof/replay qualification, then eligible input-retirement
+compatibility work and repeated-outage capacity/resource qualification in the
+GS-176 sequence. Add the concurrent multi-source door timer case alongside its
+bounded durable state contract before making a broader concurrency claim.
 Keep the maintained raw-event reference and exact accepted-decision ledger as
 oracles. Do not activate the semantic writer or freeze a storage layout.
+
+### 2026-12-28 final M3/M4 continuation checkpoint
+
+The maintained RulesCore and durable HubRuntime tests now confirm that two
+same-source DoorOpen observations in one active episode select one immediate
+concern output. The pre-correction durable run selected two outputs for those
+two observations; the corrected run selects one, retaining the first exact
+EventKey. This is one fewer output for that specific two-observation case
+(2 to 1, 50%); no general or favorable workload reduction ratio is assumed.
+DoorLeftOpen and close resolution remain selected as distinct transitions;
+the full episode has three durable obligations. Restart preserves them, and a
+later independent source raises the population to four. Detailed final output
+and correction history are in `M3_M4_VALIDATION_CORRECTIONS_20261228.md`.
+
+Final normal and leak-enabled ASan/UBSan host `cpp-test` each pass 1,578 checks.
+Focused durable episode and M4 proof cases pass normally and under sanitizers.
+The final capacity/recovery case passes normally and under sanitizers with exact
+FIFO, continuing-arrival, lost reply and restart evidence. The canonical
+Engineering build passes under ESP-IDF 6.0.3 with the required seven-entry
+outbox partition profile. Final logs are retained in this directory. This remains host/build
+validation only; no physical, 48-hour, six-node or connected APK latency
+qualification is claimed.
+
+The durable episode regression preserves exact source provenance and accepted
+outputs. `ActivityRuleState` still holds one active door episode, so concurrent
+multi-source timer fan-out requires a bounded durable-state follow-up. WP1
+remains open; production v6/32 and source-event COMMITTED remain authoritative;
+WP2 has not started.

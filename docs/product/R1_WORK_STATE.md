@@ -15822,3 +15822,32 @@ The redundant three-profile temporal sanitizer rerun was stopped while CPU-bound
 GS-148/GS-178 are OnHold / Highest after the owner-requested pause; Jira comments #12895/#12896 record the checkpoint. WP1 is incomplete and WP2 has not started. Next executable work is a source-backed mixed-class HubRuntime chronology/carry-in/catch-up test, then re-evaluate complete raw-reference versus semantic candidate liabilities. Remaining gaps include post-outage carry-in maximum, target timer/configuration integration, integrated ordinal reader/generation and eligible rollback, target allocator/PSRAM/stack/timing, full 48-hour capacity, and contract disposition for local semantic completion.
 
 Validated source/test/evidence commit `4d8a1f7f6717654570b43721fbd70062959c682d` was pushed and direct remote HEAD matched. The handoff/work-state checkpoint commit `b0ba6eb3965fb2e60892aa5d3dd4faacc04cbf82` was also pushed and verified. Remaining owner edits in this mixed file stay unstaged.
+
+### 2026-12-28 — GS-148/GS-178 M3/M4 validated continuation checkpoint
+
+The repeated same-source DoorOpen correction is measured through RulesCore and
+Durable HubRuntime. For the exact two-observation regression, selected durable
+output population is 2 before and 1 after the correction. Long-open and close
+transitions remain separately accepted; one episode retains three obligations
+across restart, and a later independent source raises the selected population
+to four. This is a fixture-specific reduction, not a general ratio. The
+concurrent multi-source active-door timer state model remains follow-up work.
+
+The existing host semantic proof candidate has zero/single/multiple-output
+coverage, selected checkpoint/root proof ownership, authority and tamper
+checks, stale-proof refresh, lost result reply and exact restart proof
+reconstruction. It does not create raw source-event COMMITTED. Production
+v6/32 and its legacy source-event COMMITTED contract remain authoritative;
+input-body retirement is not enabled. GS-181 #12800 is the approved S3
+semantic local-completion architecture; older descriptions calling it
+unapproved are historical and superseded.
+
+Normal and leak-enabled ASan/UBSan C++ tests each pass 1,578 checks. Focused
+M3/M4 cases and normal bounded-capacity/recovery tests pass; the canonical
+ESP-IDF 6.0.3 Engineering build passes with the outbox partition contract.
+Evidence and corrections are under
+`docs/exec-plans/evidence/GS148_WP1_20261220/`. These results are host/build
+validation, not physical, commercial retention, six-node or connected APK
+latency qualification. GS-148/GS-178 are In Progress; WP1 remains open and
+WP2 has not started. Next: persistent proof/replay qualification and eligible
+input retirement, followed by repeated-outage capacity/resource qualification.

@@ -617,10 +617,16 @@ void test_protocol_and_generic_rules() {
     policy.daytime_inactivity_seconds = 3600;
     gs::ActivityRuleState state;
 
+    const auto opening = event(50, gs::EventKind::DoorOpen, 100, "entry", "entry");
     const auto quiet_open = gs::RulesCore::apply_activity_event(
-        state, policy, event(50, gs::EventKind::DoorOpen, 100, "entry", "entry"), 2 * 60 + 30);
+        state, policy, opening, 2 * 60 + 30);
     check(quiet_open.size() == 1 && quiet_open[0].kind == gs::RuleSignalKind::UnexpectedDoorOpen,
           "door opening during quiet hours is a pure rule decision");
+    const auto repeated_open = gs::RulesCore::apply_activity_event(
+        state, policy, event(54, gs::EventKind::DoorOpen, 200, "entry", "entry"), 3 * 60 + 20);
+    check(repeated_open.empty() && state.door_open_event_id == opening.key.str() &&
+          state.door_opened_at == std::optional<gs::EpochSeconds>(100),
+          "repeated open observation retains the original episode and emits no duplicate concern");
 
     const auto left_open = gs::RulesCore::evaluate_activity_timers(state, policy, 400, 2 * 60 + 35);
     check(left_open.size() == 1 && left_open[0].kind == gs::RuleSignalKind::DoorLeftOpen,
@@ -632,7 +638,6 @@ void test_protocol_and_generic_rules() {
         state, policy, event(51, gs::EventKind::DoorClosed, 460, "entry", "entry"), 2 * 60 + 40);
     check(close.size() == 1 && close[0].resolves_prior && close[0].duration_seconds == 360,
           "door close resolves prior left-open state and preserves duration");
-
     gs::RulesCore::apply_activity_event(state, policy, event(52, gs::EventKind::Motion, 1000), 10 * 60);
     const auto inactivity = gs::RulesCore::evaluate_activity_timers(state, policy, 4600, 11 * 60);
     check(inactivity.size() == 1 && inactivity[0].kind == gs::RuleSignalKind::DaytimeInactivity,
@@ -641,6 +646,34 @@ void test_protocol_and_generic_rules() {
           "daytime inactivity is not repeatedly emitted until new activity");
     gs::RulesCore::apply_activity_event(state, policy, event(53, gs::EventKind::Motion, 4800), 11 * 60 + 5);
     check(!state.inactivity_alerted, "new generic activity rearms the inactivity rule");
+
+    const auto next_episode = gs::RulesCore::apply_activity_event(
+        state, policy, event(55, gs::EventKind::DoorOpen, 5000, "entry", "entry"), 2 * 60 + 50);
+    check(next_episode.size() == 1 &&
+          next_episode[0].kind == gs::RuleSignalKind::UnexpectedDoorOpen &&
+          state.door_open_event_id == event(55, gs::EventKind::DoorOpen, 5000, "entry", "entry").key.str(),
+          "closed episode permits a new independently identified door concern");
+    const auto independent_door = event(1, gs::EventKind::DoorOpen, 5010,
+                                        "side-door-node", "side-door");
+    const auto independent_open = gs::RulesCore::apply_activity_event(
+        state, policy, independent_door, 2 * 60 + 51);
+    check(independent_open.size() == 1 &&
+          independent_open[0].stable_key == "unexpected-door:" + independent_door.key.str(),
+          "different door source retains an independent concern output");
+    gs::ActivityRuleState legacy_prefix_state;
+    gs::RulesCore::apply_activity_event(legacy_prefix_state, policy,
+        event(1, gs::EventKind::DoorOpen, 6000, "porch-node", "porch"), 2 * 60 + 40);
+    check(gs::RulesCore::apply_activity_event(legacy_prefix_state, policy,
+              event(2, gs::EventKind::DoorOpen, 6010, "porch-node", "porch"), 2 * 60 + 41).empty() &&
+          legacy_prefix_state.door_open_event_id==
+              event(1,gs::EventKind::DoorOpen,6000,"porch-node","porch").key.str(),
+          "legacy source IDs beginning with p still correlate by exact source");
+    gs::ActivityRuleState legacy_delimited_source_state;
+    gs::RulesCore::apply_activity_event(legacy_delimited_source_state, policy,
+        event(1, gs::EventKind::DoorOpen, 6100, "porch:node", "porch:node"), 2 * 60 + 40);
+    check(gs::RulesCore::apply_activity_event(legacy_delimited_source_state, policy,
+              event(2, gs::EventKind::DoorOpen, 6110, "porch:node", "porch:node"), 2 * 60 + 41).empty(),
+          "legacy source matching uses exact identity when source contains a delimiter");
 
     gs::ActivityRuleState no_activity_state;
     gs::RulesCore::start_activity_monitor(no_activity_state, 1000);

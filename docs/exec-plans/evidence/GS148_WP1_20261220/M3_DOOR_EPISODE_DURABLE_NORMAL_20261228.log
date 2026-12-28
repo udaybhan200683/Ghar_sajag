@@ -1,0 +1,2 @@
+WP1_DOOR_EPISODE_DURABLE_OUTPUTS repeated_open_added=0 same_episode_obligations=3 independent_source_total=4 restart=EXACT
+PASS: GS148 bounded admission and recovery correctness

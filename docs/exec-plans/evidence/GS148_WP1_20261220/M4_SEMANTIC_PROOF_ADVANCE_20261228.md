@@ -138,3 +138,75 @@ semantic normal and leak-enabled ASan/UBSan both pass. Logs:
 `M4_PROOF_DIGEST_TAMPER_NORMAL_20261228.log` and
 `M4_PROOF_DIGEST_TAMPER_ASAN_UBSAN_20261228.log`. The proof remains a host-only
 candidate and cannot authorize production input retirement.
+
+### 2026-12-28 — zero/single/multiple-output proof coverage
+
+The existing proof candidate test now includes one authenticated Motion input
+that produces two independently necessary night-threshold decisions. Both
+selected decisions retain separate stable IDs and exact source EventKey
+provenance, and each proof verifies against the same selected reducer
+checkpoint and intent root. The input remains one exact authenticated Node
+identity with its enrollment binding; the shared root binds both exact bounded
+decision payloads. This adds multiple-output coverage to the existing
+zero-output checkpoint advance, single-output event, and timer-only
+zero-source-identity cases.
+
+The surrounding M4 checks continue to reject altered decision payload,
+identity, version, authority, authenticator and stale/future checkpoint
+boundaries. Advancing the selected checkpoint invalidates the earlier proof;
+the candidate refreshes the proof for the unchanged output. A lost backend
+reply retries the exact meaningful-result COMMITTED request and produces one
+simulated visible effect. Restart reconstructs the proof from selected state
+with the same digest. None of these tests fabricates a raw-source-event
+COMMITTED receipt.
+
+The selected root and checkpoint currently provide proof ownership/lifetime
+within the host candidate. There is no persistent standalone proof history or
+server-verifiable wire contract. C3 durable ACK, S3 local completion, eligible
+input reclamation and backend result completion remain separate states.
+Production v6/32, source-event COMMITTED and no-body-retirement behavior remain
+unchanged.
+
+### 2026-12-28 final M4 proof ownership and recovery checkpoint
+
+The existing host proof candidate now covers one authenticated input selecting
+two independent night-threshold decisions. Each decision keeps its own stable
+identity and exact source EventKey and verifies against the same durable
+selected reducer checkpoint and intent root. The same test path covers
+zero-output checkpoint advancement, one-output source-backed processing and
+timer-only output without inventing a source EventKey. The proof digest binds
+the exact selected identity/payload digest, authenticated Node enrollment
+binding, Home/Hub/ownership epoch, decision authority and exact output payload;
+the selected checkpoint digest binds reducer state, chronology, coverage and
+configuration through the selected checkpoint image. The selected intent
+stream root binds the independently necessary output obligations.
+
+Stale checkpoint proofs fail closed and refresh for an unchanged output at the
+new checkpoint. Payload, identity, enrollment/authority, version, output
+payload, proof authenticator and stale/future boundary substitutions are
+rejected. Selected state reconstructs the same proof digest after restart. A
+lost backend result reply retries the exact meaningful-result COMMITTED
+request without duplicating its modeled visible effect; the original raw
+input remains without a backend COMMITTED receipt. C3 durable ACK, S3 local
+proof, input-body reclamation and backend result COMMITTED stay distinct.
+
+Final normal and leak-enabled ASan/UBSan focused semantic cases pass in
+`M4_SEMANTIC_MULTIOUTPUT_FINAL_NORMAL_20261228.log` and
+`M4_SEMANTIC_MULTIOUTPUT_FINAL_ASAN_UBSAN_20261228.log`. The complete capacity
+and recovery suite also passes normally and under sanitizers in
+`M3_M4_CAPACITY_RECOVERY_FINAL_NORMAL_20261228.log` and
+`M3_M4_CAPACITY_RECOVERY_FINAL_ASAN_UBSAN_20261228.log`; focused door cases
+pass in `M3_DOOR_EPISODE_FINAL_NORMAL_20261228.log` and
+`M3_DOOR_EPISODE_FINAL_ASAN_UBSAN_20261228.log`. Correction details are in
+`M3_M4_VALIDATION_CORRECTIONS_20261228.md`.
+
+GS-181 #12800 is the owner-approved S3 semantic local-completion architecture.
+This is a host-only proof and worker candidate, not a production writer or
+wire-contract qualification. Proof is reconstructed from the selected
+checkpoint/root rather than retained as a standalone proof-history stream;
+there is not yet a server-verifiable proof format or eligible-retirement
+reader/rollback contract. Legacy production v6/32 and raw source-event
+COMMITTED remain unchanged. Full voice/AI extraction, build profiles and
+Portal validation are later GS-176 work; current interfaces retain stable
+rule-kind outcomes and selected configuration without implementing those
+features here.
