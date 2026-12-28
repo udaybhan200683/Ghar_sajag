@@ -108,6 +108,11 @@ class CacheRetentionTests(unittest.TestCase):
         self.assertEqual(self.prune(apply=True, pins=['base/' + old.name])[1], 0)
         self.assertTrue(old.exists())
 
+    def test_configured_absolute_pin_maps_to_cache_profile(self):
+        old = self.profile(1)
+        pins = cache.configured_profile_pins(self.base.parent, [str(old / 'unit.o')])
+        self.assertEqual(pins, {'base/' + old.name})
+
     def test_recent_access(self):
         p = self.profile(1); self.profile(2, True); self.profile(3, True)
         f = p / 'unit.o'; os.utime(f, (self.now, f.stat().st_mtime))

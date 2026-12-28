@@ -253,6 +253,28 @@ def automatic_retention_enabled():
     return bool(settings and settings.get("auto_expire"))
 
 
+def configured_profile_pins(base, configured):
+    """Translate owner-local absolute pins to exact cache profile identifiers."""
+    base = Path(base)
+    result = set()
+    for raw in configured:
+        pin = Path(raw)
+        for product in PRODUCTS:
+            group = base / product
+            if pin == group or pin in group.parents:
+                if group.is_dir():
+                    result.update(product + "/" + child.name for child in group.iterdir()
+                                  if PROFILE.fullmatch(child.name))
+                continue
+            try:
+                relative = pin.relative_to(group)
+            except ValueError:
+                continue
+            if relative.parts and PROFILE.fullmatch(relative.parts[0]):
+                result.add(product + "/" + relative.parts[0])
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=14)
@@ -298,7 +320,17 @@ def main(argv=None):
                 if not claim_housekeeping():
                     print("HOST CACHE: daily housekeeping already completed or no active day")
                     return 0
-            prune(ROOT, days=args.days, keep=args.keep, pins=args.pin,
+            configured = set(args.pin)
+            if args.action == "run":
+                try:
+                    from scripts.managed_build_retention import policy
+                except ModuleNotFoundError:
+                    from managed_build_retention import policy
+                settings = policy()
+                if settings:
+                    configured.update(configured_profile_pins(
+                        cache_root(ROOT), settings.get("pins", [])))
+            prune(ROOT, days=args.days, keep=args.keep, pins=sorted(configured),
                   apply=args.action != "preview")
             if args.action != "preview":
                 budget = build_storage_budget.inspect(Path(os.environ.get(

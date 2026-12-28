@@ -83,9 +83,11 @@ def load_config(path=DEFAULT_CONFIG):
             "large_file_bytes": large, "windows_free_gb": windows}
 
 
-def allocated(paths, *, large_file_bytes=LARGE_FILE_BYTES):
+def allocated(paths, *, large_file_bytes=LARGE_FILE_BYTES, seen=None):
     """Count allocated bytes once per inode and report oversized files."""
-    seen = set()
+    # Share this set when measuring distinct categories: a hard link crossing
+    # category roots must count once in the total budget.
+    seen = set() if seen is None else seen
     total = files = directories = 0
     large = []
     warnings = []
@@ -142,8 +144,9 @@ def inspect(root=DEFAULT_ROOT, *, portal_state=None, budgets=None, low=None, hig
     windows_free_gb = config["windows_free_gb"] if windows_free_gb is None else windows_free_gb
     measured = {}
     total = budget = 0
+    seen = set()
     for key, paths in areas(root, portal_state).items():
-        row = allocated(paths, large_file_bytes=large_file_bytes)
+        row = allocated(paths, large_file_bytes=large_file_bytes, seen=seen)
         row["budget_bytes"] = budgets[key]
         row["utilization"] = row["allocated_bytes"] / budgets[key]
         row["state"] = utilization_state(row["allocated_bytes"], budgets[key], low=low, high=high)

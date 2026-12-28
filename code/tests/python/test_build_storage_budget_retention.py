@@ -29,6 +29,19 @@ class BuildStorageBudgetTests(unittest.TestCase):
         self.assertEqual(row["files"], 1)
         self.assertEqual(len(row["large_files"]), 1)
 
+    def test_inspect_counts_hardlinks_once_across_budget_categories(self):
+        source = self.root / "host/obj/base/shared.o"
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"x" * 8192)
+        alias = self.root / "c3/shared.o"
+        alias.parent.mkdir(parents=True)
+        os.link(source, alias)
+        report = budget.inspect(self.root, portal_state=None,
+            budgets={key: 1_000_000 for key in budget.DEFAULT_BUDGETS})
+        physical = source.stat().st_blocks * 512
+        self.assertEqual(report["allocated_bytes"], physical)
+        self.assertEqual(sum(row["allocated_bytes"] for row in report["areas"].values()), physical)
+
     def test_insufficient_space_never_deletes_anything(self):
         folder = self.root / "engineering"
         folder.mkdir(parents=True)

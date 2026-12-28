@@ -78,6 +78,41 @@ class ManagedRetentionTests(unittest.TestCase):
         for p in (failed,changed,pin,hashpin):
             self.assertTrue((p / 'build/esp-idf/main/libmain.a').exists())
 
+    def test_disabled_policy_dictionary_causes_zero_mutations(self):
+        old = self.run_tree(1)
+        self.settings['enabled'] = False
+        self.assertEqual(retention.sweep(self.parent, [old], 's3', self.settings,
+                                         apply=True, allow_expiry=True, now_ns=self.now), [])
+        self.assertTrue((old / 'build/esp-idf/main/libmain.a').exists())
+        self.assertFalse(retention.checked(old, 's3')[0]['compact'])
+
+    def test_gs117_binding_protects_exact_indirect_package_reference(self):
+        first = self.run_tree(1); second = self.run_tree(2); third = self.run_tree(3)
+        state = self.root / 'gs117-bindings'
+        update_id = 'a' * 32
+        folder = state / ('s3-app-update-' + update_id)
+        folder.mkdir(parents=True)
+        referenced = first / 'build/gs_r1_s3_hub.bin'
+        (folder / 'artifact-binding.json').write_text(json.dumps({
+            'application_sha256': retention.digest(referenced),
+            'partition_contract': 'S3_R1_OUTBOX', 'session_id': update_id,
+            'size': referenced.stat().st_size, 'source_path': str(referenced),
+            'target': {'device_id': 'hub-test'}}))
+        protected = retention.gs117_protected_artifacts(state)
+        self.assertEqual(protected, [referenced])
+        actions = retention.sweep(self.parent, [first, second, third], 's3',
+                                  self.settings, protected=protected, apply=True)
+        self.assertCountEqual(actions, [('compact', str(second)), ('compact', str(third))])
+        self.assertTrue((first / 'build/esp-idf/main/libmain.a').exists())
+
+    def test_invalid_gs117_binding_holds_protection_inventory(self):
+        state = self.root / 'gs117-bindings'
+        folder = state / ('s3-app-update-' + 'b' * 32)
+        folder.mkdir(parents=True)
+        (folder / 'artifact-binding.json').write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'invalid GS-117'):
+            retention.gs117_protected_artifacts(state)
+
     def test_per_configuration_retention(self):
         old = self.run_tree(1,'A'); self.run_tree(2,'A'); self.run_tree(3,'A')
         b1 = self.run_tree(4,'B'); b2 = self.run_tree(5,'B')

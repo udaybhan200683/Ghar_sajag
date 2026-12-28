@@ -32,9 +32,11 @@ POLICY = Path.home() / '.config/ghar-sajag/build-retention.json'
 S3_BASE = Path(os.environ.get('GS_PROJECT_BUILD_ROOT',
     str(Path.home() / 'projects/.ghar_sajag_s3_outbox_lifecycle_build')))
 PORTAL_STATE = Path.home() / '.local/state/ghar-sajag/gs117-tc001/firmware-builds'
+GS117_BINDINGS = Path.home() / '.local/state/ghar-sajag/gs117-tc001/development-authorization/s3-app-updates'
 MARKER = '.gs-build-retention-v1.json'
 RUN = re.compile(r'[0-9]{8}T[0-9]{6}Z-[0-9]+-[A-Za-z0-9]+\Z')
 JOB = re.compile(r'job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z')
+GS117_UPDATE = re.compile(r's3-app-update-([0-9a-f]{32})\Z')
 RECEIPT = re.compile(r'[0-9a-f]{32}\Z')
 CAMPAIGN = re.compile(r'[a-z0-9-]+-[0-9]{15,22}\Z')
 HEX = re.compile(r'[0-9a-f]{64}\Z')
@@ -216,6 +218,46 @@ def pinned(root, record, settings, protected):
             bool(set(record['image_hashes']) & set(settings['pin_sha256'])))
 
 
+def gs117_protected_artifacts(bindings_root=None):
+    """Return exact artifacts named by local GS-117 app-update bindings.
+
+    Binding data is owner-local and can reference external C3 files as well as
+    managed S3 firmware. A missing or malformed binding makes the inventory
+    incomplete, so callers must hold the cleanup operation.
+    """
+    base = GS117_BINDINGS if bindings_root is None else Path(bindings_root)
+    if not base.exists() and not base.is_symlink():
+        return []
+    plain_dir(base)
+    protected = []
+    for update in sorted(base.iterdir()):
+        match = GS117_UPDATE.fullmatch(update.name)
+        if not match:
+            raise ValueError('unknown GS-117 binding entry: ' + str(update))
+        plain_dir(update)
+        binding = update / 'artifact-binding.json'
+        info = binding.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
+                info.st_nlink != 1 or binding.resolve() != binding):
+            raise ValueError('unsafe GS-117 artifact binding: ' + str(binding))
+        value = json_read(binding)
+        required = {'application_sha256', 'partition_contract', 'session_id',
+                    'size', 'source_path', 'target'}
+        if (not isinstance(value, dict) or not required <= set(value) or
+                value['session_id'] != match.group(1) or
+                not isinstance(value['source_path'], str) or
+                not Path(value['source_path']).is_absolute() or
+                Path(value['source_path']) != Path(os.path.normpath(value['source_path'])) or
+                not isinstance(value['application_sha256'], str) or
+                not HEX.fullmatch(value['application_sha256']) or
+                type(value['size']) is not int or value['size'] <= 0 or
+                not isinstance(value['partition_contract'], str) or
+                not isinstance(value['target'], dict)):
+            raise ValueError('invalid GS-117 artifact binding: ' + str(binding))
+        protected.append(Path(value['source_path']))
+    return protected
+
+
 def generated_object(name):
     path = Path(name)
     prefixes = ('build/esp-idf/', 'build/bootloader/esp-idf/',
@@ -290,7 +332,7 @@ def lock(parent):
 def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
           apply=False, allow_expiry=False, now_ns=None, proof_guard=ignored_untracked):
     """A caller provides only the exact producer namespace; no arbitrary path CLI."""
-    if settings is None:
+    if settings is None or not settings.get('enabled'):
         return []
     now_ns = time.time_ns() if now_ns is None else now_ns
     actions = []
@@ -363,10 +405,15 @@ def successful_s3(run, image_sha, compatibility_args):
     # owner-local pins and protection classification first.
     if settings is None:
         return []
+    protected = gs117_protected_artifacts()
     s3_mark(run, image_sha, compatibility_args)
-    allow_expiry = bool(settings.get('auto_expire') and claim_housekeeping())
-    report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
-                         by_configuration=True, apply=True, allow_expiry=allow_expiry))
+    claimed = bool(settings.get('auto_expire') and claim_housekeeping())
+    if claimed:
+        report_actions(maintenance(settings, apply=True, claimed=True))
+    else:
+        report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
+                             by_configuration=True, protected=protected,
+                             apply=True, allow_expiry=False))
 
 
 def release_and_impact_artifacts():
@@ -404,11 +451,21 @@ def release_and_impact_artifacts():
 
 def successful_proof(root, kind, image_hashes=(), protected=()):
     root = Path(root)
+    settings = policy()
+    if settings is None:
+        return []
+    protected = [*protected, *gs117_protected_artifacts()]
     mark(root, kind, image_hashes=image_hashes)
     if kind in ('target-receipt', 'campaign'):
         protected = [*protected, *release_and_impact_artifacts()]
-    report_actions(sweep(root.parent, root.parent.iterdir(), kind, policy(),
-                         protected=[root, *protected], apply=True, allow_expiry=True))
+    claimed = bool(settings.get('auto_expire') and claim_housekeeping())
+    if claimed:
+        actions = maintenance(settings, apply=True, claimed=True)
+    else:
+        actions = sweep(root.parent, root.parent.iterdir(), kind, settings,
+                        protected=[root, *protected], apply=True, allow_expiry=False)
+    report_actions(actions)
+    return actions
 
 
 def expire_portal_data(job, run, settings, *, now_ns=None):
@@ -439,7 +496,8 @@ def expire_portal_data(job, run, settings, *, now_ns=None):
     return True
 
 
-def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True):
+def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True,
+                     claimed=False):
     """Only portal PASS records with exact immutable, hash-matched run paths."""
     build_root, state = Path(build_root), Path(state)
     if build_root != S3_BASE or state != PORTAL_STATE:
@@ -449,12 +507,14 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
         return []
     plain_dir(state)
     settings = policy() if settings is None else settings
-    if settings is None:
+    if settings is None or not settings.get('enabled'):
         # Portal jobs can still carry TC-001 and other protected task evidence.
         # Keep them intact until the configured protection pins have been
         # reviewed and automatic retention is explicitly enabled.
         return []
-    allow_expiry = bool(apply and settings.get('auto_expire') and claim_housekeeping())
+    gs117_protected = gs117_protected_artifacts()
+    allow_expiry = bool(apply and settings.get('auto_expire') and
+                        (claimed or claim_housekeeping()))
     runs, job_by_run, expired = [], {}, []
     for job in state.iterdir():
         try:
@@ -493,7 +553,7 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
     # generated-intermediate compaction. Protecting the whole run here would
     # leave the just-built Portal artifact unnecessarily uncompact.
     actions = sweep(parent, runs, 's3', settings, by_configuration=True,
-                    apply=apply, allow_expiry=allow_expiry)
+                    protected=gs117_protected, apply=apply, allow_expiry=allow_expiry)
     if apply and allow_expiry:
         with lock(state):
             for action, name in actions:
@@ -516,15 +576,25 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
     return actions
 
 
-def maintenance(settings, *, apply):
-    if apply and settings.get('enabled') and not claim_housekeeping():
+def maintenance(settings, *, apply, claimed=False):
+    if settings is None or not settings.get('enabled'):
         return []
+    if apply and settings.get('auto_expire') and not claimed and not claim_housekeeping():
+        return []
+    budget_before = (build_storage_budget.inspect(S3_BASE, portal_state=PORTAL_STATE)
+                     if apply else None)
+    if budget_before and budget_before['state'] == 'CLEANUP_REQUIRED':
+        print('BUILD STORAGE cleanup required; running only qualified active-day cleanup.')
+    elif budget_before and budget_before['state'] == 'IDENTIFY_CANDIDATES':
+        print('BUILD STORAGE candidate review threshold reached; no retention limit is shortened.')
+    gs117_protected = gs117_protected_artifacts()
     actions = []
     engineering = S3_BASE / 'engineering'
     if engineering.is_dir():
         actions += sweep(engineering, engineering.iterdir(), 's3', settings, by_configuration=True,
-                         apply=apply, allow_expiry=True)
-    actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply)
+                         protected=gs117_protected, apply=apply, allow_expiry=True)
+    actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply,
+                                claimed=claimed)
     archives = S3_BASE / 'evidence/validation_receipts'
     workspace = S3_BASE / 'c3/validation_targets/gs116-current'
     protected = []
@@ -544,16 +614,35 @@ def maintenance(settings, *, apply):
         if safe:
             protected += release_and_impact_artifacts()
             actions += sweep(archives, archives.iterdir(), 'target-receipt', settings,
-                             protected=protected, apply=apply, allow_expiry=True)
+                             protected=[*protected, *gs117_protected], apply=apply, allow_expiry=True)
     campaigns = ROOT / 'evidence/validation_framework'
     if campaigns.is_dir():
         actions += sweep(campaigns, campaigns.iterdir(), 'campaign', settings,
-                         protected=release_and_impact_artifacts(), apply=apply, allow_expiry=True)
+                         protected=[*release_and_impact_artifacts(), *gs117_protected],
+                         apply=apply, allow_expiry=True)
+    if apply and settings.get('auto_expire'):
+        try:
+            from scripts import host_cache_retention
+            with host_cache_retention.lease(ROOT):
+                base = host_cache_retention.cache_root(ROOT)
+                pins = host_cache_retention.configured_profile_pins(
+                    base, settings.get('pins', []))
+                count, removed, bytes_ = host_cache_retention.prune(
+                    ROOT, days=14, keep=8, pins=sorted(pins), apply=True)
+                if count and not removed:
+                    print('HOST CACHE RETENTION: eligible profiles held during application.')
+                print('HOST CACHE RETENTION:', removed, 'profiles removed;', bytes_,
+                      'eligible allocated bytes reviewed')
+        except (OSError, ValueError, BlockingIOError, subprocess.SubprocessError) as error:
+            print('HOST CACHE RETENTION HOLD:', error, file=sys.stderr)
     if apply:
         budget = build_storage_budget.inspect(S3_BASE, portal_state=PORTAL_STATE)
         print('BUILD STORAGE', budget['state'], budget['allocated_bytes'],
               '/', budget['budget_bytes'], 'bytes')
-        if budget['state'] == 'CLEANUP_REQUIRED':
+        reclaimed = max(0, budget_before['allocated_bytes'] - budget['allocated_bytes'])
+        print('BUILD STORAGE eligible cleanup reclaimed', reclaimed, 'allocated bytes')
+        target = int(budget['budget_bytes'] * budget['low_water_utilization'])
+        if budget['allocated_bytes'] > target:
             print('BUILD STORAGE overage remains after eligible active-day cleanup; protected and unexpired data held.')
     return actions
 
