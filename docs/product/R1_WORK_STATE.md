@@ -15745,3 +15745,27 @@ recovery and rollback qualification. WP1 remains incomplete; no layout is
 selected; WP2 has not started. Next: qualify an integrated candidate reader
 and continue source-backed carry-in, continuing-arrival/drain and semantic
 completion comparison.
+
+### 2026-12-28 — GS-148 M1 exact live copy and completion escrow
+
+The selected RuleIntentLedger now tracks the exact unresolved payload/context
+bytes copied into the alternate bank. Recovery reconstructs this value and the
+compaction path checks it against the emitted candidate. Exact future
+completion frames remain separately escrowed; completed payloads and
+tombstones are excluded from the future copy candidate. The 4 KiB last-slot
+test proves the earlier selected-plus-future copy estimate would double-count
+4,096 B, while both exact completions pass with 24,576 B available. The
+high-water all-door test selected 1,533 observations, safely deferred the next
+timer batch at the protected-intent reserve, completed two exact intents after
+source COMMITTED, compacted, reclaimed one eligible source body and recovered
+the remaining exact ledger.
+
+Affected normal checkpoint/replay, full storage capacity and all-door tests
+passed. Capacity, checkpoint/replay and all-door ASan/UBSan with leak detection
+passed. Canonical ESP-IDF 6.0.3 Engineering build passed; image 2,379,680 B,
+SHA-256 `48f002dfce932c4b1e667c029f19ffc0e019b1bfdd7b431ddc575b9716d20bc1`;
+dual 4 MiB OTA / 4 MiB outbox / 256 KiB state verified. Build-only; no target
+operation. Earlier M5 copy subtotals that included completion frames are
+historical overestimates and need recalculation. Production v6/32, raw source
+COMMITTED and exact receipt semantics remain authoritative. No layout or
+commercial capacity PASS. WP1 remains incomplete; WP2 has not started.

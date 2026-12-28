@@ -252,3 +252,15 @@ the semantic/raw comparison without changing the production v6/32 writer or
 source-COMMITTED rule. Do not select the layout from these host sensitivities;
 complete the product semantic-contract disposition and actual
 binding-dimension qualification first.
+
+### 2026-12-28 — M1 live copy-candidate correction
+
+The copy-workspace calculations above predate the M1 refinement in
+`M1_LIVE_COMPACTION_ACCOUNTING_REFINEMENT_20261228.md`. They included future
+completion frames in the COW copy term even though the selected compactor
+drops completed payloads/tombstones and those append frames have separate
+completion escrow. Those earlier copy numbers are conservative sensitivity
+only and are superseded for layout selection. Recompute the source-maximum
+comparison using the exact unresolved-payload/context compaction candidate,
+current body segment count, and separate completion liability. No selected
+layout or commercial capacity PASS follows from the correction.

@@ -424,3 +424,24 @@ Current format fallback under authority churn is larger still. Full
 source-size, context-cap, ordinal and workspace arithmetic is recorded in
 `M5_MODULAR_PROFILE_RESOURCE_BASELINE_20261228.md` and
 `M5_LOSSLESS_ENCODING_EVALUATION_20261228.md`.
+
+### 2026-12-28 M1 accounting refinement — supersedes prior COW totals
+
+The preceding M5 table and arithmetic used `rounded(selected intent bytes +
+future completion frames) + 16 KiB` as the intent copy term. That was a
+conservative historical formula, not the actual input to `RuleIntentLedger::compact_to()`.
+The compactor copies unresolved payload/context frames and omits completed
+payloads and completion tombstones. The current ledger tracks that exact live
+candidate across selection, completion, recovery and compaction; `compact_to()`
+asserts its output bytes match the tracked candidate. Future exact completion
+frames remain independently reserved for append and allocation growth.
+
+The prior source-maximum M5 copy and subtotal columns, including the 6,086,656
+B same-context copy figure and the 2,920,448 B ordinal-candidate copy figure,
+are therefore superseded for layout decisions. Recompute the complete M5
+comparison with the current copy formula and actual body-segment count. Do not
+apply the apparent arithmetic savings as a capacity or partition PASS: staged
+state, reserves, completion escrow, context/index, allocator, fragmentation,
+carry-in and target allocation still need their own accounting. See
+`M1_LIVE_COMPACTION_ACCOUNTING_REFINEMENT_20261228.md` for exact boundary
+evidence.

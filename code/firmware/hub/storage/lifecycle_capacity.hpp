@@ -18,6 +18,7 @@ struct LifecycleCapacity {
     const std::uint32_t* intent_bytes{nullptr};
     const std::uint64_t* future_intent_completion_bytes{nullptr};
     const std::uint64_t* protected_intent_remaining_bytes{nullptr};
+    const std::uint64_t* intent_compaction_bytes{nullptr};
     std::uint32_t body_segments{16};
     std::uint64_t protected_bytes{512U * 1024U};
     std::uint64_t protected_identity_bytes{256U * 402U};
@@ -34,21 +35,26 @@ struct LifecycleCapacity {
     std::uint64_t copy_bytes(std::uint64_t body_growth = 0,
                              std::uint64_t identity_growth = 0,
                              std::uint64_t intent_growth = 0,
-                             std::uint64_t intent_completion_growth = 0,
+                             std::uint64_t = 0,
                              std::uint64_t intent_completion_release = 0) const {
         const auto body = body_bytes ? *body_bytes : 0;
         const auto identity = identity_bytes ? *identity_bytes : 0;
-        const auto intents = intent_bytes ? *intent_bytes : 0;
-        const auto completion = (future_intent_completion_bytes ?
-            *future_intent_completion_bytes : 0) + intent_completion_growth;
-        // Completion frames will become selected bytes before the alternate
-        // bank can be copied. Their physical append and that later full copy
-        // are independent obligations, including at a 4 KiB block edge.
-        const auto eventual_intents = intents + intent_growth + completion -
-            std::min(completion,intent_completion_release);
+        const auto intents = intent_compaction_bytes ? *intent_compaction_bytes :
+            (intent_bytes ? *intent_bytes : 0);
+        // Copy-on-write compaction copies live intent payloads. A future
+        // completion frame is separately escrowed for its append, then the
+        // selected compactor omits that completed intent and its tombstone.
+        // Keep prospective live additions in the copy estimate, but remove
+        // the bytes discharged from completion escrow from this estimate.
+        // This avoids charging the same future completion bytes once as a
+        // full-copy input and again as append escrow.
+        const auto completed_frame_growth = std::min(intent_growth,
+                                                     intent_completion_release);
+        const auto live_intent_growth = intent_growth - completed_frame_growth;
         return std::max({rounded(body + body_growth) +
                          static_cast<std::uint64_t>(body_segments) * 4096U,
-                         rounded(identity + identity_growth), rounded(eventual_intents)}) + 2U * 8192U;
+                         rounded(identity + identity_growth),
+                         rounded(intents + live_intent_growth)}) + 2U * 8192U;
     }
     std::uint64_t receipt_workspace() const {
         if (!receipt_bytes || !future_receipt_bytes) return 0;

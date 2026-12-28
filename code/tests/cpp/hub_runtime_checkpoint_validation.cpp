@@ -1594,6 +1594,11 @@ void selected_intent_stream_checkpoint_test() {
     const auto key=storage_key();
     StateFiles files;
     RuntimeStateStore store(files,crypto,key);
+    gs::hub::storage::LifecycleCapacity selected_budget;
+    selected_budget.body_segments=0;selected_budget.report_bytes=0;
+    selected_budget.allocator_bytes=0;selected_budget.checkpoint_bytes=0;
+    selected_budget.publication_bytes=0;selected_budget.protected_bytes=0;
+    store.bind_lifecycle_capacity(selected_budget);
     require(store.recover(0),"intent stream empty state owner");
     gs::hub::HubRuntime runtime(32,1024);
     Bytes reducer;
@@ -1649,6 +1654,9 @@ void selected_intent_stream_checkpoint_test() {
     const auto first=store.selected_intent_reference();
     require(first && first->records==2 && first->bytes==context_bytes.size()+compact.size()+82,
             "exact selected frame bytes");
+    require(selected_budget.intent_compaction_bytes &&
+            *selected_budget.intent_compaction_bytes==first->bytes,
+            "selected live payloads are the exact initial compaction candidate");
     const auto selected=files.files.at("application.head");
     auto next_intent=intent;
     next_intent.source_event_key=gs::EventKey{std::string(24,'n'),UINT64_MAX,UINT64_MAX-1,std::string(64,'p')}.str();
@@ -1673,9 +1681,12 @@ void selected_intent_stream_checkpoint_test() {
             "post-selection acknowledgement cut");
     files.persist_then_fail.clear();files.halted=false;
     RuntimeStateStore second(files,crypto,key);
+    second.bind_lifecycle_capacity(selected_budget);
     require(second.recover(0) && second.load_checkpoint(restored,boundary,found) && restored==reducer &&
             second.selected_intent_reference()->records==3,
             "recovery selects committed successor exactly once");
+    require(*selected_budget.intent_compaction_bytes==second.selected_intent_reference()->bytes,
+            "recovery reconstructs the live copy candidate independently of future completion escrow");
     std::vector<gs::hub::HubRuleDecisionIntent> pending;
     require(second.pending_rule_intents(32,pending) && pending.size()==2 &&
             pending[0].decision_id()==intent.decision_id() && pending[1].decision_id()==next_intent.decision_id(),
@@ -1688,6 +1699,10 @@ void selected_intent_stream_checkpoint_test() {
             second.pending_rule_intents(32,pending) && pending.size()==1 && pending[0].decision_id()==next_intent.decision_id(),
             "exact completion releases only the matching selected obligation");
     const auto before_compaction=second.selected_intent_reference();
+    require(before_compaction && *selected_budget.intent_compaction_bytes<before_compaction->bytes &&
+            *selected_budget.future_intent_completion_bytes==
+                gs::hub::storage::RuleIntentLedger::completion_frame_bytes,
+            "completed intent bytes do not inflate the remaining live COW candidate");
     require(before_compaction && second.compact_rule_intent_stream(),
             "copy-on-write compaction selects a verified compacted bank");
     const auto compacted=second.selected_intent_reference();
@@ -1699,6 +1714,8 @@ void selected_intent_stream_checkpoint_test() {
             !found_completed && !exact_completed && !completed &&
             !second.complete_rule_intent(reducer,0,receipt),
             "compaction drops only the selected completed history and preserves pending order");
+    require(compacted && *selected_budget.intent_compaction_bytes==compacted->bytes,
+            "selected compaction root exactly matches the live copy reservation");
     auto conflict=intent;conflict.decision.reason="conflicting-replay";
     bool conflict_found=false,conflict_exact=true,conflict_completed=false;
     require(second.match_rule_intent(conflict,conflict_found,conflict_exact,conflict_completed) &&

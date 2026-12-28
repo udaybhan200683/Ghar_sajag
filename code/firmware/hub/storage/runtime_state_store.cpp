@@ -211,6 +211,7 @@ void RuntimeStateStore::set_intent_selection(const IntentStreamReference& refere
     selected_intent_reference_=reference;
     intent_selected_bytes_=reference.bytes;
     intent_completion_bytes_=future_completion;
+    intent_compaction_bytes_=intent_ledger_->pending_compaction_bytes();
     intent_limits_=limits;
     const auto protected_used=intent_ledger_->protected_selected_bytes()+
         intent_ledger_->protected_future_completion_bytes();
@@ -229,6 +230,7 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         intent_selected_bytes_ = 0;
         intent_completion_bytes_ = 0;
         intent_protected_remaining_bytes_ = 0;
+        intent_compaction_bytes_ = 0;
         intent_limits_ = {};
         return true;
     }
@@ -1077,6 +1079,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     ready_=false; faulted_=false; count_=0; bytes_=0; cursor_ordinal_=0; cursor_offset_=0;
     selected_intent_reference_.reset();
     intent_selected_bytes_=0;intent_completion_bytes_=0;intent_protected_remaining_bytes_=0;
+    intent_compaction_bytes_=0;
     intent_limits_={};
     active_slot_=0;active_identity_file_="identity.log";compacted_=false;
     replay_epoch_=replay_generation_=0;replay_bank_=0;replay_digest_.fill(0);

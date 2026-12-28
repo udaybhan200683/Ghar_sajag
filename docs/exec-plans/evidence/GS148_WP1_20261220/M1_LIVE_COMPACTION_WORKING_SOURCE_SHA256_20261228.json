@@ -1,0 +1,24 @@
+{
+  "date_utc": "2026-12-28",
+  "branch": "feature/r1-commercial-baseline",
+  "base_head": "47253a23f5260495f9375e7873eef24c1de2fe72",
+  "purpose": "M1 exact live intent compaction and completion escrow correction",
+  "files": {
+    "code/firmware/hub/storage/lifecycle_capacity.hpp": "9229a90073291be2a6badc4f47335b922a5555a1c4ee79b9ad2bbc2ff7f2ad11",
+    "code/firmware/hub/storage/rule_intent_ledger.hpp": "28065392e65f43e3952d2fd7163693c65a739b09377c1e2ca393f1d31f8d50af",
+    "code/firmware/hub/storage/runtime_state_store.cpp": "5e359796d7ab4ce81f3453622dcaa65ddb7f68c2f9503eef34763d1dafc6b2c2",
+    "code/firmware/hub/storage/runtime_state_store.hpp": "35645fd82525d6ffb2d3c7d35a267e5cea9444edb3ea8237223e84a192f9617b",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "60b99179a6e2ef95700251ca608982e5dd6648687fd8838b7fabfd99c468a156",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "59b522413eab3e0b572293781c64e653b1fe3fcf673630a9c38369f41412cf27"
+  },
+  "production_writer_status": "legacy_v6_32_authoritative",
+  "validation": {
+    "normal_checkpoint_replay": "PASS",
+    "normal_capacity": "PASS",
+    "normal_all_door": "PASS",
+    "asan_ubsan_capacity_leak_detection": "PASS",
+    "asan_ubsan_checkpoint_replay_leak_detection": "PASS",
+    "asan_ubsan_all_door_leak_detection": "PASS",
+    "canonical_engineering_build": "PASS_BUILD_ONLY"
+  }
+}

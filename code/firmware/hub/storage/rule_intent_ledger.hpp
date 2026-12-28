@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <new>
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
@@ -31,8 +32,10 @@ public:
         // decisions. Drop the old high-water index before reconstructing the
         // selected prefix so local metadata follows current obligations.
         release(entries_);entries_=nullptr;size_=0;capacity_=0;pending_=0;
-        contexts_.clear(); current_context_=no_context;
+        contexts_.clear(); context_frame_bytes_.clear(); current_context_=no_context;
         pending_context_frame_bytes_=0;
+        pending_payload_frame_bytes_=0;copy_context_frame_bytes_=0;
+        compact_tail_=no_entry;
         selected_={}; selected_.bank=selected.bank;
         tombstone_version_=tombstone_version;
         return advance(selected);
@@ -51,6 +54,12 @@ public:
         return selected_==selected && pending_context_frame_bytes_==0;
     }
     std::size_t pending_count() const { return pending_; }
+    // Upper bound for the actual alternate-bank candidate: unresolved payload
+    // frames plus the selected context runs needed to replay them. Completed
+    // tombstones and future completion escrow are not copied by compact_to().
+    std::uint64_t pending_compaction_bytes() const {
+        return pending_==0?0:pending_payload_frame_bytes_+copy_context_frame_bytes_;
+    }
     std::uint64_t future_completion_bytes() const { return pending_ * completion_frame_bytes; }
     std::uint64_t ordinary_selected_bytes() const {
         std::uint64_t bytes=0;
@@ -251,7 +260,7 @@ public:
             if(entry.protected_intent) protected_bytes+=add;
             else ordinary_bytes+=add;
         }
-        return true;
+        return bytes==pending_compaction_bytes();
     }
 
     bool compact_to(std::uint8_t target_bank, std::uint32_t maximum_bytes,
@@ -282,18 +291,24 @@ public:
             if(!stream_.stage(candidate,frame.kind,frame.plaintext,maximum_bytes,next)) return false;
             candidate=next;
         }
-        compacted=candidate;return true;
+        compacted=candidate;
+        return compacted.bytes==pending_compaction_bytes();
     }
 
 private:
     using Bytes=security::Bytes;
     static constexpr std::uint32_t no_context=UINT32_MAX;
+    static constexpr std::size_t no_entry=std::numeric_limits<std::size_t>::max();
     struct Entry {
         IntentStreamReference before;
         security::Key32 digest{};
         security::Key32 payload_digest{};
         std::uint32_t context{no_context};
         std::uint64_t storage_bytes{0};
+        std::uint64_t payload_frame_bytes{0};
+        std::size_t previous_compact{no_entry};
+        std::size_t next_compact{no_entry};
+        bool context_linked{false};
         bool completed{false};
         bool has_payload{true};
         // Unknown v9 tombstones are conservatively assigned to the protected
@@ -331,6 +346,42 @@ private:
         if (size_) std::copy_n(entries_,size_,replacement);
         release(entries_);entries_=replacement;capacity_=capacity;return true;
     }
+    bool remove_pending_from_compaction(std::size_t index) {
+        if(index>=size_)return false;
+        auto& entry=entries_[index];
+        if(entry.completed || entry.payload_frame_bytes>pending_payload_frame_bytes_)return false;
+        pending_payload_frame_bytes_-=entry.payload_frame_bytes;
+        if(!entry.context_linked)return true;
+        if(entry.context>=context_frame_bytes_.size())return false;
+        const auto previous=entry.previous_compact;
+        const auto next=entry.next_compact;
+        if(previous!=no_entry && (previous>=size_ || !entries_[previous].context_linked))return false;
+        if(next!=no_entry && (next>=size_ || !entries_[next].context_linked))return false;
+        const bool entry_starts_run=previous==no_entry || entries_[previous].context!=entry.context;
+        if(entry_starts_run) {
+            const auto amount=context_frame_bytes_[entry.context];
+            if(amount>copy_context_frame_bytes_)return false;
+            copy_context_frame_bytes_-=amount;
+        }
+        if(next!=no_entry) {
+            const auto next_context=entries_[next].context;
+            if(next_context>=context_frame_bytes_.size())return false;
+            const bool old_next_starts_run=next_context!=entry.context;
+            if(old_next_starts_run) {
+                const auto amount=context_frame_bytes_[next_context];
+                if(amount>copy_context_frame_bytes_)return false;
+                copy_context_frame_bytes_-=amount;
+            }
+            const bool new_next_starts_run=previous==no_entry ||
+                entries_[previous].context!=next_context;
+            if(new_next_starts_run)copy_context_frame_bytes_+=context_frame_bytes_[next_context];
+        }
+        if(previous!=no_entry)entries_[previous].next_compact=next;
+        if(next!=no_entry)entries_[next].previous_compact=previous;
+        else compact_tail_=previous;
+        entry.previous_compact=no_entry;entry.next_compact=no_entry;entry.context_linked=false;
+        return true;
+    }
     bool id_digest(const std::string& id, security::Key32& digest) {
         if (id.empty() || id.size()>256) return false;
         Bytes bytes{'g','s','-','i','n','t','e','n','t','-','i','d',1};
@@ -352,16 +403,19 @@ private:
             if (pending_context_frame_bytes_!=0) return false;
             RuleIntentRecordCodec::Context context;
             if (!RuleIntentRecordCodec::decode_context(payload,crypto_,key_,context)) return false;
+            const auto frame_bytes=after.bytes-before.bytes;
             for(std::size_t n=0;n<contexts_.size();++n) if(contexts_[n].digest==context.digest) {
-                if (!(contexts_[n].binding==context.binding)) return false;
+                if (!(contexts_[n].binding==context.binding) || n>=context_frame_bytes_.size() ||
+                    context_frame_bytes_[n]!=frame_bytes) return false;
                 current_context_=static_cast<std::uint32_t>(n);
-                pending_context_frame_bytes_=after.bytes-before.bytes;
+                pending_context_frame_bytes_=frame_bytes;
                 return true;
             }
             if(contexts_.size()>=maximum_contexts) return false;
             current_context_=static_cast<std::uint32_t>(contexts_.size());
             contexts_.push_back(std::move(context));
-            pending_context_frame_bytes_=after.bytes-before.bytes;
+            context_frame_bytes_.push_back(frame_bytes);
+            pending_context_frame_bytes_=frame_bytes;
             return true;
         }
         if (kind==IntentStreamKind::Completed) {
@@ -392,6 +446,7 @@ private:
                 if(entry.completed || !read(entry,selected,intent) ||
                    !HubCheckpointCodec::encode_intent(intent,exact) || !crypto_.hmac_sha256(key_,exact,digest) ||
                    !crypto_.constant_time_equal(digest.data(),payload.data()+8,digest.size())) return false;
+                if(!remove_pending_from_compaction(n))return false;
                 entry.payload_digest=digest;entry.completed=true;
                 entry.storage_bytes+=after.bytes-before.bytes;--pending_;return true;
             }
@@ -412,6 +467,21 @@ private:
            !HubCheckpointCodec::encode_intent(intent,canonical) ||
            !crypto_.hmac_sha256(key_,canonical,entry.payload_digest) || !reserve(size_+1)) return false;
         for(std::size_t n=0;n<size_;++n) if(entries_[n].digest==entry.digest) return false;
+        entry.payload_frame_bytes=after.bytes-before.bytes;
+        if(entry.payload_frame_bytes>UINT64_MAX-pending_payload_frame_bytes_)return false;
+        const auto index=size_;
+        if(kind==IntentStreamKind::Compact) {
+            if(entry.context>=context_frame_bytes_.size())return false;
+            entry.previous_compact=compact_tail_;
+            entry.context_linked=true;
+            if(compact_tail_==no_entry || entries_[compact_tail_].context!=entry.context) {
+                if(context_frame_bytes_[entry.context]>UINT64_MAX-copy_context_frame_bytes_)return false;
+                copy_context_frame_bytes_+=context_frame_bytes_[entry.context];
+            }
+            if(compact_tail_!=no_entry)entries_[compact_tail_].next_compact=index;
+            compact_tail_=index;
+        }
+        pending_payload_frame_bytes_+=entry.payload_frame_bytes;
         entries_[size_++]=entry;++pending_;return true;
     }
     RuleIntentStream& stream_;
@@ -421,6 +491,10 @@ private:
     std::vector<RuleIntentRecordCodec::Context> contexts_;
     std::uint32_t current_context_{no_context};
     std::uint64_t pending_context_frame_bytes_{0};
+    std::uint64_t pending_payload_frame_bytes_{0};
+    std::uint64_t copy_context_frame_bytes_{0};
+    std::vector<std::uint64_t> context_frame_bytes_;
+    std::size_t compact_tail_{no_entry};
     Entry* entries_{nullptr};
     std::size_t size_{0},capacity_{0},pending_{0};
     std::uint8_t tombstone_version_{10};

@@ -228,6 +228,7 @@ public:
         budget.intent_bytes = &intent_selected_bytes_;
         budget.future_intent_completion_bytes = &intent_completion_bytes_;
         budget.protected_intent_remaining_bytes = &intent_protected_remaining_bytes_;
+        budget.intent_compaction_bytes = &intent_compaction_bytes_;
     }
     std::unique_lock<std::recursive_mutex> lock_lifecycle() const {
         return lifecycle_capacity_
@@ -361,6 +362,7 @@ private:
     std::uint32_t intent_selected_bytes_{0};
     std::uint64_t intent_completion_bytes_{0};
     std::uint64_t intent_protected_remaining_bytes_{0};
+    std::uint64_t intent_compaction_bytes_{0};
     bool record_at(std::uint32_t offset, std::uint64_t expected, std::string& key,
                    std::optional<std::uint16_t>& minute, security::Bytes& frame,
                    security::Key32* event_digest = nullptr,

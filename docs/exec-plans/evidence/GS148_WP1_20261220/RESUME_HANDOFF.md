@@ -1404,3 +1404,41 @@ remains incomplete and WP2 has not started. Next execute the versioned
 candidate-reader and selected identity generation lifetime checks, then
 continue the raw-reference/semantic completion comparison and full carry-in,
 continued-arrival and drain-rate qualification.
+
+### 2026-12-28 — M1 exact live compaction and completion escrow
+
+The selected intent ledger now maintains the exact unresolved-payload/context
+copy candidate, reconstructs it after restart, and checks its byte count
+against `compact_to()`. Future completion frames remain in their own 81-byte
+completion escrow and selected-stream allocation accounting; completed
+payloads/tombstones are not charged as future COW copy input because the
+compactor omits them.
+
+The 4 KiB last-slot fixture has 24,576 B available: exact copy reservation is
+20,480 B plus 4,096 B completion workspace. Both completions pass across the
+allocation edge. The old selected-plus-future copy formula would charge
+24,576 B of copy plus 4,096 B escrow and falsely refuse by 4,096 B. The
+integrated 7.625 MiB all-door test selected 1,533 observations and 3,098
+intents, then preserved its safe protected-intent refusal, completed two
+exact source-backed intents after source COMMITTED, compacted, retired one
+eligible source body and recovered the remaining ledger.
+
+Affected normal checkpoint/replay, full capacity and all-door tests passed.
+Full capacity, checkpoint/replay and all-door ASan/UBSan with leak detection
+passed. Canonical ESP-IDF 6.0.3 Engineering build passed with a 2,379,680 B
+image (`48f002dfce932c4b1e667c029f19ffc0e019b1bfdd7b431ddc575b9716d20bc1`);
+dual 4 MiB OTA / 4 MiB outbox / 256 KiB state verified. No hardware operation
+occurred.
+
+The 1,533-event synthetic max-field all-door case remains below the 3,946 HIGH
+headroom and 6,358/6,550 compound targets. Existing M5 capacity rows that put
+future completion frames inside COW copy space are conservative historical
+sensitivities and must be recalculated before layout selection. Full evidence:
+`M1_LIVE_COMPACTION_ACCOUNTING_REFINEMENT_20261228.md`. Production v6/32,
+source COMMITTED and exact receipt semantics remain unchanged. WP1 is
+incomplete; WP2 has not started.
+
+Next executable work: qualify the candidate reader/identity-generation
+lifetime noted above, then continue M5 with supported carry-in after
+interrupted catch-up, continuing arrivals/backlog-drain service rate, and
+repeat fill/complete/compact/recover/refill exact-ledger capacity accounting.

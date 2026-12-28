@@ -1552,6 +1552,8 @@ void all_door_alert_capacity_test() {
              <<" future_receipt_bytes="<<*budget.future_receipt_bytes
              <<" intents="<<expected_intents.size()
              <<" selected_bytes="<<(boundary_reference?boundary_reference->bytes:0)
+             <<" live_intent_copy_candidate="<<(budget.intent_compaction_bytes?
+                *budget.intent_compaction_bytes:*budget.intent_bytes)
              <<" future_completion="<<*budget.future_intent_completion_bytes
              <<" copy_workspace="<<budget.copy_bytes()
              <<" receipt_workspace="<<budget.receipt_workspace()
@@ -1569,15 +1571,15 @@ void all_door_alert_capacity_test() {
         gs::hub::storage::LifecycleCapacity::rounded(*budget.body_bytes)+
             static_cast<std::uint64_t>(budget.body_segments)*4096U,
         gs::hub::storage::LifecycleCapacity::rounded(*budget.identity_bytes),
-        gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes+
-            *budget.future_intent_completion_bytes)})+2U*8192U;
+        gs::hub::storage::LifecycleCapacity::rounded(budget.intent_compaction_bytes?
+            *budget.intent_compaction_bytes:*budget.intent_bytes)})+2U*8192U;
     const auto expected_completion_reserve=
         gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes+
             *budget.future_intent_completion_bytes)-
         gs::hub::storage::LifecycleCapacity::rounded(*budget.intent_bytes);
     require(budget.copy_bytes()==expected_copy_floor &&
             budget.intent_completion_workspace()==expected_completion_reserve,
-            "selected-stream copy and exact future-completion escrow are separately accounted");
+            "live compaction candidate and exact future-completion escrow are independently accounted");
 
     DurableEventOutbox restored_outbox(disk,crypto,key,limits);
     gs::hub::storage::LifecycleCapacity recovered_budget;
@@ -1619,6 +1621,17 @@ void all_door_alert_capacity_test() {
     for(const auto* intent:releasable_source->second) {
         const gs::hub::HubRuleDecisionReceipt receipt{intent->decision_id(),authority.home_id,
             authority.hub_device_id,authority.ownership_epoch};
+        std::uint64_t completion_total=0,completion_used=0;
+        require(disk.state_capacity(completion_total,completion_used),
+                "shared capacity is readable at exact intent completion");
+        const auto completion_frame=gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
+        const auto completion_allocation=gs::hub::storage::LifecycleCapacity::rounded(
+            *recovered_budget.intent_bytes+completion_frame)-
+            gs::hub::storage::LifecycleCapacity::rounded(*recovered_budget.intent_bytes);
+        std::uint8_t completion_charge=UINT8_MAX;
+        require(recovered_budget.permits(completion_total,completion_used,completion_allocation,true,
+                    0,0,false,true,completion_frame,0,completion_frame,0,&completion_charge),
+                "accepted intent completion fits its selected escrow at the admission boundary");
         if(!recovered.acknowledge_hub_rule_decision(receipt)) {
             std::uint64_t total=0,used=0;
             (void)disk.state_capacity(total,used);
@@ -1715,6 +1728,9 @@ void all_door_alert_capacity_test() {
              <<" exact_completion_bytes="<<completion_bytes
              <<" selected_before="<<bytes_before_completion
              <<" selected_after="<<recovered_state.selected_intent_reference()->bytes
+             <<" copy_workspace_after="<<recovered_budget.copy_bytes()
+             <<" live_intent_copy_candidate_after="<<*recovered_budget.intent_compaction_bytes
+             <<" completion_workspace_after="<<recovered_budget.intent_completion_workspace()
              <<" body_retired="<<released_body_stats.retired_records
              <<" recovery=PASS synthetic_receipt_only=YES\n";
     const auto reference=recovered_state.selected_intent_reference();
@@ -1747,6 +1763,7 @@ void all_door_alert_capacity_test() {
              <<" pending="<<expected_intents.size()
              <<" protected_intents="<<expected_intents.size()
              <<" selected_bytes="<<reference->bytes
+             <<" live_intent_copy_candidate="<<*recovered_budget.intent_compaction_bytes
              <<" future_completion_bytes="<<*recovered_budget.future_intent_completion_bytes
              <<" copy_workspace="<<budget.copy_bytes()
              <<" completion_reserve="<<budget.intent_completion_workspace()
@@ -2347,36 +2364,46 @@ void intent_completion_copy_boundary_test() {
     using gs::hub::storage::LifecycleCapacity;
     LifecycleCapacity budget;
     std::uint32_t selected=4096U-40U;
+    std::uint64_t live_compaction=selected;
     std::uint64_t future=2U*gs::hub::storage::RuleIntentLedger::completion_frame_bytes;
     budget.intent_bytes=&selected;
     budget.future_intent_completion_bytes=&future;
+    budget.intent_compaction_bytes=&live_compaction;
     budget.body_segments=0;
     budget.protected_bytes=0;
     budget.report_bytes=0;
     budget.allocator_bytes=0;
     budget.checkpoint_bytes=0;
     budget.publication_bytes=0;
-    constexpr std::uint64_t total=32768U;
+    constexpr std::uint64_t total=28672U;
     std::uint64_t used=4096U;
-    require(budget.copy_bytes()==24576U &&
+    const auto copy_with_completion_double_count=
+        LifecycleCapacity::rounded(selected+future)+2U*8192U;
+    require(budget.copy_bytes()==20480U &&
             budget.intent_completion_workspace()==4096U &&
+            total-used==budget.copy_bytes()+budget.intent_completion_workspace() &&
+            total-used<copy_with_completion_double_count+
+                budget.intent_completion_workspace() &&
             budget.permits(total,used,0,true),
-            "two accepted completion frames reserve physical growth and full future copy");
+            "copy reservation covers the live candidate while escrow covers both future appends");
     const auto first_growth=LifecycleCapacity::rounded(selected+81U)-
         LifecycleCapacity::rounded(selected);
     require(first_growth==4096U && budget.permits(total,used,first_growth,true,
             0,0,false,true,81U,0,81U),
             "first exact completion can cross the 4 KiB boundary at the last reserved slot");
-    selected+=81U;future-=81U;used+=first_growth;
-    require(budget.copy_bytes()==24576U &&
+    selected+=81U;future-=81U;used+=first_growth;live_compaction-=2028U;
+    require(budget.copy_bytes()==20480U &&
             budget.intent_completion_workspace()==0U &&
             budget.permits(total,used,0,true,0,0,false,true,81U,0,81U),
-            "second exact completion retains its copy guarantee after first publication");
-    selected+=81U;future-=81U;
-    require(future==0U && budget.permits(total,used,0,true),
-            "last-slot completion discharges escrow without reducing recovery workspace");
+            "first completion discharges its escrow while preserving exact last-slot headroom");
+    selected+=81U;future-=81U;live_compaction=0;
+    require(future==0U && budget.copy_bytes()==16384U && budget.permits(total,used,0,true),
+            "last completion removes completed payloads from the future compaction candidate");
     std::cout<<"WP1_INTENT_COMPLETION_COPY_BOUNDARY PASS selected="<<selected
-             <<" physical_used="<<used<<" copy="<<budget.copy_bytes()<<'\n';
+             <<" physical_used="<<used<<" copy="<<budget.copy_bytes()
+             <<" initial_completion_escrow=4096 exact_available=24576"
+             <<" naive_selected_plus_future_copy="<<copy_with_completion_double_count
+             <<" naive_total_with_escrow="<<copy_with_completion_double_count+4096U<<'\n';
 }
 
 void host_semantic_local_completion_proof_test() {
