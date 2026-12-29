@@ -1,0 +1,13 @@
+GS148 reader compatibility FAIL: In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:6:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_recovery_cases.inc: In member function ‘bool {anonymous}::FirstFixture::boot(bool, bool, bool, bool)’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_recovery_cases.inc:278:20: error: ‘struct gs::hub::storage::OutboxLimits’ has no member named ‘semantic_retirement_enabled’; did you mean ‘body_retirement_enabled’?
+  278 |             limits.semantic_retirement_enabled=true;
+      |                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                    body_retirement_enabled
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp: At global scope:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:742:14: error: ‘uint8_t {anonymous}::selected_identity_root_version(FirstFixture&)’ defined but not used [-Werror=unused-function]
+  742 | std::uint8_t selected_identity_root_version(FirstFixture& f) {
+      |              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cc1plus: all warnings being treated as errors
+
+\n

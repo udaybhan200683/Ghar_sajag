@@ -23,7 +23,7 @@ def main():
     readers.add_argument('--phase2-reader',action='store_true',
                         help='compare the actual pre-v5 Phase 2 reader against snapshot migration')
     readers.add_argument('--compatible-reader', metavar='COMMIT',
-                         help='qualify a committed v5-capable recovery reader against all current byte states')
+                         help='qualify a pinned recovery reader against current persisted-state cases')
     parser.add_argument('--bidirectional', action='store_true',
                         help='also exercise snapshots written by the compatible reference binary')
     parser.add_argument('--transition', action='store_true',
@@ -48,9 +48,15 @@ def main():
         baseline=PHASE2_READER if args.phase2_reader else BASELINE
     baseline_runtime_state=subprocess.check_output([
         'git','show',baseline+':code/firmware/hub/storage/runtime_state_store.cpp'],cwd=REPO)
+    baseline_journal=subprocess.check_output([
+        'git','show',baseline+':code/firmware/hub/storage/journal.hpp'],cwd=REPO)
+    baseline_outbox=subprocess.check_output([
+        'git','show',baseline+':code/firmware/hub/storage/durable_event_outbox.cpp'],cwd=REPO)
     baseline_supports_intent_stream=b'enable_rule_intent_stream' in baseline_runtime_state
     baseline_supports_gsi14=(baseline_supports_intent_stream and
         b'semantic_checkpoint_lineage_?6' in baseline_runtime_state)
+    baseline_supports_gic4=(b'semantic_identity_source_context_compaction_' in baseline_runtime_state)
+    baseline_supports_v5_lifecycle=(b'independent_completion_generation_' in baseline_outbox)
     baseline_gsi_checkpoint_type=(6 if baseline_supports_gsi14 else
         5 if b'semantic_result_references_' in baseline_runtime_state else 3)
     if args.software_rollback_probe and baseline_gsi_checkpoint_type!=5:
@@ -110,9 +116,20 @@ def main():
         # Compile only fixture APIs supported by the exact pinned source. A
         # current GSI14 image may also be the reference writer in bidirectional
         # tests; do not disable its candidate writer path by default.
-        if not baseline_supports_intent_stream:
+        if not baseline_supports_gic4:
+            if args.bidirectional:
+                parser.error('--bidirectional requires the pinned GIC4-capable fixture API')
+            # Older pinned readers are read-only participants in this path.
+            # Newer fixture assertions name GIC4-only fields that are absent
+            # from GIC1-GIC3 reader APIs; retain the historical startup/decoder
+            # branch while the fixed binary writes current candidate states.
+            flags.append('-DGS148_OLD_READER')
+            if b'prepared_retry' in baseline_journal:
+                flags.append('-DGS148_READER_COMMIT_HAS_PREPARED_RETRY')
+        elif not baseline_supports_intent_stream:
             flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
-        flags.append('-DGS148_EXPECTED_GSI_CHECKPOINT_TYPE='+str(baseline_gsi_checkpoint_type))
+        if baseline_supports_gic4:
+            flags.append('-DGS148_EXPECTED_GSI_CHECKPOINT_TYPE='+str(baseline_gsi_checkpoint_type))
     if args.policy_v7_probe:
         flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
@@ -133,6 +150,7 @@ def main():
         'pending-two-boots':(False,True,0,1), 'published':(True,True,1,1),
         'committed':(True,True,1,1), 'acked-missing-head':(False,False,0,0),
         'populated-missing-head':(False,False,0,0), 'malformed-head':(False,False,0,0),
+        'identity-gic1-selected':(True,True,1,1),
         'pending-missing-checkpoint':(False,False,0,0),
         # The candidate image is generated below from the actual semantic
         # HubRuntime path. Pre-GSI14 and default-disabled readers must reject it
@@ -157,14 +175,19 @@ def main():
     elif args.compatible_reader:
         # A supported recovery reader must meet the current reader's contract,
         # including exact inventory and fail-closed invalid-state controls.
-        cases={name:(ready,ready,public,identities)
-               for name,(_,ready,public,identities) in cases.items()}
+        # Keep the original per-state expectations for pre-GIC4 readers.
+        # A reader predating these root/checkpoint combinations may reject
+        # them safely instead of being advertised as a downgrade target.
+        if baseline_supports_gic4:
+            cases={name:(ready,ready,public,identities)
+                   for name,(_,ready,public,identities) in cases.items()}
         for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-before','fd06-v5-cut-after'):
             cases[name]=(True,True,4,4)
+        cases['fd06-v5-fence']=(baseline_supports_v5_lifecycle,True,4,4)
         cases['fd06-v4-eligible']=(True,True,3,2)
         cases['intent-stream-selected']=(baseline_supports_intent_stream,True,1,1)
-        cases['semantic-gsi14-selected']=(baseline_supports_gsi14,True,1,1)
-        cases['semantic-candidate-selected']=(False,True,1,1)
+        cases['semantic-gsi14-selected']=(baseline_supports_gsi14,bool(args.transition),1,1)
+        cases['semantic-candidate-selected']=(False,bool(args.transition),1,1)
     else:
         # The default-disabled current reader and historical reader must reject
         # a selected semantic candidate without changing any persisted bytes.
@@ -195,7 +218,7 @@ def main():
                 # semantic format supported by the pinned source revision.
                 if writer_label=='FIX':
                     old_ready=baseline_supports_gsi14 if args.compatible_reader else False
-                    fixed_ready=args.compatible_reader
+                    fixed_ready=bool(args.transition)
                 else:
                     old_ready=True
                     fixed_ready=True

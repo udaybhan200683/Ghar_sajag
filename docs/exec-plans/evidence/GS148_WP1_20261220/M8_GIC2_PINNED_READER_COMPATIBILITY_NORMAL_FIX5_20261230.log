@@ -1,0 +1,17 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148 reader compatibility FAIL: {
+  "state": "fd06-v5-fence",
+  "writer": "FIX",
+  "snapshot_sha256": "4950a336a70cf27b7ccb87d98e6e939623746c02a96b86ed4938384fc33e64ad",
+  "readers": {
+    "OLD": {
+      "exit": 0,
+      "expected_ready": false,
+      "actual_ready": true,
+      "passed": false,
+      "stdout": "FD06 archive_preserved=1 obligations=EXACT\nGS148 READER fd06-v5-fence READY public=4 identities=4 boots=2\n",
+      "stderr": ""
+    }
+  }
+}

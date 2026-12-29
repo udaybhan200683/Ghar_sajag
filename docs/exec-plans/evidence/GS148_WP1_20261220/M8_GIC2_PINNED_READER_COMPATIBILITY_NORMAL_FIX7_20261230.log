@@ -1,0 +1,25 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148 reader compatibility FAIL: {
+  "state": "semantic-candidate-selected",
+  "writer": "FIX",
+  "snapshot_sha256": "bc7a669afa1f673fa9a5f5ac24a6f3fc9e32f6e7a5750583b3f9003b13a63c9c",
+  "readers": {
+    "OLD": {
+      "exit": 2,
+      "expected_ready": false,
+      "actual_ready": false,
+      "passed": true,
+      "stdout": "GS148 READER semantic-candidate-selected FAIL_CLOSED public=0 identities=0 pending=0 boots=2\n",
+      "stderr": ""
+    },
+    "FIX": {
+      "exit": 2,
+      "expected_ready": true,
+      "actual_ready": false,
+      "passed": false,
+      "stdout": "GS148 READER semantic-candidate-selected FAIL_CLOSED public=0 identities=0 pending=0 boots=2\n",
+      "stderr": ""
+    }
+  }
+}

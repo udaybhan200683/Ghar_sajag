@@ -373,7 +373,7 @@ public:
     std::vector<std::pair<std::uint64_t,gs::DomainEvent>> retained;
     bool healthy() const override { return true; }
     std::size_t size() const override { return static_cast<std::size_t>(highwater); }
-#ifdef GS148_OLD_READER
+#if defined(GS148_OLD_READER) && !defined(GS148_READER_COMMIT_HAS_PREPARED_RETRY)
     gs::hub::CommitResult commit(const gs::DomainEvent&) override {
 #else
     gs::hub::CommitResult commit(const gs::DomainEvent&, bool) override {

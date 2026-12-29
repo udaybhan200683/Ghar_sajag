@@ -1,0 +1,33 @@
+GS148 reader compatibility FAIL: In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:5:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:377:27: error: ‘gs::hub::CommitResult {anonymous}::SparseOrdinalBackend::commit(const gs::DomainEvent&)’ marked ‘override’, but does not override
+  377 |     gs::hub::CommitResult commit(const gs::DomainEvent&) override {
+      |                           ^~~~~~
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_reader_compatibility/reader-dznvds02/baseline/firmware/hub/storage/outbox_journal_backend.hpp:4,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_segmented_outbox_runtime_validation.cpp:2,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:3:
+/home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_reader_compatibility/reader-dznvds02/baseline/firmware/hub/storage/journal.hpp:39:26: error: ‘virtual gs::hub::CommitResult gs::hub::JournalEventBackend::commit(const gs::DomainEvent&, bool)’ was hidden [-Werror=overloaded-virtual=]
+   39 |     virtual CommitResult commit(const DomainEvent& event, bool prepared_retry = false) = 0;
+      |                          ^~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:377:27: note:   by ‘gs::hub::CommitResult {anonymous}::SparseOrdinalBackend::commit(const gs::DomainEvent&)’
+  377 |     gs::hub::CommitResult commit(const gs::DomainEvent&) override {
+      |                           ^~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp: In function ‘void {anonymous}::sparse_checkpoint_replay_tests()’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:2260:26: error: cannot declare variable ‘sparse’ to be of abstract type ‘{anonymous}::SparseOrdinalBackend’
+ 2260 |     SparseOrdinalBackend sparse;
+      |                          ^~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:370:7: note:   because the following virtual functions are pure within ‘{anonymous}::SparseOrdinalBackend’:
+  370 | class SparseOrdinalBackend final : public gs::hub::JournalEventBackend {
+      |       ^~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_reader_compatibility/reader-dznvds02/baseline/firmware/hub/storage/journal.hpp:39:26: note:     ‘virtual gs::hub::CommitResult gs::hub::JournalEventBackend::commit(const gs::DomainEvent&, bool)’
+   39 |     virtual CommitResult commit(const DomainEvent& event, bool prepared_retry = false) = 0;
+      |                          ^~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_runtime_checkpoint_validation.cpp:2276:26: error: cannot declare variable ‘gap’ to be of abstract type ‘{anonymous}::SparseOrdinalBackend’
+ 2276 |     SparseOrdinalBackend gap;
+      |                          ^~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp: At global scope:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:676:13: error: ‘std::string {anonymous}::pending_intent_digest(FirstFixture&)’ defined but not used [-Werror=unused-function]
+  676 | std::string pending_intent_digest(FirstFixture& f) {
+      |             ^~~~~~~~~~~~~~~~~~~~~
+cc1plus: all warnings being treated as errors
+
+\n

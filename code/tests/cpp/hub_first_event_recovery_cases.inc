@@ -270,12 +270,17 @@ struct FirstFixture {
         reload_registry();
         owner=std::make_unique<gs::hub::durable::HubDurabilityOwner>(inventory.blobs,inventory,crypto,key,
             gs::hub::durable::InstallationFreshness::ExistingInstallation);
-        if (owner->recover()!=gs::hub::durable::DurabilityOwnerState::Ready) return false;
+        if (owner->recover()!=gs::hub::durable::DurabilityOwnerState::Ready) {
+            std::cerr<<"GS148_BOOT_FAIL owner-root\n";
+            return false;
+        }
         if(enable_semantic_retirement) {
             OutboxLimits limits;
             limits.completion_escrow_enabled=true;
             limits.body_retirement_enabled=true;
+#ifndef GS148_OLD_READER
             limits.semantic_retirement_enabled=true;
+#endif
             outbox=std::make_unique<DurableEventOutbox>(files,crypto,key,limits);
         } else {
             outbox=std::make_unique<DurableEventOutbox>(files,crypto,key);
@@ -297,16 +302,28 @@ struct FirstFixture {
         runtime->bind_runtime_state(*state);runtime->bind_durability_owner(*owner);
 #ifdef GS148_OLD_READER
         const auto old_recovered=outbox->recover();
-        if (old_recovered!=OutboxRecovery::Empty && old_recovered!=OutboxRecovery::Ready) return false;
+        if (old_recovered!=OutboxRecovery::Empty && old_recovered!=OutboxRecovery::Ready) {
+            std::cerr<<"GS148_BOOT_FAIL legacy-outbox result="<<static_cast<unsigned>(old_recovered)<<'\n';
+            return false;
+        }
 #else
-        if (!runtime->recover_native_outbox(*outbox,resolve,this,repair_overlap ? &files : nullptr)) return false;
+        if (!runtime->recover_native_outbox(*outbox,resolve,this,repair_overlap ? &files : nullptr)) {
+            std::cerr<<"GS148_BOOT_FAIL native-outbox\n";
+            return false;
+        }
 #endif
         if (!runtime->journal().attach_backend(*backend)) return false;
         const auto recovered=owner->recovery_state();
         if (recovered && recovered->checkpoint.report_snapshot &&
             !runtime->reconcile_selected_replay_fence(*recovered,*owner->retirement_repository(),
-                *state,1,*outbox).succeeded()) return false;
-        if (!runtime->restore_from_journal()) return false;
+                *state,1,*outbox).succeeded()) {
+            std::cerr<<"GS148_BOOT_FAIL replay-fence\n";
+            return false;
+        }
+        if (!runtime->restore_from_journal()) {
+            std::cerr<<"GS148_BOOT_FAIL reducer-restore\n";
+            return false;
+        }
         if (initialize_transport) rejoin();
         return true;
     }

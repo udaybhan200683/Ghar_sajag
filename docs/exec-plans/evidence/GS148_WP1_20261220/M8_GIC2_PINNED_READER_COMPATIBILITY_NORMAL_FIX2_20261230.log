@@ -1,0 +1,17 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148 reader compatibility FAIL: {
+  "state": "empty-interrupted",
+  "writer": "FIX",
+  "snapshot_sha256": "58e6d75df710faa08dbc563f5eec27d6e8d2373148f2d99b334e13a6c9f591e9",
+  "readers": {
+    "OLD": {
+      "exit": 2,
+      "expected_ready": true,
+      "actual_ready": false,
+      "passed": false,
+      "stdout": "GS148 READER empty-interrupted FAIL_CLOSED public=0 identities=0 boots=2\n",
+      "stderr": ""
+    }
+  }
+}

@@ -433,8 +433,60 @@ gs::hub::durable::ReportSnapshotReference select_next_report(FirstFixture& f) {
     require(f.owner->durable_store()->checkpoint(checkpoint), "F09 checkpoint selection");
     return reference;
 }
+std::uint8_t selected_identity_root_version(FirstFixture& f);
 void write_state(const std::string& name,const std::string& path) {
     FirstFixture f;bool absent=false;
+    if(name=="identity-gic1-selected") {
+        using namespace gs::hub::storage;
+        require(f.boot() && f.send(make_message(1))->ack==gs::AckClass::Durable,
+                "GIC1 legacy identity writer admits one exact event");
+        using namespace gs::hub::durable;
+        RecoveryState selected_owner;
+        require(f.owner->durable_store()->recover(selected_owner) &&
+                selected_owner.storage_epoch!=0,
+                "GIC1 writer reads the authenticated selected owner checkpoint");
+        RetirementSnapshot report;
+        report.storage_epoch=selected_owner.storage_epoch;
+        report.generation=selected_owner.checkpoint.report_snapshot
+            ? selected_owner.checkpoint.report_snapshot->generation+1U : 1U;
+        report.occupancy_mask=1;
+        const auto enrolled=f.registry.find("device-room1");
+        require(enrolled && enrolled->enrollment_slot<f.registry.enrollment_slots().size(),
+                "GIC1 report source remains enrolled");
+        const auto& descriptor=f.registry.enrollment_slots()[enrolled->enrollment_slot];
+        auto& report_node=report.nodes[enrolled->enrollment_slot];
+        report_node.binding_digest=descriptor.owner_digest;
+        report_node.enrollment_generation=descriptor.generation;
+        report_node.report_generation=report.generation;
+        report_node.report_hmac.fill(0x41);
+        report_node.current_origin_session=42;
+        report_node.durable_admission_highwater=1;
+        RetirementSnapshotReference reference;
+        require(f.owner->retirement_repository()->prepare_bank(
+                    report,selected_owner.recovery_report_bank_mask,reference),
+                "GIC1 writer persists the authenticated Node report bank");
+        auto owner_checkpoint=selected_owner.checkpoint;
+        ++owner_checkpoint.generation;
+        owner_checkpoint.report_snapshot=reference;
+        require(f.owner->durable_store()->checkpoint(owner_checkpoint) &&
+                f.owner->recover()==DurabilityOwnerState::Ready &&
+                f.outbox->publish_replay_fence(selected_owner.storage_epoch,reference,1) &&
+                f.runtime->bind_replay_fence(report,selected_owner.storage_epoch,reference,*f.outbox),
+                "GIC1 writer binds its root to the selected authenticated report");
+        const auto retain_all=[](void*,const IdentityCompactionRecord&) {
+            return IdentityCompactionDisposition::Retain;
+        };
+        const auto authority_current=[](void*) { return true; };
+        IdentityCompactionPlan plan;
+        require(f.state->compact_identity(retain_all,nullptr,Bytes{'R','F',1},
+                    selected_owner.storage_epoch,reference.generation,reference.bank,
+                    reference.digest,authority_current,nullptr,4096,plan) && plan.retained_records==1,
+                "GIC1 identity compaction publishes its selected generation");
+        const auto root_version=selected_identity_root_version(f);
+        require(root_version==1,"GIC1 writer authenticates the expected compact root version");
+        snapshot(f,path,false);
+        return;
+    }
 #ifndef GS148_POLICY_V7_UNSUPPORTED
     if (name == "policy-v7") {
         require(f.boot(), "policy-v7 writer boot");
@@ -673,7 +725,7 @@ void write_state(const std::string& name,const std::string& path) {
 }
 #endif
 
-std::string pending_intent_digest(FirstFixture& f) {
+[[maybe_unused]] std::string pending_intent_digest(FirstFixture& f) {
     auto pending=f.runtime->pending_hub_rule_decisions(96);
     std::vector<Bytes> rows;
     rows.reserve(pending.size());
@@ -719,6 +771,32 @@ std::string pending_intent_digest(FirstFixture& f) {
         result.push_back(hex[value&0x0fU]);
     }
     return result;
+}
+[[maybe_unused]] std::uint8_t selected_identity_root_version(FirstFixture& f) {
+    bool found=false;
+    std::uint32_t size=0;
+    require(f.files.state_size("identity.head",found,size) && found && size>=41,
+            "authenticated identity-root object exists");
+    Bytes blob(size);
+    require(f.files.state_read("identity.head",0,blob.data(),blob.size()) &&
+            blob[0]=='G' && blob[1]=='S' && blob[2]=='R' && blob[3]==1 && blob[4]==4,
+            "identity root uses the expected encrypted object envelope");
+    gs::security::Nonce12 nonce{};
+    gs::security::GcmTag tag{};
+    std::copy_n(blob.begin()+13,nonce.size(),nonce.begin());
+    std::copy_n(blob.begin()+25,tag.size(),tag.begin());
+    const Bytes runtime_label{'g','s','-','r','u','n','t','i','m','e','-','v','1'};
+    gs::security::Key32 runtime_key{};
+    require(f.crypto.hkdf_sha256(f.key,runtime_label,runtime_label,runtime_key),
+            "runtime identity-root key derives from the fixture master");
+    Bytes plaintext;
+    const bool decrypted=f.crypto.open_aes256_gcm(runtime_key,nonce,
+                Bytes(blob.begin(),blob.begin()+13),Bytes(blob.begin()+41,blob.end()),tag,plaintext);
+    require(decrypted && plaintext.size()>=5 && plaintext[0]=='G' &&
+            plaintext[1]=='I' && plaintext[2]=='C',
+            "identity-root plaintext authenticates and carries a GIC version");
+    f.crypto.secure_zero(runtime_key.data(),runtime_key.size());
+    return plaintext[3];
 }
 }
 int main(int argc,char** argv) {

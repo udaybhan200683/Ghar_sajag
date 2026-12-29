@@ -1,0 +1,9 @@
+GS148 reader compatibility FAIL: /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp: In function ‘int main(int, char**)’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:846:72: error: ‘struct gs::hub::storage::IdentityCompactionPlan’ has no member named ‘authority_context_count’
+  846 |                     identity_plan.retained_records==2 && identity_plan.authority_context_count>0,
+      |                                                                        ^~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:856:78: error: ‘struct gs::hub::storage::IdentityCompactionPlan’ has no member named ‘authority_context_count’
+  856 |                          <<" contexts="<<static_cast<unsigned>(identity_plan.authority_context_count)
+      |                                                                              ^~~~~~~~~~~~~~~~~~~~~~~
+
+\n
