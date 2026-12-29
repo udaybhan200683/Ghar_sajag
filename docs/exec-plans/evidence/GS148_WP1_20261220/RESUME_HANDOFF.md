@@ -2290,3 +2290,47 @@ GIC1–GIC4 reader, mixed-state transition and usable software rollback matrix;
 and finish bounded modular N16R8 resource feasibility. Preserve later physical
 C3 retention, endurance, signed rollback, multi-board and connected APK gates
 under WP3/WP6/WP7/WP8. WP1 remains open; WP2 has not started.
+
+### 2026-12-29 — resumed full-envelope LittleFS and registry qualification
+
+The added `semantic-littlefs-full` selector passed normally against pinned
+LittleFS at a modeled 7 MiB partition. It reconciled 10,114 inputs over two
+simulated 48-hour outage periods plus 12 continuing arrivals to 30,342 exact
+results, including 32 carry-in results generated through the first outage and
+partial exact backend drain. All input bodies were retired and no raw source
+receipts were fabricated. Both selected-head interruption cuts recovered the
+exact old/new result populations. Peak allocator-reported LittleFS use was
+3,350,528 B; adapter operations were 187,996,167 reads, 1,124,074 programs
+and 154,660 erases. This is integrated host filesystem evidence, not physical
+flash performance or endurance. The first outage is paired-source sensitivity,
+not the approved mixed HIGH composition.
+
+The corresponding high-population ASan/UBSan selector passed both publication
+cut and compatibility/tamper checks, then was interrupted after the second cut
+before final result-ledger reconciliation due its roughly 14-minute runtime.
+Do not claim full-population sanitizer PASS. Existing bounded LittleFS and
+modeled full-outage sanitizer passes remain valid. Normal and sanitizer
+`registry-host-test` plus `registry-persistence-host-test` passed, covering
+registry replace/revoke/snapshot and persistence descriptors; the GIC4
+80-session fixture remains distinct. Combined enrollment replacement through
+GIC4, retirement-root update and exact restart recovery is still open.
+
+The separate retirement-bank fixture uses `MemoryBlobStore`, not a 256 KiB
+NVS allocator. Source-bound raw snapshot/checkpoint/selector values total at
+most 27,526 B (3×6,100 B reports + 2×4,549 B checkpoints + 2×64 B selectors),
+before owner registry, NVS metadata and workspace. This is not NVS capacity
+qualification. The integrated 7 MiB host result supports a candidate budget,
+but current Engineering partition is still 4 MiB and no production layout was
+selected. Remaining WP1 software work includes bounded NVS/owner allocation,
+combined enrollment/GIC4 churn, the pinned GSI11–GSI14/GIC1–GIC4 matrix,
+mixed-state upgrade and usable software rollback, and whole-system modular
+resource feasibility. Physical C3 retention, endurance, signed physical
+rollback and installed-APK latency stay with their assigned later work
+packages. WP1 remains open; WP2 has not started.
+
+Source mapping was reconciled: durable checkpoints/retirement banks use
+explicit `gs_state` NVS (256 KiB), while the enrollment registry uses
+`NvsRegistryBlobStore` on default `nvs` (24 KiB, registry snapshot bound
+8,192 B). Their simultaneous NVS allocation/recovery needs remain open; this
+corrects the broader M7 owner-metadata shorthand. The separate partitions and
+target source were verified without modifying either adapter.

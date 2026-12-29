@@ -148,3 +148,16 @@ Leak-enabled ASan/UBSan passed the duration matrix at the identical admission
 boundaries and the focused door-episode, semantic-retirement, semantic-outages
 and stream cases. No sanitizer error was reported. Evidence is in
 `M7_DURATION_ASAN_UBSAN_20261229.log` and `M7_AFFECTED_ASAN_UBSAN_20261229.log`.
+
+### 2026-12-29 source-placement clarification
+
+The statement above about `gs_state` owner metadata refers to durable
+checkpoint/authority-selection objects and retirement snapshots. The actual
+enrollment registry `NvsRegistryBlobStore` uses `nvs_open()` on the default
+`nvs` partition (24 KiB in the candidate Engineering table), with an 8,192 B
+registry snapshot bound. `NvsDurableBlobStore` explicitly opens `gs_state`
+(256 KiB) for checkpoints, selectors, retirement banks and related durable
+transition objects. They are separate NVS partitions. This distinction was
+confirmed from the current target adapters and partition table while extending
+M8; it does not alter the earlier LittleFS capacity measurements. Page
+allocation/coexistence and owner-registry recovery remain unqualified.

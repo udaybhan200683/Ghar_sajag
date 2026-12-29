@@ -134,3 +134,65 @@ authoritative.
 - `M8_GSI14_SEMANTIC_RETIREMENT_ASAN_UBSAN_PASS_20261229.log`
 - `M8_GSI14_RECOVERY_CAPACITY_ASAN_UBSAN_PASS_20261229.log`
 - `M8_GSI14_ENGINEERING_BUILD_PASS_20261229.log`
+
+## Full-envelope integrated LittleFS continuation — 2026-12-29
+
+Added the `semantic-littlefs-full` host selector to exercise the maintained
+HubRuntime and durable stores against the pinned LittleFS implementation over
+the modeled 7 MiB candidate partition. The run used a real prior-outage drain
+to create 32 carry-in result obligations, a second 48-hour period, continuing
+recovery arrivals, authenticated Node retirement reports, semantic body and
+identity reclamation, remounts, and selected-root publication cuts. The first
+3,552-input period is the paired-source three-result sensitivity workload; it
+is not the approved mixed HIGH composition.
+
+Normal run PASS: 3,552 + 6,550 + 12 continuing inputs = 10,114; 30,342 exact
+results reconciled; 32 generated carry-in; all 10,114 bodies retired; zero raw
+source receipts. Both application-head cuts passed: pre-rename recovered the
+32-result old selection, post-rename recovered the zero-result selected state.
+Peak LittleFS allocation from `lfs_fs_size` was 3,350,528 B. The pinned NOR
+adapter counted 187,996,167 read callbacks, 1,124,074 program callbacks and
+154,660 block erases. These are host adapter operations, not byte counts or
+physical target throughput/endurance results. The retirement snapshot store
+remains a separate in-memory BlobStore in this fixture; its 256 KiB target NVS
+allocation and integration with owner metadata remain unqualified.
+
+The full-population ASan/UBSan run reached and passed both selected-head cut
+checks, including the GSI14 anchor tamper and default-reader rejection checks,
+then was interrupted after the second cut before final ledger reconciliation.
+It is recorded as NOT_RUN/incomplete, not PASS. Its high-population LittleFS
+execution took roughly fourteen minutes before interruption; existing bounded
+LittleFS and modeled full-outage sanitizer passes remain the applicable
+completed sanitizer evidence. No source sanitizer finding was reported.
+
+Related enrolled-registry host checks were rerun: `registry-host-test` and
+`registry-persistence-host-test` passed normally and with leak-enabled
+ASan/UBSan. They cover replacement/revocation, snapshots, ten-node persistence
+and descriptor limits. These remain separate from the GIC4 80-session context
+churn test; combined enrollment-generation churn through GIC4, selected
+retirement roots and restart remains open.
+
+Source-derived NVS object ceilings for report/checkpoint/selector data are
+three 6,100 B retirement-bank values, two 4,549 B checkpoint values and two
+64 B selector values, totaling 27,526 B of raw values. This leaves 234,618 B
+within the 256 KiB partition before owner-registry objects, NVS entry/page
+overhead and recovery workspace. It is an object-bound calculation, not a
+measured NVS allocation or capacity qualification.
+
+Source placement clarification: `NvsDurableBlobStore` explicitly opens the
+S3 `gs_state` partition for durable checkpoints and retirement banks. The
+enrollment registry's `NvsRegistryBlobStore` instead calls `nvs_open()` for
+the default `nvs` partition, which is 0x6000 (24 KiB) in the Engineering
+partition table; its registry snapshot is bounded to 8,192 B. Registry
+commissioning state and retirement/checkpoint state therefore occupy separate
+NVS partitions in the current source. The two partitions' NVS page allocation,
+coexistence and recovered-state budget still need an integrated measurement.
+This corrects the broader M7 shorthand that placed all owner metadata in
+`gs_state`; no code or partition change was made.
+
+The 7 MiB integrated result supports the modeled candidate layout for this
+paired-source envelope. The current Engineering partition remains 4 MiB; no
+production layout was selected or migrated. The lower-amplification M6 4 MiB
+model and M8 paired-source budgets remain separate evidence. Whole-system
+target RAM/PSRAM, NVS allocation, pinned historical-reader matrix, mixed-state
+upgrade and usable rollback are still WP1 software/resource gaps.

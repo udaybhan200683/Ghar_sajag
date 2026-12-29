@@ -52,9 +52,11 @@ Current source hashes after the validated correction:
 | `code/firmware/hub/storage/durable_event_outbox.hpp` | `08790b6fed2d38fb0f27d75ad8debb0f62de5837f64e7e83f419d105e5ea9acd` |
 | `code/firmware/hub/storage/runtime_state_store.cpp` | `78bd7462f538c351feb58fb79d2f6963b20cdcf0ca567af432c41b1b65126f8b` |
 | `code/firmware/hub/storage/runtime_state_store.hpp` | `eeacbeec2cd664b8b0561bbdd0a8f3093348cbe37dec2dd6f8de8ea6cb39e146` |
-| `code/tests/cpp/hub_storage_correctness_validation.cpp` | `23deed117161e607c7e6ddccb6ab14ef38cff0650d84a442d16f160ba29ccdac` |
+| `code/tests/cpp/hub_storage_correctness_validation.cpp` | `b6d1804a7587bd83fc22d3390c44c420f9b784736650256f9899bf81cf85b52e` |
 | `code/tests/support/host/storage/littlefs_memory_store.hpp` | `ad665e6b1178b5630bf8d1e918eabfbb2d570b895e991df8c268a09e104c37b8` |
 
-The only change to the original seven-file set since the pause is the
-test-oracle correction above. Latest evidence and full WP1 remaining work are
-recorded in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+Since the pause, the test file additionally gained the opt-in
+`semantic-littlefs-full` selector. Its normal 7 MiB two-outage campaign passed;
+its full-population sanitizer run reached both publication cuts but was
+interrupted before final ledger reconciliation. Current test and evidence
+details are recorded in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.

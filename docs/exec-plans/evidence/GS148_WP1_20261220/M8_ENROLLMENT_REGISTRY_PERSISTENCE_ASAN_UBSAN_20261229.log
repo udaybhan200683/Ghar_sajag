@@ -1,0 +1,8 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -DGS_ENABLE_TRACE=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/20c1772ba5b40544/firmware/hub/commissioning/registry/node_registry.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/20c1772ba5b40544/firmware/hub/commissioning/registry/registry_persistence.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/20c1772ba5b40544/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/registry_persistence_validation.cpp -lcrypto -o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/registry_persistence_validation
+/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/registry_persistence_validation
+P2-PERSIST-HUB-REG HOST PASS ten-node security and descriptor cap
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: automatic retention disabled; no cache removed
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

@@ -3308,6 +3308,13 @@ void semantic_littlefs_outages_test() {
     std::cout<<"WP1_LITTLEFS_IO reads="<<disk.reads<<" programs="<<disk.programs
              <<" erases="<<disk.erases<<'\n';
 }
+void semantic_littlefs_full_outages_test() {
+    constexpr std::uint64_t partition=7U*1024U*1024U;
+    gs::host::storage::LittleFsMemoryStore disk(partition);
+    semantic_repeated_outages_campaign(disk,3552,6550,partition,"littlefs-full");
+    std::cout<<"WP1_LITTLEFS_FULL_IO reads="<<disk.reads<<" programs="<<disk.programs
+             <<" erases="<<disk.erases<<'\n';
+}
 #endif
 
 void hub_runtime_delayed_temporal_bound_test(
@@ -6266,6 +6273,7 @@ int main(int argc, char** argv) {
         if (selected == "semantic-full-outages") semantic_full_repeated_outages_test();
 #ifdef GS148_REAL_LITTLEFS
         if (selected == "semantic-littlefs") semantic_littlefs_outages_test();
+        if (selected == "semantic-littlefs-full") semantic_littlefs_full_outages_test();
 #endif
         if (selected == "semantic-duration") {
             for (const auto capacity : {4ULL*1024ULL*1024ULL, 6500ULL*1024ULL*1024ULL/1000ULL,
@@ -6303,6 +6311,7 @@ int main(int argc, char** argv) {
             selected != "semantic-full-outages" &&
 #ifdef GS148_REAL_LITTLEFS
             selected != "semantic-littlefs" &&
+            selected != "semantic-littlefs-full" &&
 #endif
             selected != "semantic-duration" &&
             selected != "semantic-capacity-4m" &&

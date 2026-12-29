@@ -16266,3 +16266,34 @@ modular resource feasibility. F01–F15, GS-145, C3-1, CAP-1 and BE-1 remain
 open/binding as previously dispositioned. WP1 is open, WP2 has not started,
 and production v6/32 with legacy raw source-event COMMITTED remains
 authoritative.
+
+### 2026-12-29 — M8 full-envelope filesystem continuation
+
+The maintained HubRuntime repeated-outage campaign passed against pinned
+LittleFS in a modeled 7 MiB partition: 10,114 inputs, 30,342 exact results,
+32 genuinely generated carry-in results, 12 continuing recovery arrivals,
+all bodies retired and zero raw receipts. Pre-rename and post-rename selected
+head interruptions recovered exact old/new result counts. Peak reported
+allocation 3,350,528 B; 187,996,167 read callbacks, 1,124,074 program calls
+and 154,660 erases. This first outage is paired-source sensitivity, not mixed
+HIGH; this is host filesystem evidence, not target endurance/performance.
+
+Full-population ASan/UBSan reached both cuts but was interrupted before final
+ledger reconciliation after about 14 minutes; no PASS is claimed. Existing
+bounded LittleFS/model sanitizer evidence remains. Registry replacement and
+persistence tests passed normally and under ASan/UBSan. NVS report/checkpoint/
+selector raw object bounds total 27,526 B of 256 KiB, excluding owner metadata,
+NVS overhead and workspace; physical allocation is not qualified. Remaining
+WP1 software gaps: integrated bounded NVS with owner state, combined enrollment
+replacement plus GIC4 churn/restart, pinned historical reader matrix, mixed
+upgrade and usable software rollback, and whole-system modular resource
+feasibility. Current 4 MiB Engineering partition remains in place; no layout
+selection or activation. Production v6/32/raw source-event COMMITTED remains
+authoritative; WP1 is open and WP2 has not started.
+
+Source placement was checked against the target adapters and Engineering map:
+durable checkpoints/retirement banks use explicit 256 KiB `gs_state` NVS;
+the enrollment registry uses default 24 KiB `nvs`, with an 8,192 B snapshot
+bound. The prior M7 shorthand grouped these owner objects under `gs_state`;
+the exact separation is now recorded in M7/M8 evidence. Neither NVS partition
+has integrated allocation/recovery qualification yet.
