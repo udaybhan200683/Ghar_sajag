@@ -162,12 +162,13 @@ public:
             used += gs::hub::storage::LifecycleCapacity::rounded(file.second.size());
         query_nanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - started).count();
+        peak_observed_bytes = std::max(peak_observed_bytes, used);
         return used <= total;
     }
     bool state_capacity(std::uint64_t& total, std::uint64_t& used) override {
         return filesystem_usage(total, used);
     }
-    std::uint64_t queries{0}, query_nanoseconds{0};
+    std::uint64_t queries{0}, query_nanoseconds{0}, peak_observed_bytes{0};
 };
 
 void rule_backlog_capacity_boundary_test() {
@@ -2746,7 +2747,8 @@ void hub_runtime_delayed_temporal_bound_test(
         bool expanded_storage_profile=false,
         bool raised_host_identity_limit=false,
         bool mixed_source_max_profile=false,
-        bool semantic_candidate=false) {
+        bool semantic_candidate=false,
+        bool full_duration=false) {
     using gs::hub::HubRuleDecisionIntent;
     using gs::hub::storage::LifecycleCapacity;
     using gs::hub::storage::BodyCompactionStats;
@@ -3146,8 +3148,18 @@ void hub_runtime_delayed_temporal_bound_test(
         return queue_authenticated_value(node,value);
     };
     for(std::uint64_t ordinal=0;ordinal<requested_inputs;++ordinal) {
-        const auto node=static_cast<unsigned>(ordinal%6U);
-        const auto event_evaluation_time=evaluation_time+ordinal*timer_cadence_seconds;
+        const auto node=static_cast<unsigned>((full_duration?ordinal/2U:ordinal)%6U);
+        const auto event_evaluation_time=evaluation_time+(full_duration
+            ? ordinal*48U*60U*60U/(requested_inputs-1U)
+            : ordinal*timer_cadence_seconds);
+        if (full_duration) {
+            // Health contact is independent of observation arrivals. Keep all
+            // six enrolled sources covered over the longer simulated cadence.
+            for (unsigned contact=0;contact<6;++contact)
+                require(runtime.observe_authenticated_contact(logical_id(contact),maximum_counter,
+                    event_evaluation_time*1000U,event_evaluation_time),
+                    "full-duration authenticated health contact");
+        }
         auto value=event(++next_sequence[node]);
         value.key.source_id=logical_id(node);
         value.key.session_id=maximum_counter;
@@ -3156,7 +3168,7 @@ void hub_runtime_delayed_temporal_bound_test(
             if(ordinal+1U==requested_inputs) {
                 value.kind=gs::EventKind::Motion;
                 value.location="night-room";
-            } else if(ordinal%2U==0U) {
+            } else if((ordinal%2U==0U)!=full_duration) {
                 value.kind=gs::EventKind::DoorClosed;
                 value.location=std::string(64,'z');
             } else {
@@ -3347,6 +3359,7 @@ void hub_runtime_delayed_temporal_bound_test(
                 auto timer_candidate=runtime.activity_state();
                 const auto due=gs::RulesCore::evaluate_activity_timers(timer_candidate,rules,
                     event_evaluation_time,0,{gs::HomeMode::Home,gs::CoverageState::Covered,true});
+                if(due.empty()) continue; // No timer obligation exists at this evaluation.
                 if(!due.empty()) {
                     timer_deferred=true;
                     stop_reason="timer_intent_refusal";
@@ -3413,9 +3426,16 @@ void hub_runtime_delayed_temporal_bound_test(
                 constexpr char prefix[]="door-left-open:";
                 if(signal.stable_key.compare(0,sizeof(prefix)-1,prefix)==0)
                     timer_source=signal.stable_key.substr(sizeof(prefix)-1);
-            } else if(signal.kind==gs::RuleSignalKind::DaytimeInactivity) {
-                timer_source=runtime.activity_state().last_activity_event_id;
-            } else if(signal.kind==gs::RuleSignalKind::PostDoorInactivity) {
+            } else if(semantic_candidate && (signal.kind==gs::RuleSignalKind::DaytimeInactivity ||
+                       signal.kind==gs::RuleSignalKind::PostDoorInactivity)) {
+                const std::string prefix=signal.kind==gs::RuleSignalKind::DaytimeInactivity
+                    ? "daytime-inactivity:" : "post-door-inactivity:";
+                require(signal.stable_key.compare(0,prefix.size(),prefix)==0,
+                        "semantic timer retains its stable source prefix");
+                const auto anchor=signal.stable_key.substr(prefix.size());
+                if(anchor.compare(0,8,"monitor:")!=0) timer_source=anchor;
+            } else if(signal.kind==gs::RuleSignalKind::DaytimeInactivity ||
+                      signal.kind==gs::RuleSignalKind::PostDoorInactivity) {
                 timer_source=runtime.activity_state().last_activity_event_id;
             }
             if(timer_source.empty()) ++timer_only_outputs;
@@ -3431,6 +3451,8 @@ void hub_runtime_delayed_temporal_bound_test(
     if(semantic_candidate && semantic_maintenance_refusal=="none")
         (void)update_semantic_report_and_reclaim(true);
 
+    if(accepted_inputs<64) std::cerr<<"WP1_EARLY_STOP accepted="<<accepted_inputs
+        <<" stage="<<refusal_stage<<" charge="<<refusal_charge<<" stop="<<stop_reason<<'\n';
     require(accepted_inputs>=64,
             "actual selected HubRuntime stream exceeds legacy intent window in delayed replay");
     const auto expected_delayed_outputs=mixed_source_max_profile
@@ -3566,7 +3588,10 @@ void hub_runtime_delayed_temporal_bound_test(
              <<" semantic_candidate="<<semantic_candidate
              <<" timer_cadence_seconds="<<timer_cadence_seconds
              <<" simulated_processing_span_seconds="<<
-                accepted_inputs*timer_cadence_seconds
+                (full_duration ? (accepted_inputs-1U)*48U*60U*60U/(requested_inputs-1U)
+                               : accepted_inputs*timer_cadence_seconds)
+             <<" full_duration="<<full_duration
+             <<" peak_observed_allocated_bytes="<<disk.peak_observed_bytes
              <<" source_delay_seconds="<<delayed_source_age_seconds
              <<" accepted_inputs="<<accepted_inputs
              <<" accepted_opens="<<accepted_opens
@@ -5658,6 +5683,11 @@ int main(int argc, char** argv) {
             independent_door_candidate_test(); }
         if (selected == "semantic-retirement") { independent_door_candidate_test(true); host_semantic_local_completion_proof_test(true); }
         if (selected == "semantic-outages") semantic_repeated_outage_transition_test();
+        if (selected == "semantic-duration") {
+            for (const auto capacity : {4ULL*1024ULL*1024ULL, 7ULL*1024ULL*1024ULL,
+                    7625ULL*1024ULL*1024ULL/1000ULL})
+                hub_runtime_delayed_temporal_bound_test(capacity,false,false,true,true,true);
+        }
         if (selected == "semantic-capacity-4m")
             hub_runtime_delayed_temporal_bound_test(4ULL*1024ULL*1024ULL,false,false,true,true);
         if (selected == "all-door") {
@@ -5684,6 +5714,7 @@ int main(int argc, char** argv) {
             selected != "epoch" && selected != "temporal" &&
             selected != "mixed-temporal" &&
             selected != "semantic-outages" &&
+            selected != "semantic-duration" &&
             selected != "semantic-capacity-4m" &&
             selected != "semantic-capacity" &&
             selected != "weighted-bound" && selected != "door-episode" && selected != "semantic-retirement")

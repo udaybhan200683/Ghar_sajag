@@ -2053,3 +2053,30 @@ unstaged. Next: repeated-outage capacity using the physical partition split,
 full 48 h S3 / 30 h C3 retention, target allocator/resource qualification and
 remaining compatible-reader/rollback acceptance. WP1 stays open; WP2 has not
 started.
+
+### 2026-12-29 — M7 paired-source duration and geometry checkpoint
+
+The new `semantic-duration` case requests 6,550 paired same-source observations
+across 48 simulated hours and exposes a candidate defect at input 13: a locally
+terminal door episode could not reopen while its prior results awaited backend
+COMMITTED. Corrected same authenticated owner advancement while retaining the
+future-timer guard, exact pending-result identity retention and stricter
+owner replacement checks. Normal duration and focused door/semantic/stream
+regressions pass exact accepted-ledger recovery. The 4/7/7.625 MiB models accept
+1,540/3,272/3,631 inputs with 4,652/9,848/10,925 selected results, including
+32 seeded carry-in. At the largest boundary the exact shared charge is intent
+completion workspace; all bodies retired and every selected result recovered.
+This is a three-results-per-observation paired-source workload, different from
+M6's roughly one-result-per-observation profile. No profile reaches 48 hours.
+
+Source tracing confirms that RuntimeStateStore and DurableEventOutbox both
+use `gs_outbox` LittleFS, while owner metadata and retirement banks use
+`gs_state` NVS. Dedicated IRAM is full but the linker also uses shared
+instruction/data RAM. Engineering build verified 2,399,488 B image and
+unchanged partition contract. Full geometry, resource figures, failure logs
+and remaining acceptance are in `M7_DURATION_AND_GEOMETRY_20261229.md`.
+Next executable step: qualify versioned lossless intent source/anchor references
+and reduce live-copy workspace if necessary, then remeasure paired workload,
+actual earlier-outage carry-in, context churn, LittleFS and reader/rollback.
+WP1 software DoD is incomplete. Production v6/32 remains authoritative.
+Leak-enabled ASan/UBSan duration and affected focused regressions also passed.

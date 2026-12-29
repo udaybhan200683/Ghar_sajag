@@ -16145,3 +16145,21 @@ pushed to `feature/r1-commercial-baseline` and independently matched by
 unstaged. Next approved work remains full repeated-outage capacity and
 physical-partition split qualification, followed by target allocator/resource
 and reader/rollback acceptance. WP1 remains open; WP2 has not started.
+
+### 2026-12-29 — M7 paired-source duration checkpoint
+
+The maintained HubRuntime candidate now permits new same-owner door episodes
+once local timer dependencies are resolved, independently of earlier exact
+pending backend results. The new paired-source 48-hour requested workload
+exposed refusal at input 13 before the correction. After the correction,
+4/7/7.625 MiB synthetic LittleFS profiles accept 1,540/3,272/3,631 observations
+and recover 4,652/9,848/10,925 exact selected results. This three-output
+workload misses approved capacity and full duration even at the theoretical
+ceiling. Intent completion workspace is the largest-profile binding charge.
+Source and map inspection establishes correct separate LittleFS/NVS placement
+and shared IRAM/DIRAM accounting. Canonical Engineering image/partition checks
+pass. WP1 software DoD remains open; next is compact authenticated intent
+source/anchor references, bounded copy liabilities and remaining repeated-outage,
+context-churn, actual filesystem and reader compatibility qualification.
+Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M7_DURATION_AND_GEOMETRY_20261229.md`.
+Leak-enabled ASan/UBSan duration and affected focused regressions passed.

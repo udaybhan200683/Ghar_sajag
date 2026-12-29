@@ -1219,10 +1219,15 @@ RuleEvaluationContext HubRuntime::activity_event_context(
             owner->enrollment_generation>
                 std::max(door.enrollment_generation,door.replaced_enrollment_generation);
         if (!same_owner && !replacement) continue;
-        if ((!door.opening_event_id.empty() &&
+        // A new episode of the same authenticated source may advance the
+        // terminal reducer row. Its earlier accepted results independently
+        // retain their source identities until exact backend completion.
+        // Ownership replacement still requires the old result dependencies
+        // to be resolved before reusing the physical slot.
+        if (!same_owner && ((!door.opening_event_id.empty() &&
              has_pending_hub_rule_decision_for_source(door.opening_event_id)) ||
             (!door.anchor_event_id.empty() &&
-             has_pending_hub_rule_decision_for_source(door.anchor_event_id))) continue;
+             has_pending_hub_rule_decision_for_source(door.anchor_event_id)))) continue;
         context.reusable_door_slot=static_cast<std::int8_t>(index);
         break;
     }
