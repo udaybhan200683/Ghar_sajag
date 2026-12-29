@@ -16539,3 +16539,43 @@ rollback, endurance, multi-board and connected original-event-to-installed
 APK latency below 10 seconds under their assigned later work packages. Keep
 F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76 dispositions open as applicable;
 WP2 has not started.
+
+### 2026-12-29 — M8 NVS/GIC4 integration and resource feasibility
+
+The maintained ESP-IDF Linux NVS fixture now exercises the combined
+six-source NodeRegistry/HubRuntime path across 80 origin-session advances,
+GIC4 exhaustion, semantic body retirement, selected retirement roots,
+enrollment replacement and two restarts. It recovered all 81 exact pending
+results after adding the replacement event, with 64 compact identity contexts,
+16 exact fallback values, 161 retired bodies and zero raw backend completion
+receipts. Registry generation 82 and retirement report generation 4 were
+selected. Final NVS entry snapshots were 68/756 (`nvs`, 24 KiB) and 94/8,064
+(`gs_state`, 256 KiB). The exact changed selector passed leak-enabled
+ASan/UBSan with 4,072 assertions. A separate non-instrumented execution of
+this new selector remains NOT_RUN; the earlier normal NVS fixture did not
+contain this case. Details and final logs are in
+`docs/exec-plans/evidence/GS148_WP1_20261220/M8_NVS_GIC4_RESOURCE_FEASIBILITY_20261229.md`.
+
+The bounded resource assessment reuses the M8 GSI14 Engineering map and
+existing combined LittleFS/NVS workload measurements. The 2,404,688 B
+Engineering image fits each 4 MiB OTA slot with 1,789,616 B margin. The 7 MiB
+diagnostic outbox passes the tested compound headroom and paired sensitivity
+workloads but leaves 655,360 B flash tail and is not a production layout.
+Host-layout full-population indexes use about 4,786,304 B against 8 MiB PSRAM
+before other live allocations. Combining that estimate with the approved
+2–4 MiB voice sensitivity leaves about 1.44 MiB at the low end or a 0.56 MiB
+deficit at the high end before concurrency/fragmentation. Target runtime
+high-water and full future-feature profile residency remain unknown. N16R8
+is conditionally sufficient for the tested core candidate, not commercially
+qualified for all concurrent future profiles. No target source changed, so
+the prior canonical Engineering build remains the applicable artifact.
+
+Still open for WP1 software are exact normal execution of the new integrated
+selector if required by the affected test matrix, reconciliation of all
+supported GSI11–GSI14/GIC1–GIC4 reader/writer pairings and usable compatible
+software rollback, and bounded simultaneous resource estimates for future
+profiles. Keep production v6/32 and legacy raw source-event COMMITTED
+authoritative, GSI14 inactive, and preserve F01–F15, GS-145, C3-1, CAP-1,
+BE-1 and U01–U76. WP1 remains open; WP2 has not started. Physical C3 30-hour
+retention, signed physical rollback, endurance, multi-board and installed-APK
+qualification remain in their assigned later work packages.

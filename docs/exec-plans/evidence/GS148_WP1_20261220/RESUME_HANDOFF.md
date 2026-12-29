@@ -2619,3 +2619,53 @@ resource feasibility. Physical C3 retention, signed physical rollback,
 endurance, multi-board and installed-APK latency stay with their assigned
 later work packages. Preserve F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76;
 WP1 remains open and WP2 has not started.
+
+### 2026-12-29 — M8 NVS/GIC4 session integration and resource checkpoint
+
+Resumed and verified the canonical worktree on
+`feature/r1-commercial-baseline` at local/remote HEAD
+`bc86b89ebae0f10458c68d82bbfe6396a428045c`; the index was clean before this
+task's work and unrelated owner changes remain untouched. The maintained
+ESP-IDF Linux NVS fixture now combines six enrolled sources, 80 session
+advances, HubRuntime GIC4 identity-context exhaustion, 160 authenticated
+inputs, authenticated retirement-root selection, semantic body retirement,
+enrollment replacement and restart. The final selected state has 64 contexts,
+16 exact full-value fallbacks, 81 exact unresolved results after replacement,
+zero raw backend completion receipts, 161 retired input bodies, registry
+generation 82 and report generation 4. NVS reports 68/756 used entries in
+24 KiB `nvs` and 94/8,064 in 256 KiB `gs_state`. The final exact selector
+passes leak-enabled ASan/UBSan with 4,072 assertions. Its final build and run
+logs are `M8_NVS_GIC4_SESSION_CHURN_FINAL_ASAN_BUILD_20261229.log` and
+`M8_NVS_GIC4_SESSION_CHURN_FINAL_ASAN_UBSAN_20261229.log`. The new selector's
+latest two no-raw-receipt assertions have not separately run in a normal,
+non-instrumented executable; prior 310-assertion normal fixture evidence
+predates this integration case.
+
+The bounded whole-system assessment is in
+`M8_NVS_GIC4_RESOURCE_FEASIBILITY_20261229.md`. The current target artifact is
+2,404,688 B with 1,789,616 B remaining in each 4 MiB OTA slot. A 7 MiB
+diagnostic outbox passes the tested compound headroom and sensitivity cases,
+but leaves 655,360 B flash tail and is not a production layout. Host-layout
+full-population indexes total about 4,786,304 B versus 8 MiB PSRAM before
+other live work; the approved 2–4 MiB future voice sensitivity leaves only
+about 1.44 MiB at its low end or exceeds 8 MiB by about 0.56 MiB at its high
+end, before concurrency and fragmentation. Target runtime heap/stack high-water,
+TLS/radio peaks and future-profile residency remain unmeasured. N16R8 is
+conditionally sufficient for the tested core candidate; future concurrent
+profiles are not yet established. No more compression is justified by current
+measurements, and no target source changed, so the previous canonical
+Engineering build remains the applicable build evidence.
+
+WP1 remains open. Continue with the normal execution of the final focused
+session/GIC4 selector only if the normal result is required by the owning
+acceptance; otherwise retain the precise sanitizer-only limitation above.
+Reconcile the full pinned GSI11–GSI14/GIC1–GIC4 reader/writer matrix and usable
+compatible software rollback against the supported version table, then finish
+the profile-level resource feasibility using available source/build evidence.
+Do not repeat unchanged outage/capacity campaigns. Keep production v6/32 and
+legacy raw source-event COMMITTED authoritative, GSI14 inactive, and all
+accepted results/replay/authority/timer protections intact. No hardware,
+activation, live migration or WP2 work occurred. Preserve F01–F15, GS-145,
+C3-1, CAP-1, BE-1 and U01–U76. Physical C3 retention, signed physical
+rollback, endurance, multi-board and installed-APK acceptance remain with
+their assigned later work packages.

@@ -470,6 +470,631 @@ TEST_CASE("24 KiB registry NVS preserves six-source session and enrollment churn
     REQUIRE(nvs_flash_deinit() == ESP_OK);
 }
 
+TEST_CASE("HubRuntime recovers persisted enrollment churn across GIC4 context exhaustion",
+          "[gs148][nvs][registry][gic4][session-churn]") {
+    using namespace gs::hub;
+    using namespace gs::hub::durable;
+    using namespace gs::hub::storage;
+
+    const auto* state_partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "gs_state");
+    const auto* registry_partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "nvs");
+    REQUIRE(state_partition != nullptr);
+    REQUIRE(registry_partition != nullptr);
+    REQUIRE(state_partition->size == 0x40000U);
+    REQUIRE(registry_partition->size == 0x6000U);
+    REQUIRE(nvs_flash_erase_partition("gs_state") == ESP_OK);
+    REQUIRE(nvs_flash_erase() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+
+    OpenSslCommissioningCrypto crypto;
+    Key32 wrapping_key{};
+    wrapping_key.fill(0x39);
+    Key32 outbox_key{};
+    outbox_key.fill(0x57);
+    const CloudAuthorityBinding authority{"session-home", "session-hub", 10};
+    gs::security::P256PublicKey hub_public_key{};
+    hub_public_key[0] = 0x04;
+    hub_public_key[1] = 0x79;
+
+    std::array<std::uint64_t, 6> sessions{};
+    sessions.fill(41);
+    std::array<std::array<std::uint8_t, 6>, 6> radio_macs{};
+    std::array<std::string, 6> physical_ids{};
+    std::array<std::string, 6> logical_ids{};
+    HubRegistryState registry_state;
+    registry_state.registry.home_id = authority.home_id;
+    registry_state.registry.hub_id = authority.hub_device_id;
+    registry_state.migration.phase = RegistryMigrationPhase::FreshInstallation;
+    NodeRegistry registry(authority.home_id, authority.hub_device_id, 10, 16);
+
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        physical_ids[slot] = "integrated-source-" + std::to_string(slot);
+        logical_ids[slot] = "integrated-room-" + std::to_string(slot);
+        radio_macs[slot] = {0x02, 0x47, 0x53, 0x14, 0x10,
+                            static_cast<std::uint8_t>(slot + 1)};
+        EnrolledNode node;
+        node.device_id = physical_ids[slot];
+        node.p256_public_key[0] = 0x04;
+        node.p256_public_key[1] = static_cast<std::uint8_t>(0x50U + slot);
+        node.radio_mac = radio_macs[slot];
+        node.home_id = authority.home_id;
+        node.hub_id = authority.hub_device_id;
+        node.logical_id = logical_ids[slot];
+        node.room = "entry";
+        node.function = "door";
+        node.last_session = sessions[slot];
+        REQUIRE(registry.enroll(node) == RegistryResult::Accepted);
+
+        gs::security::CommissioningBinding binding;
+        binding.device_id = node.device_id;
+        binding.logical_id = node.logical_id;
+        binding.room = node.room;
+        binding.function = node.function;
+        binding.home_id = node.home_id;
+        binding.hub_id = node.hub_id;
+        binding.device_public_key = node.p256_public_key;
+        binding.hub_public_key = hub_public_key;
+        binding.installation_key.fill(static_cast<std::uint8_t>(0x41U + slot));
+        registry_state.bindings.push_back(binding);
+    }
+    registry_state.registry = registry.snapshot();
+
+    auto registry_blob = std::make_unique<gs::security::NvsRegistryBlobStore>();
+    auto registry_repository = std::make_unique<HubRegistryRepository>(
+        crypto, *registry_blob, wrapping_key, authority.home_id,
+        authority.hub_device_id, hub_public_key, 10, 16);
+    REQUIRE(registry_repository->load().status == HubRegistryLoadStatus::Missing);
+    REQUIRE(registry_repository->save(registry_state));
+    auto selected_registry = registry_repository->load();
+    REQUIRE(selected_registry.status == HubRegistryLoadStatus::Ready);
+    REQUIRE(selected_registry.generation == 1);
+    REQUIRE(selected_registry.state.has_value());
+    std::array<Key32, 10> owner_digests{};
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        const auto& descriptor = registry.enrollment_slots()[slot];
+        REQUIRE(descriptor.state == EnrollmentSlotState::Active);
+        owner_digests[slot] = selected_registry.state->registry
+            .enrollment_slots[slot].owner_digest;
+        REQUIRE(std::any_of(owner_digests[slot].begin(), owner_digests[slot].end(),
+                            [](std::uint8_t byte) { return byte != 0; }));
+    }
+
+    constexpr std::uint64_t partition_bytes = 4U * 1024U * 1024U;
+    gs::host::storage::LittleFsMemoryStore disk(partition_bytes);
+    auto budget = std::make_unique<LifecycleCapacity>();
+    OutboxLimits limits;
+    limits.segment_bytes = 128U * 1024U;
+    limits.completion_escrow_enabled = true;
+    limits.body_retirement_enabled = true;
+    limits.semantic_retirement_enabled = true;
+    limits.protected_completion_bytes = 51200;
+    limits.filesystem_workspace_bytes = 768U * 1024U;
+    auto outbox = std::make_unique<DurableEventOutbox>(disk, crypto, outbox_key, limits);
+    auto runtime_state = std::make_unique<RuntimeStateStore>(disk, crypto, outbox_key, true);
+    outbox->bind_lifecycle_capacity(*budget);
+    runtime_state->bind_lifecycle_capacity(*budget);
+    REQUIRE(outbox->recover() == OutboxRecovery::Empty);
+    auto backend = std::make_unique<OutboxJournalBackend>(*outbox);
+    auto runtime = std::make_unique<HubRuntime>(32, *backend);
+    runtime->bind_runtime_state(*runtime_state);
+    REQUIRE(runtime->restore_from_journal());
+    REQUIRE(runtime->enable_rule_intent_stream({partition_bytes, 512U * 1024U}, true));
+
+    gs::ActivityRuleConfig rules;
+    rules.quiet_hours_enabled = true;
+    rules.quiet_start_minute = 0;
+    rules.quiet_end_minute = 1439;
+    rules.door_open_timeout_seconds = 30;
+    rules.daytime_inactivity_enabled = false;
+    rules.post_door_inactivity_enabled = false;
+    rules.morning_sequence_enabled = false;
+    rules.night_activity_enabled = false;
+    runtime->configure_activity_rules(rules);
+
+    std::vector<HubRuleDecisionIntent> expected_intents;
+    std::vector<SemanticInputProof> original_proofs;
+    const auto require_pending_intents = [](RuntimeStateStore& selected,
+            const std::vector<HubRuleDecisionIntent>& intents) {
+        for (const auto& intent : intents) {
+            bool found = false;
+            bool exact = false;
+            bool completed = false;
+            REQUIRE(selected.match_rule_intent(intent, found, exact, completed));
+            REQUIRE(found);
+            REQUIRE(exact);
+            REQUIRE_FALSE(completed);
+        }
+    };
+    for (std::size_t visit = 0; visit < 80; ++visit) {
+        const auto slot = visit % sessions.size();
+        ++sessions[slot];
+        REQUIRE(registry.rejoin(physical_ids[slot], radio_macs[slot], sessions[slot]) ==
+                RegistryResult::Accepted);
+        registry_state.registry = registry.snapshot();
+        REQUIRE(registry_repository->save(registry_state));
+        runtime->authorize_node(logical_ids[slot], sessions[slot], true);
+
+        for (std::uint64_t sequence = 1; sequence <= 2; ++sequence) {
+            const auto at = static_cast<gs::EpochSeconds>(1800001000 + visit * 4 + sequence);
+            gs::NodeMessage message;
+            message.node_id = logical_ids[slot];
+            message.session_id = sessions[slot];
+            message.sequence_number = sequence;
+            message.sensor_type = gs::SensorType::Reed;
+            message.event_type = sequence == 1 ? gs::EventKind::DoorOpen
+                                                : gs::EventKind::DoorClosed;
+            message.location = "entry";
+            message.occurred_at = at;
+            message.monotonic_ms = static_cast<gs::Milliseconds>(at) * 1000;
+            message.battery_mv = 3000;
+            message.rssi_dbm = -40;
+            REQUIRE(runtime->observe_authenticated_contact(
+                logical_ids[slot], sessions[slot],
+                static_cast<std::uint64_t>(at) * 1000U, at));
+            const auto admitted = registry.find(physical_ids[slot]);
+            REQUIRE(admitted.has_value());
+            REQUIRE(runtime->authenticated_radio_message_callback(
+                message, logical_ids[slot], physical_ids[slot], sessions[slot], at,
+                static_cast<std::uint64_t>(at) * 1000U,
+                admitted->enrollment_slot, admitted->enrollment_generation,
+                owner_digests[slot]));
+            const auto result = runtime->run_state_once(600, &authority);
+            REQUIRE(result.has_value());
+            REQUIRE(result->ack == gs::AckClass::Durable);
+            REQUIRE(result->state_changed);
+            REQUIRE(result->rule_signals.size() == (sequence == 1 ? 1U : 0U));
+            if (sequence == 1) {
+                HubRuleDecisionIntent intent;
+                intent.decision = result->rule_signals.front();
+                intent.decided_at = at;
+                intent.source_event_key = result->key.str();
+                intent.origin_home_id = authority.home_id;
+                intent.origin_hub_device_id = authority.hub_device_id;
+                intent.origin_ownership_epoch = authority.ownership_epoch;
+                expected_intents.push_back(intent);
+                SemanticInputProof proof;
+                REQUIRE(runtime_state->semantic_input_proof(intent.source_event_key, proof));
+                original_proofs.push_back(std::move(proof));
+            }
+        }
+    }
+    REQUIRE(expected_intents.size() == 80);
+    require_pending_intents(*runtime_state, expected_intents);
+    auto final_registry_state = registry_repository->load();
+    REQUIRE(final_registry_state.status == HubRegistryLoadStatus::Ready);
+    REQUIRE(final_registry_state.generation == 81);
+    REQUIRE(final_registry_state.state.has_value());
+
+    auto owner_blob = std::make_unique<gs::hub::target::NvsDurableBlobStore>();
+    REQUIRE(owner_blob->initialize());
+    auto selected_owner = std::make_unique<DurableStore>(*owner_blob, crypto, outbox_key, 7);
+    auto reports = std::make_unique<RetirementSnapshotRepository>(
+        *owner_blob, crypto, outbox_key, 7);
+    RetirementSnapshot report;
+    report.storage_epoch = 7;
+    report.generation = 1;
+    report.occupancy_mask = 0x3f;
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        const auto admitted = registry.find(physical_ids[slot]);
+        REQUIRE(admitted.has_value());
+        auto& node = report.nodes[slot];
+        node.binding_digest = owner_digests[slot];
+        node.enrollment_generation = admitted->enrollment_generation;
+        node.report_generation = 1;
+        node.current_origin_session = sessions[slot];
+        node.durable_admission_highwater = 2;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch = 7;
+        wire.generation = 1;
+        wire.current_origin_session = node.current_origin_session;
+        wire.durable_admission_highwater = node.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        Key32 report_key{};
+        REQUIRE(gs::transport::derive_retirement_report_key(crypto, owner_digests[slot],
+                                                            report_key));
+        REQUIRE(gs::transport::fragment_retirement_report(crypto, report_key,
+                                                          wire, fragments));
+        node.report_hmac = fragments.report_hmac;
+    }
+    RetirementSnapshotReference report_reference;
+    const auto select_report = [&]() {
+        std::uint8_t referenced_mask = 0;
+        if (report_reference.valid()) {
+            RecoveryState previous;
+            REQUIRE(selected_owner->recover(previous));
+            referenced_mask = previous.recovery_report_bank_mask;
+        }
+        REQUIRE(reports->prepare_bank(report, referenced_mask, report_reference));
+        Checkpoint checkpoint;
+        checkpoint.storage_epoch = 7;
+        checkpoint.generation = report.generation;
+        checkpoint.report_snapshot = report_reference;
+        REQUIRE(selected_owner->checkpoint(checkpoint));
+        RetirementSnapshot selected_report;
+        REQUIRE(reports->load(report_reference, selected_report));
+        REQUIRE(selected_report.generation == report.generation);
+    };
+    select_report();
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+    BodyCompactionStats body_stats;
+    REQUIRE(runtime->compact_semantic_input_bodies(*outbox, authority, body_stats) ==
+            ReclaimResult::Reclaimed);
+    REQUIRE(body_stats.retired_records == 160);
+    REQUIRE(outbox->backend_completed_count() == 0);
+    require_pending_intents(*runtime_state, expected_intents);
+    IdentityCompactionPlan identity_plan;
+    const auto retain = [](void*, const IdentityCompactionRecord&) { return true; };
+    REQUIRE(runtime->plan_identity_compaction(retain, nullptr, identity_plan));
+    REQUIRE(identity_plan.authority_context_count == 64);
+    REQUIRE(identity_plan.retained_records >= 80);
+    REQUIRE(runtime->compact_identity_generation(4096, identity_plan));
+
+    runtime.reset();
+    backend.reset();
+    runtime_state.reset();
+    outbox.reset();
+    registry_repository.reset();
+    registry_blob.reset();
+    reports.reset();
+    selected_owner.reset();
+    owner_blob.reset();
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+    disk.remount();
+    REQUIRE(nvs_flash_init() == ESP_OK);
+    owner_blob = std::make_unique<gs::hub::target::NvsDurableBlobStore>();
+    REQUIRE(owner_blob->initialize());
+    selected_owner = std::make_unique<DurableStore>(*owner_blob, crypto, outbox_key, 7);
+    reports = std::make_unique<RetirementSnapshotRepository>(
+        *owner_blob, crypto, outbox_key, 7);
+    registry_blob = std::make_unique<gs::security::NvsRegistryBlobStore>();
+    registry_repository = std::make_unique<HubRegistryRepository>(
+        crypto, *registry_blob, wrapping_key, authority.home_id,
+        authority.hub_device_id, hub_public_key, 10, 16);
+    final_registry_state = registry_repository->load();
+    REQUIRE(final_registry_state.status == HubRegistryLoadStatus::Ready);
+    REQUIRE(final_registry_state.generation == 81);
+    REQUIRE(final_registry_state.state.has_value());
+    NodeRegistry restored_registry(authority.home_id, authority.hub_device_id, 10, 16);
+    REQUIRE(restored_registry.restore(final_registry_state.state->registry));
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        const auto admitted = restored_registry.find(physical_ids[slot]);
+        REQUIRE(admitted.has_value());
+        REQUIRE(admitted->last_session == sessions[slot]);
+        REQUIRE(restored_registry.rejoin(physical_ids[slot], radio_macs[slot],
+                                         sessions[slot]) == RegistryResult::StaleSession);
+    }
+    RecoveryState owner_recovery;
+    REQUIRE(selected_owner->recover(owner_recovery));
+    REQUIRE(owner_recovery.checkpoint.report_snapshot.has_value());
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->bank == report_reference.bank);
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->generation == report_reference.generation);
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->digest == report_reference.digest);
+    RetirementSnapshot recovered_report;
+    REQUIRE(reports->load(report_reference, recovered_report));
+    REQUIRE(recovered_report.generation == report.generation);
+
+    budget = std::make_unique<LifecycleCapacity>();
+    outbox = std::make_unique<DurableEventOutbox>(disk, crypto, outbox_key, limits);
+    runtime_state = std::make_unique<RuntimeStateStore>(disk, crypto, outbox_key, true);
+    outbox->bind_lifecycle_capacity(*budget);
+    runtime_state->bind_lifecycle_capacity(*budget);
+    REQUIRE(outbox->recover() == OutboxRecovery::Ready);
+    backend = std::make_unique<OutboxJournalBackend>(*outbox);
+    runtime = std::make_unique<HubRuntime>(32, *backend);
+    runtime->bind_runtime_state(*runtime_state);
+    REQUIRE(runtime_state->recover(outbox->record_count()));
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+    REQUIRE(runtime->restore_from_journal());
+    REQUIRE(expected_intents.size() == 80);
+    for (std::size_t n = 0; n < expected_intents.size(); ++n) {
+        SemanticInputProof proof;
+        bool found = false;
+        bool exact = false;
+        bool completed = false;
+        REQUIRE(runtime_state->semantic_input_proof(
+            expected_intents[n].source_event_key, proof));
+        REQUIRE(proof.event_ordinal == original_proofs[n].event_ordinal);
+        REQUIRE(proof.payload_digest == original_proofs[n].payload_digest);
+        REQUIRE(proof.owner.binding_digest == original_proofs[n].owner.binding_digest);
+        REQUIRE(proof.authority.home_id == authority.home_id);
+        REQUIRE(proof.authority.hub_device_id == authority.hub_device_id);
+        REQUIRE(proof.authority.ownership_epoch == authority.ownership_epoch);
+        REQUIRE(runtime_state->match_rule_intent(expected_intents[n],
+                                                found, exact, completed));
+        REQUIRE(found);
+        REQUIRE(exact);
+        REQUIRE_FALSE(completed);
+    }
+
+    auto replacement = *restored_registry.find(physical_ids[0]);
+    replacement.device_id = "integrated-source-replacement";
+    replacement.p256_public_key[1] = 0x7a;
+    replacement.radio_mac[5] = 0x7a;
+    replacement.last_session = 0;
+    REQUIRE(restored_registry.replace(physical_ids[0], replacement) ==
+            RegistryResult::Accepted);
+    final_registry_state.state->registry = restored_registry.snapshot();
+    const auto old_binding = std::remove_if(final_registry_state.state->bindings.begin(),
+        final_registry_state.state->bindings.end(), [&](const auto& binding) {
+            return binding.device_id == physical_ids[0];
+        });
+    REQUIRE(old_binding != final_registry_state.state->bindings.end());
+    final_registry_state.state->bindings.erase(old_binding,
+        final_registry_state.state->bindings.end());
+    gs::security::CommissioningBinding replacement_binding;
+    replacement_binding.device_id = replacement.device_id;
+    replacement_binding.logical_id = replacement.logical_id;
+    replacement_binding.room = replacement.room;
+    replacement_binding.function = replacement.function;
+    replacement_binding.home_id = replacement.home_id;
+    replacement_binding.hub_id = replacement.hub_id;
+    replacement_binding.device_public_key = replacement.p256_public_key;
+    replacement_binding.hub_public_key = hub_public_key;
+    replacement_binding.installation_key.fill(0x7a);
+    final_registry_state.state->bindings.push_back(replacement_binding);
+    REQUIRE(registry_repository->save(*final_registry_state.state));
+    auto replacement_registry = registry_repository->load();
+    REQUIRE(replacement_registry.status == HubRegistryLoadStatus::Ready);
+    REQUIRE(replacement_registry.generation == 82);
+    REQUIRE(replacement_registry.state.has_value());
+    NodeRegistry replacement_restored(authority.home_id, authority.hub_device_id, 10, 16);
+    REQUIRE(replacement_restored.restore(replacement_registry.state->registry));
+    REQUIRE(replacement_restored.is_revoked(physical_ids[0]));
+    REQUIRE(replacement_restored.rejoin(physical_ids[0], radio_macs[0],
+                                        sessions[0] + 1) == RegistryResult::RevokedDevice);
+    const auto replacement_owner = replacement_restored.find(replacement.device_id);
+    REQUIRE(replacement_owner.has_value());
+    REQUIRE(replacement_owner->enrollment_slot == 6);
+    REQUIRE(replacement_owner->enrollment_generation == 1);
+    const auto replacement_digest = replacement_registry.state->registry
+        .enrollment_slots[replacement_owner->enrollment_slot].owner_digest;
+
+    report.generation = 2;
+    report.occupancy_mask = 0x7f;
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        auto& node = report.nodes[slot];
+        node.report_generation = 2;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch = 7;
+        wire.generation = 2;
+        wire.current_origin_session = node.current_origin_session;
+        wire.durable_admission_highwater = node.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        Key32 report_key{};
+        REQUIRE(gs::transport::derive_retirement_report_key(crypto,
+                                                            owner_digests[slot], report_key));
+        REQUIRE(gs::transport::fragment_retirement_report(crypto, report_key,
+                                                          wire, fragments));
+        node.report_hmac = fragments.report_hmac;
+    }
+    auto& replacement_report = report.nodes[replacement_owner->enrollment_slot];
+    replacement_report.binding_digest = replacement_digest;
+    replacement_report.enrollment_generation = replacement_owner->enrollment_generation;
+    replacement_report.report_generation = 2;
+    replacement_report.current_origin_session = 1;
+    replacement_report.durable_admission_highwater = 0;
+    gs::transport::NodeRetirementReportV1 replacement_wire;
+    replacement_wire.epoch = 7;
+    replacement_wire.generation = 2;
+    replacement_wire.current_origin_session = 1;
+    replacement_wire.durable_admission_highwater = 0;
+    gs::transport::RetirementFragmentSet replacement_fragments;
+    Key32 replacement_report_key{};
+    REQUIRE(gs::transport::derive_retirement_report_key(crypto, replacement_digest,
+                                                        replacement_report_key));
+    REQUIRE(gs::transport::fragment_retirement_report(crypto, replacement_report_key,
+                                                      replacement_wire, replacement_fragments));
+    replacement_report.report_hmac = replacement_fragments.report_hmac;
+    select_report();
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+
+    runtime->authorize_node(logical_ids[0], 1, true);
+    gs::NodeMessage replacement_message;
+    replacement_message.node_id = logical_ids[0];
+    replacement_message.session_id = 1;
+    replacement_message.sequence_number = 1;
+    replacement_message.sensor_type = gs::SensorType::Reed;
+    replacement_message.event_type = gs::EventKind::DoorOpen;
+    replacement_message.location = "entry";
+    replacement_message.occurred_at = static_cast<gs::EpochSeconds>(1800001400);
+    replacement_message.monotonic_ms = 1800001400000LL;
+    replacement_message.battery_mv = 3000;
+    replacement_message.rssi_dbm = -40;
+    REQUIRE(runtime->observe_authenticated_contact(logical_ids[0], 1,
+                static_cast<std::uint64_t>(*replacement_message.occurred_at) * 1000U,
+                *replacement_message.occurred_at));
+    REQUIRE(runtime->authenticated_radio_message_callback(
+        replacement_message, logical_ids[0], replacement.device_id, 1,
+        *replacement_message.occurred_at,
+        static_cast<std::uint64_t>(replacement_message.monotonic_ms),
+        replacement_owner->enrollment_slot, replacement_owner->enrollment_generation,
+        replacement_digest));
+    const auto replacement_result = runtime->run_state_once(600, &authority);
+    REQUIRE(replacement_result.has_value());
+    REQUIRE(replacement_result->ack == gs::AckClass::Durable);
+    REQUIRE(replacement_result->state_changed);
+    REQUIRE(replacement_result->rule_signals.size() == 1);
+    HubRuleDecisionIntent replacement_intent;
+    replacement_intent.decision = replacement_result->rule_signals.front();
+    replacement_intent.decided_at = *replacement_message.occurred_at;
+    replacement_intent.source_event_key = replacement_result->key.str();
+    replacement_intent.origin_home_id = authority.home_id;
+    replacement_intent.origin_hub_device_id = authority.hub_device_id;
+    replacement_intent.origin_ownership_epoch = authority.ownership_epoch;
+    require_pending_intents(*runtime_state, expected_intents);
+    std::vector<HubRuleDecisionIntent> with_replacement = expected_intents;
+    with_replacement.push_back(replacement_intent);
+    require_pending_intents(*runtime_state, with_replacement);
+
+    report.generation = 3;
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        auto& node = report.nodes[slot];
+        node.report_generation = 3;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch = 7;
+        wire.generation = 3;
+        wire.current_origin_session = node.current_origin_session;
+        wire.durable_admission_highwater = node.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        Key32 report_key{};
+        REQUIRE(gs::transport::derive_retirement_report_key(crypto,
+                                                            owner_digests[slot], report_key));
+        REQUIRE(gs::transport::fragment_retirement_report(crypto, report_key,
+                                                          wire, fragments));
+        node.report_hmac = fragments.report_hmac;
+    }
+    replacement_report.report_generation = 3;
+    replacement_report.durable_admission_highwater = 1;
+    replacement_wire.generation = 3;
+    replacement_wire.durable_admission_highwater = 1;
+    REQUIRE(gs::transport::fragment_retirement_report(crypto, replacement_report_key,
+                                                      replacement_wire, replacement_fragments));
+    replacement_report.report_hmac = replacement_fragments.report_hmac;
+    select_report();
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+    BodyCompactionStats replacement_body_stats;
+    REQUIRE(runtime->compact_semantic_input_bodies(*outbox, authority,
+                                                    replacement_body_stats) ==
+            ReclaimResult::Reclaimed);
+    REQUIRE(replacement_body_stats.retired_records == 1);
+    IdentityCompactionPlan replacement_plan;
+    REQUIRE(runtime->plan_identity_compaction(retain, nullptr, replacement_plan));
+    REQUIRE(replacement_plan.authority_context_count == 64);
+    REQUIRE(replacement_plan.retained_records >= 81);
+
+    const auto registry_stats = [&]() {
+        nvs_stats_t stats{};
+        REQUIRE(nvs_get_stats(nullptr, &stats) == ESP_OK);
+        return stats;
+    }();
+    nvs_stats_t owner_stats{};
+    REQUIRE(nvs_get_stats("gs_state", &owner_stats) == ESP_OK);
+    print_partition_stats("integrated_gic4_registry", registry_stats);
+    print_partition_stats("integrated_gic4_owner_state", owner_stats);
+
+    report.generation = 4;
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        auto& node = report.nodes[slot];
+        node.report_generation = 4;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch = 7;
+        wire.generation = 4;
+        wire.current_origin_session = node.current_origin_session;
+        wire.durable_admission_highwater = node.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        Key32 report_key{};
+        REQUIRE(gs::transport::derive_retirement_report_key(crypto,
+                                                            owner_digests[slot], report_key));
+        REQUIRE(gs::transport::fragment_retirement_report(crypto, report_key,
+                                                          wire, fragments));
+        node.report_hmac = fragments.report_hmac;
+    }
+    replacement_report.report_generation = 4;
+    replacement_wire.generation = 4;
+    REQUIRE(gs::transport::fragment_retirement_report(crypto, replacement_report_key,
+                                                      replacement_wire, replacement_fragments));
+    replacement_report.report_hmac = replacement_fragments.report_hmac;
+    select_report();
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+
+    runtime.reset();
+    backend.reset();
+    runtime_state.reset();
+    outbox.reset();
+    registry_repository.reset();
+    registry_blob.reset();
+    reports.reset();
+    selected_owner.reset();
+    owner_blob.reset();
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+    disk.remount();
+    REQUIRE(nvs_flash_init() == ESP_OK);
+    owner_blob = std::make_unique<gs::hub::target::NvsDurableBlobStore>();
+    REQUIRE(owner_blob->initialize());
+    selected_owner = std::make_unique<DurableStore>(*owner_blob, crypto, outbox_key, 7);
+    reports = std::make_unique<RetirementSnapshotRepository>(
+        *owner_blob, crypto, outbox_key, 7);
+    registry_blob = std::make_unique<gs::security::NvsRegistryBlobStore>();
+    registry_repository = std::make_unique<HubRegistryRepository>(
+        crypto, *registry_blob, wrapping_key, authority.home_id,
+        authority.hub_device_id, hub_public_key, 10, 16);
+    replacement_registry = registry_repository->load();
+    REQUIRE(replacement_registry.status == HubRegistryLoadStatus::Ready);
+    REQUIRE(replacement_registry.generation == 82);
+    REQUIRE(replacement_registry.state.has_value());
+    NodeRegistry final_registry(authority.home_id, authority.hub_device_id, 10, 16);
+    REQUIRE(final_registry.restore(replacement_registry.state->registry));
+    REQUIRE(final_registry.is_revoked(physical_ids[0]));
+    REQUIRE(final_registry.rejoin(physical_ids[0], radio_macs[0],
+                                  sessions[0] + 1) == RegistryResult::RevokedDevice);
+    REQUIRE(final_registry.find(replacement.device_id).has_value());
+    REQUIRE(selected_owner->recover(owner_recovery));
+    REQUIRE(owner_recovery.checkpoint.report_snapshot.has_value());
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->bank == report_reference.bank);
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->generation == report_reference.generation);
+    REQUIRE(owner_recovery.checkpoint.report_snapshot->digest == report_reference.digest);
+    REQUIRE(reports->load(report_reference, recovered_report));
+    REQUIRE(recovered_report.generation == report.generation);
+
+    budget = std::make_unique<LifecycleCapacity>();
+    outbox = std::make_unique<DurableEventOutbox>(disk, crypto, outbox_key, limits);
+    runtime_state = std::make_unique<RuntimeStateStore>(disk, crypto, outbox_key, true);
+    outbox->bind_lifecycle_capacity(*budget);
+    runtime_state->bind_lifecycle_capacity(*budget);
+    REQUIRE(outbox->recover() == OutboxRecovery::Ready);
+    backend = std::make_unique<OutboxJournalBackend>(*outbox);
+    runtime = std::make_unique<HubRuntime>(32, *backend);
+    runtime->bind_runtime_state(*runtime_state);
+    REQUIRE(runtime_state->recover(outbox->record_count()));
+    REQUIRE(outbox->publish_replay_fence(7, report_reference, outbox->record_count()));
+    REQUIRE(runtime->bind_replay_fence(report, 7, report_reference, *outbox));
+    REQUIRE(runtime->restore_from_journal());
+    require_pending_intents(*runtime_state, expected_intents);
+    bool replacement_found = false;
+    bool replacement_exact = false;
+    bool replacement_completed = false;
+    SemanticInputProof replacement_proof;
+    REQUIRE(runtime_state->semantic_input_proof(replacement_intent.source_event_key,
+                                                 replacement_proof));
+    REQUIRE(replacement_proof.owner.enrollment_slot == replacement_owner->enrollment_slot);
+    REQUIRE(replacement_proof.owner.enrollment_generation ==
+            replacement_owner->enrollment_generation);
+    REQUIRE(replacement_proof.owner.binding_digest == replacement_digest);
+    REQUIRE(runtime_state->match_rule_intent(replacement_intent, replacement_found,
+        replacement_exact, replacement_completed));
+    REQUIRE(replacement_found);
+    REQUIRE(replacement_exact);
+    REQUIRE_FALSE(replacement_completed);
+    REQUIRE(outbox->backend_completed_count() == 0);
+    std::cout << "WP1_NVS_GIC4_SESSION_CHURN sources=6 sessions=80 inputs=161"
+              << " contexts=" << static_cast<unsigned>(identity_plan.authority_context_count)
+              << " retained_results=81 fallback=16 registry_generation=82"
+              << " report_generation=" << report.generation
+              << " registry_used_entries=" << registry_stats.used_entries
+              << " owner_used_entries=" << owner_stats.used_entries
+              << " retired_bodies=" << (body_stats.retired_records + replacement_body_stats.retired_records)
+              << " restart=PASS\n";
+
+    if (final_registry_state.state)
+        registry_repository->clear_keys(*final_registry_state.state);
+    if (selected_registry.state)
+        registry_repository->clear_keys(*selected_registry.state);
+    if (replacement_registry.state)
+        registry_repository->clear_keys(*replacement_registry.state);
+    registry_repository->clear_keys(registry_state);
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+}
+
 TEST_CASE("256 KiB S3 NVS selected-root cuts recover the exact authority",
           "[gs148][nvs][recovery]") {
     using namespace gs::hub::durable;

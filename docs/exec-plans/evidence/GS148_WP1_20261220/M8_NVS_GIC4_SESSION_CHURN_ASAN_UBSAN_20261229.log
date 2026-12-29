@@ -1,0 +1,7 @@
+Filters: "HubRuntime recovers persisted enrollment churn across GIC4 context exhaustion"
+Randomness seeded to: 3274055522
+NVS_PARTITION name=integrated_gic4_registry total_entries=756 used_entries=68 free_entries=688 namespace_count=1
+NVS_PARTITION name=integrated_gic4_owner_state total_entries=8064 used_entries=94 free_entries=7970 namespace_count=1
+WP1_NVS_GIC4_SESSION_CHURN sources=6 sessions=80 inputs=161 contexts=64 retained_results=81 fallback=16 registry_generation=82 report_generation=4 registry_used_entries=68 owner_used_entries=94 retired_bodies=161 restart=PASS
+===============================================================================
+All tests passed (4070 assertions in 1 test case)
