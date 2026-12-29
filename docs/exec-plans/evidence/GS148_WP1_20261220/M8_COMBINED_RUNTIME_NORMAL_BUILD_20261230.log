@@ -1,0 +1,19 @@
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+Executing "ninja all"...
+[1/14] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/7] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/7] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_event_outbox.cpp.o
+[4/7] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_runtime.cpp.o
+[5/7] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/runtime_state_store.cpp.o
+[6/7] Linking C static library esp-idf/main/libmain.a
+[7/7] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps
+Done

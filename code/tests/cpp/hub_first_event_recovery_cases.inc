@@ -278,7 +278,7 @@ struct FirstFixture {
             OutboxLimits limits;
             limits.completion_escrow_enabled=true;
             limits.body_retirement_enabled=true;
-#ifndef GS148_OLD_READER
+#if !defined(GS148_OLD_READER) || defined(GS148_READER_SEMANTIC_CANDIDATE_API)
             limits.semantic_retirement_enabled=true;
 #endif
             outbox=std::make_unique<DurableEventOutbox>(files,crypto,key,limits);
@@ -288,8 +288,12 @@ struct FirstFixture {
 #ifdef GS148_OLD_READER
         // Historical source predating the candidate-reader constructor must
         // continue to compile as the exact pinned binary under test.
+#ifdef GS148_READER_SEMANTIC_CANDIDATE_API
+        state=std::make_unique<RuntimeStateStore>(files,crypto,key,allow_semantic_candidate);
+#else
         (void)allow_semantic_candidate;
         state=std::make_unique<RuntimeStateStore>(files,crypto,key);
+#endif
 #else
         state=std::make_unique<RuntimeStateStore>(files,crypto,key,allow_semantic_candidate);
 #endif
@@ -321,6 +325,26 @@ struct FirstFixture {
             return false;
         }
         if (!runtime->restore_from_journal()) {
+            if (allow_semantic_candidate && enable_semantic_retirement) {
+                gs::security::Bytes diagnostic_checkpoint;
+                std::uint64_t diagnostic_boundary=0;
+                bool diagnostic_found=false;
+                const bool diagnostic_loaded=state->load_checkpoint(
+                    diagnostic_checkpoint,diagnostic_boundary,diagnostic_found);
+                gs::hub::HubRuntime diagnostic_runtime(32,0);
+                diagnostic_runtime.bind_runtime_state(*state);
+                const bool diagnostic_reducer=diagnostic_loaded && diagnostic_found &&
+                    gs::hub::HubCheckpointCodec::restore(diagnostic_runtime,diagnostic_checkpoint);
+                std::cerr<<"GS148_RESTORE_DIAGNOSTIC state_healthy="<<state->healthy()
+                         <<" semantic="<<state->semantic_selection_active()
+                         <<" intent="<<state->selected_intent_reference().has_value()
+                         <<" checkpoint_loaded="<<diagnostic_loaded
+                         <<" checkpoint_found="<<diagnostic_found
+                         <<" checkpoint_boundary="<<diagnostic_boundary
+                         <<" reducer_decode="<<diagnostic_reducer
+                         <<" reducer_pending="<<diagnostic_runtime.pending_hub_rule_decisions(64).size()
+                         <<" journal_size="<<runtime->journal().size()<<'\n';
+            }
             std::cerr<<"GS148_BOOT_FAIL reducer-restore\n";
             return false;
         }
@@ -345,7 +369,7 @@ struct FirstFixture {
             std::optional<std::uint16_t> minute=173,
             const gs::hub::storage::IdentityOwnerEvidence* override_owner=nullptr,
             bool* rejected_at_ingress=nullptr
-#ifndef GS148_OLD_READER
+#if !defined(GS148_OLD_READER) || defined(GS148_READER_SEMANTIC_CANDIDATE_API)
             , const gs::hub::CloudAuthorityBinding* authority=nullptr
 #endif
             ) {
@@ -366,10 +390,10 @@ struct FirstFixture {
             if (rejected_at_ingress) *rejected_at_ingress=true;
             return {};
         }
-#ifdef GS148_OLD_READER
-        return runtime->run_state_once(minute);
-#else
+#if !defined(GS148_OLD_READER) || defined(GS148_READER_SEMANTIC_CANDIDATE_API)
         return runtime->run_state_once(minute,authority);
+#else
+        return runtime->run_state_once(minute);
 #endif
     }
     void prepare_pending() {

@@ -55,11 +55,13 @@ public:
     bool read(std::uint16_t segment, std::uint32_t offset,
               std::uint8_t* output, std::size_t requested,
               std::size_t& actual) override {
+        ++read_calls;
         if (segment >= segments_.size() || (requested != 0 && output == nullptr)) return false;
         if (missing_read_once) { missing_read_once = false; actual = 0; return true; }
         const auto& bytes = segments_[segment];
         if (offset > bytes.size()) { actual = 0; return true; }
         actual = std::min(requested, bytes.size() - offset);
+        read_bytes += actual;
         std::copy_n(bytes.data() + offset, actual, output);
         if (corrupt_read_once && actual != 0) { corrupt_read_once = false; output[0] ^= 1; }
         return true;
@@ -84,11 +86,13 @@ public:
     bool missing_read_once{false};
     bool corrupt_read_once{false};
     bool read_publication(Bytes& marker, bool& found) override {
+        ++read_calls;
         if (fail_read_publication_once) {
             fail_read_publication_once = false;
             return false;
         }
         marker = publication_;
+        read_bytes += marker.size();
         found = publication_found_;
         return true;
     }
@@ -102,11 +106,13 @@ public:
         return true;
     }
     bool read_lifecycle_root(Bytes& marker, bool& found) override {
+        ++read_calls;
         if (fail_read_lifecycle_root_once) {
             fail_read_lifecycle_root_once = false;
             return false;
         }
         marker = lifecycle_root_;
+        read_bytes += marker.size();
         found = lifecycle_root_found_;
         if (report_lifecycle_root_missing_once) {
             report_lifecycle_root_missing_once = false;
@@ -146,8 +152,10 @@ public:
     }
     bool read_completion(std::uint32_t offset, std::uint8_t* output,
                         std::size_t requested, std::size_t& actual) override {
+        ++read_calls;
         if (offset > completion_.size()) { actual = 0; return true; }
         actual = std::min(requested, completion_.size() - offset);
+        read_bytes += actual;
         std::copy_n(completion_.data() + offset, actual, output);
         if (on_completion_read) on_completion_read(offset, actual);
         return true;
@@ -182,7 +190,9 @@ public:
         return true;
     }
     bool read_completion_publication(Bytes& marker, bool& found) override {
+        ++read_calls;
         marker = completion_publication_;
+        read_bytes += marker.size();
         found = completion_publication_found_;
         return true;
     }
@@ -204,6 +214,8 @@ public:
     void corrupt_completion_receipt() { completion_.at(32) ^= 1; }
     void fail_next_publication() { fail_publication_once = true; }
     std::set<std::array<std::uint8_t, 12>> all_completion_nonces;
+    std::uint64_t read_calls{0};
+    std::uint64_t read_bytes{0};
     bool reused_completion_nonce{false};
     unsigned lifecycle_publish_count{0};
     unsigned fail_lifecycle_at{0};

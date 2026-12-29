@@ -30,6 +30,8 @@ def main():
                         help='exercise recovery-only startup and paired 819/818 snapshots')
     parser.add_argument('--software-rollback-probe', action='store_true',
                         help='update a pinned type-5 semantic state with current code and reopen it with the pinned reader')
+    parser.add_argument('--semantic-identity-root-probe', action='store_true',
+                        help='write the exact pinned semantic GIC2/GIC3 root and reopen it with pinned/current readers')
     parser.add_argument('--policy-v7-probe', action='store_true',
                         help='compare selected policy v7 against its pinned pre-v7 reader')
     args=parser.parse_args()
@@ -41,6 +43,10 @@ def main():
         parser.error('--policy-v7-probe requires --compatible-reader without transition/bidirectional')
     if args.software_rollback_probe and not args.compatible_reader:
         parser.error('--software-rollback-probe requires --compatible-reader')
+    if args.semantic_identity_root_probe and not args.compatible_reader:
+        parser.error('--semantic-identity-root-probe requires --compatible-reader')
+    if args.semantic_identity_root_probe and (args.bidirectional or args.transition or args.software_rollback_probe):
+        parser.error('--semantic-identity-root-probe selects its exact transition cases')
     if args.compatible_reader:
         baseline=subprocess.check_output(['git','rev-parse','--verify','--end-of-options',
             args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
@@ -48,6 +54,8 @@ def main():
         baseline=PHASE2_READER if args.phase2_reader else BASELINE
     baseline_runtime_state=subprocess.check_output([
         'git','show',baseline+':code/firmware/hub/storage/runtime_state_store.cpp'],cwd=REPO)
+    baseline_runtime_header=subprocess.check_output([
+        'git','show',baseline+':code/firmware/hub/storage/runtime_state_store.hpp'],cwd=REPO)
     baseline_journal=subprocess.check_output([
         'git','show',baseline+':code/firmware/hub/storage/journal.hpp'],cwd=REPO)
     baseline_outbox=subprocess.check_output([
@@ -59,6 +67,19 @@ def main():
     baseline_supports_v5_lifecycle=(b'independent_completion_generation_' in baseline_outbox)
     baseline_gsi_checkpoint_type=(6 if baseline_supports_gsi14 else
         5 if b'semantic_result_references_' in baseline_runtime_state else 3)
+    root_version_match=re.search(rb'semantic\s*\?\s*([234])\s*:\s*1',baseline_runtime_state)
+    baseline_semantic_identity_root_version=(int(root_version_match.group(1))
+        if root_version_match else 1)
+    # The constructor flag predates eligible body retirement. The exact-root
+    # fixture also calls semantic retirement APIs, so enable it only when the
+    # pinned outbox implements the matching opt-in contract.
+    baseline_supports_semantic_candidate_api=(
+        b'semantic_candidate_allowed' in baseline_runtime_header and
+        b'semantic_retirement_enabled' in baseline_outbox)
+    if args.semantic_identity_root_probe and (
+            baseline_semantic_identity_root_version not in (2,3,4) or
+            not baseline_supports_semantic_candidate_api):
+        parser.error('--semantic-identity-root-probe requires a pinned GIC2/GIC3/GIC4 semantic writer')
     if args.software_rollback_probe and baseline_gsi_checkpoint_type!=5:
         parser.error('--software-rollback-probe requires a pinned type-5 reader/writer')
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
@@ -122,12 +143,21 @@ def main():
             # branch; only the separately restricted exact-GIC1 probe asks an
             # older binary to write its own supported root.
             flags.append('-DGS148_OLD_READER')
+            if baseline_supports_semantic_candidate_api:
+                flags.append('-DGS148_READER_SEMANTIC_CANDIDATE_API')
+                flags.append('-DGS148_EXPECTED_IDENTITY_ROOT_VERSION='+
+                             str(baseline_semantic_identity_root_version))
             if b'prepared_retry' in baseline_journal:
                 flags.append('-DGS148_READER_COMMIT_HAS_PREPARED_RETRY')
         elif not baseline_supports_intent_stream:
             flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
         if baseline_supports_gic4:
             flags.append('-DGS148_EXPECTED_GSI_CHECKPOINT_TYPE='+str(baseline_gsi_checkpoint_type))
+    if args.semantic_identity_root_probe:
+        candidate_flag='-DGS148_READER_SEMANTIC_CANDIDATE_API'
+        root_flag='-DGS148_EXPECTED_IDENTITY_ROOT_VERSION='+str(baseline_semantic_identity_root_version)
+        if candidate_flag not in flags: flags.append(candidate_flag)
+        if root_flag not in flags: flags.append(root_flag)
     if args.policy_v7_probe:
         flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
@@ -159,7 +189,14 @@ def main():
         # obligations or fail closed. Record availability separately.
         'fd06-repaired':(None,True,4,4), 'fd06-repaired-later':(None,True,4,4),
         'fd06-v5-fence':(False,True,4,4)}
-    if args.phase2_reader:
+    if args.semantic_identity_root_probe:
+        cases={'semantic-identity-root-selected':(True,True,0,1)}
+    if args.semantic_identity_root_probe:
+        # This is an exact selected-root reader/writer probe. Keep it isolated
+        # from the broader legacy-state matrix; the older pinned source may
+        # not implement the unrelated v5 fixture constructors.
+        pass
+    elif args.phase2_reader:
         cases={key:cases[key] for key in ('fd06-repaired','fd06-repaired-later','fd06-v5-fence')}
         cases['fd06-repaired']=(True,True,4,4)
         cases['fd06-repaired-later']=(True,True,4,4)
@@ -211,7 +248,7 @@ def main():
     # Keep the current-writer suite intact and add the reference-writer suite
     # as an independent transition qualification. No device or update policy
     # participates in these synthetic persisted-state comparisons.
-    writers=[('FIX',fixed)]
+    writers=([('OLD',old)] if args.semantic_identity_root_probe else [('FIX',fixed)])
     if args.bidirectional: writers.append(('OLD',old))
     for writer_label,writer_executable in writers:
         for name,(old_ready,fixed_ready,public,identities) in cases.items():
@@ -234,7 +271,8 @@ def main():
             digest=hashlib.sha256(snapshot.read_bytes()).hexdigest()
             record={'state':name,'writer':writer_label,'snapshot_sha256':digest,'readers':{}}
             for label,executable,ready in [('OLD',old,old_ready),('FIX',fixed,fixed_ready)]:
-                transition_probe = args.transition and (label == 'FIX' or args.compatible_reader)
+                transition_probe = (args.transition or args.semantic_identity_root_probe) and (
+                    label == 'FIX' or args.compatible_reader)
                 mode = 'transition-probe' if transition_probe else 'probe'
                 result=run([str(executable),mode,name,str(snapshot)])
                 if ready=='NON_IDEMPOTENT':
@@ -255,7 +293,7 @@ def main():
                 if name=='fd06-v4-eligible':
                     valid=valid and f'retained={public} completed={identities}' in result.stdout
                 elif ready: valid=valid and f'public={public} identities={identities}' in result.stdout
-                if transition_probe:
+                if transition_probe and not args.semantic_identity_root_probe:
                     valid=valid and result.stdout.count('F09 transition held_boots=4 byte_preservation=PASS startup=1')==2
                 if name.startswith('fd06-') and name!='fd06-v4-eligible':
                     valid=valid and 'FD06 archive_preserved=1 obligations='+('EXACT' if ready else 'CLOSED') in result.stdout
@@ -271,6 +309,7 @@ def main():
         'baseline_supports_intent_stream':baseline_supports_intent_stream,
         'baseline_supports_gsi14':baseline_supports_gsi14,
         'baseline_gsi_checkpoint_type':baseline_gsi_checkpoint_type,
+        'baseline_semantic_identity_root_version':baseline_semantic_identity_root_version,
         'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':

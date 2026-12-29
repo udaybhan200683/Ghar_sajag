@@ -2825,3 +2825,64 @@ outputs are preserved in
 Validated commit `5a1ff1ea378484092146ddcfde4d845cf37d5e2c` records this
 follow-up; push succeeded and remote HEAD was independently verified at the
 same hash.
+
+### 2026-12-30 — M8 post-lineage combined runtime and exact root checkpoint
+
+Local and upstream matched `a16521599cb8f68476a154d6a65c24faf3182967` at
+resume. The worktree had 215 dirty entries and a clean staging index; unrelated
+owner changes were preserved. No task process was active at startup. The
+current M8 source/test changes are task-owned and remain uncommitted until the
+selective delivery step. See
+`M8_POST_LINEAGE_QUALIFICATION_20261230.md` for results and test evidence.
+
+The HubRuntime recovery path now preserves an already-selected authenticated
+checkpoint when no journal input lies after its boundary. This avoids
+rewriting an equivalent checkpoint at the same ordinal and invalidating its
+legacy GIC2/GIC3/GIC4 identity-root anchor. The change adds no persistent
+format. The historical-reader driver now detects semantic retirement support
+separately from the earlier candidate constructor flag. A failure-only test
+diagnostic reports the reducer restore stage.
+
+The maintained combined HubRuntime, pinned LittleFS and actual ESP-IDF Linux
+NVS fixture passed normally and leak-enabled ASan/UBSan: 198 assertions across
+five cases in each mode. The full paired-source two-outage sensitivity case
+reconciled 10,114 inputs / 30,342 result entries, with 32 genuine carry-in,
+36 continuing-recovery results, three restarts, all bodies reclaimed and zero
+raw receipts. Mixed six-source outage cases passed the 3,552 / 3,946 / 5,772 /
+6,358 / 6,550 requested populations; the 4 MiB paired sensitivity case
+retained exact obligations and safely refused the next input at
+`OutboxWorkspace`. The maintained host all-storage selector passed normally
+and under sanitizers.
+
+Exact selected root probes now pass for GIC1, GIC2, GIC3 and GIC4. Current GSI14
+transition coverage passed 104 checks across 52 states, including safe
+pre-GSI14 rejection before mutation. One usable GSI13/type-5 → current code
+with type-6 unselected → GIC4 compaction → pinned GSI13 state return remains
+the only proven compatible software downgrade path. These are host/source
+compatibility results, not signed physical OTA rollback.
+
+The affected target source was built using the canonical Engineering workflow.
+Image: 2,404,736 B, SHA-256
+`c0bc1d52f459d5fc72732ca50d2363718040aea46e333eea0799667aebf747f2`.
+Generated partitions remain dual 4 MiB OTA, 4 MiB current LittleFS outbox,
+256 KiB `gs_state` and 24 KiB registry NVS. DIRAM static use is 122,034 /
+341,760 B, dedicated IRAM is 16,384 / 16,384 B, and the map places 62,976 B
+in shared instruction/data RAM. N16R8 is conditionally sufficient for the
+tested core candidate; future-profile and runtime peak feasibility are not
+closed. No hardware was touched.
+
+Preserved intermediate evidence includes initial GIC2 root-probe failures,
+the GIC1 driver compile/aggregation failures, a missing managed Ruby library
+path, an invocation that omitted transition flags, and a test-only namespace
+compile error. The corrected GIC1 and GIC2 drivers and corrected GSI14
+transition invocation pass. Do not overwrite the earlier failure logs.
+
+WP1 remains open. Next software work: reconcile the complete supported GSI11–
+GSI14 / GIC1–GIC4 reader/writer pairings, mixed-state upgrade and remaining
+usable software rollback paths, then finish the bounded N16R8 whole-system
+resource assessment with measured/modelled/unknown values. Reuse M1–M8 normal,
+sanitizer and capacity evidence; do not repeat unchanged campaigns or pursue
+additional compression without a measured need. Keep production v6/32 and
+legacy raw COMMITTED authoritative, GSI14 inactive, and WP2 unstarted. Physical
+C3 retention, signed rollback, endurance, multi-board and installed-APK
+acceptance remain assigned to later work packages.

@@ -1098,6 +1098,7 @@ bool HubRuntime::recover_native_outbox(storage::DurableEventOutbox& outbox,
 
 bool HubRuntime::restore_from_journal() {
     if (journal_replayed_ || state_applied_ || ingest_.size() != 0 || !journal_.persistent()) return false;
+    bool checkpoint_needed = runtime_state_ == nullptr;
     if (runtime_state_) {
         // Fresh ledger is allowed only for a genuinely empty outbox. Existing
         // body-only installations require explicit migration, never auto-reset.
@@ -1116,7 +1117,12 @@ bool HubRuntime::restore_from_journal() {
             checkpoint_fault_=true; return false;
         }
         applied_boundary_=boundary;
+        checkpoint_needed = !found || boundary < journal_.size();
         if (!found && !checkpoint_state()) return false;
+        // A recovered checkpoint may be anchored by a legacy semantic root
+        // that has no same-ordinal successor link. If no journal observations
+        // remain after its boundary, preserve the exact authenticated bytes
+        // instead of re-encoding equivalent reducer state during startup.
     }
     struct ReplayContext { HubRuntime* runtime; std::uint64_t last_ordinal{0}; } context{this};
     const auto replay_event = [](void* opaque, std::uint64_t ordinal,
@@ -1155,7 +1161,7 @@ bool HubRuntime::restore_from_journal() {
         return true; // Recovery never routes historical notification effects.
     };
     if (!journal_.for_each_with_ordinal(replay_event,&context) ||
-        applied_boundary_ != journal_.size() || !checkpoint_state()) {
+        applied_boundary_ != journal_.size() || (checkpoint_needed && !checkpoint_state())) {
         checkpoint_fault_=true; return false;
     }
     journal_replayed_=true;

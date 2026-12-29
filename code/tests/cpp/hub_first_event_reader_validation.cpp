@@ -7,6 +7,9 @@
 #ifndef GS148_EXPECTED_GSI_CHECKPOINT_TYPE
 #define GS148_EXPECTED_GSI_CHECKPOINT_TYPE 6
 #endif
+#ifndef GS148_EXPECTED_IDENTITY_ROOT_VERSION
+#define GS148_EXPECTED_IDENTITY_ROOT_VERSION 4
+#endif
 #ifndef GS148_OLD_READER
 #include "firmware/hub/storage/native_recovery_policy.hpp"
 #include "firmware/hub/storage/legacy_transition.hpp"
@@ -848,6 +851,93 @@ void write_state(const std::string& name,const std::string& path) {
             "pinned writer authenticates the exact GIC1 root version");
     snapshot(f,path,false);
 }
+#ifdef GS148_READER_SEMANTIC_CANDIDATE_API
+void write_pinned_semantic_identity_root(const std::string& path) {
+    using namespace gs::hub::storage;
+    using namespace gs::hub::durable;
+    FirstFixture f;
+    require(f.boot(true,false,true,true),
+            "pinned semantic identity-root writer enables its supported candidate reader");
+    require(f.runtime->enable_rule_intent_stream({1024U*1024U,64U*1024U},true),
+            "pinned semantic identity-root writer selects its supported semantic stream");
+    gs::ActivityRuleConfig rules;
+    rules.quiet_start_minute=0;
+    rules.quiet_end_minute=0;
+    rules.door_open_timeout_seconds=30;
+    rules.daytime_inactivity_enabled=true;
+    rules.daytime_start_minute=0;
+    rules.daytime_end_minute=0;
+    rules.daytime_inactivity_seconds=300;
+    rules.morning_sequence_enabled=false;
+    rules.night_activity_enabled=false;
+    f.runtime->configure_activity_rules(rules);
+    auto message=make_message(1);
+    message.event_type=gs::EventKind::DoorOpen;
+    message.sensor_type=gs::SensorType::Reed;
+    message.location="bedroom";
+    const gs::hub::CloudAuthorityBinding authority{"home","hub",1};
+    const auto result=f.send(message,173,nullptr,nullptr,&authority);
+    require(result && result->ack==gs::AckClass::Durable &&
+            !result->rule_signals.empty() && f.state->semantic_selection_active(),
+            "pinned semantic root keeps one authenticated input and its independent result");
+    const auto pending=f.runtime->pending_hub_rule_decisions(32);
+    require(!pending.empty() && pending.size()==result->rule_signals.size() &&
+            pending.front().source_event_key==result->key.str() &&
+            pending.front().origin_home_id=="home" &&
+            pending.front().origin_hub_device_id=="hub" &&
+            pending.front().origin_ownership_epoch==1,
+            "pinned semantic root preserves exact pending result provenance");
+
+    RecoveryState selected_owner;
+    require(f.owner->durable_store()->recover(selected_owner) && selected_owner.storage_epoch!=0,
+            "pinned semantic root reads the selected owner checkpoint");
+    RetirementSnapshot report;
+    report.storage_epoch=selected_owner.storage_epoch;
+    report.generation=selected_owner.checkpoint.report_snapshot
+        ? selected_owner.checkpoint.report_snapshot->generation+1U : 1U;
+    report.occupancy_mask=1;
+    const auto enrolled=f.registry.find("device-room1");
+    require(enrolled && enrolled->enrollment_slot<f.registry.enrollment_slots().size(),
+            "pinned semantic root source remains enrolled");
+    const auto& descriptor=f.registry.enrollment_slots()[enrolled->enrollment_slot];
+    auto& report_node=report.nodes[enrolled->enrollment_slot];
+    report_node.binding_digest=descriptor.owner_digest;
+    report_node.enrollment_generation=descriptor.generation;
+    report_node.report_generation=report.generation;
+    report_node.report_hmac.fill(0x42);
+    report_node.current_origin_session=message.session_id;
+    report_node.durable_admission_highwater=message.sequence_number;
+    RetirementSnapshotReference reference;
+    require(f.owner->retirement_repository()->prepare_bank(
+                report,selected_owner.recovery_report_bank_mask,reference),
+            "pinned semantic root publishes its authenticated Node report bank");
+    auto owner_checkpoint=selected_owner.checkpoint;
+    ++owner_checkpoint.generation;
+    owner_checkpoint.report_snapshot=reference;
+    require(f.owner->durable_store()->checkpoint(owner_checkpoint) &&
+            f.owner->recover()==DurabilityOwnerState::Ready &&
+            f.outbox->publish_replay_fence(selected_owner.storage_epoch,reference,1) &&
+            f.runtime->bind_replay_fence(report,selected_owner.storage_epoch,reference,*f.outbox),
+            "pinned semantic root binds exact selected report and replay fence");
+    BodyCompactionStats body_stats;
+    const auto bodies=f.runtime->compact_semantic_input_bodies(*f.outbox,authority,body_stats);
+    require(bodies==ReclaimResult::Reclaimed && body_stats.retired_records==1 &&
+            body_stats.retained_records==0,
+            "pinned semantic root selects body retirement only after local proof and Node retirement");
+    const auto retain_all=[](void*,const IdentityCompactionRecord&) {
+        return true;
+    };
+    IdentityCompactionPlan plan;
+    require(f.runtime->plan_identity_compaction(retain_all,nullptr,plan) &&
+            plan.retained_records==1,
+            "pinned semantic root plans one exact retained identity under selected replay fence");
+    require(f.runtime->compact_identity_generation(4096,plan),
+            "pinned semantic root publishes the authenticated manifest-bound identity generation");
+    require(selected_identity_root_version(f)==GS148_EXPECTED_IDENTITY_ROOT_VERSION,
+            "pinned semantic writer authenticates its exact GIC root version");
+    snapshot(f,path,false);
+}
+#endif
 }
 int main(int argc,char** argv) {
     try {
@@ -1033,12 +1123,24 @@ int main(int argc,char** argv) {
         require(argc==4,"reader arguments: write/probe state snapshot");
 #ifndef GS148_OLD_READER
         if(std::string(argv[1])=="projection") {export_projection(argv[2],argv[3]);return 0;}
+#ifdef GS148_READER_SEMANTIC_CANDIDATE_API
+        if(std::string(argv[1])=="write" &&
+           std::string(argv[2])=="semantic-identity-root-selected") {
+            write_pinned_semantic_identity_root(argv[3]);return 0;
+        }
+#endif
         if(std::string(argv[1])=="write") {write_state(argv[2],argv[3]);return 0;}
         if(std::string(argv[1])=="fd06-owner") {owner_overlap_tests();return 0;}
 #else
         if(std::string(argv[1])=="write" && std::string(argv[2])=="identity-gic1-selected") {
             write_pinned_gic1_state(argv[3]);return 0;
         }
+#ifdef GS148_READER_SEMANTIC_CANDIDATE_API
+        if(std::string(argv[1])=="write" &&
+           std::string(argv[2])=="semantic-identity-root-selected") {
+            write_pinned_semantic_identity_root(argv[3]);return 0;
+        }
+#endif
 #endif
         const bool transition=std::string(argv[1])=="transition-probe";
         require(std::string(argv[1])=="probe" || transition,"reader mode");
@@ -1049,14 +1151,18 @@ int main(int argc,char** argv) {
             if(transition) return transition_recover(f,[&] {
                 return f.boot(false, false, name=="semantic-gsi14-selected" ||
                     name=="semantic-candidate-selected" ||
+                    name=="semantic-identity-root-selected" ||
                     name=="semantic-compatible-upgrade",
-                    name=="semantic-compatible-upgrade");
+                    name=="semantic-compatible-upgrade" ||
+                    name=="semantic-identity-root-selected");
             });
 #endif
             return f.boot(false, false, transition && (name=="semantic-gsi14-selected" ||
                 name=="semantic-candidate-selected" ||
+                name=="semantic-identity-root-selected" ||
                 name=="semantic-compatible-upgrade"),
-                transition && name=="semantic-compatible-upgrade");
+                transition && (name=="semantic-compatible-upgrade" ||
+                               name=="semantic-identity-root-selected"));
         };
 #ifndef GS148_OLD_READER
         if (name == "policy-v7") {
@@ -1097,6 +1203,31 @@ int main(int argc,char** argv) {
             return second ? 0 : 2;
         }
 #endif
+        if (name=="semantic-identity-root-selected") {
+            const auto before=persisted_bytes(f);
+            const bool first=boot();
+            const bool second=boot();
+            require(first && second,"supported semantic identity-root reader recovers twice");
+            const auto pending=f.runtime->pending_hub_rule_decisions(32);
+            std::size_t selected_bodies=0;
+            const auto count_body=[](void* opaque,std::uint64_t,const std::string&,
+                    const gs::security::Bytes&) {
+                ++*static_cast<std::size_t*>(opaque);return true;
+            };
+            require(f.outbox->for_each(count_body,&selected_bodies) &&
+                    f.outbox->record_count()==1 && selected_bodies==0 && f.state->identities()==1 &&
+                    f.state->semantic_selection_active() && pending.size()==1 &&
+                    pending.front().source_event_key==first_event(1).key.str() &&
+                    pending.front().origin_home_id=="home" &&
+                    pending.front().origin_hub_device_id=="hub" &&
+                    pending.front().origin_ownership_epoch==1,
+                    "semantic identity-root reader restores exact input and result authority");
+            require(persisted_bytes(f)==before,
+                    "semantic identity-root reader preserves selected authenticated bytes");
+            std::cout<<"GS148 READER semantic-identity-root-selected READY public=0 identities=1"
+                     <<" pending=1 boots=2\n";
+            return 0;
+        }
         if (name == "semantic-gsi14-selected" || name == "semantic-candidate-selected" ||
             name == "semantic-compatible-upgrade") {
             const auto before = persisted_bytes(f);

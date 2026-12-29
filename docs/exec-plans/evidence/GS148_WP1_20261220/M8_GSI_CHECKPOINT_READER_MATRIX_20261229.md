@@ -111,3 +111,22 @@ that outcome means exact compatible reads, not a downgrade.
 No production writer activation, live or partition migration, hardware
 operation or WP2 work occurred. Preserve F01–F15, GS-145, C3-1, CAP-1, BE-1
 and U01–U76 as applicable. WP1 remains open.
+
+## 2026-12-30 exact identity-root follow-up
+
+The remaining individual exact-root probes completed after this matrix was
+written. Pinned GIC1, GIC2, GIC3 and GIC4 writers each produced their own
+authenticated selected root; the corresponding pinned reader and current
+reader reopened it across two boots and recovered the exact pending result
+source and authority. GIC1 additionally passed all four pinned/current writer
+and reader pairings. Evidence is in `M8_POST_LINEAGE_QUALIFICATION_20261230.md`
+and the adjacent `M8_GIC*_EXACT_ROOT*20261230` reports/logs.
+
+This closes the individual GIC1–GIC4 selected-root probes. It does not establish
+an exhaustive cross-product of every GSI11–GSI14 checkpoint with every GIC1–GIC4
+root, every mixed-state transition, or every usable compatible software
+rollback pairing. One GSI13/type-5 to current-code to pinned-GSI13 recovery
+sequence with GIC4 compaction is separately verified in
+`M8_GSI13_GSI14_SOFTWARE_ROLLBACK_NORMAL_PASS_20261230.log`; signed and
+physical OTA rollback are not qualified. WP1 remains open, and production v6/32
+plus legacy raw source-event COMMITTED remain authoritative.
