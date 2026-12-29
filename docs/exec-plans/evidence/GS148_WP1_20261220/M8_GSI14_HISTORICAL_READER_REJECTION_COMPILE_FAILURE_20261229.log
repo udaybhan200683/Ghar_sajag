@@ -1,0 +1,8 @@
+GS148 reader compatibility FAIL: In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:6:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_recovery_cases.inc:317:28: error: ‘CloudAuthorityBinding’ in namespace ‘gs::hub’ does not name a type
+  317 |             const gs::hub::CloudAuthorityBinding* authority=nullptr) {
+      |                            ^~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp: In function ‘int main(int, char**)’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:763:62: error: ‘class gs::hub::HubRuntime’ has no member named ‘pending_hub_rule_decisions’
+  763 |                       << " pending=" << (second ? f.runtime->pending_hub_rule_decisions(32).size() : 0)
+      |                                                              ^~~~~~~~~~~~~~~~~~~~~~~~~~

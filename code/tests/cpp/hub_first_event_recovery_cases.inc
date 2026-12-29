@@ -262,14 +262,22 @@ struct FirstFixture {
         out.enrollment_slot=node->enrollment_slot;out.enrollment_generation=node->enrollment_generation;
         out.binding_digest=descriptor.owner_digest;return out.authenticated();
     }
-    bool boot(bool initialize_transport=true, [[maybe_unused]] bool repair_overlap=false) {
+    bool boot(bool initialize_transport=true, [[maybe_unused]] bool repair_overlap=false,
+              bool allow_semantic_candidate=false) {
         runtime.reset();backend.reset();state.reset();outbox.reset();owner.reset();files.reset();
         reload_registry();
         owner=std::make_unique<gs::hub::durable::HubDurabilityOwner>(inventory.blobs,inventory,crypto,key,
             gs::hub::durable::InstallationFreshness::ExistingInstallation);
         if (owner->recover()!=gs::hub::durable::DurabilityOwnerState::Ready) return false;
         outbox=std::make_unique<DurableEventOutbox>(files,crypto,key);
+#ifdef GS148_OLD_READER
+        // Historical source predating the candidate-reader constructor must
+        // continue to compile as the exact pinned binary under test.
+        (void)allow_semantic_candidate;
         state=std::make_unique<RuntimeStateStore>(files,crypto,key);
+#else
+        state=std::make_unique<RuntimeStateStore>(files,crypto,key,allow_semantic_candidate);
+#endif
         backend=std::make_unique<OutboxJournalBackend>(*outbox);
         runtime=std::make_unique<gs::hub::HubRuntime>(32,0);
         runtime->bind_runtime_state(*state);runtime->bind_durability_owner(*owner);
@@ -305,7 +313,11 @@ struct FirstFixture {
     std::optional<gs::hub::ProcessResult> send(gs::NodeMessage message,
             std::optional<std::uint16_t> minute=173,
             const gs::hub::storage::IdentityOwnerEvidence* override_owner=nullptr,
-            bool* rejected_at_ingress=nullptr) {
+            bool* rejected_at_ingress=nullptr
+#ifndef GS148_OLD_READER
+            , const gs::hub::CloudAuthorityBinding* authority=nullptr
+#endif
+            ) {
         if (rejected_at_ingress) *rejected_at_ingress=false;
         const auto encoded=gs::transport::encode_node_message(message);
         gs::security::SecureFrame secure; gs::transport::EncodedFrame opened;
@@ -323,7 +335,11 @@ struct FirstFixture {
             if (rejected_at_ingress) *rejected_at_ingress=true;
             return {};
         }
+#ifdef GS148_OLD_READER
         return runtime->run_state_once(minute);
+#else
+        return runtime->run_state_once(minute,authority);
+#endif
     }
     void prepare_pending() {
         require(boot(),"fresh coordinated boot");

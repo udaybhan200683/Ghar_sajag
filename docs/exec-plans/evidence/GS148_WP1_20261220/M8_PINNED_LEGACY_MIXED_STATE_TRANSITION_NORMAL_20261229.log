@@ -1,0 +1,9 @@
+pinned-to-current write=PASS read_exit=0 snapshot_unchanged=True
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER legacy-819 READY public=819 identities=819 boots=2
+current-to-pinned write=PASS read_exit=0 snapshot_unchanged=True
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER legacy-819 READY public=819 identities=819 boots=2
+GS148 PINNED LEGACY MIXED-STATE UPGRADE AND ROLLBACK PASS

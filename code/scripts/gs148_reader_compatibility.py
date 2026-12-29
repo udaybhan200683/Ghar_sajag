@@ -42,6 +42,11 @@ def main():
             args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
     else:
         baseline=PHASE2_READER if args.phase2_reader else BASELINE
+    baseline_runtime_state=subprocess.check_output([
+        'git','show',baseline+':code/firmware/hub/storage/runtime_state_store.cpp'],cwd=REPO)
+    baseline_supports_intent_stream=b'enable_rule_intent_stream' in baseline_runtime_state
+    baseline_supports_gsi14=(baseline_supports_intent_stream and
+        b'semantic_checkpoint_lineage_?6' in baseline_runtime_state)
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
     # Direct invocations must use the current dependency-tracked reader too.
@@ -94,10 +99,11 @@ def main():
     if not args.compatible_reader:
         flags.append('-DGS148_OLD_READER')
     else:
-        # The pinned checkpoint reader predates selected intent streams. Keep
-        # stream-specific candidate-only fixture access out of its build while
-        # asking its actual recovery path to read the selected stream bytes.
-        flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
+        # Compile only fixture APIs supported by the exact pinned source. A
+        # current GSI14 image may also be the reference writer in bidirectional
+        # tests; do not disable its candidate writer path by default.
+        if not baseline_supports_intent_stream:
+            flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
     if args.policy_v7_probe:
         flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
@@ -119,6 +125,11 @@ def main():
         'committed':(True,True,1,1), 'acked-missing-head':(False,False,0,0),
         'populated-missing-head':(False,False,0,0), 'malformed-head':(False,False,0,0),
         'pending-missing-checkpoint':(False,False,0,0),
+        # The candidate image is generated below from the actual semantic
+        # HubRuntime path. Pre-GSI14 and default-disabled readers must reject it
+        # without mutation; the explicit compatible-reader mode qualifies a
+        # prior GSI14-capable software image for usable reader rollback.
+        'semantic-gsi14-selected':(False,False,0,0),
         # On repaired snapshots an older reader may either preserve exact
         # obligations or fail closed. Record availability separately.
         'fd06-repaired':(None,True,4,4), 'fd06-repaired-later':(None,True,4,4),
@@ -142,9 +153,8 @@ def main():
         for name in ('fd06-v5-empty','fd06-v5-repeat','fd06-v5-cut-before','fd06-v5-cut-after'):
             cases[name]=(True,True,4,4)
         cases['fd06-v4-eligible']=(True,True,3,2)
-        # The pre-stream checkpoint reader must preserve the selected state
-        # but reject it, while the candidate reader recovers the exact intent.
-        cases['intent-stream-selected']=(False,True,1,1)
+        cases['intent-stream-selected']=(baseline_supports_intent_stream,True,1,1)
+        cases['semantic-gsi14-selected']=(baseline_supports_gsi14,True,1,1)
     if args.transition:
         cases.update({
             'legacy-819': (True, True, 819, 819),
@@ -166,6 +176,10 @@ def main():
     if args.bidirectional: writers.append(('OLD',old))
     for writer_label,writer_executable in writers:
         for name,(old_ready,fixed_ready,public,identities) in cases.items():
+            if writer_label=='OLD' and name=='intent-stream-selected' and not baseline_supports_intent_stream:
+                continue
+            if writer_label=='OLD' and name=='semantic-gsi14-selected' and not baseline_supports_gsi14:
+                continue
             snapshot=work/(writer_label+'-'+name+'.bin')
             writer=run([str(writer_executable),'write',name,str(snapshot)])
             if writer.returncode: raise RuntimeError(writer_label+' '+name+' '+writer.stderr)
@@ -203,7 +217,10 @@ def main():
                     raise RuntimeError('reader mutated shared input snapshot')
                 if not valid: raise RuntimeError(json.dumps(record,indent=2))
             records.append(record)
-    report={'baseline':baseline,'transition_startup':args.transition,'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
+    report={'baseline':baseline,'transition_startup':args.transition,
+        'baseline_supports_intent_stream':baseline_supports_intent_stream,
+        'baseline_supports_gsi14':baseline_supports_gsi14,
+        'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
             'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later'))
@@ -221,9 +238,17 @@ def main():
                                              else 'FAIL_V5_FORMAT_NOT_SUPPORTED' if args.phase2_reader
                                              else 'FAIL_KNOWN_FIRST_EVENT_LIMITATION'),
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}
-    (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2 writers={len(writers)}')
     print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY='+report['old_reader_supported_availability'])
+    gsi14_record=next((x for x in records if x['state']=='semantic-gsi14-selected'),None)
+    if gsi14_record:
+        gsi14_readers=gsi14_record['readers']
+        gsi14_ready=all(item['passed'] and item['actual_ready'] for item in gsi14_readers.values())
+        gsi14_availability=('READY_EXACT' if args.compatible_reader and gsi14_ready else
+                            'FAIL_CLOSED' if args.compatible_reader else
+                            'REJECTED_BY_PRE_GSI14_AND_DEFAULT_DISABLED_READERS')
+        report['gsi14_compatible_rollback_availability']=gsi14_availability
+        print('GSI14_COMPATIBLE_ROLLBACK_AVAILABILITY='+gsi14_availability)
     stream_record=next((x for x in records if x['state']=='intent-stream-selected'),None)
     if stream_record:
         stream_old=stream_record['readers']['OLD']['actual_ready']
@@ -231,6 +256,7 @@ def main():
               ('READY_EXACT' if stream_old else 'FAIL_CLOSED_UNAVAILABLE'))
     if args.phase2_reader:
         print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
+    (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))
     return 0
 

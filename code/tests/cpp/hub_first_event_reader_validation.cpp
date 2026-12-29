@@ -473,6 +473,51 @@ void write_state(const std::string& name,const std::string& path) {
         snapshot(f, path, false);
         return;
     }
+    if (name == "semantic-gsi14-selected") {
+        require(f.boot(true, false, true), "GSI14 candidate writer boot");
+        Bytes reducer;
+        require(gs::hub::HubCheckpointCodec::encode(*f.runtime, reducer) &&
+                f.state->enable_rule_intent_stream(reducer, 0, {},
+                    {1024U * 1024U, 64U * 1024U}, true),
+                "fresh authenticated GSI14 selection precedes semantic input");
+        gs::ActivityRuleConfig rules;
+        rules.quiet_start_minute = 0;
+        rules.quiet_end_minute = 0;
+        rules.door_open_timeout_seconds = 30;
+        rules.daytime_inactivity_enabled = true;
+        rules.daytime_start_minute = 0;
+        rules.daytime_end_minute = 0;
+        rules.daytime_inactivity_seconds = 300;
+        rules.morning_sequence_enabled = false;
+        rules.night_activity_enabled = false;
+        f.runtime->configure_activity_rules(rules);
+        auto message = make_message(1);
+        message.event_type = gs::EventKind::DoorOpen;
+        message.sensor_type = gs::SensorType::Reed;
+        message.location = "bedroom";
+        const gs::hub::CloudAuthorityBinding authority{"home", "hub", 1};
+        const auto result = f.send(message, 173, nullptr, nullptr, &authority);
+        require(result && result->ack == gs::AckClass::Durable &&
+                !result->rule_signals.empty() && f.state->semantic_selection_active(),
+                "authenticated HubRuntime input selects independent semantic result");
+        const auto source = result->key.str();
+        const auto pending = f.runtime->pending_hub_rule_decisions(32);
+        require(pending.size() == result->rule_signals.size() && !pending.empty(),
+                "GSI14 selected result obligations remain independently pending");
+        for (const auto& intent : pending)
+            require(intent.source_event_key == source && intent.origin_home_id == "home" &&
+                    intent.origin_hub_device_id == "hub" && intent.origin_ownership_epoch == 1,
+                    "GSI14 rollback image preserves exact result provenance and authority");
+        bool found = false;
+        std::uint32_t size = 0;
+        require(f.files.state_size("application.head", found, size) && found && size > 41,
+                "GSI14 selected application checkpoint exists");
+        Bytes selected(size);
+        require(f.files.state_read("application.head", 0, selected.data(), selected.size()) &&
+                selected[4] == 6, "candidate writer selected authenticated GSI14 type 6");
+        snapshot(f, path, false);
+        return;
+    }
 #endif
     if (name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
         using namespace gs::hub::storage;
@@ -639,9 +684,11 @@ int main(int argc,char** argv) {
         const std::string name=argv[2];
         const auto boot=[&] {
 #ifndef GS148_OLD_READER
-            if(transition) return transition_recover(f,[&] {return f.boot(false);});
+            if(transition) return transition_recover(f,[&] {
+                return f.boot(false, false, name=="semantic-gsi14-selected");
+            });
 #endif
-            return f.boot(false);
+            return f.boot(false, false, transition && name=="semantic-gsi14-selected");
         };
 #ifndef GS148_OLD_READER
         if (name == "policy-v7") {
@@ -682,6 +729,53 @@ int main(int argc,char** argv) {
             return second ? 0 : 2;
         }
 #endif
+        if (name == "semantic-gsi14-selected") {
+            const auto before = persisted_bytes(f);
+            const bool first = boot();
+            const bool second = boot();
+            require(first == second, "GSI14 rollback reader is stable across restart");
+#ifdef GS148_OLD_READER
+            require(!second, "pre-GSI14 historical reader rejects candidate state");
+#else
+            if (second) {
+                const auto pending = f.runtime->pending_hub_rule_decisions(32);
+                if (f.outbox->record_count() != 1 || f.state->identities() != 1 ||
+                    !f.state->semantic_selection_active() || pending.empty())
+                    std::cerr << "GSI14_EXACT_INVENTORY records=" << f.outbox->record_count()
+                              << " identities=" << f.state->identities()
+                              << " semantic=" << f.state->semantic_selection_active()
+                              << " pending=" << pending.size() << '\n';
+                require(f.outbox->record_count() == 1 && f.state->identities() == 1 &&
+                        f.state->semantic_selection_active() && !pending.empty(),
+                        "GSI14 rollback restores exact input and pending-result inventory");
+                for (const auto& intent : pending)
+                    require(intent.source_event_key == first_event(1).key.str() &&
+                            intent.origin_home_id == "home" &&
+                            intent.origin_hub_device_id == "hub" &&
+                            intent.origin_ownership_epoch == 1,
+                            "GSI14 rollback restores exact result source and authority");
+            } else {
+                require(persisted_bytes(f) == before,
+                        "default-disabled GSI14 reader rejects before persistent mutation");
+            }
+#endif
+            if (!second)
+                require(persisted_bytes(f) == before,
+                        "incompatible GSI14 reader rejects before persistent mutation");
+#if defined(GS148_OLD_READER)
+            constexpr std::size_t pending_count = 0;
+#else
+            const auto pending_count = second
+                ? f.runtime->pending_hub_rule_decisions(32).size() : 0;
+#endif
+            std::cout << "GS148 READER " << name << " "
+                      << (second ? "READY" : "FAIL_CLOSED")
+                      << " public=" << (second ? f.outbox->record_count() : 0)
+                      << " identities=" << (second ? f.state->identities() : 0)
+                      << " pending=" << pending_count
+                      << " boots=2\n";
+            return second ? 0 : 2;
+        }
         if(name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
             using namespace gs::hub::storage;
             bool ready=false;
