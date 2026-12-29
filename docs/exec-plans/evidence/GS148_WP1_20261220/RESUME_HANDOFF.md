@@ -2365,3 +2365,108 @@ was 1,818,624 B. This is a refusal-boundary result, not full approved-workload
 acceptance at 4 MiB. The updated source hash and failure history are in
 `M8_PAUSE_SOURCE_MANIFEST_20261229.md`; detailed allocation and callback counts
 are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+### Actual NVS adapter checkpoint — 2026-12-29
+
+Added a maintained ESP-IDF 6.0.3 Linux host target around the existing NVS
+adapters and retirement snapshot repository. It verifies 256 KiB `gs_journal`
+and 24 KiB `nvs`, persists/authenticates/reloads three 6,097 B retirement
+banks across NVS deinitialize/reinitialize, and stores/reloads the 8,192 B
+opaque registry blob bound. Measured entry use: durable state 584/8,064
+entries (18,688 B of 32-byte slots, 7,480 free) for 18,291 B encoded banks;
+registry 261/756 entries (8,352 B slots, 495 free). Normal and leak-enabled
+ASan/UBSan both pass 69 assertions. The registry case tests opaque exact blob
+storage, not the AEAD wrapper; NVS deinit/reinit is not physical power-loss
+qualification. This closes standalone adapter allocation/restart evidence,
+while full HubRuntime + LittleFS + NVS composition and power-cut recovery stay
+open. Details and logs are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+Next executable work remains the full combined LittleFS/NVS publication and
+recovery fixture, then the pinned GSI11–GSI14 / GIC1–GIC4 reader matrix with
+mixed selected-state transition and usable compatible software rollback, and
+the bounded whole-system modular resource assessment. Do not repeat the
+validated M4–M8 capacity/semantic campaigns or add further compression absent
+a measured need. Production v6/32 and legacy raw source-event COMMITTED remain
+authoritative, WP1 remains open, and WP2 has not started.
+
+### Resume continuation — S3 NVS selected-root host qualification
+
+The standalone IDF Linux NVS fixture compiles the maintained
+`NvsDurableBlobStore` translation unit through the ESP32-S3 `gs_state` branch;
+the initial `gs_journal`-default output remains historical evidence only. The
+corrected 256 KiB `gs_state` plus 24 KiB `nvs` fixture now writes three maximum
+6,097 B authenticated retirement banks, selects a generation-3 durable
+checkpoint/report root, and verifies exact selection and report authentication
+after NVS deinitialize/reinitialize. It injects software cuts after durable
+`cp1` and `sel0` writes and recovers exact generation 1 and 2 respectively.
+Normal and leak-enabled ASan/UBSan pass 199 assertions across four cases.
+Selected-root NVS use is 596/8,064 entries (19,072 B of 32-byte slots); the
+opaque 8,192 B registry blob uses 261/756 entries (8,352 B of slots). A
+cross-root case combines the actual outbox on pinned 4 MiB LittleFS with the
+NVS report/checkpoint root and passes pre/post-rename `lifecycle.root` cuts.
+After remount, NVS generation 2 and both pinned report banks survive, while the
+replay witness is the expected old/new generation. Host cuts are not physical
+power-loss qualification and do not exercise a full HubRuntime event workload
+over the combined stores.
+
+The maintained project is `code/tests/host/nvs_runtime/`; it reuses the
+LittleFS 1.20.4 source resolved by the canonical S3 target because IDF Linux
+does not register the full LittleFS component's `sdmmc` dependency. Detailed
+logs and storage accounting are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md` and
+`M8_NVS_LITTLEFS_*_20261229.log`. The next executable task is full HubRuntime
+workload coverage over the combined LittleFS/NVS stores, preserving both the
+existing full-population LittleFS results and current cross-root evidence.
+Then complete the applicable GSI11–GSI14/GIC1–GIC4 pinned reader matrix,
+mixed-state upgrade and usable compatible software rollback, followed by
+whole-system modular resource feasibility. Keep WP1 open, candidate inactive,
+and do not start WP2.
+
+### 2026-12-29 — owner-requested pause after NVS/LittleFS root checkpoint
+
+The resumed work is paused at the owner's request. This continuation started
+from local and fetched `origin/feature/r1-commercial-baseline` at
+`e817bd669a593e3a1ba51043f9ee22aafdba8584`. Its validated NVS/LittleFS host
+fixture and evidence were delivered in commit
+`bea61134f953eaac8a79d592722d59dab43edc1a`, pushed without force, and
+independently verified with `git ls-remote`; remote and local matched. No
+task-owned build/test process remains. After the pause documentation commit,
+the expected expanded worktree count is 467 entries: 10 modified tracked paths,
+7 deleted tracked paths and 450 untracked entries. This includes unrelated
+owner edits, generated IDF dependency files and historical evidence; the
+original 167 owner changes were preserved. Nothing was cleaned or reset.
+
+The task-owned, currently validated additions are the files under
+`code/tests/host/nvs_runtime/`, the `M8_NVS_*_20261229.log` build/run records,
+and the NVS continuation added to this evidence file. Normal and leak-enabled
+ASan/UBSan each passed 199 assertions across four cases. This fixture compiles
+the maintained S3-selected NVS adapter against ESP-IDF's Linux NVS emulator;
+it verifies 256 KiB `gs_state`, separate 24 KiB `nvs`, three authenticated
+6,097 B retirement banks, exact checkpoint/report recovery after reinit, cuts
+after `cp1` and `sel0` persistence, and pre/post-rename LittleFS lifecycle-root
+cuts while preserving both report banks. The root-composition fixture uses
+8,192 B in LittleFS. NVS entry use is 596/8,064 in `gs_state` and 261/756 in
+`nvs`. GCC emitted post-run gcov checksum-overwrite warnings because normal
+and sanitizer builds share an IDF coverage path; both test commands exited
+successfully. The failed IDF LittleFS package-resolution attempt is preserved;
+the final host fixture uses the same locally resolved LittleFS 1.20.4 source
+as the S3 target.
+
+This is host adapter and bounded cross-root evidence, not physical power-cut,
+endurance, or full HubRuntime-over-NVS/LittleFS qualification. No production
+format or target source changed in this resumed segment. GSI14 remains an
+unactivated candidate; production v6/32 and legacy raw source-event COMMITTED
+remain authoritative.
+
+Resume from the final pushed checkpoint recorded at the top of
+`M8_RESUME_PROMPT_CHECKPOINT_20261229.md`. First verify branch, local/remote
+HEAD, staged state, all worktree entries and processes. Preserve the existing
+managed build cache. Do not repeat unaffected M4–M8 campaigns. The next
+bounded executable tasks are: (1) complete the maintained HubRuntime workload
+through combined pinned LittleFS and actual IDF Linux NVS selected-root
+recovery if the existing runtime API permits without another storage path;
+(2) finish exact pinned GSI11–GSI14/GIC1–GIC4 reader and mixed-state
+compatibility, then usable compatible software rollback; and (3) close the
+bounded whole-system modular N16R8 resource assessment. Keep physical C3
+30-hour retention, signed physical rollback, endurance, multi-board and
+installed-APK latency in their assigned later work packages. WP1 stays open;
+WP2 has not started.

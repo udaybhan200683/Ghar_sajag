@@ -1,12 +1,71 @@
-# WP1 — Resume from the latest M8 owner-requested pause
+# WP1 — Resume M8 from the latest owner-requested pause
 
-Use this entire standalone prompt. The following newer checkpoint supersedes
-the historical immediate-next-action section in the original M8 prompt below.
-Do not restart from the old source checkpoint. The new source is intentionally
-uncommitted pending validation. Verify current Git/remote HEAD and preserve the
-167 original unrelated dirty paths plus the seven listed task-owned source paths.
-Read the latest RESUME_HANDOFF.md, M8_RESUME_QUALIFICATION_CHECKPOINT_20261229.md
-and R1_WORK_STATE.md; follow the newest Jira progress and AGENTS.md.
+Use this entire standalone prompt. This newest pause checkpoint supersedes all
+earlier immediate-next-action instructions below. Continue from the latest
+committed host fixture/evidence checkpoint, not the old seven-file source
+pause. Before work, verify the canonical repository, branch, local/remote HEAD,
+staging index, full expanded worktree status and task processes. Preserve all
+unrelated owner changes, generated dependency inputs, evidence and compiler
+caches. Do not clean, reset, switch branch/worktree, rebase or force-push.
+
+### Latest pause checkpoint — 2026-12-29
+
+The canonical repository is `/home/udaybhan/projects/Ghar_sajag_r1`, branch
+`feature/r1-commercial-baseline`. The resumed session started with local and
+fetched remote HEAD `e817bd669a593e3a1ba51043f9ee22aafdba8584`. The validated
+NVS/LittleFS fixture and evidence are delivered as
+`bea61134f953eaac8a79d592722d59dab43edc1a`; this was pushed without force and
+independently verified by `git ls-remote`. The initial index was clean. The
+the final pause snapshot has 467 expanded status entries: 10 modified tracked
+paths, 7 deleted tracked paths and 450 untracked entries. This includes the
+167 originally reported owner changes, other unrelated edits, generated IDF
+dependency files and historical evidence; all were preserved. No task-owned
+test or build process remains. Recheck exact expanded status on resume because
+owner/generated files remain uncommitted.
+
+The latest task-owned checkpoint is the maintained
+`code/tests/host/nvs_runtime/` ESP-IDF 6.0.3 Linux fixture plus M8 evidence.
+Its normal and leak-enabled ASan/UBSan runs passed 199 assertions across four
+cases. It exercises actual NVS adapter code through the ESP32-S3 `gs_state`
+branch (256 KiB), the separate 24 KiB `nvs` registry partition, three
+authenticated maximum retirement banks, selected checkpoint/report recovery
+after reinitialization, software cuts after `cp1` and `sel0`, and bounded
+pre/post-rename LittleFS lifecycle-root cuts with the actual outbox on pinned
+LittleFS. Measured entry use is 596/8,064 in `gs_state` and 261/756 in `nvs`;
+the LittleFS marker population was 8,192 B. This is adapter and bounded
+cross-root host evidence, not full HubRuntime workload over combined stores,
+physical power-cut, target endurance or commercial qualification.
+
+The IDF Linux LittleFS package-manager dependency attempt failed because that
+component requests `sdmmc`; its failure log is preserved. The working fixture
+uses the same locally resolved/pinned LittleFS 1.20.4 source as the canonical
+S3 project. Normal and sanitizer commands share the IDF coverage directory,
+which produced post-run gcov checksum warnings; both executions returned
+success and all assertions passed.
+
+Production v6/32 and legacy raw source-event COMMITTED remain authoritative.
+GSI14/type-6 remains opt-in and unactivated. There was no target source change,
+firmware build, hardware operation, activation or migration in this latest
+fixture milestone. WP1 remains open; WP2 has not started.
+
+Next approved work is, in order: combine maintained HubRuntime workload and
+recovery with the pinned LittleFS and actual IDF NVS selected-root path where
+it can reuse the existing runtime without a new storage pipeline; complete
+the pinned GSI11–GSI14 / GIC1–GIC4 reader/writer and mixed-state matrix plus
+usable compatible software rollback; then finish bounded whole-system modular
+N16R8 resource feasibility. Do not repeat unaffected M4–M8 campaigns or
+compress further without measured need. Keep later physical C3 30-hour
+retention, target endurance, signed physical rollback, multi-board and
+connected installed-APK latency in their assigned work packages.
+
+Preserve all requirements and acceptance criteria below, including GS-176
+roadmap priority, GS-181 #12800 semantic architecture, GS-116 #12912/#12919
+validation policy, F01–F15, GS-145, C3-1, CAP-1, BE-1, original 76 use cases,
+reader-before-writer, authenticated ownership, exact replay and result
+obligations, safe recovery/backpressure, six-node capacity, minimum 48-hour
+S3 retention, 30-hour C3 design target and strict connected original-event to
+installed-APK latency below 10 seconds. No WP2, physical operation, production
+activation, partition migration or optional feature implementation.
 
 ### Newer verified continuation state — 2026-12-29
 

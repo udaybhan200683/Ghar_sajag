@@ -16379,8 +16379,11 @@ remain authoritative; no candidate activation or WP2 start.
 
 ### 2026-12-29 — owner pause after NVS/LittleFS selected-root checkpoint
 
-The latest M8 continuation is owner-paused with local and fetched remote at
-`e817bd669a593e3a1ba51043f9ee22aafdba8584` before this pause delivery. The
+The latest M8 continuation is owner-paused. It resumed at local/fetched remote
+`e817bd669a593e3a1ba51043f9ee22aafdba8584`; validated NVS/LittleFS fixture
+and evidence are now in pushed commit
+`bea61134f953eaac8a79d592722d59dab43edc1a`, independently matched with
+`git ls-remote`. The
 maintained ESP-IDF Linux NVS fixture passed 199 assertions normally and under
 leak-enabled ASan/UBSan. It covers S3 `gs_state` 256 KiB, registry `nvs` 24
 KiB, authenticated report/checkpoint selection and reinitialization, `cp1`/
@@ -16391,9 +16394,11 @@ full HubRuntime workload through both stores or physical power loss. Exact
 evidence and logs are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md` and
 `M8_NVS_LITTLEFS_*_20261229.log`.
 
-The index was clean at resume; the full worktree now has 507 status entries
-when untracked files are expanded. The original 167 owner changes and other
-unrelated/generated files remain preserved. No task-owned process remains.
+The index was clean at resume. After the pause documentation commit, the
+expected expanded worktree count is 467 entries: 10 modified tracked paths,
+7 deleted tracked paths and 450 untracked entries. The original 167 owner
+changes and other unrelated/generated files remain preserved. No task-owned
+process remains.
 Production v6/32 and legacy raw source-event COMMITTED remain authoritative;
 the GSI14 candidate is not activated. WP1 remains open and WP2 has not
 started. Resume next with combined HubRuntime/NVS/LittleFS workload coverage
