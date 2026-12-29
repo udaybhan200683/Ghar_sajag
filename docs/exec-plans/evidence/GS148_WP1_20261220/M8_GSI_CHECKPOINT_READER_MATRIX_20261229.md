@@ -99,9 +99,11 @@ that outcome means exact compatible reads, not a downgrade.
 - Complete bounded whole-system N16R8 modular resource feasibility using the
   existing target map, 4 MiB OTA slots, LittleFS/NVS placement, memory peaks,
   and approved future feature profile estimates.
-- Keep the normal, non-instrumented run of the latest 4,072-assertion
-  NVS/GIC4 session selector recorded as NOT_RUN. Its leak-enabled ASan/UBSan
-  execution passed; the prior normal fixture predates those added assertions.
+- The latest 4,072-assertion NVS/GIC4 session selector now passes both normal
+  and leak-enabled ASan/UBSan execution. Normal build and run logs are
+  `M8_NVS_GIC4_NORMAL_BUILD_20261229.log` and
+  `M8_NVS_GIC4_SESSION_CHURN_NORMAL_20261229.log`; sanitizer evidence remains
+  in `M8_NVS_GIC4_SESSION_CHURN_FINAL_ASAN_UBSAN_20261229.log`.
 - Keep physical C3 30-hour retention, signed physical rollback, endurance,
   multi-board and connected original-event-to-installed-APK latency below
   10 seconds in their assigned later work packages.

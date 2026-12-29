@@ -16602,3 +16602,21 @@ run of the 4,072-assertion NVS/GIC4 selector is still NOT_RUN; leak-enabled
 ASan/UBSan passed. WP1 stays open, GSI14 stays inactive, production v6/32 and
 legacy raw source-event COMMITTED remain authoritative, and WP2 has not
 started.
+
+### 2026-12-29 — NVS/GIC4 selector normal-run completion
+
+The latest integrated NVS/GIC4 session selector now passes in normal mode as
+well as leak-enabled ASan/UBSan: 4,072 assertions, 81 exact pending results
+recovered after restart, 161 retired bodies, 64 compact contexts and 16 exact
+fallback identities. NVS occupancy was 68/756 entries (`nvs`, 24 KiB) and
+94/8,064 (`gs_state`, 256 KiB). The build reused the managed ESP-IDF Linux
+cache; the prior sanitized executable was preserved byte-identically. The
+normal selector exited zero while ESP-IDF emitted non-fatal gcov checksum
+warnings from sharing coverage files between modes. Exact logs are in the
+M8 evidence directory.
+
+The prior NOT_RUN status for this normal selector is superseded. No target
+source changed and no Engineering firmware rebuild was needed. Remaining WP1
+software work is exact supported GIC1–GIC4 root compatibility, mixed-state
+upgrade and usable compatible software rollback, then bounded whole-system
+N16R8 future-profile feasibility. WP1 remains open; WP2 has not started.

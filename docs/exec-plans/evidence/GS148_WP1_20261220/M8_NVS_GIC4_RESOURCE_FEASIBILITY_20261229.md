@@ -34,11 +34,15 @@ entries for the 24 KiB registry partition and 94/8,064 entries for the 256 KiB
 owner-state partition. These are actual Linux NVS entry counts for this
 scenario, not a full-population byte, wear, or physical power-loss result.
 
-The two explicit no-raw-receipt assertions were not separately executed by a
-non-instrumented normal binary. The exact changed selector passed under
-ASan/UBSan; the earlier 310-assertion normal NVS fixture predates this
-80-session integration case. Do not describe that earlier normal run as
-coverage of this case.
+The exact 4,072-assertion selector passed both leak-enabled ASan/UBSan and a
+non-instrumented normal execution. The normal build and selector logs are
+`M8_NVS_GIC4_NORMAL_BUILD_20261229.log` and
+`M8_NVS_GIC4_SESSION_CHURN_NORMAL_20261229.log`. The normal build reused the
+managed ESP-IDF Linux cache after preserving a byte-identical copy of the
+sanitized executable. ESP-IDF emitted non-fatal gcov checksum-overwrite
+warnings because both modes share its coverage-data directory; the selector
+exited zero and all assertions passed. The earlier 310-assertion normal run
+predates this integration case and is not used as its evidence.
 
 The earlier attempts exposed an incorrect test oracle that treated the
 bounded `pending_hub_rule_decisions(96)` view as a complete inventory for 80

@@ -2698,11 +2698,12 @@ predates that text-only cleanup. Final script syntax passed without another
 reader build.
 
 This does not establish a usable downgrade from type 6 to a pre-GSI14 reader,
-nor an exhaustive all-to-all GIC1–GIC4 root cross-product. The current normal
-execution of the final 4,072-assertion NVS/GIC4 selector also remains NOT_RUN;
-its leak-enabled ASan/UBSan run passed. Keep production v6/32 and legacy raw
-source-event COMMITTED authoritative, GSI14 inactive, WP1 open and WP2
-unstarted.
+nor an exhaustive all-to-all GIC1–GIC4 root cross-product. The final
+4,072-assertion NVS/GIC4 selector subsequently passed both normal and
+leak-enabled ASan/UBSan execution; its normal-run gcov checksum-overwrite
+warnings are non-fatal and are preserved in the run log. Keep production
+v6/32 and legacy raw source-event COMMITTED authoritative, GSI14 inactive,
+WP1 open and WP2 unstarted.
 
 Next continue the existing software scope with exact GIC1–GIC4 root-format
 compatibility, mixed-state upgrade and usable compatible rollback evidence,
@@ -2711,3 +2712,33 @@ not rerun unchanged capacity/outage campaigns or rebuild target firmware for
 these host-only/documentation changes. Physical C3 30-hour retention, signed
 physical rollback, endurance, multi-board and installed-APK latency remain in
 their assigned later work packages.
+
+### M8 normal NVS/GIC4 selector follow-up — 2026-12-29
+
+The final 4,072-assertion NVS/GIC4 enrollment/session selector now passes a
+non-instrumented normal execution in addition to its earlier leak-enabled
+ASan/UBSan PASS. It recovered 81 exact pending results across six sources and
+80 session advances, retained 64 contexts plus 16 exact fallbacks, retired
+161 bodies, and selected registry generation 82/report generation 4. The
+actual Linux NVS snapshots remained 68/756 entries in the 24 KiB `nvs`
+partition and 94/8,064 entries in the 256 KiB `gs_state` partition.
+
+The managed build cache was switched to normal mode after preserving a
+byte-identical copy of the sanitizer ELF (SHA-256
+`c93e37100c0b37a8445f45a41eeabfc65866680a918e4a7ea8463a89f67b3db7`). The
+first normal build stopped at the Ruby check because the local Ruby bundle
+was not in `PATH`; the retry used the existing Ruby 3.3.8 bundle and built
+successfully. ESP-IDF printed gcov checksum-overwrite warnings when normal
+execution reused the sanitizer coverage path; the normal test exited zero
+with all assertions passing. Build and run logs are
+`M8_NVS_GIC4_NORMAL_BUILD_20261229.log` and
+`M8_NVS_GIC4_SESSION_CHURN_NORMAL_20261229.log`. No target source/build input
+changed, so the existing Engineering firmware artifact remains applicable.
+
+Remaining software work is the exact GIC1–GIC4 supported root compatibility
+matrix, a mixed-state upgrade and usable compatible software rollback, and
+bounded whole-system N16R8 modular feature feasibility. The semantic
+checkpoint matrix commit is `370b518b09f9d03482820a845c0d9d6cc7c0064e`;
+this normal-selector evidence is the next selective checkpoint. Preserve all
+accepted obligations and legacy contracts; WP1 remains open and WP2 has not
+started.
