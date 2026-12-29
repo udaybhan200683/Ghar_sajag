@@ -16477,3 +16477,33 @@ and bounded whole-system N16R8 resource feasibility. Historical F01–F15,
 GS-145, C3-1, CAP-1, BE-1 and U01–U76 remain binding/open as previously
 dispositioned. Production v6/32 and legacy raw source-event COMMITTED remain
 authoritative; GSI14 remains inactive; WP1 is open and WP2 has not started.
+
+### 2026-12-29 — M8 GSI14 reader/writer transition qualification
+
+The maintained reader fixture now selects its pinned-source test cases from
+the exact historical source capabilities. It writes authenticated GSI14/type-6
+state through HubRuntime with an independently pending result and verifies
+exact identity, authority, reducer selection and result recovery. The
+bidirectional matrix passed 48 byte-state/writer combinations across two
+readers (96 checks), including current and pinned GSI14-capable source
+`7bec6f88eca32a7ac81c20ef35ceef6fb4497d6d`. Both readers recovered exact GSI14
+obligations and left snapshot bytes unchanged. The pinned legacy 819-record
+state passed upgrade and rollback directions. F09 held-boot transition checks
+preserved bytes until a compatible pair was selected. Default and pre-GSI14
+reader rejection-before-mutation remains verified by the normal matrix.
+
+The candidate remains opt-in and inactive. Host/source pairing is not signed
+or physical OTA rollback qualification. Production v6/32 and legacy raw
+source-event COMMITTED remain authoritative. No target firmware inputs changed;
+the existing Engineering build artifact is reused. Evidence and preserved
+initial matrix-fixture failures are in
+`docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_READER_COMPATIBILITY_QUALIFICATION_20261229.md`.
+
+WP1 remains incomplete for combined enrolled-session/replacement churn through
+actual NVS roots, remaining combined-store mixed HIGH/compound compositions,
+and the bounded N16R8 whole-system resource assessment. Existing passing
+full-outage and safe-backpressure campaigns remain reused. F01–F15, GS-145,
+C3-1, CAP-1, BE-1 and U01–U76 remain binding as previously dispositioned.
+Physical C3 retention, signed physical rollback, endurance, multi-board and
+installed-APK latency remain in their assigned later work packages. WP2 has
+not started.

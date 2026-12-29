@@ -2542,3 +2542,41 @@ physical C3 30-hour retention, target endurance/power loss, signed physical
 rollback, multi-board behavior or strict connected original-event-to-installed
 APK latency below 10 seconds. Carry F01–F15, GS-145, C3-1, CAP-1, BE-1 and
 U01–U76 forward. Keep WP1 open and do not start WP2.
+
+### M8 GSI14 reader/writer continuation — 2026-12-29
+
+The pinned reader/writer qualification is now verified in commit
+`c71c93b`. The compatibility script inspects each pinned reader source for
+intent-stream and GSI14/type-6 support, and the maintained fixture creates
+GSI14 state through authenticated HubRuntime processing with exact pending
+result provenance. The bidirectional transition matrix passed 48 persisted
+states × two readers (96 checks), with both the current candidate writer and
+pinned `7bec6f88eca32a7ac81c20ef35ceef6fb4497d6d` as writers. Both readers
+recovered exact GSI14 obligations; byte snapshots were unchanged across
+probes. Pinned 819-record legacy writer/reader transitions also passed both
+directions. The default and pre-GSI14 reader rejection-before-mutation case
+remains PASS from the normal matrix. F09 transition checks preserve bytes for
+four held states and invoke startup only for a compatible pair.
+
+This is host/source rollback and mixed-state evidence only. It is not a
+signed-image, installed-device, or physical OTA rollback qualification. The
+GSI14 candidate stays opt-in and inactive; production v6/32 and legacy raw
+source-event COMMITTED remain authoritative. No target source/build inputs
+changed, so the existing Engineering artifact is reused.
+
+The first compatible-matrix attempt used a stale intent-stream expectation;
+the first exploratory bidirectional probe disabled the pinned writer's
+candidate fixture branch. Both logs remain beside the corrected passing run.
+The matrix now selects fixture support from pinned source capabilities and
+does not label a legacy type-3 fallback as a GSI14 image. Details and exact
+logs are in `M8_GSI14_READER_COMPATIBILITY_QUALIFICATION_20261229.md`.
+
+Remaining WP1 software work is combined enrolled-session/replacement churn
+through actual NVS roots, remaining combined-store mixed HIGH/compound
+compositions, and the bounded whole-system N16R8 resource assessment. Preserve
+the already-passing combined full outage and safe-backpressure evidence; do not
+rerun it without changed inputs. Reuse the M7/M8 target map, partition, index
+and workspace measurements. Keep F01–F15, GS-145, C3-1, CAP-1, BE-1 and
+U01–U76 traceability open as applicable. Physical retention, signed physical
+rollback, endurance, multi-board and installed-APK latency remain in later
+assigned work packages. WP1 remains open and WP2 has not started.
