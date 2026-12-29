@@ -16181,3 +16181,6 @@ pending. Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M8_RESULT_REFERE
 Next finish sanitizer, actual full repeated outage carry-in, GIC4 churn, integrated
 LittleFS and reader/rollback/resource qualification. WP1 software DoD incomplete,
 GS-148/178 remain open, WP2 pending, production v6/32 authoritative.
+M8 pause checkpoint `233012cdc32a337a68a567d5528059b3125de7fe` pushed and
+independently verified; 167 unrelated dirty paths retained. Jira GS-148 #12964,
+GS-178 #12966, GS-176 #12965. Resume from the canonical M8 handoff.

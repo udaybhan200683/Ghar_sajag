@@ -2115,3 +2115,9 @@ integrated LittleFS allocation/recovery and compatible reader/rollback/resource
 qualification. No further encoding optimization unless evidence requires it.
 Full evidence and commands: `M8_RESULT_REFERENCE_CAPACITY_20261229.md`.
 WP1 software DoD remains open. Production v6/32 is authoritative; WP2 pending.
+
+M8 pause source/test/evidence checkpoint `233012cdc32a337a68a567d5528059b3125de7fe`
+was pushed and independently verified against the canonical remote. All 167
+unrelated dirty paths remain unstaged. Jira progress comments GS-148 #12964,
+GS-178 #12966 and GS-176 #12965 record the pause and current scope. No status
+closure or activation. See the standalone M8 resume prompt alongside this file.
