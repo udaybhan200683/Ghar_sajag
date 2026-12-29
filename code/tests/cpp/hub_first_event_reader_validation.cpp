@@ -4,6 +4,9 @@
 #define GS_CHECKPOINT_EMBEDDED
 #include "hub_runtime_checkpoint_validation.cpp"
 #include "hub_first_event_recovery_cases.inc"
+#ifndef GS148_EXPECTED_GSI_CHECKPOINT_TYPE
+#define GS148_EXPECTED_GSI_CHECKPOINT_TYPE 6
+#endif
 #ifndef GS148_OLD_READER
 #include "firmware/hub/storage/native_recovery_policy.hpp"
 #include "firmware/hub/storage/legacy_transition.hpp"
@@ -473,13 +476,13 @@ void write_state(const std::string& name,const std::string& path) {
         snapshot(f, path, false);
         return;
     }
-    if (name == "semantic-gsi14-selected") {
-        require(f.boot(true, false, true), "GSI14 candidate writer boot");
+    if (name == "semantic-candidate-selected" || name == "semantic-gsi14-selected") {
+        require(f.boot(true, false, true), "semantic candidate writer boot");
         Bytes reducer;
         require(gs::hub::HubCheckpointCodec::encode(*f.runtime, reducer) &&
                 f.state->enable_rule_intent_stream(reducer, 0, {},
                     {1024U * 1024U, 64U * 1024U}, true),
-                "fresh authenticated GSI14 selection precedes semantic input");
+                "fresh authenticated semantic selection precedes semantic input");
         gs::ActivityRuleConfig rules;
         rules.quiet_start_minute = 0;
         rules.quiet_end_minute = 0;
@@ -507,14 +510,15 @@ void write_state(const std::string& name,const std::string& path) {
         for (const auto& intent : pending)
             require(intent.source_event_key == source && intent.origin_home_id == "home" &&
                     intent.origin_hub_device_id == "hub" && intent.origin_ownership_epoch == 1,
-                    "GSI14 rollback image preserves exact result provenance and authority");
+                    "GSI14 selected state preserves exact result provenance and authority");
         bool found = false;
         std::uint32_t size = 0;
         require(f.files.state_size("application.head", found, size) && found && size > 41,
                 "GSI14 selected application checkpoint exists");
         Bytes selected(size);
         require(f.files.state_read("application.head", 0, selected.data(), selected.size()) &&
-                selected[4] == 6, "candidate writer selected authenticated GSI14 type 6");
+                selected[4] == GS148_EXPECTED_GSI_CHECKPOINT_TYPE,
+                "candidate writer selected its authenticated GSI checkpoint type");
         snapshot(f, path, false);
         return;
     }
@@ -685,10 +689,12 @@ int main(int argc,char** argv) {
         const auto boot=[&] {
 #ifndef GS148_OLD_READER
             if(transition) return transition_recover(f,[&] {
-                return f.boot(false, false, name=="semantic-gsi14-selected");
+                return f.boot(false, false, name=="semantic-gsi14-selected" ||
+                    name=="semantic-candidate-selected");
             });
 #endif
-            return f.boot(false, false, transition && name=="semantic-gsi14-selected");
+            return f.boot(false, false, transition && (name=="semantic-gsi14-selected" ||
+                name=="semantic-candidate-selected"));
         };
 #ifndef GS148_OLD_READER
         if (name == "policy-v7") {
@@ -729,13 +735,13 @@ int main(int argc,char** argv) {
             return second ? 0 : 2;
         }
 #endif
-        if (name == "semantic-gsi14-selected") {
+        if (name == "semantic-gsi14-selected" || name == "semantic-candidate-selected") {
             const auto before = persisted_bytes(f);
             const bool first = boot();
             const bool second = boot();
-            require(first == second, "GSI14 rollback reader is stable across restart");
+            require(first == second, "semantic candidate reader classification is stable across restart");
 #ifdef GS148_OLD_READER
-            require(!second, "pre-GSI14 historical reader rejects candidate state");
+            require(!second, "default-disabled historical reader rejects candidate state");
 #else
             if (second) {
                 const auto pending = f.runtime->pending_hub_rule_decisions(32);
@@ -747,21 +753,21 @@ int main(int argc,char** argv) {
                               << " pending=" << pending.size() << '\n';
                 require(f.outbox->record_count() == 1 && f.state->identities() == 1 &&
                         f.state->semantic_selection_active() && !pending.empty(),
-                        "GSI14 rollback restores exact input and pending-result inventory");
+                        "compatible semantic reader restores exact input and pending-result inventory");
                 for (const auto& intent : pending)
                     require(intent.source_event_key == first_event(1).key.str() &&
                             intent.origin_home_id == "home" &&
                             intent.origin_hub_device_id == "hub" &&
                             intent.origin_ownership_epoch == 1,
-                            "GSI14 rollback restores exact result source and authority");
+                            "compatible semantic reader restores exact result source and authority");
             } else {
                 require(persisted_bytes(f) == before,
-                        "default-disabled GSI14 reader rejects before persistent mutation");
+                        "default-disabled semantic reader rejects before persistent mutation");
             }
 #endif
             if (!second)
                 require(persisted_bytes(f) == before,
-                        "incompatible GSI14 reader rejects before persistent mutation");
+                        "incompatible semantic reader rejects before persistent mutation");
 #if defined(GS148_OLD_READER)
             constexpr std::size_t pending_count = 0;
 #else

@@ -16579,3 +16579,26 @@ authoritative, GSI14 inactive, and preserve F01–F15, GS-145, C3-1, CAP-1,
 BE-1 and U01–U76. WP1 remains open; WP2 has not started. Physical C3 30-hour
 retention, signed physical rollback, endurance, multi-board and installed-APK
 qualification remain in their assigned later work packages.
+
+### 2026-12-29 — M8 pinned semantic checkpoint reader matrix
+
+The maintained pinned-reader fixture now writes a semantic selection using
+the checkpoint type detected from each pinned source and checks exact input,
+authority, selected semantic state and pending-result recovery across two
+boots. GSI11/GSI12/GSI13/GSI14 cases passed 98/98/98/100 checks. The pinned
+writers' semantic states were read by their pinned readers and the current
+reader. Pre-GSI14 readers rejected current type-6 state before persistent
+mutation. Evidence and report JSON are in
+`docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI_CHECKPOINT_READER_MATRIX_20261229.md`.
+
+The earlier matrix's `rollback availability` result represented exact reads
+by a compatible reader pair, not an executed downgrade. The script and fixture
+messages now use compatible-reader/recovery wording; the corrected GSI11 run
+passed before the final print/property-name cleanup. Earlier GSI12/GSI13/GSI14
+results remain preserved and valid because only labels and assertion text
+changed. Final script syntax passes. Usable software rollback and an
+exhaustive GIC1–GIC4 root-format cross-product remain open. The latest normal
+run of the 4,072-assertion NVS/GIC4 selector is still NOT_RUN; leak-enabled
+ASan/UBSan passed. WP1 stays open, GSI14 stays inactive, production v6/32 and
+legacy raw source-event COMMITTED remain authoritative, and WP2 has not
+started.

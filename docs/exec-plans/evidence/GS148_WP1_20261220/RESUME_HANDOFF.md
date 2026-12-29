@@ -2669,3 +2669,45 @@ activation, live migration or WP2 work occurred. Preserve F01–F15, GS-145,
 C3-1, CAP-1, BE-1 and U01–U76. Physical C3 retention, signed physical
 rollback, endurance, multi-board and installed-APK acceptance remain with
 their assigned later work packages.
+
+### M8 semantic checkpoint matrix continuation — 2026-12-29
+
+The current worktree extension adds a pinned semantic selected-state case to
+the existing reader fixture. It writes through HubRuntime using the checkpoint
+type detected from pinned source, then checks exact identity, authority,
+semantic selection and pending result recovery across two boots. The
+GSI11/GSI12/GSI13/GSI14 pinned checkpoints passed 98/98/98/100 reader checks.
+Each pinned writer's own semantic state was recovered by its pinned reader and
+the current reader. Pre-GSI14 readers rejected the current GSI14/type-6 state
+without changing persisted bytes. The complete details and JSON reports are in
+`M8_GSI_CHECKPOINT_READER_MATRIX_20261229.md`.
+
+While reviewing the report labels, the matrix's earlier `rollback availability`
+label was found to describe exact compatible-reader reads, not a downgrade
+sequence. The maintained script and test assertion messages now say
+`reader_pair_availability` and compatible-reader recovery. The corrected
+GSI11 matrix rerun passed 49 states / 98 checks. The previous GSI12/GSI13/GSI14
+logs and reports remain preserved with `PRE_LABEL_CORRECTION`; their exact
+results are unchanged because the only subsequent edits were terminology and
+test-message changes. An initial corrected-matrix invocation omitted
+`GS_PROJECT_BUILD_ROOT` and stopped before compilation at the missing generated
+header; the rerun used the existing managed generated header. Both outputs are
+preserved. A final script-only output-schema cleanup renamed the remaining
+“rollback availability” print/property names; the saved corrected GSI11 run
+predates that text-only cleanup. Final script syntax passed without another
+reader build.
+
+This does not establish a usable downgrade from type 6 to a pre-GSI14 reader,
+nor an exhaustive all-to-all GIC1–GIC4 root cross-product. The current normal
+execution of the final 4,072-assertion NVS/GIC4 selector also remains NOT_RUN;
+its leak-enabled ASan/UBSan run passed. Keep production v6/32 and legacy raw
+source-event COMMITTED authoritative, GSI14 inactive, WP1 open and WP2
+unstarted.
+
+Next continue the existing software scope with exact GIC1–GIC4 root-format
+compatibility, mixed-state upgrade and usable compatible rollback evidence,
+then finish the bounded whole-system N16R8 feature/resource feasibility. Do
+not rerun unchanged capacity/outage campaigns or rebuild target firmware for
+these host-only/documentation changes. Physical C3 30-hour retention, signed
+physical rollback, endurance, multi-board and installed-APK latency remain in
+their assigned later work packages.

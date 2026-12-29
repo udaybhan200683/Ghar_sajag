@@ -18,7 +18,8 @@ default-disabled reader behavior.
 supports selected intent streams and the GSI14/type-6 checkpoint. It applies
 the matching fixture cases and flags. A pre-stream reader is no longer
 misclassified as the reference writer for candidate-only states. The report
-contains those detected capabilities and the final GSI14 rollback result.
+contains those detected capabilities and the final GSI14 compatible-reader
+pair result.
 
 ## Results
 
@@ -50,10 +51,13 @@ snapshot. Both attempts are preserved in
 selects its capabilities from the pinned source. The corrected 96-check run
 executes the actual GSI14 writer case in both directions and passes.
 
-This is source/binary host compatibility evidence. It exercises neither
-signed firmware images nor an installed or physical OTA rollback. The default
-reader remains fail-closed for GSI14, and the GSI14 candidate remains opt-in
-and inactive in production.
+This is source/binary host compatibility evidence. Exact reads by two
+GSI14-capable readers do not demonstrate a downgrade to a pre-GSI14 image.
+The matrix exercises neither signed firmware images nor installed/physical
+OTA rollback. The default reader remains fail-closed for GSI14, and the GSI14
+candidate remains opt-in and inactive in production. The expanded pinned
+semantic checkpoint matrix and its corrected terminology are recorded in
+`M8_GSI_CHECKPOINT_READER_MATRIX_20261229.md`.
 
 ## Remaining WP1 software acceptance
 

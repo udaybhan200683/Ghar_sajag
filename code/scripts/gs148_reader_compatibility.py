@@ -47,6 +47,8 @@ def main():
     baseline_supports_intent_stream=b'enable_rule_intent_stream' in baseline_runtime_state
     baseline_supports_gsi14=(baseline_supports_intent_stream and
         b'semantic_checkpoint_lineage_?6' in baseline_runtime_state)
+    baseline_gsi_checkpoint_type=(6 if baseline_supports_gsi14 else
+        5 if b'semantic_result_references_' in baseline_runtime_state else 3)
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
     # Direct invocations must use the current dependency-tracked reader too.
@@ -104,6 +106,7 @@ def main():
         # tests; do not disable its candidate writer path by default.
         if not baseline_supports_intent_stream:
             flags.append('-DGS148_INTENT_STREAM_UNSUPPORTED')
+        flags.append('-DGS148_EXPECTED_GSI_CHECKPOINT_TYPE='+str(baseline_gsi_checkpoint_type))
     if args.policy_v7_probe:
         flags.append('-DGS148_POLICY_V7_UNSUPPORTED')
     compiler=os.environ.get('CXX','g++')
@@ -128,7 +131,7 @@ def main():
         # The candidate image is generated below from the actual semantic
         # HubRuntime path. Pre-GSI14 and default-disabled readers must reject it
         # without mutation; the explicit compatible-reader mode qualifies a
-        # prior GSI14-capable software image for usable reader rollback.
+        # exact recovery by the pinned and current compatible reader pair.
         'semantic-gsi14-selected':(False,False,0,0),
         # On repaired snapshots an older reader may either preserve exact
         # obligations or fail closed. Record availability separately.
@@ -155,6 +158,11 @@ def main():
         cases['fd06-v4-eligible']=(True,True,3,2)
         cases['intent-stream-selected']=(baseline_supports_intent_stream,True,1,1)
         cases['semantic-gsi14-selected']=(baseline_supports_gsi14,True,1,1)
+        cases['semantic-candidate-selected']=(False,True,1,1)
+    else:
+        # The default-disabled current reader and historical reader must reject
+        # a selected semantic candidate without changing any persisted bytes.
+        cases['semantic-candidate-selected']=(False,False,0,0)
     if args.transition:
         cases.update({
             'legacy-819': (True, True, 819, 819),
@@ -176,6 +184,15 @@ def main():
     if args.bidirectional: writers.append(('OLD',old))
     for writer_label,writer_executable in writers:
         for name,(old_ready,fixed_ready,public,identities) in cases.items():
+            if name=='semantic-candidate-selected':
+                # FIX writes the current GSI14 candidate. OLD writes the exact
+                # semantic format supported by the pinned source revision.
+                if writer_label=='FIX':
+                    old_ready=baseline_supports_gsi14 if args.compatible_reader else False
+                    fixed_ready=args.compatible_reader
+                else:
+                    old_ready=True
+                    fixed_ready=True
             if writer_label=='OLD' and name=='intent-stream-selected' and not baseline_supports_intent_stream:
                 continue
             if writer_label=='OLD' and name=='semantic-gsi14-selected' and not baseline_supports_gsi14:
@@ -220,6 +237,7 @@ def main():
     report={'baseline':baseline,'transition_startup':args.transition,
         'baseline_supports_intent_stream':baseline_supports_intent_stream,
         'baseline_supports_gsi14':baseline_supports_gsi14,
+        'baseline_gsi_checkpoint_type':baseline_gsi_checkpoint_type,
         'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
@@ -233,13 +251,13 @@ def main():
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
         'phase2_prepublication_cut_availability':('FAIL_NON_IDEMPOTENT_REBOOT' if args.phase2_reader
                                                 else 'NOT_APPLICABLE'),
-        'old_reader_supported_availability':('FAIL_POLICY_V7_NOT_SUPPORTED' if args.policy_v7_probe
+        'pinned_reader_state_compatibility':('FAIL_POLICY_V7_NOT_SUPPORTED' if args.policy_v7_probe
                                              else 'PASS_HOST_COVERED_STATES' if args.compatible_reader
                                              else 'FAIL_V5_FORMAT_NOT_SUPPORTED' if args.phase2_reader
                                              else 'FAIL_KNOWN_FIRST_EVENT_LIMITATION'),
         'commercial_signed_image_pair':'NOT_SELECTED_NOT_QUALIFIED','physical_ota':'NOT_RUN'}
     print(f'GS148-ARCH-049 PASS actual_readers=2 byte_states={len(records)} reboot_per_reader=2 writers={len(writers)}')
-    print('OLD_READER_COMMERCIAL_ROLLBACK_AVAILABILITY='+report['old_reader_supported_availability'])
+    print('PINNED_READER_STATE_COMPATIBILITY='+report['pinned_reader_state_compatibility'])
     gsi14_record=next((x for x in records if x['state']=='semantic-gsi14-selected'),None)
     if gsi14_record:
         gsi14_readers=gsi14_record['readers']
@@ -247,12 +265,22 @@ def main():
         gsi14_availability=('READY_EXACT' if args.compatible_reader and gsi14_ready else
                             'FAIL_CLOSED' if args.compatible_reader else
                             'REJECTED_BY_PRE_GSI14_AND_DEFAULT_DISABLED_READERS')
-        report['gsi14_compatible_rollback_availability']=gsi14_availability
-        print('GSI14_COMPATIBLE_ROLLBACK_AVAILABILITY='+gsi14_availability)
+        report['gsi14_compatible_reader_pair_availability']=gsi14_availability
+        print('GSI14_COMPATIBLE_READER_PAIR_AVAILABILITY='+gsi14_availability)
+    candidate_records=[x for x in records if x['state']=='semantic-candidate-selected']
+    if candidate_records:
+        print('PINNED_SEMANTIC_CANDIDATE='+
+              f"GSI_CHECKPOINT_TYPE_{baseline_gsi_checkpoint_type}")
+        print('PINNED_SEMANTIC_READER_PAIR_AVAILABILITY='+
+              ('READY_EXACT' if args.compatible_reader and any(
+                  x['writer']=='OLD' and all(r['passed'] and r['actual_ready']
+                      for r in x['readers'].values()) for x in candidate_records)
+               else 'REJECTED_BY_DEFAULT_DISABLED_READERS' if not args.compatible_reader
+               else 'FAIL_CLOSED_OR_UNAVAILABLE'))
     stream_record=next((x for x in records if x['state']=='intent-stream-selected'),None)
     if stream_record:
         stream_old=stream_record['readers']['OLD']['actual_ready']
-        print('PRE_STREAM_INTENT_ROLLBACK_AVAILABILITY='+
+        print('PRE_STREAM_INTENT_READER_COMPATIBILITY='+
               ('READY_EXACT' if stream_old else 'FAIL_CLOSED_UNAVAILABLE'))
     if args.phase2_reader:
         print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
