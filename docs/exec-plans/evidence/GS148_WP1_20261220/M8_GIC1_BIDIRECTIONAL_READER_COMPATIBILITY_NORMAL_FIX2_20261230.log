@@ -1,0 +1,12 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+Traceback (most recent call last):
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/scripts/gs148_reader_compatibility.py", line 354, in <module>
+    try: raise SystemExit(main())
+                          ~~~~^^
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/scripts/gs148_reader_compatibility.py", line 277, in main
+    'v5_old_reader_availability':('READY_EXACT' if next(
+                                                   ~~~~^
+        x for x in records if x['state']=='fd06-v5-fence')['readers']['OLD']['actual_ready']
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+StopIteration

@@ -117,12 +117,10 @@ def main():
         # current GSI14 image may also be the reference writer in bidirectional
         # tests; do not disable its candidate writer path by default.
         if not baseline_supports_gic4:
-            if args.bidirectional:
-                parser.error('--bidirectional requires the pinned GIC4-capable fixture API')
-            # Older pinned readers are read-only participants in this path.
             # Newer fixture assertions name GIC4-only fields that are absent
-            # from GIC1-GIC3 reader APIs; retain the historical startup/decoder
-            # branch while the fixed binary writes current candidate states.
+            # from GIC1-GIC3 reader APIs. Retain the historical startup/decoder
+            # branch; only the separately restricted exact-GIC1 probe asks an
+            # older binary to write its own supported root.
             flags.append('-DGS148_OLD_READER')
             if b'prepared_retry' in baseline_journal:
                 flags.append('-DGS148_READER_COMMIT_HAS_PREPARED_RETRY')
@@ -188,6 +186,10 @@ def main():
         cases['intent-stream-selected']=(baseline_supports_intent_stream,True,1,1)
         cases['semantic-gsi14-selected']=(baseline_supports_gsi14,bool(args.transition),1,1)
         cases['semantic-candidate-selected']=(False,bool(args.transition),1,1)
+        if args.bidirectional and not baseline_supports_gic4:
+            # The pinned pre-GIC4 source can write its own legacy identity root.
+            # Restrict this bidirectional probe to the exact GIC1 state.
+            cases={'identity-gic1-selected':(True,True,1,1)}
     else:
         # The default-disabled current reader and historical reader must reject
         # a selected semantic candidate without changing any persisted bytes.
@@ -263,6 +265,8 @@ def main():
                     raise RuntimeError('reader mutated shared input snapshot')
                 if not valid: raise RuntimeError(json.dumps(record,indent=2))
             records.append(record)
+    fd06_states=[x for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later')]
+    v5_record=next((x for x in records if x['state']=='fd06-v5-fence'),None)
     report={'baseline':baseline,'transition_startup':args.transition,
         'baseline_supports_intent_stream':baseline_supports_intent_stream,
         'baseline_supports_gsi14':baseline_supports_gsi14,
@@ -270,11 +274,11 @@ def main():
         'baseline_source_sha256':hashes,'compiler':compiler,'flags':flags,
         'fixed_source_sha256':fixed_source_hashes,
         'fd06_native_owner':'PASS','fd06_old_repaired_availability':
-            'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later'))
-            else 'FAIL_CLOSED',
-        'v5_old_reader_availability':('READY_EXACT' if next(
-            x for x in records if x['state']=='fd06-v5-fence')['readers']['OLD']['actual_ready']
-            else 'FAIL_CLOSED'),
+            ('NOT_EXERCISED' if not fd06_states else
+             'READY_EXACT' if all(x['readers']['OLD']['actual_ready'] for x in fd06_states)
+             else 'FAIL_CLOSED'),
+        'v5_old_reader_availability':('NOT_EXERCISED' if v5_record is None else
+            'READY_EXACT' if v5_record['readers']['OLD']['actual_ready'] else 'FAIL_CLOSED'),
         'reader_binary_sha256':{label:hashlib.sha256(executable.read_bytes()).hexdigest()
                                 for label,executable in [('OLD',old),('FIX',fixed)]},
         'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',

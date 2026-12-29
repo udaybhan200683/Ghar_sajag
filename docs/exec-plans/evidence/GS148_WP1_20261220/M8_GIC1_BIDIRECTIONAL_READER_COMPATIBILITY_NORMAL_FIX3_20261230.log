@@ -1,0 +1,20 @@
+M8 GIC1 bidirectional exact-root probe (2026-12-30)
+Pinned source: 478e723ff4faa3d2de5649b3cb5e505271a26be4
+Each probe performs two boots and verifies the same selected snapshot remains unchanged.
+pinned-writer -> pinned-reader: PASS
+  snapshot_sha256=6abef9e929256fbc03fab8a9b51563129a996b1d6610f71f0a9031ef86cf0d1c
+  exit=0
+  stdout=GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+pinned-writer -> current-reader: PASS
+  snapshot_sha256=6abef9e929256fbc03fab8a9b51563129a996b1d6610f71f0a9031ef86cf0d1c
+  exit=0
+  stdout=GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+current-writer -> pinned-reader: PASS
+  snapshot_sha256=27eac0db55b5a845ed5de144beb596f76ac85123a4e516e58039c0b4238d5d24
+  exit=0
+  stdout=GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+current-writer -> current-reader: PASS
+  snapshot_sha256=27eac0db55b5a845ed5de144beb596f76ac85123a4e516e58039c0b4238d5d24
+  exit=0
+  stdout=GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+overall=PASS

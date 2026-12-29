@@ -1,0 +1,5 @@
+GS148 reader compatibility FAIL: /home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp: In function ‘int main(int, char**)’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/hub_first_event_reader_validation.cpp:990:13: error: ‘write_state’ was not declared in this scope; did you mean ‘initstate’?
+  990 |             write_state(argv[2],argv[3]);return 0;
+      |             ^~~~~~~~~~~
+      |             initstate

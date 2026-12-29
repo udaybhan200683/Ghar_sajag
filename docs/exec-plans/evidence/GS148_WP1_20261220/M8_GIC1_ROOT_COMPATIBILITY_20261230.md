@@ -10,10 +10,16 @@ mode; the exact pinned historical reader is commit
 reopened the selected state across two boots. Each recovered one public event
 and one exact identity row.
 
-The report records 23 persisted-state cases, two readers, and 46 passed reader
-checks. It is host/source compatibility evidence, not physical rollback or a
-complete identity-root cross-product. The exact GIC1 case snapshot SHA-256 is
-`73a3bd2761a7e4d5696aff680e4c7fae718487be43271ef8ad2ee20625eda268`.
+The current-writer report records 23 persisted-state cases, two readers, and
+46 passed reader checks. A narrower bidirectional run then exercised both
+pinned/current writers against pinned/current readers. All four exact GIC1
+writer-reader combinations passed two boots with one public event and one
+identity row. Pinned-writer snapshot SHA-256:
+`6abef9e929256fbc03fab8a9b51563129a996b1d6610f71f0a9031ef86cf0d1c`; current
+writer snapshot SHA-256:
+`27eac0db55b5a845ed5de144beb596f76ac85123a4e516e58039c0b4238d5d24`.
+This is host/source compatibility evidence, not physical rollback or a
+complete identity-root cross-product.
 The generated report is under the managed, ignored host build directory at
 `code/build/gs148_reader_compatibility/reader-t5m6ppxo/report.json`.
 
@@ -50,12 +56,18 @@ python3 code/scripts/gs148_reader_compatibility.py \
   --compatible-reader 478e723ff4faa3d2de5649b3cb5e505271a26be4
 ```
 
-The final run passed and is preserved in
-`M8_GIC1_PINNED_READER_COMPATIBILITY_NORMAL_FIX3_20261230.log`. Initial and
-intermediate fixture failures remain preserved in
-`M8_GIC1_PINNED_READER_COMPATIBILITY_NORMAL_20261230.log`, `...FIX1...log`,
-and `...FIX2...log`; they are not passing evidence. No sanitizer or firmware
-build is claimed for this test-only fixture change.
+The 46-check run passed and is preserved in
+`M8_GIC1_PINNED_READER_COMPATIBILITY_NORMAL_FIX3_20261230.log`. Its initial
+and intermediate failures remain in the preceding GIC1 logs. The bidirectional
+driver compiled both writers and completed the four reader executions, but
+then exited during report aggregation because the narrow case set correctly
+has no v5-fence record. The report now marks omitted v5/FD06 states
+`NOT_EXERCISED`; that driver change has not been rerun. The four direct probe
+results from the same compiled binaries and snapshots are preserved in
+`M8_GIC1_BIDIRECTIONAL_READER_COMPATIBILITY_NORMAL_FIX3_20261230.log` and all
+passed. Earlier driver compile/aggregation failures are preserved in the
+other bidirectional logs. No sanitizer or firmware build is claimed for this
+test-only fixture change.
 
 ## Remaining WP1 compatibility work
 

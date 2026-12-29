@@ -798,6 +798,56 @@ void write_state(const std::string& name,const std::string& path) {
     f.crypto.secure_zero(runtime_key.data(),runtime_key.size());
     return plaintext[3];
 }
+[[maybe_unused]] void write_pinned_gic1_state(const std::string& path) {
+    using namespace gs::hub::storage;
+    using namespace gs::hub::durable;
+    FirstFixture f;
+    require(f.boot() && f.send(make_message(1))->ack==gs::AckClass::Durable,
+            "pinned GIC1 writer admits one exact event");
+    RecoveryState selected_owner;
+    require(f.owner->durable_store()->recover(selected_owner) && selected_owner.storage_epoch!=0,
+            "pinned GIC1 writer reads the authenticated owner checkpoint");
+    RetirementSnapshot report;
+    report.storage_epoch=selected_owner.storage_epoch;
+    report.generation=selected_owner.checkpoint.report_snapshot
+        ? selected_owner.checkpoint.report_snapshot->generation+1U : 1U;
+    report.occupancy_mask=1;
+    const auto enrolled=f.registry.find("device-room1");
+    require(enrolled && enrolled->enrollment_slot<f.registry.enrollment_slots().size(),
+            "pinned GIC1 report source remains enrolled");
+    const auto& descriptor=f.registry.enrollment_slots()[enrolled->enrollment_slot];
+    auto& report_node=report.nodes[enrolled->enrollment_slot];
+    report_node.binding_digest=descriptor.owner_digest;
+    report_node.enrollment_generation=descriptor.generation;
+    report_node.report_generation=report.generation;
+    report_node.report_hmac.fill(0x41);
+    report_node.current_origin_session=42;
+    report_node.durable_admission_highwater=1;
+    RetirementSnapshotReference reference;
+    require(f.owner->retirement_repository()->prepare_bank(
+                report,selected_owner.recovery_report_bank_mask,reference),
+            "pinned GIC1 writer persists the authenticated Node report bank");
+    auto owner_checkpoint=selected_owner.checkpoint;
+    ++owner_checkpoint.generation;
+    owner_checkpoint.report_snapshot=reference;
+    require(f.owner->durable_store()->checkpoint(owner_checkpoint) &&
+            f.owner->recover()==DurabilityOwnerState::Ready &&
+            f.outbox->publish_replay_fence(selected_owner.storage_epoch,reference,1) &&
+            f.runtime->bind_replay_fence(report,selected_owner.storage_epoch,reference,*f.outbox),
+            "pinned GIC1 writer binds the selected report and replay fence");
+    const auto retain_all=[](void*,const IdentityCompactionRecord&) {
+        return IdentityCompactionDisposition::Retain;
+    };
+    const auto authority_current=[](void*) { return true; };
+    IdentityCompactionPlan plan;
+    require(f.state->compact_identity(retain_all,nullptr,Bytes{'R','F',1},
+                selected_owner.storage_epoch,reference.generation,reference.bank,
+                reference.digest,authority_current,nullptr,4096,plan) && plan.retained_records==1,
+            "pinned GIC1 writer publishes its selected identity generation");
+    require(selected_identity_root_version(f)==1,
+            "pinned writer authenticates the exact GIC1 root version");
+    snapshot(f,path,false);
+}
 }
 int main(int argc,char** argv) {
     try {
@@ -985,6 +1035,10 @@ int main(int argc,char** argv) {
         if(std::string(argv[1])=="projection") {export_projection(argv[2],argv[3]);return 0;}
         if(std::string(argv[1])=="write") {write_state(argv[2],argv[3]);return 0;}
         if(std::string(argv[1])=="fd06-owner") {owner_overlap_tests();return 0;}
+#else
+        if(std::string(argv[1])=="write" && std::string(argv[2])=="identity-gic1-selected") {
+            write_pinned_gic1_state(argv[3]);return 0;
+        }
 #endif
         const bool transition=std::string(argv[1])=="transition-probe";
         require(std::string(argv[1])=="probe" || transition,"reader mode");
