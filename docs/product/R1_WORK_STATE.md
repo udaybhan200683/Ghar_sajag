@@ -16407,3 +16407,22 @@ and usable software rollback matrix, then the bounded modular whole-system
 resource assessment. Physical C3 retention, signed physical rollback,
 endurance and installed APK qualification remain in their assigned later
 work packages.
+
+### 2026-12-29 — WP1 M8 combined runtime pause checkpoint
+
+The resumed canonical branch began at verified local/remote
+`e2e3e8280dfc22afe6602e34dc9da538b1b86a7b`. A focused ESP-IDF Linux
+host case now runs the maintained HubRuntime, RuntimeStateStore and outbox on
+pinned LittleFS while selected report/checkpoint roots use actual S3 NVS. It
+admits 12 authenticated door inputs and recovers six exact pending results
+after LittleFS remount and NVS reinitialization; all five normal fixture cases
+passed 310 assertions. The new case's ASan/UBSan run is NOT_RUN. The attempted
+direct compile of the full host-only semantic campaign under `ESP_PLATFORM`
+failed because its host-only proof/model interfaces are intentionally absent;
+the attempt log is preserved and unvalidated source changes were removed.
+See `docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_RUNTIME_PAUSE_20261229.md`.
+Full workload over both stores, pinned reader/mixed-state/usable software
+rollback and whole-system N16R8 feasibility remain executable WP1 work.
+Production v6/32/raw source-event COMMITTED remain authoritative, GSI14 is
+inactive, WP1 is open and WP2 has not started. Later physical acceptance gates
+remain with their assigned work packages.

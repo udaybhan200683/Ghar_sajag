@@ -2,6 +2,9 @@
 #include "firmware/common/transport/node_retirement_protocol.hpp"
 #include "firmware/hub/storage/node_retirement_snapshot.hpp"
 #include "firmware/hub/storage/durable_event_outbox.hpp"
+#include "firmware/hub/storage/outbox_journal_backend.hpp"
+#include "firmware/hub/storage/runtime_state_store.hpp"
+#include "firmware/hub/runtime/hub_runtime.hpp"
 #include "nvs_durable_blob_store.hpp"
 #include "tests/support/host/security/openssl_commissioning_crypto.hpp"
 #include "tests/support/host/storage/littlefs_memory_store.hpp"
@@ -15,6 +18,7 @@
 #include <array>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 
@@ -403,4 +407,174 @@ TEST_CASE("S3 NVS report roots and LittleFS replay witness recover together",
         }
         REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
     }
+}
+
+TEST_CASE("HubRuntime recovers semantic results across actual LittleFS and S3 NVS roots",
+          "[gs148][nvs][littlefs][runtime]") {
+    using namespace gs::hub;
+    using namespace gs::hub::durable;
+    using namespace gs::hub::storage;
+    using gs::host::storage::LittleFsMemoryStore;
+    REQUIRE(nvs_flash_erase_partition("gs_state") == ESP_OK);
+    OpenSslCommissioningCrypto crypto;
+    Key32 key{};
+    key.fill(0x4d);
+    Key32 owner{};
+    owner.fill(0x6e);
+    LittleFsMemoryStore disk(4U * 1024U * 1024U);
+    RetirementSnapshotReference selected_reference;
+    const CloudAuthorityBinding authority{"Home-A", "Hub-A", 7};
+    OutboxLimits limits;
+    limits.segment_bytes = 128U * 1024U;
+    limits.segment_count = 16;
+    limits.completion_escrow_enabled = true;
+    limits.body_retirement_enabled = true;
+    limits.semantic_retirement_enabled = true;
+    limits.protected_completion_bytes = 51200;
+    limits.filesystem_workspace_bytes = 768U * 1024U;
+    auto report = full_snapshot(1);
+    report.occupancy_mask = 1;
+    report.nodes[0].binding_digest = owner;
+    report.nodes[0].enrollment_generation = 9;
+    report.nodes[0].current_origin_session = 42;
+    report.nodes[0].durable_admission_highwater = 100;
+    report.nodes[0].pending_count = 0;
+    const auto authenticate_report = [&]() {
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch = 7;
+        wire.generation = report.nodes[0].report_generation;
+        wire.current_origin_session = 42;
+        wire.durable_admission_highwater = report.nodes[0].durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        Key32 report_key{};
+        REQUIRE(gs::transport::derive_retirement_report_key(crypto, owner, report_key));
+        REQUIRE(gs::transport::fragment_retirement_report(crypto, report_key, wire, fragments));
+        report.nodes[0].report_hmac = fragments.report_hmac;
+    };
+    authenticate_report();
+    std::size_t accepted_results = 0;
+    {
+        gs::hub::target::NvsDurableBlobStore nvs;
+        REQUIRE(nvs.initialize());
+        DurableStore selected(nvs, crypto, key, 7);
+        RetirementSnapshotRepository reports(nvs, crypto, key, 7);
+        REQUIRE(reports.prepare_bank(report, 0, selected_reference));
+        Checkpoint checkpoint;
+        checkpoint.storage_epoch = 7;
+        checkpoint.generation = 1;
+        checkpoint.report_snapshot = selected_reference;
+        REQUIRE(selected.checkpoint(checkpoint));
+
+        LifecycleCapacity capacity;
+        DurableEventOutbox outbox(disk, crypto, key, limits);
+        RuntimeStateStore state(disk, crypto, key, true);
+        outbox.bind_lifecycle_capacity(capacity);
+        state.bind_lifecycle_capacity(capacity);
+        REQUIRE(outbox.recover() == OutboxRecovery::Empty);
+        OutboxJournalBackend backend(outbox);
+        HubRuntime runtime(32, backend);
+        runtime.bind_runtime_state(state);
+        REQUIRE(runtime.restore_from_journal());
+        REQUIRE(runtime.enable_rule_intent_stream({4U * 1024U * 1024U, 512U * 1024U}, true));
+        REQUIRE(outbox.publish_replay_fence(7, selected_reference, 0));
+        REQUIRE(runtime.bind_replay_fence(report, 7, selected_reference, outbox));
+        runtime.authorize_node("room1", 42, true);
+        gs::ActivityRuleConfig rules;
+        rules.quiet_hours_enabled = true;
+        rules.quiet_start_minute = 0;
+        rules.quiet_end_minute = 1439;
+        rules.post_door_inactivity_enabled = false;
+        runtime.configure_activity_rules(rules);
+        for (std::uint64_t ordinal = 1; ordinal <= 12; ++ordinal) {
+            gs::NodeMessage message;
+            message.node_id = "room1";
+            message.session_id = 42;
+            message.sequence_number = 100 + ordinal;
+            message.sensor_type = gs::SensorType::Reed;
+            message.event_type = ordinal % 2 ? gs::EventKind::DoorOpen : gs::EventKind::DoorClosed;
+            message.location = "front door";
+            const auto occurred_at = static_cast<gs::EpochSeconds>(1800000000 + ordinal * 60);
+            message.occurred_at = occurred_at;
+            message.monotonic_ms = static_cast<gs::Milliseconds>(occurred_at) * 1000U;
+            message.time_uncertainty_ms = 250;
+            message.battery_mv = 2970;
+            message.rssi_dbm = -47;
+            REQUIRE(runtime.authenticated_radio_message_callback(
+                message, "room1", "physical-room1", 42, occurred_at,
+                static_cast<std::uint64_t>(message.monotonic_ms), 0, 9, owner));
+            const auto result = runtime.run_state_once(600, &authority);
+            REQUIRE(result.has_value());
+            if (result->ack != gs::AckClass::Durable)
+                std::cerr << "NVS_RUNTIME_ADMISSION ordinal=" << ordinal
+                          << " stage=" << static_cast<unsigned>(result->refusal_stage)
+                          << " selection=" << static_cast<unsigned>(result->intent_selection_failure)
+                          << " intent=" << static_cast<unsigned>(result->intent_admission_failure)
+                          << " state_changed=" << result->state_changed
+                          << " prior_results=" << accepted_results
+                          << " door_rows=" << runtime.activity_state().door_episodes.size()
+                          << " door_open=" << (runtime.activity_state().door_episodes.empty()
+                              ? -1 : static_cast<int>(runtime.activity_state().door_episodes[0].open))
+                          << " door_source=" << (runtime.activity_state().door_episodes.empty()
+                              ? std::string{} : runtime.activity_state().door_episodes[0].source_id)
+                          << '\n';
+            REQUIRE(result->ack == gs::AckClass::Durable);
+            accepted_results += result->rule_signals.size();
+            if (ordinal % 2 == 0) {
+                ++report.generation;
+                report.nodes[0].report_generation = static_cast<std::uint32_t>(report.generation);
+                report.nodes[0].durable_admission_highwater = 100 + ordinal;
+                authenticate_report();
+                RecoveryState prior;
+                REQUIRE(selected.recover(prior));
+                REQUIRE(reports.prepare_bank(report, prior.recovery_report_bank_mask,
+                                             selected_reference));
+                checkpoint.generation = report.generation;
+                checkpoint.report_snapshot = selected_reference;
+                REQUIRE(selected.checkpoint(checkpoint));
+                REQUIRE(outbox.publish_replay_fence(7, selected_reference,
+                                                    outbox.record_count()));
+                REQUIRE(runtime.bind_replay_fence(report, 7, selected_reference, outbox));
+                BodyCompactionStats retired;
+                const auto reclaimed = runtime.compact_semantic_input_bodies(
+                    outbox, authority, retired);
+                REQUIRE((reclaimed == ReclaimResult::Reclaimed ||
+                         reclaimed == ReclaimResult::NoRecords));
+            }
+        }
+        REQUIRE(accepted_results > 0);
+        REQUIRE(outbox.record_count() == 12);
+    }
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+    disk.remount();
+    {
+        gs::hub::target::NvsDurableBlobStore nvs;
+        REQUIRE(nvs.initialize());
+        DurableStore selected(nvs, crypto, key, 7);
+        RetirementSnapshotRepository reports(nvs, crypto, key, 7);
+        RecoveryState recovered;
+        REQUIRE(selected.recover(recovered));
+        REQUIRE(recovered.checkpoint_generation == 7);
+        REQUIRE(recovered.checkpoint.report_snapshot.has_value());
+        RetirementSnapshot selected_report;
+        REQUIRE(reports.load(*recovered.checkpoint.report_snapshot, selected_report));
+        REQUIRE(selected_report.nodes[0].durable_admission_highwater == 112);
+        LifecycleCapacity capacity;
+        DurableEventOutbox outbox(disk, crypto, key, limits);
+        RuntimeStateStore state(disk, crypto, key, true);
+        outbox.bind_lifecycle_capacity(capacity);
+        state.bind_lifecycle_capacity(capacity);
+        REQUIRE(outbox.recover() == OutboxRecovery::Ready);
+        REQUIRE(state.recover(outbox.record_count()));
+        OutboxJournalBackend backend(outbox);
+        HubRuntime runtime(32, backend);
+        runtime.bind_runtime_state(state);
+        REQUIRE(runtime.bind_replay_fence(selected_report, 7,
+                  *recovered.checkpoint.report_snapshot, outbox));
+        REQUIRE(runtime.restore_from_journal());
+        REQUIRE(runtime.pending_hub_rule_decisions(100).size() == accepted_results);
+        REQUIRE(outbox.record_count() == 12);
+        std::cout << "NVS_LITTLEFS_HUB_RUNTIME inputs=12 pending_results="
+                  << accepted_results << " selected_report_generation=7 PASS\n";
+    }
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
 }

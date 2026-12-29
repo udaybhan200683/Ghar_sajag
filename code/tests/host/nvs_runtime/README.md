@@ -32,8 +32,12 @@ opaque registry snapshot bound in the 24 KiB partition. `nvs_get_stats`
 records actual NVS entry occupancy.
 
 The registry case exercises opaque blob persistence and exact restart readback;
-it does not synthesize the registry's AEAD wrapper. The cross-root case uses the
+it does not synthesize the registry's AEAD wrapper. The cross-root cases use the
 actual `DurableEventOutbox` on the pinned LittleFS memory-NOR adapter alongside
-the maintained S3 NVS report/checkpoint roots. It does not include full
-HubRuntime workload execution or qualify physical flash power-cut behavior,
-target endurance, or the complete HubRuntime/LittleFS/NVS composition.
+the maintained S3 NVS report/checkpoint roots. The focused `HubRuntime` case
+admits 12 authenticated door observations, advances six authenticated Node
+retirement reports, preserves six selected results and recovers the exact
+runtime/report state after LittleFS remount and NVS reinitialization. It does
+not qualify the full commercial workload over both stores, physical power cuts
+or target endurance. The large host-only semantic proof and backend model are
+not compiled into the ESP-IDF Linux fixture.

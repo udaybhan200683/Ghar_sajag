@@ -2470,3 +2470,20 @@ bounded whole-system modular N16R8 resource assessment. Keep physical C3
 30-hour retention, signed physical rollback, endurance, multi-board and
 installed-APK latency in their assigned later work packages. WP1 stays open;
 WP2 has not started.
+
+### 2026-12-29 — owner-requested pause during combined runtime qualification
+
+Resumption verified canonical branch and exact local/remote baseline
+`e2e3e8280dfc22afe6602e34dc9da538b1b86a7b`, clean staging, 467 expanded
+dirty entries and no task build. The maintained ESP-IDF Linux host fixture now
+exercises actual HubRuntime, semantic selection, 12 authenticated door inputs,
+seven selected report generations and six pending outcomes across pinned
+LittleFS and S3 NVS remount/reinitialization. The focused normal case passed
+111 assertions; all five fixture cases passed 310. The new sanitizer case is
+NOT_RUN. A failed attempt to compile the full host-only semantic campaign as
+`ESP_PLATFORM` was preserved, then removed from source because its host-only
+proof/model APIs are intentionally absent from target builds. No production
+source, persistent format or partition changed. Evidence and exact gaps are in
+`M8_COMBINED_RUNTIME_PAUSE_20261229.md`; the complete standalone continuation
+prompt is `M8_COMBINED_RUNTIME_RESUME_PROMPT_20261229.md`. Keep WP1 open and
+candidate inactive. Preserve unrelated work and the managed build cache.
