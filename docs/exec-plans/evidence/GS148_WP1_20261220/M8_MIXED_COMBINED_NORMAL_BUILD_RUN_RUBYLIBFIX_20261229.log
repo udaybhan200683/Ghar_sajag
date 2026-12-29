@@ -1,0 +1,211 @@
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+Executing "ninja all"...
+[1/210] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/210] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/210] Generating mocks/Mockidf_additions.c, mocks/Mocktask.c, mocks/Mockevent_groups.c, mocks/Mockqueue.c, mocks/Mockportmacro.c, mocks/Mockidf_additions.h, mocks/Mocktask.h, mocks/Mockevent_groups.h, mocks/Mockqueue.h, mocks/Mockportmacro.h
+Creating mock for idf_additions...
+Creating mock for task...
+Creating mock for event_groups...
+Creating mock for queue...
+Creating mock for portmacro...
+[4/210] Building C object esp-idf/cmock/CMakeFiles/__idf_cmock.dir/CMock/src/cmock.c.o
+[5/210] Building C object esp-idf/freertos/CMakeFiles/__idf_freertos.dir/mocks/Mockportmacro.c.o
+[6/210] Building C object esp-idf/unity/CMakeFiles/__idf_unity.dir/unity_compat.c.o
+[7/210] Building C object esp-idf/unity/CMakeFiles/__idf_unity.dir/unity_utils_memory.c.o
+[8/210] Building C object esp-idf/unity/CMakeFiles/__idf_unity.dir/unity/src/unity.c.o
+[9/210] Building C object esp-idf/unity/CMakeFiles/__idf_unity.dir/unity_port_linux.c.o
+[10/210] Building C object esp-idf/unity/CMakeFiles/__idf_unity.dir/port/linux/unity_utils_memory_linux.c.o
+[11/210] Building C object esp-idf/freertos/CMakeFiles/__idf_freertos.dir/mocks/Mockevent_groups.c.o
+[12/210] Building C object esp-idf/freertos/CMakeFiles/__idf_freertos.dir/mocks/Mockidf_additions.c.o
+[13/210] Building C object esp-idf/esp_common/CMakeFiles/__idf_esp_common.dir/src/esp_err_to_name.c.o
+[14/210] Building C object esp-idf/esp_hw_support/CMakeFiles/__idf_esp_hw_support.dir/port/linux/esp_random.c.o
+[15/210] Building C object esp-idf/esp_hw_support/CMakeFiles/__idf_esp_hw_support.dir/port/linux/chip_info.c.o
+[16/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/linux/log_timestamp.c.o
+[17/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/linux/log_lock.c.o
+[18/210] Building C object esp-idf/heap/CMakeFiles/__idf_heap.dir/heap_caps_linux.c.o
+[19/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_timestamp_common.c.o
+[20/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/linux/util.c.o
+[21/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/util.c.o
+[22/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/buffer/log_buffers.c.o
+[23/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_print.c.o
+[24/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_format_text.c.o
+[25/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_level/log_level.c.o
+[26/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/os/log_write.c.o
+[27/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log.c.o
+[28/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_level/tag_log_level/linked_list/log_linked_list.c.o
+[29/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_level/tag_log_level/tag_log_level.c.o
+[30/210] Building C object esp-idf/log/CMakeFiles/__idf_log.dir/src/log_level/tag_log_level/cache/log_binary_heap.c.o
+[31/210] Building C object esp-idf/hal/CMakeFiles/__idf_hal.dir/efuse_hal.c.o
+[32/210] Building C object esp-idf/hal/CMakeFiles/__idf_hal.dir/hal_utils.c.o
+[33/210] Building C object esp-idf/hal/CMakeFiles/__idf_hal.dir/linux/efuse_hal.c.o
+[34/210] Building C object esp-idf/hal/CMakeFiles/__idf_hal.dir/color_hal.c.o
+[35/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/patches/esp_rom_sys.c.o
+[36/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/linux/esp_rom_sys.c.o
+[37/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/linux/esp_rom_crc.c.o
+[38/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/linux/esp_rom_efuse.c.o
+[39/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/patches/esp_rom_print.c.o
+[40/210] Building C object esp-idf/esp_rom/CMakeFiles/__idf_esp_rom.dir/linux/esp_rom_md5.c.o
+[41/210] Building C object esp-idf/esp_system/CMakeFiles/__idf_esp_system.dir/port/soc/linux/system_internal.c.o
+[42/210] Building C object esp-idf/esp_system/CMakeFiles/__idf_esp_system.dir/port/soc/linux/reset_reason.c.o
+[43/210] Building C object esp-idf/esp_system/CMakeFiles/__idf_esp_system.dir/esp_system.c.o
+[44/210] Building C object esp-idf/esp_system/CMakeFiles/__idf_esp_system.dir/esp_err.c.o
+[45/210] Building C object esp-idf/spi_flash/CMakeFiles/__idf_spi_flash.dir/linux/cache_utils.c.o
+[46/210] Building C object esp-idf/spi_flash/CMakeFiles/__idf_spi_flash.dir/linux/flash_mmap.c.o
+[47/210] Building C object esp-idf/spi_flash/CMakeFiles/__idf_spi_flash.dir/linux/spi_flash_linux.c.o
+[48/210] Building C object esp-idf/esp_system/CMakeFiles/__idf_esp_system.dir/port/esp_system_linux.c.o
+[49/210] Building C object esp-idf/linux/CMakeFiles/__idf_linux.dir/fls.c.o
+[50/210] Building C object esp-idf/spi_flash/CMakeFiles/__idf_spi_flash.dir/spi_flash_blockdev.c.o
+[51/210] Building C object esp-idf/freertos/CMakeFiles/__idf_freertos.dir/mocks/Mockqueue.c.o
+[52/210] Building C object esp-idf/freertos/CMakeFiles/__idf_freertos.dir/mocks/Mocktask.c.o
+[53/210] Linking C static library esp-idf/freertos/libfreertos.a
+[54/210] Linking C static library esp-idf/cmock/libcmock.a
+[55/210] Linking C static library esp-idf/unity/libunity.a
+[56/210] Linking C static library esp-idf/esp_common/libesp_common.a
+[57/210] Linking C static library esp-idf/esp_hw_support/libesp_hw_support.a
+[58/210] Linking C static library esp-idf/heap/libheap.a
+[59/210] Linking C static library esp-idf/log/liblog.a
+[60/210] Linking C static library esp-idf/hal/libhal.a
+[61/210] Linking C static library esp-idf/esp_rom/libesp_rom.a
+[62/210] Linking C static library esp-idf/esp_system/libesp_system.a
+[63/210] Linking C static library esp-idf/spi_flash/libspi_flash.a
+[64/210] Linking C static library esp-idf/linux/liblinux.a
+[65/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/catch_chronometer.cpp.o
+[66/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generator_exception.cpp.o
+[67/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_run_for_at_least.cpp.o
+[68/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_benchmark_function.cpp.o
+[69/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_analyse.cpp.o
+[70/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/catch_benchmark.cpp.o
+[71/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_stats.cpp.o
+[72/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generators_throw.cpp.o
+[73/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generators.cpp.o
+[74/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_automake.cpp.o
+[75/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generators_random.cpp.o
+[76/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_common_base.cpp.o
+[77/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_compact.cpp.o
+[78/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_cumulative_base.cpp.o
+[79/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_event_listener.cpp.o
+[80/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_console.cpp.o
+[81/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_registrars.cpp.o
+[82/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_helpers.cpp.o
+[83/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_json.cpp.o
+[84/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_junit.cpp.o
+[85/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_multi.cpp.o
+[86/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_streaming_base.cpp.o
+[87/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_sonarqube.cpp.o
+[88/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_tap.cpp.o
+[89/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_exception.cpp.o
+[90/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_capture.cpp.o
+[91/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_xml.cpp.o
+[92/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_registry_hub.cpp.o
+[93/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_teamcity.cpp.o
+[94/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_testcase.cpp.o
+[95/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter_factory.cpp.o
+[96/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_config.cpp.o
+[97/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_generatortracker.cpp.o
+[98/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_assertion_result.cpp.o
+[99/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter.cpp.o
+[100/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_approx.cpp.o
+[101/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_tag_alias_autoregistrar.cpp.o
+[102/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_get_random_seed.cpp.o
+[103/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_config.cpp.o
+[104/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_message.cpp.o
+[105/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_registry_hub.cpp.o
+[106/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_totals.cpp.o
+[107/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_translate_exception.cpp.o
+[108/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_test_case_info.cpp.o
+[109/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_timer.cpp.o
+[110/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_test_spec.cpp.o
+[111/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_session.cpp.o
+[112/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_tostring.cpp.o
+[113/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_case_insensitive_comparisons.cpp.o
+[114/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_context.cpp.o
+[115/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/catch_version.cpp.o
+[116/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_assertion_handler.cpp.o
+[117/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_debug_console.cpp.o
+[118/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_debugger.cpp.o
+[119/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_console_colour.cpp.o
+[120/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_errno_guard.cpp.o
+[121/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_enum_info.cpp.o
+[122/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_clara.cpp.o
+[123/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_floating_point_helpers.cpp.o
+[124/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_enforce.cpp.o
+[125/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_getenv.cpp.o
+[126/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_decomposer.cpp.o
+[127/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_fatal_condition_handler.cpp.o
+[128/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_leak_detector.cpp.o
+[129/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_exception_translator_registry.cpp.o
+[130/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_commandline.cpp.o
+[131/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_message_info.cpp.o
+[132/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_istream.cpp.o
+[133/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_jsonwriter.cpp.o
+[134/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_random_number_generator.cpp.o
+[135/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_polyfills.cpp.o
+[136/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_parse_numbers.cpp.o
+[137/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_lazy_expr.cpp.o
+[138/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_output_redirect.cpp.o
+[139/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_list.cpp.o
+[140/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_random_seed_generation.cpp.o
+[141/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reusable_string_stream.cpp.o
+[142/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_section.cpp.o
+[143/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_singletons.cpp.o
+[144/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_startup_exception_registry.cpp.o
+[145/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_spec_parser.cpp.o
+[146/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_registry.cpp.o
+[147/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_run_context.cpp.o
+[148/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_info_hasher.cpp.o
+[149/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_stdstreams.cpp.o
+[150/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_source_line_info.cpp.o
+[151/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_stringref.cpp.o
+[152/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_string_manip.cpp.o
+[153/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_tag_alias_registry.cpp.o
+[154/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_failure_exception.cpp.o
+[155/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_registry.cpp.o
+[156/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_uncaught_exceptions.cpp.o
+[157/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_tracker.cpp.o
+[158/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_spec_parser.cpp.o
+[159/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_registry_impl.cpp.o
+[160/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_wildcard_pattern.cpp.o
+[161/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_xmlwriter.cpp.o
+[162/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/internal/catch_textflow.cpp.o
+[163/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers.cpp.o
+[164/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_container_properties.cpp.o
+[165/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_exception.cpp.o
+[166/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_quantifiers.cpp.o
+[167/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_predicate.cpp.o
+[168/210] Building CXX object esp-idf/espressif__catch2/CMakeFiles/__idf_espressif__catch2.dir/cmd_catch2.cpp.o
+[169/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_floating_point.cpp.o
+[170/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_templated.cpp.o
+[171/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/internal/catch_matchers_impl.cpp.o
+[172/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_key_codec.cpp.o
+[173/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/nvs_durable_blob_store_s3.cpp.o
+[174/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2WithMain.dir/catch2/internal/catch_main.cpp.o
+[175/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/logging.cpp.o
+[176/210] Building CXX object esp-idf/espressif__catch2/Catch2/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_string.cpp.o
+[177/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/outbox_journal_backend.cpp.o
+[178/210] Linking CXX static library esp-idf/espressif__catch2/Catch2/src/libCatch2.a
+[179/210] Linking C static library esp-idf/espressif__catch2/libespressif__catch2.a
+[180/210] Linking CXX static library esp-idf/espressif__catch2/Catch2/src/libCatch2Main.a
+[181/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+FAILED: [code=1] esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o 
+/usr/bin/c++ -DCONFIG_GS_IDENTITY_COMPACTION_ENABLED=1 -DESP_PLATFORM -DGS148_REAL_LITTLEFS -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -fsanitize=address,undefined -fno-omit-frame-pointer -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:103:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/semantic_repeated_outages_campaign.inc: In lambda function:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/cpp/semantic_repeated_outages_campaign.inc:215:31: error: ‘Motion’ is not a member of ‘gs::SensorType’ [-Wtemplate-body]
+  215 |             ? gs::SensorType::Motion : gs::SensorType::Reed;
+      |                               ^~~~~~
+[182/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/session_id.cpp.o
+[183/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/node_retirement_protocol.cpp.o
+[184/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/data_plane_codec.cpp.o
+[185/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/rules.cpp.o
+[186/210] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_event_outbox.cpp.o
+ninja: build stopped: subcommand failed.
+ninja failed with exit code 1, output of the command is in the /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/log/idf_py_stderr_output_134945 and /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/log/idf_py_stdout_output_134945

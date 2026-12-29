@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf.py", line 1308, in <module>
+    main()
+    ~~~~^^
+  File "/home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf.py", line 1130, in main
+    cli = init_cli(verbose_output=checks_output)
+  File "/home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf.py", line 1029, in init_cli
+    all_actions = merge_action_lists(all_actions, extension.action_extensions(all_actions, project_dir))
+                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/lib/python3.14/site-packages/idf_component_manager/idf_extensions.py", line 388, in action_extensions
+    if Version.coerce(os.getenv('ESP_IDF_VERSION')) >= Version.coerce('6.0.1'):
+       ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/lib/python3.14/site-packages/idf_component_tools/semver/base.py", line 197, in coerce
+    match = base_re.match(version_string)
+TypeError: expected string or bytes-like object, got 'NoneType'

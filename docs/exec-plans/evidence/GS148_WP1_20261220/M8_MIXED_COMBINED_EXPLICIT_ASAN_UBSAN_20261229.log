@@ -1,0 +1,80 @@
+Filters: [mixed-outages]
+Randomness seeded to: 2602525423
+NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs=512 second_outage_population=6358 six_nodes=6 duration_hours_each=48 littlefs_budget=7340032
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x2fc, 0x2fb} -> {0x40d, 0x2fc}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x40d, 0x2fc} -> {0x59b, 0x40d}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x59b, 0x40d} -> {0x58, 0x59b}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x58, 0x59b} -> {0xe1, 0x58}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xe1, 0x58} -> {0x20d, 0xe1}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x20d, 0xe1} -> {0x532, 0x20d}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x532, 0x20d} -> {0xb5, 0x532}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xb5, 0x532} -> {0x45f, 0xb5}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x45f, 0xb5} -> {0x1cc, 0x45f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1cc, 0x45f} -> {0x470, 0x1cc}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x470, 0x1cc} -> {0x99, 0x470}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=mixed-high-compound inputs=6882 first_inputs=512 second_inputs=6358 recovery_arrivals=12 first_results=474 carry_in=32 second_results=5722 recovery_results=11 exact_committed=6207 retired_bodies=6882 allocation_kind=littlefs+nvs peak_allocation=1642496 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs=512 second_outage_population=6550 six_nodes=6 duration_hours_each=48 littlefs_budget=7340032
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x429, 0x428} -> {0x53a, 0x429}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x53a, 0x429} -> {0x6c8, 0x53a}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x6c8, 0x53a} -> {0x185, 0x6c8}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x185, 0x6c8} -> {0x20f, 0x185}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x20f, 0x185} -> {0x33b, 0x20f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x33b, 0x20f} -> {0x660, 0x33b}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x660, 0x33b} -> {0x1e4, 0x660}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1e4, 0x660} -> {0x58e, 0x1e4}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x58e, 0x1e4} -> {0x2fd, 0x58e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x2fd, 0x58e} -> {0x6e5, 0x2fd}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x6e5, 0x2fd} -> {0x483, 0x6e5}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=mixed-high-compound inputs=7074 first_inputs=512 second_inputs=6550 recovery_arrivals=12 first_results=474 carry_in=32 second_results=5895 recovery_results=10 exact_committed=6379 retired_bodies=7074 allocation_kind=littlefs+nvs peak_allocation=1691648 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs=512 second_outage_population=3552 six_nodes=6 duration_hours_each=48 littlefs_budget=4194304
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xe3, 0xe2} -> {0x39e, 0xe3}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x39e, 0xe3} -> {0x353, 0x39e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x353, 0x39e} -> {0x2d3, 0x353}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x2d3, 0x353} -> {0x1ad, 0x2d3}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1ad, 0x2d3} -> {0x97, 0x1ad}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=mixed-high-compound inputs=4076 first_inputs=512 second_inputs=3552 recovery_arrivals=12 first_results=474 carry_in=32 second_results=3196 recovery_results=11 exact_committed=3681 retired_bodies=4076 allocation_kind=littlefs+nvs peak_allocation=942080 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs=512 second_outage_population=3946 six_nodes=6 duration_hours_each=48 littlefs_budget=4194304
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x238, 0x237} -> {0xf4, 0x238}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xf4, 0x238} -> {0xa9, 0xf4}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xa9, 0xf4} -> {0x29, 0xa9}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x29, 0xa9} -> {0x301, 0x29}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x301, 0x29} -> {0x30b, 0x301}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x30b, 0x301} -> {0x2f7, 0x30b}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=mixed-high-compound inputs=4470 first_inputs=512 second_inputs=3946 recovery_arrivals=12 first_results=474 carry_in=32 second_results=3551 recovery_results=11 exact_committed=4036 retired_bodies=4470 allocation_kind=littlefs+nvs peak_allocation=1040384 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs=512 second_outage_population=5772 six_nodes=6 duration_hours_each=48 littlefs_budget=4194304
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x196, 0x195} -> {0x52, 0x196}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x52, 0x196} -> {0x7, 0x52}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x7, 0x52} -> {0x385, 0x7}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x385, 0x7} -> {0x25f, 0x385}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x25f, 0x385} -> {0x273, 0x25f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x273, 0x25f} -> {0x14c, 0x273}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x14c, 0x273} -> {0x34c, 0x14c}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x34c, 0x14c} -> {0x286, 0x34c}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x286, 0x34c} -> {0x1bb, 0x286}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1bb, 0x286} -> {0x242, 0x1bb}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x242, 0x1bb} -> {0x2a4, 0x242}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x2a4, 0x242} -> {0x271, 0x2a4}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=mixed-high-compound inputs=6296 first_inputs=512 second_inputs=5772 recovery_arrivals=12 first_results=474 carry_in=32 second_results=5194 recovery_results=11 exact_committed=5679 retired_bodies=6296 allocation_kind=littlefs+nvs peak_allocation=1495040 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+===============================================================================
+All tests passed (65 assertions in 2 test cases)
+

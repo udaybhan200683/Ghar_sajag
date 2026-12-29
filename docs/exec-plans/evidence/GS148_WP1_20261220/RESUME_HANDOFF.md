@@ -2580,3 +2580,42 @@ and workspace measurements. Keep F01–F15, GS-145, C3-1, CAP-1, BE-1 and
 U01–U76 traceability open as applicable. Physical retention, signed physical
 rollback, endurance, multi-board and installed-APK latency remain in later
 assigned work packages. WP1 remains open and WP2 has not started.
+
+### M8 mixed-profile and NVS session continuation — 2026-12-29
+
+The maintained combined HubRuntime/LittleFS/Linux-NVS campaign now covers the
+mixed six-source HIGH and compound populations. Explicit leak-enabled
+ASan/UBSan passed all five profiles: 3,552, 3,946 and 5,772 at 4 MiB; 6,358
+and 6,550 at 7 MiB. Each profile creates 32 genuine result carry-in through a
+prior simulated 48-hour outage, partially drains exact result IDs, restarts,
+runs another 48-hour period and admits 12 continuing recovery observations.
+Each pass reconciles the exact ledger, exercises both selected-checkpoint
+publication cuts, retires all eligible input bodies and fabricates no raw
+receipts. Exact rows, output counts, allocation peaks and logs are in
+`M8_MIXED_RUNTIME_NVS_QUALIFICATION_20261229.md`.
+
+The mixed 6,358 population refused at second-outage ordinal 5,811 with the
+4 MiB budget (`OutboxWorkspace`, 6,323 total inputs accepted, 5,261 results
+pending). It passed at 7 MiB. Preserve this measured budget boundary. The
+earlier 4 MiB refusal/restart fixture remains the safe-backpressure acceptance;
+the mixed-profile first refusal is not claimed to have its own post-refusal
+restart-ledger proof.
+
+The actual default 24 KiB NVS registry fixture now persisted six enrolled
+sources across 80 session advances, remounted at generation 81, rejected stale
+sessions, and preserved an enrollment replacement/revocation through
+generation 82 restart. It passed 216 assertions under explicit leak-enabled
+ASan/UBSan and used 64/756 NVS entries. This registry test is separate from the
+HubRuntime/GIC4 identity-context exhaustion fixture; a single test combining
+session churn, GIC4 fallback and pending HubRuntime results remains open.
+
+No production/target source, build configuration or partition input changed;
+the canonical Engineering artifact and unaffected M1–M8 evidence remain
+reused. Production v6/32 and legacy raw source-event COMMITTED remain
+authoritative; GSI14 stays opt-in/inactive. Still open are the complete
+GSI11–GSI14/GIC1–GIC4 reader matrix with usable compatible software rollback,
+the integrated NVS/session/GIC4 mixed case and bounded whole-system N16R8
+resource feasibility. Physical C3 retention, signed physical rollback,
+endurance, multi-board and installed-APK latency stay with their assigned
+later work packages. Preserve F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76;
+WP1 remains open and WP2 has not started.

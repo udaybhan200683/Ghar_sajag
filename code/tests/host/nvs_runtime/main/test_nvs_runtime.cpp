@@ -1,5 +1,6 @@
 #include "firmware/common/security/nvs_association_blob_store.hpp"
 #include "firmware/common/transport/node_retirement_protocol.hpp"
+#include "firmware/hub/commissioning/registry/registry_persistence.hpp"
 #include "firmware/hub/storage/node_retirement_snapshot.hpp"
 #include "firmware/hub/storage/durable_event_outbox.hpp"
 #include "firmware/hub/storage/outbox_journal_backend.hpp"
@@ -24,6 +25,7 @@
 #include <new>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -106,7 +108,9 @@ namespace {
 void run_nvs_littlefs_campaign(std::uint64_t first_count,
                                std::uint64_t second_count,
                                std::uint64_t littlefs_bytes,
-                               bool expect_backpressure = false) {
+                               bool expect_backpressure = false,
+                               SemanticOutageProfile profile =
+                                   SemanticOutageProfile::PairedDoorSensitivity) {
     REQUIRE(nvs_flash_erase_partition("gs_state") == ESP_OK);
     gs::hub::target::NvsDurableBlobStore nvs;
     REQUIRE(nvs.initialize());
@@ -121,7 +125,8 @@ void run_nvs_littlefs_campaign(std::uint64_t first_count,
     };
     gs::host::storage::LittleFsMemoryStore disk(littlefs_bytes);
     semantic_repeated_outages_campaign(disk, first_count, second_count,
-        littlefs_bytes, "littlefs+nvs", expect_backpressure, &nvs, owner_restart);
+        littlefs_bytes, "littlefs+nvs", expect_backpressure, &nvs, owner_restart,
+        profile);
     REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
 }
 }  // namespace
@@ -134,6 +139,35 @@ TEST_CASE("HubRuntime repeated outages use pinned LittleFS and S3 NVS roots",
 TEST_CASE("HubRuntime combined stores preserve safe four MiB refusal",
           "[gs148][nvs][littlefs][runtime][backpressure]") {
     run_nvs_littlefs_campaign(3552, 6550, 4U * 1024U * 1024U, true);
+}
+
+TEST_CASE("HubRuntime mixed six-source HIGH and compound baseline outages fit four MiB LittleFS",
+          "[gs148][nvs][littlefs][runtime][mixed-outages][four-mib]") {
+    constexpr std::uint64_t carry_in_outage_inputs = 512;
+    const std::array<std::uint64_t, 3> second_outage_populations{
+        3552, 3946, 5772};
+    for (const auto population : second_outage_populations) {
+        std::cout << "NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs="
+                  << carry_in_outage_inputs << " second_outage_population="
+                  << population << " six_nodes=6 duration_hours_each=48 littlefs_budget=4194304\n";
+        run_nvs_littlefs_campaign(carry_in_outage_inputs, population,
+            4U * 1024U * 1024U, false,
+            SemanticOutageProfile::MixedHighCompound);
+    }
+}
+
+TEST_CASE("HubRuntime mixed six-source headroom and burst outages fit seven MiB LittleFS",
+          "[gs148][nvs][littlefs][runtime][mixed-outages][seven-mib]") {
+    constexpr std::uint64_t carry_in_outage_inputs = 512;
+    const std::array<std::uint64_t, 2> second_outage_populations{6358, 6550};
+    for (const auto population : second_outage_populations) {
+        std::cout << "NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs="
+                  << carry_in_outage_inputs << " second_outage_population="
+                  << population << " six_nodes=6 duration_hours_each=48 littlefs_budget=7340032\n";
+        run_nvs_littlefs_campaign(carry_in_outage_inputs, population,
+            7U * 1024U * 1024U, false,
+            SemanticOutageProfile::MixedHighCompound);
+    }
 }
 
 TEST_CASE("256 KiB S3 state NVS stores and recovers authenticated retirement banks",
@@ -275,6 +309,164 @@ TEST_CASE("24 KiB registry NVS stores an opaque bounded snapshot and recovers it
         REQUIRE(nvs_get_stats(nullptr, &after) == ESP_OK);
         print_partition_stats("nvs_registry_after_reinit", after);
     }
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+}
+
+TEST_CASE("24 KiB registry NVS preserves six-source session and enrollment churn",
+          "[gs148][nvs][registry][session-churn]") {
+    const auto* partition = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, "nvs");
+    REQUIRE(partition != nullptr);
+    REQUIRE(partition->size == 0x6000U);
+    REQUIRE(nvs_flash_erase() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+
+    OpenSslCommissioningCrypto crypto;
+    Key32 wrapping_key{};
+    wrapping_key.fill(0x39);
+    gs::security::P256PublicKey hub_public_key{};
+    hub_public_key[0] = 0x04;
+    hub_public_key[1] = 0x79;
+    constexpr char home_id[] = "session-home";
+    constexpr char hub_id[] = "session-hub";
+    constexpr std::uint64_t initial_session = 41;
+    std::array<std::uint64_t, 6> sessions{};
+    std::array<std::array<std::uint8_t, 6>, 6> radio_macs{};
+    std::array<std::string, 6> physical_ids{};
+    gs::hub::NodeRegistry registry(home_id, hub_id, 10, 16);
+    gs::hub::HubRegistryState state;
+    state.registry.home_id = home_id;
+    state.registry.hub_id = hub_id;
+    state.migration.phase = gs::hub::RegistryMigrationPhase::FreshInstallation;
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        physical_ids[slot] = "session-source-" + std::to_string(slot);
+        radio_macs[slot] = {0x02, 0x47, 0x53, 0x14, 0x00,
+                            static_cast<std::uint8_t>(slot + 1)};
+        gs::hub::EnrolledNode node;
+        node.device_id = physical_ids[slot];
+        node.p256_public_key[0] = 0x04;
+        node.p256_public_key[1] = static_cast<std::uint8_t>(0x50U + slot);
+        node.radio_mac = radio_macs[slot];
+        node.home_id = home_id;
+        node.hub_id = hub_id;
+        node.logical_id = "session-logical-" + std::to_string(slot);
+        node.room = "entry";
+        node.function = "door";
+        node.last_session = initial_session;
+        REQUIRE(registry.enroll(node) == gs::hub::RegistryResult::Accepted);
+        sessions[slot] = initial_session;
+
+        gs::security::CommissioningBinding binding;
+        binding.device_id = node.device_id;
+        binding.logical_id = node.logical_id;
+        binding.room = node.room;
+        binding.function = node.function;
+        binding.home_id = node.home_id;
+        binding.hub_id = node.hub_id;
+        binding.device_public_key = node.p256_public_key;
+        binding.hub_public_key = hub_public_key;
+        binding.installation_key.fill(static_cast<std::uint8_t>(0x41U + slot));
+        state.bindings.push_back(binding);
+    }
+    state.registry = registry.snapshot();
+
+    nvs_stats_t before{};
+    nvs_stats_t after{};
+    REQUIRE(nvs_get_stats(nullptr, &before) == ESP_OK);
+    {
+        gs::security::NvsRegistryBlobStore store;
+        gs::hub::HubRegistryRepository repository(
+            crypto, store, wrapping_key, home_id, hub_id, hub_public_key, 10, 16);
+        REQUIRE(repository.load().status == gs::hub::HubRegistryLoadStatus::Missing);
+        REQUIRE(repository.save(state));
+        for (std::size_t n = 0; n < 80; ++n) {
+            const auto slot = n % sessions.size();
+            ++sessions[slot];
+            REQUIRE(registry.rejoin(physical_ids[slot], radio_macs[slot], sessions[slot]) ==
+                    gs::hub::RegistryResult::Accepted);
+            state.registry = registry.snapshot();
+            REQUIRE(repository.save(state));
+        }
+        REQUIRE(nvs_get_stats(nullptr, &after) == ESP_OK);
+        REQUIRE(after.used_entries < after.total_entries);
+        REQUIRE(after.free_entries > 0);
+        std::cout << "WP1_NVS_REGISTRY_SESSION_CHURN sources=6 sessions=80 generation=81"
+                  << " total_entries=" << after.total_entries
+                  << " used_entries=" << after.used_entries
+                  << " free_entries=" << after.free_entries << '\n';
+    }
+
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+    gs::security::NvsRegistryBlobStore reopened_store;
+    gs::hub::HubRegistryRepository reopened(
+        crypto, reopened_store, wrapping_key, home_id, hub_id, hub_public_key, 10, 16);
+    auto loaded = reopened.load();
+    REQUIRE(loaded.status == gs::hub::HubRegistryLoadStatus::Ready);
+    REQUIRE(loaded.generation == 81);
+    REQUIRE(loaded.state.has_value());
+    gs::hub::NodeRegistry restored(home_id, hub_id, 10, 16);
+    REQUIRE(restored.restore(loaded.state->registry));
+    for (std::size_t slot = 0; slot < sessions.size(); ++slot) {
+        const auto record = restored.find(physical_ids[slot]);
+        REQUIRE(record.has_value());
+        REQUIRE(record->last_session == sessions[slot]);
+        REQUIRE(restored.rejoin(physical_ids[slot], radio_macs[slot], sessions[slot]) ==
+                gs::hub::RegistryResult::StaleSession);
+    }
+
+    auto replacement = *restored.find(physical_ids[0]);
+    replacement.device_id = "session-source-replacement";
+    replacement.p256_public_key[1] = 0x7a;
+    replacement.radio_mac[5] = 0x7a;
+    replacement.last_session = 0;
+    REQUIRE(restored.replace(physical_ids[0], replacement) ==
+            gs::hub::RegistryResult::Accepted);
+    auto replaced_state = *loaded.state;
+    replaced_state.registry = restored.snapshot();
+    const auto old_binding = std::remove_if(replaced_state.bindings.begin(),
+        replaced_state.bindings.end(), [&](const auto& binding) {
+            return binding.device_id == physical_ids[0];
+        });
+    REQUIRE(old_binding != replaced_state.bindings.end());
+    replaced_state.bindings.erase(old_binding, replaced_state.bindings.end());
+    gs::security::CommissioningBinding replacement_binding;
+    replacement_binding.device_id = replacement.device_id;
+    replacement_binding.logical_id = replacement.logical_id;
+    replacement_binding.room = replacement.room;
+    replacement_binding.function = replacement.function;
+    replacement_binding.home_id = replacement.home_id;
+    replacement_binding.hub_id = replacement.hub_id;
+    replacement_binding.device_public_key = replacement.p256_public_key;
+    replacement_binding.hub_public_key = hub_public_key;
+    replacement_binding.installation_key.fill(0x7a);
+    replaced_state.bindings.push_back(replacement_binding);
+    REQUIRE(reopened.save(replaced_state));
+    reopened.clear_keys(*loaded.state);
+    reopened.clear_keys(replaced_state);
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+
+    gs::security::NvsRegistryBlobStore final_store;
+    gs::hub::HubRegistryRepository final_repository(
+        crypto, final_store, wrapping_key, home_id, hub_id, hub_public_key, 10, 16);
+    auto final_state = final_repository.load();
+    REQUIRE(final_state.status == gs::hub::HubRegistryLoadStatus::Ready);
+    REQUIRE(final_state.generation == 82);
+    REQUIRE(final_state.state.has_value());
+    gs::hub::NodeRegistry final_registry(home_id, hub_id, 10, 16);
+    REQUIRE(final_registry.restore(final_state.state->registry));
+    REQUIRE(final_registry.is_revoked(physical_ids[0]));
+    REQUIRE(final_registry.rejoin(physical_ids[0], radio_macs[0], sessions[0] + 1) ==
+            gs::hub::RegistryResult::RevokedDevice);
+    const auto replacement_record = final_registry.find(replacement.device_id);
+    REQUIRE(replacement_record.has_value());
+    REQUIRE(replacement_record->enrollment_slot == 6);
+    REQUIRE(replacement_record->enrollment_generation == 1);
+    REQUIRE(final_registry.rejoin(replacement.device_id, replacement.radio_mac, 1) ==
+            gs::hub::RegistryResult::Accepted);
+    final_repository.clear_keys(*final_state.state);
+    reopened.clear_keys(state);
     REQUIRE(nvs_flash_deinit() == ESP_OK);
 }
 

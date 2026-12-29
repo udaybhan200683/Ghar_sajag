@@ -16,6 +16,7 @@ idf_component_register(
         "${REPOSITORY_ROOT}/code/firmware/common/transport/session_id.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/event_processing/ingest/ingest.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/commissioning/registry/node_registry.cpp"
+        "${REPOSITORY_ROOT}/code/firmware/hub/commissioning/registry/registry_persistence.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/storage/journal.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/storage/hub_durability_owner.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/storage/durable_journal_slot_store.cpp"

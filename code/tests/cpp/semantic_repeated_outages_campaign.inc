@@ -1,8 +1,14 @@
+enum class SemanticOutageProfile {
+    PairedDoorSensitivity,
+    MixedHighCompound
+};
+
 template<class Disk>
 void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, std::uint64_t second_count,
         std::uint64_t partition, const char* allocation_kind, bool expect_backpressure=false,
         gs::hub::durable::BlobStore* retirement_override=nullptr,
-        std::function<void()> owner_power_cycle={}) {
+        std::function<void()> owner_power_cycle={},
+        SemanticOutageProfile profile=SemanticOutageProfile::PairedDoorSensitivity) {
     using namespace gs::hub;
     using namespace gs::hub::storage;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -72,10 +78,20 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
     gs::ActivityRuleConfig rules;
     rules.quiet_hours_enabled=true;rules.quiet_start_minute=0;rules.quiet_end_minute=1439;
     rules.door_open_timeout_seconds=30;
-    rules.daytime_inactivity_enabled=true;rules.daytime_start_minute=0;rules.daytime_end_minute=1439;
+    rules.daytime_inactivity_enabled=profile==SemanticOutageProfile::PairedDoorSensitivity;
+    rules.daytime_start_minute=0;rules.daytime_end_minute=1439;
     rules.daytime_inactivity_seconds=300;
-    rules.post_door_inactivity_enabled=true;rules.post_door_inactivity_seconds=300;
-    rules.morning_sequence_enabled=false;rules.night_activity_enabled=false;
+    rules.post_door_inactivity_enabled=profile==SemanticOutageProfile::PairedDoorSensitivity;
+    rules.post_door_inactivity_seconds=300;
+    rules.morning_sequence_enabled=profile==SemanticOutageProfile::MixedHighCompound;
+    rules.morning_start_minute=0;rules.morning_end_minute=1439;
+    rules.morning_sequence_window_seconds=1;rules.morning_sequence_strict_order=true;
+    rules.morning_steps={{"bathroom",true,true}};
+    rules.night_activity_enabled=profile==SemanticOutageProfile::MixedHighCompound;
+    rules.night_start_minute=0;rules.night_end_minute=1439;
+    rules.night_bathroom_location="bathroom";rules.night_common_location="bathroom";
+    rules.night_bathroom_visit_threshold=0;rules.night_common_visit_threshold=0;
+    rules.night_visit_merge_seconds=1;
     std::unique_ptr<LifecycleCapacity> budget;
     std::unique_ptr<DurableEventOutbox> outbox;
     std::unique_ptr<RuntimeStateStore> state;
@@ -191,8 +207,14 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         message.battery_mv=2970;
         message.rssi_dbm=-47;
         message.node_id=logical[slot];message.session_id=session;
-        message.event_type=ordinal%2U?gs::EventKind::DoorClosed:gs::EventKind::DoorOpen;
-        message.sensor_type=gs::SensorType::Reed;message.location=std::string(64,'z');
+        const bool mixed_door=profile==SemanticOutageProfile::MixedHighCompound && ordinal%10U==0;
+        message.event_type=profile==SemanticOutageProfile::MixedHighCompound
+            ? (mixed_door?gs::EventKind::DoorOpen:gs::EventKind::Motion)
+            : (ordinal%2U?gs::EventKind::DoorClosed:gs::EventKind::DoorOpen);
+        message.sensor_type=profile==SemanticOutageProfile::MixedHighCompound && !mixed_door
+            ? gs::SensorType::Pir : gs::SensorType::Reed;
+        message.location=profile==SemanticOutageProfile::MixedHighCompound
+            ? (mixed_door?"door":"bathroom") : std::string(64,'z');
         message.occurred_at=at-30*60*60;message.monotonic_ms=static_cast<gs::Milliseconds>(at)*1000U;
         const auto enqueue=[&]() {
             return runtime->authenticated_radio_message_callback(message,logical[slot],physical[slot],session,
@@ -200,12 +222,14 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         };
         const auto prior_records=outbox->record_count();
         require(enqueue(),"full-outage arrival enters authenticated ingress");
-        auto result=runtime->run_state_once(600,&authority);
+        const auto local_minute=profile==SemanticOutageProfile::MixedHighCompound && mixed_door
+            ? 120U : 600U;
+        auto result=runtime->run_state_once(local_minute,&authority);
         if(result && result->ack!=gs::AckClass::Durable) {
             const auto prior=outbox->record_count();
             require(!state->has_prepared_identity() && runtime->durable_admission_open(),"safe deferral leaves prior selection intact");
             maintenance();require(outbox->record_count()==prior && enqueue(),"reclaimed capacity retries original input");
-            result=runtime->run_state_once(600,&authority);
+            result=runtime->run_state_once(local_minute,&authority);
         }
         if(!result || result->ack!=gs::AckClass::Durable) {
             std::cerr<<"WP1_REPEATED_REFUSAL ordinal="<<ordinal<<" stage="
@@ -224,17 +248,19 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         ++sequences[slot];require(accepted_keys.insert(result->key.str()).second,"exact input accepted once");
         remember(result->rule_signals,at,result->key.str());
         auto candidate=runtime->activity_state();
-        const auto due=gs::RulesCore::evaluate_activity_timers(candidate,rules,at,600,
+        const auto timer_at=profile==SemanticOutageProfile::MixedHighCompound && mixed_door
+            ? at+30 : at;
+        const auto due=gs::RulesCore::evaluate_activity_timers(candidate,rules,timer_at,local_minute,
             {gs::HomeMode::Home,gs::CoverageState::Covered,true});
-        auto timers=runtime->activity_timers(at,600,true,&authority);
+        auto timers=runtime->activity_timers(timer_at,local_minute,true,&authority);
         if(timers.empty() && !due.empty()) {
             maintenance();
-            timers=runtime->activity_timers(at,600,true,&authority);
+            timers=runtime->activity_timers(timer_at,local_minute,true,&authority);
         }
         require(timers.size()==due.size() && std::equal(timers.begin(),timers.end(),due.begin(),
                 [](const auto& a,const auto& b) { return a.kind==b.kind && a.stable_key==b.stable_key; }),
                 "all independently due timer results selected without silent deferral");
-        remember(timers,at,{});
+        remember(timers,timer_at,{});
         if((ordinal+1U)%512U==0) maintenance();
         return true;
     };
@@ -401,7 +427,9 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
             require(outbox->backend_completed(key_string,raw) && !raw,
                     "4 MiB backpressure does not fabricate a raw source receipt");
         }
-        std::cout<<"WP1_FULL_REPEATED_BACKPRESSURE inputs="<<accepted_keys.size()
+        std::cout<<"WP1_FULL_REPEATED_BACKPRESSURE workload="
+            <<(profile==SemanticOutageProfile::MixedHighCompound?"mixed-high-compound":"paired-door-sensitivity")
+            <<" inputs="<<accepted_keys.size()
             <<" first_inputs="<<first_count<<" second_inputs="<<(accepted_keys.size()-first_count)
             <<" refused_second_ordinal="<<refused_ordinal
             <<" refusal_stage=OutboxWorkspace pending="<<(expected.size()-committed.size())
@@ -426,7 +454,9 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         bool raw=false;
         require(outbox->backend_completed(key_string,raw) && !raw,"semantic completion never fabricates raw source receipt");
     }
-    std::cout<<"WP1_FULL_REPEATED_OUTAGES inputs="<<accepted_keys.size()<<" first_inputs="<<first_count
+    std::cout<<"WP1_FULL_REPEATED_OUTAGES workload="
+        <<(profile==SemanticOutageProfile::MixedHighCompound?"mixed-high-compound":"paired-door-sensitivity")
+        <<" inputs="<<accepted_keys.size()<<" first_inputs="<<first_count
         <<" second_inputs="<<second_count<<" recovery_arrivals="<<continuing_count<<" first_results="
         <<first_results<<" carry_in=32 second_results="<<second_results<<" recovery_results="
         <<expected.size()-first_results-second_results<<" exact_committed="<<committed.size()

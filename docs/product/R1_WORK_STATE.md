@@ -16507,3 +16507,35 @@ C3-1, CAP-1, BE-1 and U01–U76 remain binding as previously dispositioned.
 Physical C3 retention, signed physical rollback, endurance, multi-board and
 installed-APK latency remain in their assigned later work packages. WP2 has
 not started.
+
+### 2026-12-29 — M8 mixed composition and NVS session qualification
+
+The combined HubRuntime fixture now validates mixed six-source HIGH and
+compound populations using pinned LittleFS and actual ESP-IDF Linux NVS
+selected roots. With 32 genuine result carry-in from an earlier simulated
+48-hour outage, partial exact-result drain, restart, continuing arrivals and
+both publication cuts, explicit leak-enabled ASan/UBSan passed 3,552, 3,946
+and 5,772 observations at 4 MiB, plus 6,358 and 6,550 at 7 MiB. All eligible
+bodies retired, exact result ledgers reconciled and raw receipts remained
+absent. At 4 MiB the separate 6,358 attempt reached the measured
+`OutboxWorkspace` refusal at second-outage ordinal 5,811; 7 MiB passed that
+population. This is modeled host geometry, not a production partition choice
+or physical C3 qualification. Details and logs:
+`docs/exec-plans/evidence/GS148_WP1_20261220/M8_MIXED_RUNTIME_NVS_QUALIFICATION_20261229.md`.
+
+An actual default 24 KiB NVS registry test persisted six sources across 80
+origin-session advances and one replacement. After NVS deinit/reinit, exact
+session high-waters, stale-session rejection, old-owner revocation and the
+replacement slot/generation recovered. It passed 216 assertions under
+leak-enabled ASan/UBSan; 64/756 NVS entries were in use. This is separate from
+HubRuntime/GIC4 exhaustion and does not yet prove a single combined
+session/GIC4/result-recovery flow. No target source or build input changed.
+
+WP1 remains open for the complete historical/current GSI11–GSI14 and
+GIC1–GIC4 compatibility matrix with usable compatible software rollback, the
+single integrated NVS/session/GIC4 mixed case, and bounded whole-system N16R8
+feasibility. Retain physical C3 30-hour qualification, signed physical
+rollback, endurance, multi-board and connected original-event-to-installed
+APK latency below 10 seconds under their assigned later work packages. Keep
+F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76 dispositions open as applicable;
+WP2 has not started.
