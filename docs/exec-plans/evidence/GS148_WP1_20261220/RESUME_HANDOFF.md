@@ -2812,3 +2812,16 @@ mutation-free rejection checks. Then finish supported matrix and mixed-state
 coverage plus the bounded N16R8 feature/profile resource assessment. Do not
 repeat unchanged M4–M8 campaigns or rebuild target firmware for host-only
 compatibility changes.
+
+Follow-up: the pinned GIC1 writer and current writer each produced an
+authenticated GIC1 snapshot; pinned and current readers each reopened both
+snapshots across two boots. All four direct probes passed with one public event
+and one identity row. The driver completed its four reader executions but
+then hit a report-summary `StopIteration` because this narrow probe omits an
+FD06 v5-fence record. The summary now represents omitted states as
+`NOT_EXERCISED` (syntax checked; the driver was not rerun). The direct probe
+outputs are preserved in
+`M8_GIC1_BIDIRECTIONAL_READER_COMPATIBILITY_NORMAL_FIX3_20261230.log`.
+Validated commit `5a1ff1ea378484092146ddcfde4d845cf37d5e2c` records this
+follow-up; push succeeded and remote HEAD was independently verified at the
+same hash.

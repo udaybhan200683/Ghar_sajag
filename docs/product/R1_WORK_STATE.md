@@ -16668,3 +16668,23 @@ remain authoritative, GSI14 is inactive, WP1 remains open, and WP2 has not
 started. Physical C3 retention, signed physical rollback, endurance,
 multi-board and installed-APK acceptance remain with their assigned later
 work packages.
+
+### 2026-12-30 — M8 bidirectional GIC1 reader/writer checks
+
+The pinned GIC1 writer and current writer each produced an authenticated
+selected GIC1 identity root. The pinned reader at
+`478e723ff4faa3d2de5649b3cb5e505271a26be4` and current reader each reopened
+both roots across two boots. All four exact writer/reader pairings passed,
+recovering one public event and one identity row. Results are preserved in
+`M8_GIC1_BIDIRECTIONAL_READER_COMPATIBILITY_NORMAL_FIX3_20261230.log`.
+
+The bidirectional script reached report generation after the four reader
+executions, then failed because the restricted GIC1 probe has no FD06 v5-fence
+record. The script now marks that omitted case `NOT_EXERCISED`; the aggregation
+change was syntax checked but the full pinned-source driver was not rerun.
+Commit `5a1ff1ea378484092146ddcfde4d845cf37d5e2c` is pushed and remote HEAD
+independently matches. Exact GIC2/GIC3 root coverage, mixed-state transitions,
+usable compatible software rollback and N16R8 feature/profile feasibility
+remain open. Production v6/32 and legacy raw source-event COMMITTED stay
+authoritative, GSI14 remains inactive, WP1 remains open and WP2 has not
+started.
