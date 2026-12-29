@@ -16332,3 +16332,73 @@ Peak allocator observation was 1,818,624 B. This is safe-backpressure and
 recovery evidence, not full approved-envelope acceptance at 4 MiB. Details and
 the pinned historical-reader matrix result are in
 `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+### 2026-12-29 — ESP-IDF NVS adapter allocation/restart host qualification
+
+Added a maintained ESP-IDF 6.0.3 Linux host fixture for the existing durable
+NVS adapter, registry blob adapter and authenticated retirement snapshot
+repository. The test partition table confirms `gs_journal=256 KiB` and default
+`nvs=24 KiB`. Three maximum 6,097 B retirement banks were written, then all
+three exact authenticated references were recovered after NVS
+deinitialize/reinitialize. Actual NVS entry use was 584/8,064 entries in
+`gs_journal` (18,688 B of 32-byte slots for 18,291 B payload; 7,480 free) and
+261/756 entries in `nvs` for an 8,192 B opaque registry blob (8,352 B slot
+use; 495 free). Normal and leak-enabled ASan/UBSan passed 69 assertions.
+
+This qualifies the actual host NVS allocator and existing adapter persistence
+at these isolated geometries. The registry test writes opaque bytes and does
+not synthesize its AEAD wrapper; deinitialize/reinitialize is not a physical
+power-loss cut. Full HubRuntime/LittleFS/NVS composition, publication-cut
+recovery, pinned historical-reader/mixed-state/usable rollback and complete
+whole-system resource feasibility remain WP1 software work. Production v6/32
+and legacy raw source-event COMMITTED remain authoritative; WP1 is open and
+WP2 has not started. See the dated M8 evidence and logs under
+`docs/exec-plans/evidence/GS148_WP1_20261220/`.
+
+### 2026-12-29 — S3-selected NVS root and publication-cut continuation
+
+The corrected ESP-IDF Linux fixture now compiles the maintained durable NVS
+adapter through its S3 `gs_state` partition branch. It selected an authenticated
+generation-3 checkpoint/report root across NVS reinitialization and injected
+post-write cuts at the checkpoint and selector boundaries, recovering exact
+generation 1 before selector publication and generation 2 after it. A second
+case combines the actual outbox with pinned 4 MiB LittleFS and the NVS report
+root; pre/post-rename replay-witness cuts recover the expected old/new witness
+and retain both report banks. Normal and leak-enabled ASan/UBSan pass 199
+assertions. Measured NVS use is 596/8,064 entries in the 256 KiB state
+partition and 261/756 entries in the separate 24 KiB registry partition. This
+is host adapter and bounded cross-root evidence, not a physical power cut or
+full HubRuntime workload composition. The earlier host default `gs_journal`
+run is retained as historical evidence; the S3 `gs_state` run supersedes it
+for target partition selection.
+
+WP1 remains open for full integrated LittleFS/NVS recovery and capacity,
+historical/mixed-state/usable rollback qualification and whole-system modular
+resource feasibility. Production v6/32 and legacy raw source-event COMMITTED
+remain authoritative; no candidate activation or WP2 start.
+
+### 2026-12-29 — owner pause after NVS/LittleFS selected-root checkpoint
+
+The latest M8 continuation is owner-paused with local and fetched remote at
+`e817bd669a593e3a1ba51043f9ee22aafdba8584` before this pause delivery. The
+maintained ESP-IDF Linux NVS fixture passed 199 assertions normally and under
+leak-enabled ASan/UBSan. It covers S3 `gs_state` 256 KiB, registry `nvs` 24
+KiB, authenticated report/checkpoint selection and reinitialization, `cp1`/
+`sel0` publication cuts, and a bounded cross-root check combining actual
+DurableEventOutbox on pinned 4 MiB LittleFS with NVS report roots. NVS use was
+596/8,064 entries and 261/756 entries respectively. This does not cover the
+full HubRuntime workload through both stores or physical power loss. Exact
+evidence and logs are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md` and
+`M8_NVS_LITTLEFS_*_20261229.log`.
+
+The index was clean at resume; the full worktree now has 507 status entries
+when untracked files are expanded. The original 167 owner changes and other
+unrelated/generated files remain preserved. No task-owned process remains.
+Production v6/32 and legacy raw source-event COMMITTED remain authoritative;
+the GSI14 candidate is not activated. WP1 remains open and WP2 has not
+started. Resume next with combined HubRuntime/NVS/LittleFS workload coverage
+where it reuses the maintained runtime path, then the pinned reader/mixed-state
+and usable software rollback matrix, then the bounded modular whole-system
+resource assessment. Physical C3 retention, signed physical rollback,
+endurance and installed APK qualification remain in their assigned later
+work packages.

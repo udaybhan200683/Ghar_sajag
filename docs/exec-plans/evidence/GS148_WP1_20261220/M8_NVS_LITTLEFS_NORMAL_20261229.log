@@ -1,0 +1,23 @@
+Randomness seeded to: 799775276
+NVS_SELECTED_ROOT_CUT key=cp1 selected_generation=1
+NVS_SELECTED_ROOT_CUT key=sel0 selected_generation=2
+NVS_LITTLEFS_ROOT_CUT mode=before selected_generation=2 protected_report_banks=3 littlefs_used=8192
+NVS_LITTLEFS_ROOT_CUT mode=after selected_generation=2 protected_report_banks=3 littlefs_used=8192
+NVS_PARTITION name=gs_state_before total_entries=8064 used_entries=0 free_entries=8064 namespace_count=0
+NVS_RETIREMENT_BANK generation=1 payload_bytes=6097
+NVS_RETIREMENT_BANK generation=2 payload_bytes=6097
+NVS_RETIREMENT_BANK generation=3 payload_bytes=6097
+NVS_PARTITION name=gs_state_selected_root total_entries=8064 used_entries=596 free_entries=7468 namespace_count=1
+NVS_PARTITION name=gs_state_after_reinit total_entries=8064 used_entries=596 free_entries=7468 namespace_count=1
+NVS_PARTITION name=nvs_registry_snapshot total_entries=756 used_entries=261 free_entries=495 namespace_count=1
+NVS_PARTITION name=nvs_registry_after_reinit total_entries=756 used_entries=261 free_entries=495 namespace_count=1
+===============================================================================
+All tests passed (199 assertions in 4 test cases)
+
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support/host/security/openssl_commissioning_crypto.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/node_retirement_snapshot.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_transition.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/nvs_association_blob_store.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_key_codec.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/nvs_durable_blob_store_s3.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.gcda:overwriting an existing profile data with a different checksum

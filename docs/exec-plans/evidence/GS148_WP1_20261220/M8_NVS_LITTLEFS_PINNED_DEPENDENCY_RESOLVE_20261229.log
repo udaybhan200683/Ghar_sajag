@@ -1,0 +1,44 @@
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Manifest files have changed, solving dependencies.
+..NOTE: Updating lock file at /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/dependencies.lock
+NOTE: Deleting 1 unused components
+NOTE:  joltwallet__littlefs
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Component idf::main will be linked with -Wl,--whole-archive
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (9.0s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8

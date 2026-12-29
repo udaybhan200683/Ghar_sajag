@@ -1,0 +1,21 @@
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Manifest files have changed, solving dependencies.
+....NOTE: Updating lock file at /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/dependencies.lock
+NOTE: Processing 3 dependencies:
+NOTE: [1/3] espressif/catch2 (3.16.0)
+NOTE: [2/3] joltwallet/littlefs (1.20.4)
+NOTE: [3/3] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+CMake Error at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:385 (message):
+  Failed to resolve component 'sdmmc' required by component
+  'joltwallet__littlefs': component not registered.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:423 (__build_resolve_and_add_req)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:430 (__build_expand_requirements)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:753 (__build_expand_requirements)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/project.cmake:773 (idf_build_process)
+  CMakeLists.txt:6 (project)
+
+
+-- Configuring incomplete, errors occurred!

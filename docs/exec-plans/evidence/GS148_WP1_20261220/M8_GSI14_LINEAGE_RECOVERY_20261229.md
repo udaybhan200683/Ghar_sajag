@@ -272,3 +272,69 @@ pre-stream; it therefore correctly read that state while the harness
 incorrectly expected rejection. This is a profile mismatch and is preserved in
 `M8_PINNED_GSI13_READER_TRANSITION_20261229.log`. The successful default pinned
 legacy comparison is `M8_PINNED_LEGACY_READER_MATRIX_NORMAL_20261229.log`.
+
+### Actual ESP-IDF NVS adapter allocation — 2026-12-29
+
+A maintained ESP-IDF 6.0.3 Linux host target now compiles and exercises the
+existing `NvsDurableBlobStore`, `NvsRegistryBlobStore`, and
+`RetirementSnapshotRepository` against the actual IDF NVS implementation and
+partition emulator. The first version used the Linux adapter's `gs_journal`
+default and is preserved in its original logs. The corrected fixture compiles
+the maintained durable adapter translation unit through its ESP32-S3 partition
+selection and verifies `gs_state=256 KiB` plus default `nvs=24 KiB` at runtime.
+
+The durable-store case wrote three independently encoded/authenticated maximum
+retirement banks of 6,097 B each (18,291 B selected bank payload total),
+then selected generation 3 with the maintained `DurableStore` checkpoint and
+exact report reference. NVS reported 596/8,064 used entries (19,072 B of
+32-byte entry slots, 7,468 entries free) for the three banks plus selected
+checkpoint/selector roots. After NVS deinitialize/reinitialize, recovery
+selected generation 3 with the same reducer bytes, bank, generation and digest;
+the referenced report authenticated and loaded. The three banks alone account
+for 18,291 B encoded, so the final NVS entry-slot allocation is 781 B above
+that payload population in this fixture.
+
+Two selected-root interruption cases were injected after successful NVS writes:
+after `cp1` persistence, recovery retained generation 1; after `sel0`
+persistence, recovery selected generation 2. Both outcomes retained the exact
+matching authenticated report reference across NVS deinitialize/reinitialize.
+These are host software cuts around completed NVS API writes, not physical
+power-loss simulation.
+
+The registry-store case stored and reloaded the existing opaque 8,192 B blob
+bound in the separate 24 KiB default NVS partition: 261/756 entries used
+(8,352 B of entry slots), 495 entries free. That test exercises exact opaque
+blob persistence and does not synthesize the registry AEAD wrapper.
+
+Normal host and leak-enabled ASan/UBSan runs both passed 199 assertions across
+four cases. No ASan, UBSan or leak diagnostic occurred. GCC emitted only
+post-run coverage-profile checksum overwrite warnings after normal and
+instrumented variants reused the IDF coverage path. The test qualifies actual
+host NVS allocation, maintained adapter persistence, selected-root recovery
+and software publication-cut outcomes. It does not qualify physical power
+cuts/endurance. A bounded cross-root case composes the actual
+`DurableEventOutbox` on the pinned 4 MiB LittleFS adapter with the NVS selected
+report/checkpoint root. For both pre-rename and post-rename `lifecycle.root`
+cuts, remount selects NVS generation 2, preserves the expected old/new replay
+witness, and protects both report banks; the small LittleFS marker population
+uses 8,192 B. This exercises root composition and publication-cut recovery, not
+the full HubRuntime workload over LittleFS plus NVS.
+
+Build and run logs are `M8_NVS_LITTLEFS_NORMAL_BUILD_20261229.log`,
+`M8_NVS_LITTLEFS_ASAN_UBSAN_BUILD_20261229.log`,
+`M8_NVS_LITTLEFS_NORMAL_20261229.log`, and
+`M8_NVS_LITTLEFS_ASAN_UBSAN_20261229.log`. GCC emitted post-run coverage
+checksum warnings after normal and instrumented IDF builds shared one managed
+coverage path; both test commands exited successfully. An attempted project
+manager dependency on LittleFS could not configure for the Linux target because
+the component requires unavailable `sdmmc`; that failure is preserved. The
+fixture uses the same locally resolved/pinned LittleFS 1.20.4 source as the
+canonical S3 project without adding a platform shim or changing production
+code.
+
+This closes the standalone NVS adapter allocation/restart evidence gap for
+the exact three-bank retirement state, selected checkpoint/report root, two
+software publication cuts and registry blob-size bound. The remaining
+composition gap is qualification of simultaneous maintained HubRuntime/
+LittleFS selected roots and these NVS-backed owner/report roots through
+full-envelope capacity and publication interruption/recovery.

@@ -1,0 +1,44 @@
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+CMake Error at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component.cmake:231 (message):
+  CMake Warning (dev) at
+  /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/build_properties.temp.cmake:8:
+
+    Syntax Warning in cmake code at column 106
+
+
+
+    Argument not separated from preceding token by whitespace.
+
+  Call Stack (most recent call first):
+
+    /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/scripts/component_get_requirements.cmake:3 (include)
+
+  This warning is for project developers.  Use -Wno-dev to suppress it.
+
+
+
+  CMake Error at tests/host/nvs_runtime/main/CMakeLists.txt:5
+  (set_source_files_properties):
+
+    set_source_files_properties command is not scriptable
+
+  Call Stack (most recent call first):
+
+    /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/scripts/component_get_requirements.cmake:107 (include)
+    /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/scripts/component_get_requirements.cmake:160 (__component_get_requirements)
+
+
+
+
+
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:732 (__component_get_requirements)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/project.cmake:773 (idf_build_process)
+  CMakeLists.txt:6 (project)
+
+
+-- Configuring incomplete, errors occurred!

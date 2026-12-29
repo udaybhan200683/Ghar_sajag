@@ -1,0 +1,438 @@
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (8.2s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/22] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/15] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/15] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp:1:
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.hpp:3:10: fatal error: storage/durable_transition.hpp: No such file or directory
+    3 | #include "storage/durable_transition.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+[4/15] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/node_retirement_protocol.hpp:5,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:2:
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/runtime/node_runtime.hpp:15:10: fatal error: communication/radio/node_radio.hpp: No such file or directory
+   15 | #include "communication/radio/node_radio.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+[5/15] Linking CXX static library esp-idf/espressif__catch2/Catch2/src/libCatch2.a
+ninja: build stopped: subcommand failed.
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (8.5s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/21] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/14] Linking C static library esp-idf/espressif__catch2/libespressif__catch2.a
+[3/14] Linking CXX static library esp-idf/espressif__catch2/Catch2/src/libCatch2Main.a
+[4/14] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp:1:
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.hpp:3:10: fatal error: storage/durable_transition.hpp: No such file or directory
+    3 | #include "storage/durable_transition.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+[5/14] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[6/14] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:4:
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.hpp:3:10: fatal error: storage/durable_transition.hpp: No such file or directory
+    3 | #include "storage/durable_transition.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+ninja: build stopped: subcommand failed.
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (13.6s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/19] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/12] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_key_codec.cpp.o
+[4/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp
+In file included from /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include/esp_partition.h:14,
+                 from /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include/nvs_flash.h:13,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp:6:
+/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include/esp_blockdev.h:183:12: error: ISO C++ prohibits anonymous structs [-Werror=pedantic]
+  183 |     struct {
+      |            ^
+cc1plus: all warnings being treated as errors
+[5/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/nvs_association_blob_store.cpp.o
+[6/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o 
+/usr/bin/c++ -DESP_PLATFORM -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -pedantic -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+In file included from /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include/esp_partition.h:14,
+                 from /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include/nvs_flash.h:13,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:9:
+/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include/esp_blockdev.h:183:12: error: ISO C++ prohibits anonymous structs [-Werror=pedantic]
+  183 |     struct {
+      |            ^
+cc1plus: all warnings being treated as errors
+ninja: build stopped: subcommand failed.
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (9.8s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/19] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/12] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_key_codec.cpp.o
+[4/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32/nvs_durable_blob_store.cpp.o
+[5/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/nvs_association_blob_store.cpp.o
+[6/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+[7/12] Building C object CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/project_elf_src_linux.c.o
+[8/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/node_retirement_snapshot.cpp.o
+[9/12] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support/host/security/openssl_commissioning_crypto.cpp.o
+[10/12] Linking C static library esp-idf/main/libmain.a
+[11/12] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Component idf::main will be linked with -Wl,--whole-archive
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (8.6s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/11] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/4] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/4] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps
+FAILED: gs148_nvs_runtime_host_test.elf 
+: && /usr/bin/c++ -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -Wl,--cref -Wl,--defsym=IDF_TARGET_LINUX=0 -Wl,--Map=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/gs148_nvs_runtime_host_test.map -Wl,--no-warn-rwx-segments -fno-rtti -fno-lto -Wl,--gc-sections -Wl,--warn-common -Wl,--dependency-file=CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/link.d CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/project_elf_src_linux.c.o -o gs148_nvs_runtime_host_test.elf  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/espressif__catch2/libespressif__catch2.a  -Wl,--whole-archive  esp-idf/main/libmain.a  -Wl,--no-whole-archive  esp-idf/espressif__catch2/libespressif__catch2.a  esp-idf/espressif__catch2/Catch2/src/libCatch2Main.a  esp-idf/espressif__catch2/Catch2/src/libCatch2.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  -u __assert_func  --coverage  -lcrypto && cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8 && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/tools/check_ioctl_overlap.py --compiler /usr/bin/cc --include-dir /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include --include-dir /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include --include-dir /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config --files /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include/esp_blockdev.h
+/usr/bin/x86_64-linux-gnu-ld.bfd: esp-idf/main/libmain.a(node_retirement_snapshot.cpp.o): in function `gs::hub::durable::RetirementSnapshotRepository::load(gs::hub::durable::ReportSnapshotReference const&, gs::hub::durable::RetirementSnapshot&) const':
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/node_retirement_snapshot.cpp:228:(.text._ZNK2gs3hub7durable28RetirementSnapshotRepository4loadERKNS1_23ReportSnapshotReferenceERNS1_18RetirementSnapshotE+0x41): undefined reference to `gs::hub::durable::ReportSnapshotReference::valid() const'
+/usr/bin/x86_64-linux-gnu-ld.bfd: esp-idf/main/libmain.a(node_retirement_snapshot.cpp.o): in function `gs::hub::durable::RetirementSnapshotRepository::prepare_bank(gs::hub::durable::RetirementSnapshot const&, unsigned char, gs::hub::durable::ReportSnapshotReference&)':
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/node_retirement_snapshot.cpp:278:(.text._ZN2gs3hub7durable28RetirementSnapshotRepository12prepare_bankERKNS1_18RetirementSnapshotEhRNS1_23ReportSnapshotReferenceE+0x4e0): undefined reference to `gs::hub::durable::ReportSnapshotReference::valid() const'
+collect2: error: ld returned 1 exit status
+ninja: build stopped: subcommand failed.
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Component idf::main will be linked with -Wl,--whole-archive
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (13.0s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/13] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/6] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/6] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_transition.cpp.o
+[4/6] Linking C static library esp-idf/main/libmain.a
+[5/6] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Component idf::main will be linked with -Wl,--whole-archive
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (7.9s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/13] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/6] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_journal,data,nvs,0xf000,256K,
+*******************************************************************************
+[3/6] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+[4/6] Linking C static library esp-idf/main/libmain.a
+[5/6] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps

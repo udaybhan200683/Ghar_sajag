@@ -1,0 +1,20 @@
+Command:
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+  gs148_nvs_runtime_host_test.elf
+
+Randomness seeded to: 43667202
+NVS_PARTITION name=gs_journal_before total_entries=8064 used_entries=0 free_entries=8064 namespace_count=0
+NVS_RETIREMENT_BANK generation=1 payload_bytes=6097
+NVS_RETIREMENT_BANK generation=2 payload_bytes=6097
+NVS_RETIREMENT_BANK generation=3 payload_bytes=6097
+NVS_PARTITION name=gs_journal_three_banks total_entries=8064 used_entries=584 free_entries=7480 namespace_count=1
+NVS_PARTITION name=gs_journal_after_restart total_entries=8064 used_entries=584 free_entries=7480 namespace_count=1
+NVS_PARTITION name=nvs_registry_snapshot total_entries=756 used_entries=261 free_entries=495 namespace_count=1
+NVS_PARTITION name=nvs_registry_after_restart total_entries=756 used_entries=261 free_entries=495 namespace_count=1
+===============================================================================
+All tests passed (69 assertions in 2 test cases)
+
+Process exit code: 0. No ASan, UBSan or leak diagnostic was emitted. GCC
+coverage instrumentation emitted post-run profile checksum overwrite warnings
+because normal and sanitizer builds reused the ESP-IDF host coverage data path;
+the test process still returned 0 after all assertions passed.

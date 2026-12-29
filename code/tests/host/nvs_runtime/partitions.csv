@@ -1,0 +1,3 @@
+# Name,       Type, SubType, Offset, Size, Flags
+nvs,          data, nvs,     ,      0x6000,
+gs_state,     data, nvs,     ,      0x40000,
