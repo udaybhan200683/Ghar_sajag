@@ -216,6 +216,7 @@ struct FirstFixture {
     std::unique_ptr<gs::hub::durable::HubDurabilityOwner> owner;
     std::unique_ptr<DurableEventOutbox> outbox;
     std::unique_ptr<RuntimeStateStore> state;
+    gs::hub::storage::LifecycleCapacity semantic_lifecycle_capacity;
     std::unique_ptr<OutboxJournalBackend> backend;
     std::unique_ptr<gs::hub::HubRuntime> runtime;
     std::unique_ptr<gs::security::RuntimeFrameSecurity> tx,rx;
@@ -263,13 +264,22 @@ struct FirstFixture {
         out.binding_digest=descriptor.owner_digest;return out.authenticated();
     }
     bool boot(bool initialize_transport=true, [[maybe_unused]] bool repair_overlap=false,
-              bool allow_semantic_candidate=false) {
+              bool allow_semantic_candidate=false,
+              bool enable_semantic_retirement=false) {
         runtime.reset();backend.reset();state.reset();outbox.reset();owner.reset();files.reset();
         reload_registry();
         owner=std::make_unique<gs::hub::durable::HubDurabilityOwner>(inventory.blobs,inventory,crypto,key,
             gs::hub::durable::InstallationFreshness::ExistingInstallation);
         if (owner->recover()!=gs::hub::durable::DurabilityOwnerState::Ready) return false;
-        outbox=std::make_unique<DurableEventOutbox>(files,crypto,key);
+        if(enable_semantic_retirement) {
+            OutboxLimits limits;
+            limits.completion_escrow_enabled=true;
+            limits.body_retirement_enabled=true;
+            limits.semantic_retirement_enabled=true;
+            outbox=std::make_unique<DurableEventOutbox>(files,crypto,key,limits);
+        } else {
+            outbox=std::make_unique<DurableEventOutbox>(files,crypto,key);
+        }
 #ifdef GS148_OLD_READER
         // Historical source predating the candidate-reader constructor must
         // continue to compile as the exact pinned binary under test.
@@ -278,6 +288,10 @@ struct FirstFixture {
 #else
         state=std::make_unique<RuntimeStateStore>(files,crypto,key,allow_semantic_candidate);
 #endif
+        if(enable_semantic_retirement) {
+            outbox->bind_lifecycle_capacity(semantic_lifecycle_capacity);
+            state->bind_lifecycle_capacity(semantic_lifecycle_capacity);
+        }
         backend=std::make_unique<OutboxJournalBackend>(*outbox);
         runtime=std::make_unique<gs::hub::HubRuntime>(32,0);
         runtime->bind_runtime_state(*state);runtime->bind_durability_owner(*owner);

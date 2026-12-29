@@ -28,6 +28,8 @@ def main():
                         help='also exercise snapshots written by the compatible reference binary')
     parser.add_argument('--transition', action='store_true',
                         help='exercise recovery-only startup and paired 819/818 snapshots')
+    parser.add_argument('--software-rollback-probe', action='store_true',
+                        help='update a pinned type-5 semantic state with current code and reopen it with the pinned reader')
     parser.add_argument('--policy-v7-probe', action='store_true',
                         help='compare selected policy v7 against its pinned pre-v7 reader')
     args=parser.parse_args()
@@ -37,6 +39,8 @@ def main():
         parser.error('--bidirectional requires --compatible-reader')
     if args.policy_v7_probe and (not args.compatible_reader or args.bidirectional or args.transition):
         parser.error('--policy-v7-probe requires --compatible-reader without transition/bidirectional')
+    if args.software_rollback_probe and not args.compatible_reader:
+        parser.error('--software-rollback-probe requires --compatible-reader')
     if args.compatible_reader:
         baseline=subprocess.check_output(['git','rev-parse','--verify','--end-of-options',
             args.compatible_reader+'^{commit}'],cwd=REPO,text=True).strip()
@@ -49,6 +53,8 @@ def main():
         b'semantic_checkpoint_lineage_?6' in baseline_runtime_state)
     baseline_gsi_checkpoint_type=(6 if baseline_supports_gsi14 else
         5 if b'semantic_result_references_' in baseline_runtime_state else 3)
+    if args.software_rollback_probe and baseline_gsi_checkpoint_type!=5:
+        parser.error('--software-rollback-probe requires a pinned type-5 reader/writer')
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
     # Direct invocations must use the current dependency-tracked reader too.
@@ -284,6 +290,37 @@ def main():
               ('READY_EXACT' if stream_old else 'FAIL_CLOSED_UNAVAILABLE'))
     if args.phase2_reader:
         print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
+    if args.software_rollback_probe:
+        legacy_snapshot=work/'ROLLBACK_GSI13-semantic-candidate-selected.bin'
+        update_snapshot=work/'UPGRADE_GSI14_COMPATIBLE-semantic-selected.bin'
+        writer=run([str(old),'write','semantic-candidate-selected',str(legacy_snapshot)])
+        if writer.returncode:
+            raise RuntimeError('pinned type-5 semantic writer '+writer.stdout+writer.stderr)
+        update=run([str(fixed),'upgrade','semantic-compatible-upgrade',
+                    str(legacy_snapshot),str(update_snapshot)])
+        (work/'compatible-upgrade.log').write_text(update.stdout+update.stderr)
+        if update.returncode or 'GSI14_COMPATIBLE_UPDATE inputs=3' not in update.stdout:
+            raise RuntimeError('current compatible update '+update.stdout+update.stderr)
+        updated_digest=re.search(r'pending_digest=([0-9a-f]{64})',update.stdout)
+        if not updated_digest:
+            raise RuntimeError('compatible update omitted exact pending ledger digest')
+        rollback=run([str(old),'transition-probe','semantic-compatible-upgrade',
+                      str(update_snapshot)])
+        (work/'compatible-rollback.log').write_text(rollback.stdout+rollback.stderr)
+        if rollback.returncode or 'semantic-compatible-upgrade READY public=0 identities=2' not in rollback.stdout:
+            raise RuntimeError('pinned compatible reader recovery '+rollback.stdout+rollback.stderr)
+        rollback_digest=re.search(r'pending_digest=([0-9a-f]{64})',rollback.stdout)
+        if not rollback_digest or rollback_digest.group(1)!=updated_digest.group(1):
+            raise RuntimeError('pinned compatible reader changed the exact pending result ledger')
+        report['compatible_software_transition']={
+            'pinned_reader_commit':baseline,
+            'selected_checkpoint_type':baseline_gsi_checkpoint_type,
+            'current_update':'GSI14 code, candidate lineage not selected',
+            'pinned_reader_recovery':'PASS_EXACT_PENDING_LEDGER',
+            'pending_result_digest':updated_digest.group(1),
+            'physical_or_signed_ota_rollback':'NOT_QUALIFIED'}
+        print('COMPATIBLE_SOFTWARE_ROLLBACK=PASS_HOST_EXACT_STATE_AND_PENDING_RESULTS')
+        print('COMPATIBLE_SOFTWARE_ROLLBACK_PENDING_DIGEST='+updated_digest.group(1))
     (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))
     return 0

@@ -16620,3 +16620,29 @@ source changed and no Engineering firmware rebuild was needed. Remaining WP1
 software work is exact supported GIC1–GIC4 root compatibility, mixed-state
 upgrade and usable compatible software rollback, then bounded whole-system
 N16R8 future-profile feasibility. WP1 remains open; WP2 has not started.
+
+### 2026-12-29 — compatible GSI13/GIC4 software-state return
+
+One usable host software transition is now verified: pinned GSI13/type-5
+state → current GSI14-capable code with type-6 lineage unselected → semantic
+body retirement and GIC4 identity compaction → pinned GSI13 recovery across
+two boots. The exact pending-result inventory HMAC is unchanged before update,
+after update and after old-reader recovery. The selected body inventory is
+empty, two required identity rows remain, and one exact result obligation
+remains pending. No raw source-event completion receipt is written.
+
+The maintained compatible reader run passed 50 covered checks. Current-reader
+update, authenticated retirement and GIC4 compaction passed under leak-enabled
+ASan/UBSan; normal pinned-reader reopening recovered the same digest. Details,
+corrections, limits and preserved failures are in
+`M8_COMPATIBLE_GSI13_SOFTWARE_ROLLBACK_20261229.md` and its logs. This does not
+qualify signed/physical OTA rollback or all GSI/GIC pairings. No production
+writer/source/configuration changed; v6/32 and legacy raw COMMITTED stay
+authoritative, GSI14 stays inactive, WP1 stays open and WP2 has not started.
+
+Remaining software acceptance includes the applicable GIC1–GIC4 root-reader
+matrix and mixed-state transitions, plus bounded whole-system N16R8 feature
+resource feasibility. Reuse the completed combined six-node HubRuntime,
+LittleFS and actual Linux-NVS workload evidence. Keep physical C3 retention,
+signed physical rollback, target endurance, multi-board and installed-APK
+acceptance with their assigned later work packages.

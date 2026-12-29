@@ -2742,3 +2742,43 @@ checkpoint matrix commit is `370b518b09f9d03482820a845c0d9d6cc7c0064e`;
 this normal-selector evidence is the next selective checkpoint. Preserve all
 accepted obligations and legacy contracts; WP1 remains open and WP2 has not
 started.
+
+### 2026-12-29 — GSI13-compatible software rollback checkpoint
+
+The GSI13/type-5 compatible host transition is now qualified for one selected
+path. The pinned writer/reader is `233012cdc32a337a68a567d5528059b3125de7fe`.
+Current GSI14-capable code opened and updated the type-5 selected state without
+selecting GSI14/type-6 lineage, accepted a same-source open and close, selected
+an authenticated Node report/replay fence, retired three eligible bodies and
+compacted identities to GIC4. The published outbox ordinal high-water remains
+3; a separate selected-body iteration found zero bodies. Two required identity
+rows and one pending result remain selected.
+
+The pre/post upgrade and pinned-reader-recovery pending-result digest is
+`a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209`.
+The full maintained compatible reader run passed 50 covered checks. The
+current update/retirement/GIC4-compaction path passed leak-enabled ASan/UBSan;
+the pinned reader recovered the sanitizer-produced root in normal mode across
+two boots. Exact output and prior failed attempts are in
+`M8_COMPATIBLE_GSI13_SOFTWARE_ROLLBACK_20261229.md` and the three logs named
+there.
+
+The fixture corrections were test-only: semantic selection now goes through
+HubRuntime so independent door state is authenticated; the same shared
+LifecycleCapacity object is bound to the fixture's outbox and state store; and
+body rows are counted separately from the durable ordinal high-water. No
+production source or persistent format changed. GSI14 remains opt-in and
+unselected. This establishes a usable compatible host software-state return
+for the one type-5/GIC4 path, not signed or physical OTA rollback and not the
+complete GSI11–GSI14/GIC1–GIC4 cross-product.
+
+Current local branch remains `feature/r1-commercial-baseline`; starting
+HEAD/local and remote were `5dfb1285352c5387a8168b2da3cce71cd4714765` with a
+clean index. Unrelated owner changes were preserved. Task-owned source/test
+changes and this evidence have not yet been committed at this checkpoint.
+Next: review the exact task-owned diff, run the affected sanitizer/state
+compatibility checks if their inputs changed, then selectively commit/push and
+verify remote equality. Continue with remaining GIC1–GIC4 matrix pairings and
+bounded whole-system N16R8 profile feasibility; reuse existing mixed
+HubRuntime/LittleFS/NVS workload evidence. WP1 remains open; WP2 has not
+started.

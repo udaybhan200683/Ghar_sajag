@@ -478,11 +478,17 @@ void write_state(const std::string& name,const std::string& path) {
     }
     if (name == "semantic-candidate-selected" || name == "semantic-gsi14-selected") {
         require(f.boot(true, false, true), "semantic candidate writer boot");
-        Bytes reducer;
-        require(gs::hub::HubCheckpointCodec::encode(*f.runtime, reducer) &&
-                f.state->enable_rule_intent_stream(reducer, 0, {},
+        require(f.runtime->enable_rule_intent_stream(
                     {1024U * 1024U, 64U * 1024U}, true),
                 "fresh authenticated semantic selection precedes semantic input");
+        Bytes initial_reducer;
+        require(gs::hub::HubCheckpointCodec::encode(*f.runtime,initial_reducer) &&
+                initial_reducer.size()>=4 &&
+                (std::uint32_t(initial_reducer[0]) |
+                 (std::uint32_t(initial_reducer[1])<<8U) |
+                 (std::uint32_t(initial_reducer[2])<<16U) |
+                 (std::uint32_t(initial_reducer[3])<<24U)) & 0x200U,
+                "GSI13 seed carries independent-door dependency state");
         gs::ActivityRuleConfig rules;
         rules.quiet_start_minute = 0;
         rules.quiet_end_minute = 0;
@@ -666,9 +672,229 @@ void write_state(const std::string& name,const std::string& path) {
     snapshot(f,path,absent);
 }
 #endif
+
+std::string pending_intent_digest(FirstFixture& f) {
+    auto pending=f.runtime->pending_hub_rule_decisions(96);
+    std::vector<Bytes> rows;
+    rows.reserve(pending.size());
+    const auto append_u64=[](Bytes& out,std::uint64_t value) {
+        for(unsigned i=0;i<8;++i) out.push_back(static_cast<std::uint8_t>(value>>(i*8U)));
+    };
+    const auto append_text=[](Bytes& out,const std::string& value) {
+        const auto size=static_cast<std::uint32_t>(value.size());
+        for(unsigned i=0;i<4;++i) out.push_back(static_cast<std::uint8_t>(size>>(i*8U)));
+        out.insert(out.end(),value.begin(),value.end());
+    };
+    for(const auto& intent:pending) {
+        Bytes row;
+        append_text(row,intent.decision_id());
+        append_text(row,intent.source_event_key);
+        append_u64(row,static_cast<std::uint64_t>(intent.decided_at));
+        append_text(row,intent.origin_home_id);
+        append_text(row,intent.origin_hub_device_id);
+        append_u64(row,intent.origin_ownership_epoch);
+        row.push_back(static_cast<std::uint8_t>(intent.decision.kind));
+        row.push_back(static_cast<std::uint8_t>(intent.decision.tone));
+        append_text(row,intent.decision.stable_key);
+        append_text(row,intent.decision.reason);
+        append_u64(row,static_cast<std::uint64_t>(intent.decision.duration_seconds));
+        row.push_back(intent.decision.create?1U:0U);
+        row.push_back(intent.decision.resolves_prior?1U:0U);
+        rows.push_back(std::move(row));
+    }
+    std::sort(rows.begin(),rows.end());
+    Bytes inventory;
+    for(const auto& row:rows) {
+        const auto size=static_cast<std::uint32_t>(row.size());
+        for(unsigned i=0;i<4;++i) inventory.push_back(static_cast<std::uint8_t>(size>>(i*8U)));
+        inventory.insert(inventory.end(),row.begin(),row.end());
+    }
+    Key32 digest{};
+    require(f.crypto.hmac_sha256(f.key,inventory,digest),"pending result inventory authentication");
+    static constexpr char hex[]="0123456789abcdef";
+    std::string result;
+    result.reserve(digest.size()*2U);
+    for(const auto value:digest) {
+        result.push_back(hex[value>>4U]);
+        result.push_back(hex[value&0x0fU]);
+    }
+    return result;
+}
 }
 int main(int argc,char** argv) {
     try {
+        if(argc==5 && std::string(argv[1])=="upgrade") {
+#ifndef GS148_OLD_READER
+            require(std::string(argv[2])=="semantic-compatible-upgrade",
+                    "bounded compatible software transition case");
+            FirstFixture f;load_snapshot(f,argv[3]);
+            require(f.boot(true,false,true,true),
+                    "GSI14 reader opens the selected compatible GSI13 semantic state");
+            require(f.state->semantic_selection_active(),
+                    "compatible semantic selection remains selected during upgrade");
+            const auto independent_doors_selected=[&]() {
+                Bytes reducer;
+                if (!gs::hub::HubCheckpointCodec::encode(*f.runtime,reducer) || reducer.size()<4) return false;
+                const auto wire=std::uint32_t(reducer[0]) | (std::uint32_t(reducer[1])<<8U) |
+                    (std::uint32_t(reducer[2])<<16U) | (std::uint32_t(reducer[3])<<24U);
+                return (wire&0x200U)!=0;
+            };
+            require(independent_doors_selected(),
+                    "GSI14 reader restores the GSI13 independent-door dependency flag");
+            std::uint32_t selected_size=0;bool selected_found=false;
+            require(f.files.state_size("application.head",selected_found,selected_size) &&
+                    selected_found && selected_size>5,
+                    "compatible GSI13 checkpoint is present before update");
+            Bytes selected(selected_size);
+            require(f.files.state_read("application.head",0,selected.data(),selected.size()) &&
+                    selected[4]==5,
+                    "GSI14 code opens the compatible GSI13 checkpoint format");
+            const auto before=f.runtime->pending_hub_rule_decisions(96);
+            require(!before.empty(),"pre-upgrade accepted result obligations are selected");
+            const auto before_digest=pending_intent_digest(f);
+            gs::hub::CloudAuthorityBinding authority{"home","hub",1};
+            auto next=make_message(2);
+            next.event_type=gs::EventKind::DoorOpen;
+            next.sensor_type=gs::SensorType::Reed;
+            next.location="hallway";
+            const auto processed=f.send(next,174,nullptr,nullptr,&authority);
+            require(processed && processed->ack==gs::AckClass::Durable &&
+                    f.state->identities()==2 && f.outbox->record_count()==2,
+                    "GSI14 code durably accepts a new input without selecting GSI14 lineage");
+            require(independent_doors_selected(),
+                    "compatible update preserves independent-door dependency after an opening");
+            auto close=make_message(3);
+            close.event_type=gs::EventKind::DoorClosed;
+            close.sensor_type=gs::SensorType::Reed;
+            close.location="hallway";
+            const auto resolved=f.send(close,176,nullptr,nullptr,&authority);
+            require(resolved && resolved->ack==gs::AckClass::Durable &&
+                    f.state->identities()==3 && f.outbox->record_count()==3,
+                    "compatible update durably selects the same-source close resolution");
+            require(independent_doors_selected(),
+                    "compatible update preserves independent-door dependency after resolution");
+            using namespace gs::hub::durable;
+            RecoveryState selected_owner;
+            require(f.owner->durable_store()->recover(selected_owner) &&
+                    selected_owner.storage_epoch!=0,
+                    "compatible upgrade reads the authenticated selected owner checkpoint");
+            RetirementSnapshot report;
+            report.storage_epoch=selected_owner.storage_epoch;
+            if(selected_owner.checkpoint.report_snapshot) {
+                require(f.owner->retirement_repository()->load(
+                            *selected_owner.checkpoint.report_snapshot,report),
+                        "compatible upgrade loads the selected retirement report");
+                ++report.generation;
+            } else {
+                report.generation=1;
+            }
+            report.occupancy_mask=1;
+            const auto enrolled=f.registry.find("device-room1");
+            require(enrolled && enrolled->enrollment_slot<f.registry.enrollment_slots().size(),
+                    "compatible update source remains enrolled");
+            const auto& descriptor=f.registry.enrollment_slots()[enrolled->enrollment_slot];
+            auto& report_node=report.nodes[enrolled->enrollment_slot];
+            report_node.binding_digest=descriptor.owner_digest;
+            report_node.enrollment_generation=descriptor.generation;
+            report_node.report_generation=1;report_node.report_hmac.fill(0x62);
+            report_node.current_origin_session=f.transport_session;
+            report_node.durable_admission_highwater=3;
+            RetirementSnapshotReference reference;
+            require(f.owner->retirement_repository()->prepare_bank(
+                        report,selected_owner.recovery_report_bank_mask,reference),
+                    "compatible upgrade durably writes authenticated Node retirement report");
+            auto owner_checkpoint=selected_owner.checkpoint;
+            ++owner_checkpoint.generation;
+            owner_checkpoint.report_snapshot=reference;
+            require(f.owner->durable_store()->checkpoint(owner_checkpoint) &&
+                    f.owner->recover()==DurabilityOwnerState::Ready,
+                    "compatible upgrade selects the authenticated retirement report root");
+            require(f.outbox->publish_replay_fence(selected_owner.storage_epoch,reference,3) &&
+                    f.runtime->bind_replay_fence(report,selected_owner.storage_epoch,reference,*f.outbox),
+                    "compatible update selects the authenticated report and replay floor");
+            gs::hub::storage::BodyCompactionStats body_stats;
+            const auto body_result=f.runtime->compact_semantic_input_bodies(
+                *f.outbox,authority,body_stats);
+            std::size_t selected_bodies=0;
+            const auto count_body=[](void* opaque,std::uint64_t,const std::string&,
+                    const gs::security::Bytes&) {
+                ++*static_cast<std::size_t*>(opaque);return true;
+            };
+            const bool body_inventory_read=f.outbox->for_each(count_body,&selected_bodies);
+            if(body_result!=gs::hub::storage::ReclaimResult::Reclaimed ||
+                    body_stats.retired_records!=3 || body_stats.retained_records!=0 ||
+                    !body_inventory_read || selected_bodies!=0)
+                std::cerr<<"GSI14_BODY_RETIREMENT diagnostic result="
+                         <<static_cast<unsigned>(body_result)
+                         <<" retired="<<body_stats.retired_records
+                         <<" retained="<<body_stats.retained_records
+                         <<" pending="<<f.runtime->pending_hub_rule_decisions(96).size()
+                         <<" highwater="<<f.outbox->record_count()
+                         <<" bodies="<<selected_bodies<<'\n';
+            require(body_result==gs::hub::storage::ReclaimResult::Reclaimed &&
+                    body_stats.retired_records==3 && body_stats.retained_records==0 &&
+                    body_inventory_read && selected_bodies==0,
+                    "compatible update retires three locally completed bodies after close resolution");
+            bool raw_receipt=false;
+            require(f.outbox->backend_completed(first_event(1).key.str(),raw_receipt) && !raw_receipt,
+                    "semantic body retirement does not synthesize a raw source receipt");
+            const auto retain_identity=[](void*,const gs::hub::storage::IdentityCompactionRecord&) {
+                return true;
+            };
+            gs::hub::storage::IdentityCompactionPlan identity_plan;
+            require(f.runtime->plan_identity_compaction(retain_identity,nullptr,identity_plan) &&
+                    identity_plan.retained_records==2 && identity_plan.authority_context_count>0,
+                    "compatible update plans bounded GIC4 context references");
+            const bool compacted=f.runtime->compact_identity_generation(4096,identity_plan);
+            if(!compacted)
+                std::cerr<<"GSI14_GIC4_COMPACTION diagnostic healthy="<<f.state->healthy()
+                         <<" active="<<f.state->semantic_identity_compaction_active()
+                         <<" identities="<<f.state->identities()
+                         <<" complete="<<identity_plan.complete
+                         <<" retained="<<identity_plan.retained_records
+                         <<" fenced="<<identity_plan.fenced_records
+                         <<" contexts="<<static_cast<unsigned>(identity_plan.authority_context_count)
+                         <<" root_bytes="<<identity_plan.semantic_root_bytes<<'\n';
+            require(compacted,
+                    "compatible update publishes authenticated GIC4 identity state");
+            require(f.state->identities()==2,
+                    "GIC4 retains the two input identities still required after replay fencing");
+            const auto after=f.runtime->pending_hub_rule_decisions(96);
+            for(const auto& prior:before) {
+                const auto found=std::find_if(after.begin(),after.end(),[&](const auto& current) {
+                    return current.decision_id()==prior.decision_id() &&
+                           current.source_event_key==prior.source_event_key &&
+                           current.decided_at==prior.decided_at &&
+                           current.decision.kind==prior.decision.kind &&
+                           current.decision.tone==prior.decision.tone &&
+                           current.decision.stable_key==prior.decision.stable_key &&
+                           current.decision.reason==prior.decision.reason &&
+                           current.decision.duration_seconds==prior.decision.duration_seconds &&
+                           current.decision.create==prior.decision.create &&
+                           current.decision.resolves_prior==prior.decision.resolves_prior &&
+                           current.origin_home_id==prior.origin_home_id &&
+                           current.origin_hub_device_id==prior.origin_hub_device_id &&
+                           current.origin_ownership_epoch==prior.origin_ownership_epoch;
+                });
+                require(found!=after.end(),"accepted pre-upgrade result remains exact after update");
+            }
+            require(f.files.state_size("application.head",selected_found,selected_size) &&
+                    selected_found,"compatible selected checkpoint remains present after update");
+            selected.resize(selected_size);
+            require(f.files.state_read("application.head",0,selected.data(),selected.size()) &&
+                    selected[4]==5,
+                    "compatible update keeps the checkpoint readable by the pinned prior reader");
+            const auto digest=pending_intent_digest(f);
+            require(after.size()>=before.size(),
+                    "updated result ledger retains all prior accepted obligations");
+            std::cout<<"GSI14_COMPATIBLE_UPDATE inputs=3 pending="<<after.size()
+                     <<" pending_digest="<<digest<<" previous_digest="<<before_digest<<'\n';
+            snapshot(f,argv[4],false);
+            return 0;
+#else
+            throw std::runtime_error("pinned readers cannot write compatible updates");
+#endif
+        }
         if(argc==5 && std::string(argv[1])=="first-boot-snapshot") {
             FirstFixture fixture;
             load_snapshot(fixture,argv[3]);
@@ -690,11 +916,15 @@ int main(int argc,char** argv) {
 #ifndef GS148_OLD_READER
             if(transition) return transition_recover(f,[&] {
                 return f.boot(false, false, name=="semantic-gsi14-selected" ||
-                    name=="semantic-candidate-selected");
+                    name=="semantic-candidate-selected" ||
+                    name=="semantic-compatible-upgrade",
+                    name=="semantic-compatible-upgrade");
             });
 #endif
             return f.boot(false, false, transition && (name=="semantic-gsi14-selected" ||
-                name=="semantic-candidate-selected"));
+                name=="semantic-candidate-selected" ||
+                name=="semantic-compatible-upgrade"),
+                transition && name=="semantic-compatible-upgrade");
         };
 #ifndef GS148_OLD_READER
         if (name == "policy-v7") {
@@ -735,7 +965,8 @@ int main(int argc,char** argv) {
             return second ? 0 : 2;
         }
 #endif
-        if (name == "semantic-gsi14-selected" || name == "semantic-candidate-selected") {
+        if (name == "semantic-gsi14-selected" || name == "semantic-candidate-selected" ||
+            name == "semantic-compatible-upgrade") {
             const auto before = persisted_bytes(f);
             const bool first = boot();
             const bool second = boot();
@@ -745,21 +976,52 @@ int main(int argc,char** argv) {
 #else
             if (second) {
                 const auto pending = f.runtime->pending_hub_rule_decisions(32);
-                if (f.outbox->record_count() != 1 || f.state->identities() != 1 ||
-                    !f.state->semantic_selection_active() || pending.empty())
+                const bool upgraded=name=="semantic-compatible-upgrade";
+                std::size_t selected_bodies=0;
+                const auto count_body=[](void* opaque,std::uint64_t,const std::string&,
+                        const gs::security::Bytes&) {
+                    ++*static_cast<std::size_t*>(opaque);return true;
+                };
+                const bool body_inventory_read=f.outbox->for_each(count_body,&selected_bodies);
+                if (f.outbox->record_count() != (upgraded?3U:1U) ||
+                    f.state->identities() != (upgraded?2U:1U) ||
+                    !f.state->semantic_selection_active() || pending.empty() ||
+                    !body_inventory_read || selected_bodies!=(upgraded?0U:1U) ||
+                    (upgraded && !f.state->semantic_identity_compaction_active()))
                     std::cerr << "GSI14_EXACT_INVENTORY records=" << f.outbox->record_count()
+                              << " bodies=" << selected_bodies
                               << " identities=" << f.state->identities()
                               << " semantic=" << f.state->semantic_selection_active()
                               << " pending=" << pending.size() << '\n';
-                require(f.outbox->record_count() == 1 && f.state->identities() == 1 &&
-                        f.state->semantic_selection_active() && !pending.empty(),
+                require(f.outbox->record_count() == (upgraded?3U:1U) &&
+                        f.state->identities() == (upgraded?2U:1U) &&
+                        f.state->semantic_selection_active() && !pending.empty() &&
+                        body_inventory_read && selected_bodies==(upgraded?0U:1U),
                         "compatible semantic reader restores exact input and pending-result inventory");
-                for (const auto& intent : pending)
-                    require(intent.source_event_key == first_event(1).key.str() &&
+                for (const auto& intent : pending) {
+                    const auto source_one=first_event(1).key.str();
+                    const auto source_two=first_event(2).key.str();
+                    const auto source_three=first_event(3).key.str();
+                    require((intent.source_event_key == source_one ||
+                            (upgraded && (intent.source_event_key==source_two ||
+                                          intent.source_event_key==source_three))) &&
                             intent.origin_home_id == "home" &&
                             intent.origin_hub_device_id == "hub" &&
                             intent.origin_ownership_epoch == 1,
                             "compatible semantic reader restores exact result source and authority");
+                }
+                if(upgraded) {
+                    for(std::uint64_t sequence=1;sequence<=3;++sequence) {
+                        bool completed=true;
+                        require(f.outbox->backend_completed(first_event(sequence).key.str(),completed) &&
+                                !completed,
+                                "GIC4 rollback state has no fabricated raw source receipt");
+                    }
+                }
+                if(upgraded)
+                    std::cout<<"GS148 READER semantic-compatible-upgrade READY public=0 identities=2"
+                             <<" pending="<<pending.size()<<" pending_digest="
+                             <<pending_intent_digest(f)<<" boots=2\n";
             } else {
                 require(persisted_bytes(f) == before,
                         "default-disabled semantic reader rejects before persistent mutation");
@@ -774,12 +1036,13 @@ int main(int argc,char** argv) {
             const auto pending_count = second
                 ? f.runtime->pending_hub_rule_decisions(32).size() : 0;
 #endif
-            std::cout << "GS148 READER " << name << " "
-                      << (second ? "READY" : "FAIL_CLOSED")
-                      << " public=" << (second ? f.outbox->record_count() : 0)
-                      << " identities=" << (second ? f.state->identities() : 0)
-                      << " pending=" << pending_count
-                      << " boots=2\n";
+            if(name!="semantic-compatible-upgrade")
+                std::cout << "GS148 READER " << name << " "
+                          << (second ? "READY" : "FAIL_CLOSED")
+                          << " public=" << (second ? f.outbox->record_count() : 0)
+                          << " identities=" << (second ? f.state->identities() : 0)
+                          << " pending=" << pending_count
+                          << " boots=2\n";
             return second ? 0 : 2;
         }
         if(name=="legacy-819" || name=="legacy-819-bad-head" || name=="legacy-819-v5") {
