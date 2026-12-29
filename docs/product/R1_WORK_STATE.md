@@ -16646,3 +16646,25 @@ resource feasibility. Reuse the completed combined six-node HubRuntime,
 LittleFS and actual Linux-NVS workload evidence. Keep physical C3 retention,
 signed physical rollback, target endurance, multi-board and installed-APK
 acceptance with their assigned later work packages.
+
+### 2026-12-30 — GS-148/GS-178 M8 GIC1 root compatibility
+
+The maintained GIC1 selected-root host case now binds identity compaction to a
+selected authenticated Node report, owner checkpoint and outbox replay fence.
+Pinned revision `478e723ff4faa3d2de5649b3cb5e505271a26be4` and the current
+reader both reopened the selected state for two boots, recovering one public
+event and one identity row. The wider pinned-reader fixture passed 46 checks
+across 23 states. Details are in
+`M8_GIC1_ROOT_COMPATIBILITY_20261230.md`.
+
+Validated commit `a2b6382f5c7dcfc9e816e508e52bb1f60e6442de` is pushed and
+remote HEAD independently matches. The GIC2-era pinned-reader run remains
+compatibility evidence only; it did not create an exact GIC2 root. Exact GIC2
+and GIC3 roots and pairings, mixed-state transitions, usable compatible
+software rollback, and bounded whole-system N16R8 profile feasibility remain
+open. No production source or target input changed; no Engineering firmware
+rebuild was needed. Production v6/32 and legacy raw source-event COMMITTED
+remain authoritative, GSI14 is inactive, WP1 remains open, and WP2 has not
+started. Physical C3 retention, signed physical rollback, endurance,
+multi-board and installed-APK acceptance remain with their assigned later
+work packages.

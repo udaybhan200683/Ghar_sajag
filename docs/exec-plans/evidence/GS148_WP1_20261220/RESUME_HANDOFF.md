@@ -2782,3 +2782,33 @@ verify remote equality. Continue with remaining GIC1–GIC4 matrix pairings and
 bounded whole-system N16R8 profile feasibility; reuse existing mixed
 HubRuntime/LittleFS/NVS workload evidence. WP1 remains open; WP2 has not
 started.
+
+### 2026-12-30 — GIC1 selected-root compatibility
+
+The GIC1 reader fixture now publishes a real selected Node retirement report,
+selects its owner checkpoint and outbox replay fence, and binds that same
+authenticated report before compacting identity state. The encrypted selected
+root was verified as GIC1. Both the pinned reader at
+`478e723ff4faa3d2de5649b3cb5e505271a26be4` and current reader recovered one
+public event and one exact identity row through two boots. The maintained
+matrix passed 46 checks across 23 persisted states. Details and logs are in
+`M8_GIC1_ROOT_COMPATIBILITY_20261230.md`. Earlier invalid fixture attempts are
+preserved and are not passing evidence.
+
+Task-owned source/test and GIC1/GIC2 logs are committed as
+`a2b6382f5c7dcfc9e816e508e52bb1f60e6442de`, pushed to the canonical branch,
+and independently verified at remote HEAD. Unrelated owner work remains in
+the shared tree. The GIC2-era pinned-reader test remains a 22-state/44-check
+compatibility run without an exact GIC2 root writer. Exact GIC2 and GIC3 root
+generation, the supported reader/writer matrix, mixed-state transitions and
+usable compatible software rollback remain open. No production source or
+target build input changed. GSI14 remains inactive; production v6/32 and
+legacy raw source-event COMMITTED remain authoritative. WP1 remains open; WP2
+has not started.
+
+Next, add exact GIC2 and GIC3 selected-root cases using their pinned format
+producing revisions while keeping authenticated replay floors and
+mutation-free rejection checks. Then finish supported matrix and mixed-state
+coverage plus the bounded N16R8 feature/profile resource assessment. Do not
+repeat unchanged M4–M8 campaigns or rebuild target firmware for host-only
+compatibility changes.
