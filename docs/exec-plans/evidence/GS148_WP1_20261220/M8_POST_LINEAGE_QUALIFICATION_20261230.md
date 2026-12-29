@@ -176,3 +176,25 @@ or WP2 work occurred. Physical C3 30-hour retention, signed physical rollback,
 target endurance, multi-board and connected original-event-to-installed-APK
 latency below 10 seconds remain in their assigned later packages. WP1 remains
 open.
+
+## Exploratory pinned-reader cross-root diagnostic
+
+After the exact-root results above, cached pinned reader binaries and their
+retained exact snapshots were used for a 4×4 GIC root-reader probe. The initial
+oracle assumed that every reader with a numerically newer GIC version must
+read every older root. That assumption is not established by the approved
+compatibility contract. Eight of sixteen combinations recovered; the other
+eight exited during outbox, replay-fence or reducer recovery. The snapshot
+files remained byte-identical, but the existing fixture does not assert the
+in-memory selected state after those failed boots. Therefore these outcomes
+are **diagnostic only**, not proof of safe rejection or supported compatibility.
+The raw output is preserved in
+`M8_GIC_ROOT_CROSS_MATRIX_NORMAL_20261230.log`.
+
+No production behavior was changed from this exploratory result. The exact
+pinned-writer/current-reader pairs, exact pinned writer/reader pairs, the
+GSI14 pre-GSI14 rejection tests and the single usable GSI13 software-state
+return path remain the qualified evidence listed above. Reconcile the
+contract-supported mixed GSI/GIC combinations and add an explicit
+in-memory-no-mutation assertion for rejected roots before claiming the broader
+reader/writer matrix complete.
