@@ -435,6 +435,7 @@ private:
     std::unique_ptr<RuleIntentLedger> intent_ledger_;
     bool semantic_selection_{false};
     bool semantic_progressive_reserve_{false};
+    bool semantic_result_references_{false};
     const bool semantic_candidate_allowed_;
     std::optional<IntentStreamReference> selected_intent_reference_;
     IntentStreamLimits intent_limits_{};

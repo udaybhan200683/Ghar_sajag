@@ -2080,3 +2080,38 @@ and reduce live-copy workspace if necessary, then remeasure paired workload,
 actual earlier-outage carry-in, context churn, LittleFS and reader/rollback.
 WP1 software DoD is incomplete. Production v6/32 remains authoritative.
 Leak-enabled ASan/UBSan duration and affected focused regressions also passed.
+
+### 2026-12-29 — M8 result storage checkpoint (owner-requested pause)
+
+Implemented fresh opt-in GSI13 authenticated result source/anchor context
+references, 49 B completion escrow (old 81 B), 64-entry result index blocks
+and streaming comparison of the replacement COW stream to the selected live
+ledger. Old checkpoint type-3 readers reject the GSI13 type-5 application
+object before identity cleanup. Existing legacy/GSI11/GSI12 read/write paths
+remain. The 64-context result registry exhaustion test preserved 64 compact
+and 16 full-value results with exact resolution linkage and compaction.
+
+Normal final paired-source modeled capacity 4/6.5/7/7.625 MiB accepted
+3,482/6,549/6,550/6,550 inputs. Full 7 MiB result: 48 simulated hours,
+19,682 exact results incl. 32 seeded carry-in, 1,853,542 B intent frames,
+964,418 B completion escrow, 1,871,872 B copy workspace, 3,813,376 B intent
+index and zero retained bodies. M6 lower amplification now accepts all 6,550
+inputs and 6,594 results in the 4 MiB model, selected frames 614,646 B.
+Actual host LittleFS allocator on synthetic measured file lengths reported
+5,496,832 B overlap at 7 MiB and remount success. No actual integrated
+filesystem or physical qualification. Engineering build PASS, app 2,404,352 B,
+SHA-256 `5037baa3e1387e3efe58419ec90513e05b7b39f18a3563757985774996a0ff92`.
+
+Normal duration, M6 capacity, context churn, semantic retirement, door, stream,
+legacy capacity and corrected historical all-storage regressions passed. The
+historical same-owner fixture failure reproduced on unchanged M7 binary and
+was corrected to recognize explicit superseded-owner ingress rejection with
+state unchanged. Owner requested pause during instrumented compilation; stopped
+only the task's process group (143); sanitizer and latest added tampered-copy
+assertion are NOT_RUN. Preserve the partial cache and logs. Exact next actions:
+finish the M8 sanitizer campaign using existing managed cache, run latest
+assertion, then full repeated outage with actual carry-in, GIC4 churn,
+integrated LittleFS allocation/recovery and compatible reader/rollback/resource
+qualification. No further encoding optimization unless evidence requires it.
+Full evidence and commands: `M8_RESULT_REFERENCE_CAPACITY_20261229.md`.
+WP1 software DoD remains open. Production v6/32 is authoritative; WP2 pending.

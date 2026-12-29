@@ -16163,3 +16163,21 @@ source/anchor references, bounded copy liabilities and remaining repeated-outage
 context-churn, actual filesystem and reader compatibility qualification.
 Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M7_DURATION_AND_GEOMETRY_20261229.md`.
 Leak-enabled ASan/UBSan duration and affected focused regressions passed.
+
+### 2026-12-29 — M8 result storage checkpoint, owner pause
+
+Fresh opt-in GSI13 now uses bounded authenticated source/resolution references,
+49 B exact completion frames, 64-entry index blocks and streaming verification
+of replacement compaction frames. The final 7 MiB modeled paired-source stress
+profile accepts 6,550 inputs over 48 simulated hours and recovers all 19,682
+results (32 seeded carry-in); 4/6.5 MiB accept 3,482/6,549. M6 lower amplification
+accepts all 6,550 at 4 MiB. Full paired selected frames 1,853,542 B, completion
+964,418 B, copy 1,871,872 B, index 3,813,376 B. Target build/partition PASS
+2,404,352 B. Actual host LittleFS allocator probe on synthetic file lengths
+measured 5,496,832 B copy/append overlap at 7 MiB, remount PASS.
+Normal affected and corrected historical recovery suites passed; owner pause
+terminated only the M8 sanitizer compilation (NOT_RUN); latest tamper assertion
+pending. Evidence: `docs/exec-plans/evidence/GS148_WP1_20261220/M8_RESULT_REFERENCE_CAPACITY_20261229.md`.
+Next finish sanitizer, actual full repeated outage carry-in, GIC4 churn, integrated
+LittleFS and reader/rollback/resource qualification. WP1 software DoD incomplete,
+GS-148/178 remain open, WP2 pending, production v6/32 authoritative.

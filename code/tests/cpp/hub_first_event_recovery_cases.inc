@@ -304,7 +304,9 @@ struct FirstFixture {
     }
     std::optional<gs::hub::ProcessResult> send(gs::NodeMessage message,
             std::optional<std::uint16_t> minute=173,
-            const gs::hub::storage::IdentityOwnerEvidence* override_owner=nullptr) {
+            const gs::hub::storage::IdentityOwnerEvidence* override_owner=nullptr,
+            bool* rejected_at_ingress=nullptr) {
+        if (rejected_at_ingress) *rejected_at_ingress=false;
         const auto encoded=gs::transport::encode_node_message(message);
         gs::security::SecureFrame secure; gs::transport::EncodedFrame opened;
         require(encoded && tx->seal(gs::security::RuntimeDirection::Uplink,encoded.frame,secure) &&
@@ -317,7 +319,10 @@ struct FirstFixture {
         if (override_owner) owner_evidence=*override_owner;
         if (!runtime->authenticated_radio_message_callback(*decoded.value,"room1","device-room1",
             transport_session,0,1000,owner_evidence.enrollment_slot,owner_evidence.enrollment_generation,
-            owner_evidence.binding_digest)) return {};
+            owner_evidence.binding_digest)) {
+            if (rejected_at_ingress) *rejected_at_ingress=true;
+            return {};
+        }
         return runtime->run_state_once(minute);
     }
     void prepare_pending() {
@@ -354,8 +359,14 @@ void finish_first(FirstFixture& f,bool require_pending=true) {
         auto original=first_event(1);gs::hub::storage::IdentityOwnerEvidence wrong;
         require(FirstFixture::resolve(&f,original,wrong),"stored owner resolver");
         ++wrong.enrollment_generation;
-        const auto wrong_owner=f.send(make_message(1),173,&wrong);
-        require(wrong_owner && wrong_owner->ack==gs::AckClass::Rejected && f.files.state.files==before,
+        bool rejected_at_ingress=false;
+        const auto wrong_owner=f.send(make_message(1),173,&wrong,&rejected_at_ingress);
+        // The authenticated replay-fence owner check can refuse before an
+        // event enters the reducer queue. Neither path may issue a Durable
+        // ACK or modify selected storage.
+        require(((rejected_at_ingress && !wrong_owner) ||
+                 (wrong_owner && wrong_owner->ack==gs::AckClass::Rejected)) &&
+                f.files.state.files==before && f.runtime->durable_admission_open(),
             "same key replaced enrollment retry cannot commit");
     }
     const auto original=f.send(make_message(1),999);

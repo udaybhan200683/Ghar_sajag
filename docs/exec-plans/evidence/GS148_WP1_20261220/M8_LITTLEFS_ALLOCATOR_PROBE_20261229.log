@@ -1,0 +1,2 @@
+M8_LITTLEFS_ALLOCATOR M6_lower_amplification partition=4194304 selected_allocated=1359872 overlap_allocated=2392064 remount_allocated=1683456 reads=6286 programs=4645 erases=585
+M8_LITTLEFS_ALLOCATOR M7_paired_sensitivity partition=7340032 selected_allocated=2600960 overlap_allocated=5496832 remount_allocated=2600960 reads=14316 programs=10707 erases=1343

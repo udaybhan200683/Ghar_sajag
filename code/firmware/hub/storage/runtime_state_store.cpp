@@ -35,6 +35,7 @@ constexpr std::array<std::uint8_t, 4> kIntentSelectionMagicV9{'G','S','I',9};
 constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',10};
 constexpr std::array<std::uint8_t, 4> kSemanticSelectionMagic{'G','S','I',11};
 constexpr std::array<std::uint8_t, 4> kSemanticProgressiveSelectionMagic{'G','S','I',12};
+constexpr std::array<std::uint8_t, 4> kSemanticReferenceSelectionMagic{'G','S','I',13};
 constexpr std::size_t kMaximumIdentityAuthorityContexts = 64;
 constexpr std::size_t kIntentSelectionBytes = 65;
 bool parse_semantic_event_key(const std::string& text, EventKey& key) {
@@ -239,6 +240,15 @@ bool RuntimeStateStore::read_checkpoint_object(Bytes& plain, std::uint64_t& boun
     if(!read_object(kCheckpoint,blob,found,maximum_checkpoint_bytes+41)) return fault();
     if(!found) { plain.clear(); boundary=0; return true; }
     checkpoint_bytes_=blob.size();
+    if (blob.size()>4 && blob[4]==5) {
+        // The previous reader rejects this authenticated checkpoint object
+        // type before inspecting or truncating either selected ledger.
+        if (!semantic_candidate_allowed_ || !open(5,blob,boundary,plain) ||
+            plain.size()<4 || !std::equal(kSemanticReferenceSelectionMagic.begin(),
+                kSemanticReferenceSelectionMagic.end(),plain.begin())) return fault();
+        semantic_result_references_=true;
+        return true;
+    }
     return open(3,blob,boundary,plain) || fault();
 }
 bool RuntimeStateStore::ensure_intent_stream() {
@@ -271,8 +281,11 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     const bool semantic_progressive = plain.size() >= kSemanticProgressiveSelectionMagic.size() &&
         std::equal(kSemanticProgressiveSelectionMagic.begin(),
                    kSemanticProgressiveSelectionMagic.end(), plain.begin());
-    if ((semantic || semantic_progressive) && !semantic_candidate_allowed_) return fault();
-    if (!v8 && !v9 && !v10 && !semantic && !semantic_progressive) {
+    const bool semantic_references=plain.size()>=4 &&
+        std::equal(kSemanticReferenceSelectionMagic.begin(),kSemanticReferenceSelectionMagic.end(),plain.begin());
+    if ((semantic || semantic_progressive || semantic_references) && !semantic_candidate_allowed_) return fault();
+    if (semantic_references!=semantic_result_references_) return fault();
+    if (!v8 && !v9 && !v10 && !semantic && !semantic_progressive && !semantic_references) {
         semantic_selection_ = false;
         semantic_progressive_reserve_ = false;
         selected_intent_reference_.reset();
@@ -298,11 +311,11 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     const bool selection_changed=!selected_intent_reference_ ||
         !(*selected_intent_reference_==reference);
     if ((selection_changed &&
-         !intent_ledger_->recover(reference,(v10 || semantic || semantic_progressive)?10:(v9?9:8))) ||
+         !intent_ledger_->recover(reference,(v10 || semantic || semantic_progressive || semantic_references)?10:(v9?9:8),semantic_references)) ||
         (!selection_changed && !intent_ledger_->selected_reference_matches(reference)) ||
         future_completion!=intent_ledger_->future_completion_bytes()) return fault();
-    semantic_selection_ = semantic || semantic_progressive;
-    semantic_progressive_reserve_ = semantic_progressive;
+    semantic_selection_ = semantic || semantic_progressive || semantic_references;
+    semantic_progressive_reserve_ = semantic_progressive || semantic_references;
     set_intent_selection(reference,future_completion,limits);
     // After the authenticated selected prefix has been reconstructed, only
     // the other bank is unselected. Recover/advance already authenticated the
@@ -320,7 +333,8 @@ bool RuntimeStateStore::encode_checkpoint_selection(const Bytes& plain,
     if (plain.empty() || plain.size() > maximum_checkpoint_bytes - kIntentSelectionBytes ||
         future_completion > UINT32_MAX) return false;
     const auto& magic = semantic_selection_
-        ? (semantic_progressive_reserve_ ? kSemanticProgressiveSelectionMagic : kSemanticSelectionMagic)
+        ? (semantic_result_references_ ? kSemanticReferenceSelectionMagic :
+            (semantic_progressive_reserve_ ? kSemanticProgressiveSelectionMagic : kSemanticSelectionMagic))
         : kIntentSelectionMagic;
     output.assign(magic.begin(), magic.end());
     output.push_back(reference->bank);
@@ -354,7 +368,7 @@ bool RuntimeStateStore::publish_checkpoint_object(const Bytes& plain, std::uint6
     }
     if(old_found && old_boundary==boundary && previous==plain) return true;
     Bytes blob,verify; bool found=false;
-    if(!seal(3,boundary,plain,blob) || !files_.state_replace(kCheckpoint,blob) ||
+    if(!seal(semantic_result_references_?5:3,boundary,plain,blob) || !files_.state_replace(kCheckpoint,blob) ||
        !read_object(kCheckpoint,verify,found,maximum_checkpoint_bytes+41) || !found || verify!=blob)
         return fault();
     checkpoint_bytes_=blob.size(); return true;
@@ -578,13 +592,14 @@ bool RuntimeStateStore::enable_rule_intent_stream(const Bytes& plain,std::uint64
     if (semantic_candidate && (!semantic_candidate_allowed_ || boundary != 0 ||
         count_ != 0 || committed_highwater_ != 0 || !legacy.empty())) return false;
     if (!healthy() || selected_intent_reference_ || !ensure_intent_stream() || legacy.size()>32 ||
-        !intent_ledger_->recover(IntentStreamReference{})) return false;
+        !intent_ledger_->recover(IntentStreamReference{},10,semantic_candidate)) return false;
     std::vector<IntentStreamFrame> frames;std::uint64_t ordinary=0,protected_bytes=0;
     if (!intent_ledger_->prepare_additions(legacy,frames,ordinary,protected_bytes)) return false;
     semantic_selection_ = semantic_candidate;
     semantic_progressive_reserve_ = semantic_candidate;
+    semantic_result_references_ = semantic_candidate;
     const bool saved = save_checkpoint_with_intent_frames(plain,boundary,frames,limits,
-        legacy.size()*RuleIntentLedger::completion_frame_bytes,ordinary,protected_bytes);
+        legacy.size()*intent_ledger_->selected_completion_frame_bytes(),ordinary,protected_bytes);
     if (!saved && semantic_candidate) return fault();
     return saved;
 }
@@ -615,7 +630,7 @@ bool RuntimeStateStore::save_checkpoint_with_rule_intents_impl(const Bytes& plai
     }
     std::uint64_t workspace=0;
     const auto future_completion=intent_completion_bytes_+
-        additions.size()*RuleIntentLedger::completion_frame_bytes;
+        additions.size()*intent_ledger_->selected_completion_frame_bytes();
     if (!capacity_preflighted && !intent_frame_budget(frames,intent_limits_,future_completion,
             ordinary,protected_bytes,workspace)) {
         if (!compact_rule_intent_stream() ||
@@ -633,7 +648,7 @@ bool RuntimeStateStore::complete_rule_intent(const Bytes& plain,std::uint64_t bo
     if (failure) *failure=IntentSelectionFailure::None;
     auto lifecycle_lock=lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
-    if (!healthy() || !selected_intent_reference_ || intent_completion_bytes_<RuleIntentLedger::completion_frame_bytes) {
+    if (!healthy() || !selected_intent_reference_ || intent_completion_bytes_<intent_ledger_->selected_completion_frame_bytes()) {
         if (failure) *failure=IntentSelectionFailure::Preconditions;
         return false;
     }
@@ -642,7 +657,7 @@ bool RuntimeStateStore::complete_rule_intent(const Bytes& plain,std::uint64_t bo
         if (failure) *failure=IntentSelectionFailure::AdditionLedger;
         return false;
     }
-    const auto future=intent_completion_bytes_-RuleIntentLedger::completion_frame_bytes;
+    const auto future=intent_completion_bytes_-intent_ledger_->selected_completion_frame_bytes();
     std::uint64_t workspace=0;
     if (!intent_frame_budget({frame},intent_limits_,future,0,0,workspace,
                              nullptr,nullptr,nullptr,true)) {
@@ -676,7 +691,7 @@ bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRul
         return false;
     }
     if (intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
-            additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,protected_bytes,workspace,
+            additions.size()*intent_ledger_->selected_completion_frame_bytes(),ordinary,protected_bytes,workspace,
             &protected_consumed,failed_shared_charge,failure)) return true;
     if (!compact_rule_intent_stream()) {
         if (failure && *failure==IntentAdmissionFailure::None)
@@ -688,7 +703,7 @@ bool RuntimeStateStore::rule_intent_admission_workspace(const std::vector<HubRul
         return false;
     }
     return intent_frame_budget(frames,intent_limits_,intent_completion_bytes_+
-            additions.size()*RuleIntentLedger::completion_frame_bytes,ordinary,protected_bytes,workspace,
+            additions.size()*intent_ledger_->selected_completion_frame_bytes(),ordinary,protected_bytes,workspace,
             &protected_consumed,failed_shared_charge,failure);
 }
 bool RuntimeStateStore::lookup_rule_intent(const std::string& id,HubRuleDecisionIntent& intent,bool& found,bool& completed) {
@@ -741,17 +756,16 @@ bool RuntimeStateStore::compact_rule_intent_stream() {
     }
     IntentStreamReference candidate;
     if (!intent_ledger_->compact_to(target_bank,intent_limits_.maximum_bytes,candidate) ||
-        candidate.bytes!=candidate_bytes || !intent_stream_->scan(candidate)) return fault();
-    // Validate the new semantic ledger before allowing the root to select it.
-    {
-        RuleIntentLedger verification(*intent_stream_,crypto_,key_);
-        if (!verification.recover(candidate) ||
-            verification.future_completion_bytes()!=intent_completion_bytes_) return fault();
-    }
+        candidate.bytes!=candidate_bytes) return fault();
+    // Compare every authenticated replacement frame with the selected live
+    // ledger before publishing. Avoid simultaneously allocating two complete
+    // result indexes in PSRAM.
+    if (!intent_ledger_->verify_compaction(candidate) ||
+        intent_ledger_->future_completion_bytes()!=intent_completion_bytes_) return fault();
     Bytes replacement;
     if (!encode_checkpoint_selection(plain,candidate,intent_completion_bytes_,intent_limits_,replacement) ||
         !publish_checkpoint_object(replacement,boundary)) return fault();
-    if (!intent_ledger_->recover(candidate) ||
+    if (!intent_ledger_->recover(candidate,10,semantic_result_references_) ||
         intent_ledger_->future_completion_bytes()!=intent_completion_bytes_) return fault();
     set_intent_selection(candidate,intent_completion_bytes_,intent_limits_);
     if (!intent_stream_->remove_unselected_bank(candidate)) return fault();
@@ -1386,6 +1400,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     ready_=false; faulted_=false; count_=0; bytes_=0; cursor_ordinal_=0; cursor_offset_=0;
     semantic_selection_=false;
     semantic_progressive_reserve_=false;
+    semantic_result_references_=false;
     identity_authority_contexts_.clear();
     selected_intent_reference_.reset();
     intent_selected_bytes_=0;intent_completion_bytes_=0;intent_protected_remaining_bytes_=0;

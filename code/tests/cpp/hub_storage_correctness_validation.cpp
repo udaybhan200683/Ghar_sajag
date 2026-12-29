@@ -2742,6 +2742,89 @@ void maximum_identity_context_size_test() {
                   repeated_max_context_current-repeated_max_context_candidate << '\n';
 }
 
+void semantic_result_context_churn_test() {
+    using namespace gs::hub;
+    using namespace gs::hub::storage;
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    const auto key=storage_key();
+    StateFiles files;
+    RuleIntentStream stream(files,crypto,key);
+    RuleIntentLedger ledger(stream,crypto,key);
+    IntentStreamReference root;
+    require(ledger.recover(root,10,true),"new result ledger starts empty");
+    std::vector<HubRuleDecisionIntent> expected;
+    unsigned context_frames=0,full_frames=0,compact_frames=0;
+    for (unsigned i=0;i<80;++i) {
+        HubRuleDecisionIntent intent;
+        const gs::EventKey opening{std::string(24,'n'),i+1U,1,std::string(64,'p')};
+        auto closing=opening;closing.sequence=2;
+        intent.source_event_key=closing.str();
+        intent.decision={gs::RuleSignalKind::DoorClosedAfterLongOpen,gs::RuleTone::Expected,
+            "door-left-open:"+opening.str(),"door_closed",31,true,true};
+        intent.decided_at=1000+i;
+        intent.origin_home_id=std::string(60,'h')+std::to_string(i);
+        intent.origin_hub_device_id=std::string(64,'b');
+        intent.origin_ownership_epoch=i+1;
+        std::vector<IntentStreamFrame> frames;
+        std::uint64_t ordinary=0,protected_bytes=0;
+        require(ledger.prepare_additions({intent},frames,ordinary,protected_bytes),
+                "churn result prepares exact source and resolution anchor");
+        for (const auto& frame:frames) {
+            IntentStreamReference next;
+            require(stream.stage(root,frame.kind,frame.plaintext,4U*1024U*1024U,next),
+                    "churn result frame stages");
+            root=next;
+            context_frames+=frame.kind==IntentStreamKind::Context;
+            full_frames+=frame.kind==IntentStreamKind::Full;
+            compact_frames+=frame.kind==IntentStreamKind::Compact;
+        }
+        require(ledger.advance(root),"churn selected result advances");
+        expected.push_back(std::move(intent));
+    }
+    require(context_frames==64 && full_frames==16 && compact_frames==64,
+            "bounded result contexts exhaust and fall back to full values");
+    RuleIntentLedger old_reader(stream,crypto,key);
+    const auto before=files.files;
+    require(!old_reader.recover(root) && files.files==before,
+            "previous result reader rejects extended context without modifying files");
+    RuleIntentLedger recovered(stream,crypto,key);
+    require(recovered.recover(root,10,true),"result contexts recover with full-value fallback");
+    for (const auto& intent:expected) {
+        bool found=false,exact=false,completed=false;
+        require(recovered.matches(intent,found,exact,completed) && found && exact && !completed,
+                "every churn result reconstructs exact canonical payload");
+    }
+    const auto& first=expected.front();
+    IntentStreamFrame completion;
+    require(recovered.prepare_completion({first.decision_id(),first.origin_home_id,
+                first.origin_hub_device_id,first.origin_ownership_epoch},completion),
+            "exact completion selects original result reference");
+    require(completion.plaintext.size()==8 && recovered.selected_completion_frame_bytes()==49 &&
+            recovered.future_completion_bytes()==80U*49U,
+            "new completion escrow charges the exact authenticated ordinal frame");
+    IntentStreamReference completed_root;
+    require(stream.stage(root,completion.kind,completion.plaintext,4U*1024U*1024U,completed_root) &&
+            recovered.advance(completed_root),"completion frame selects one obligation");
+    IntentStreamReference compacted;
+    require(recovered.compact_to(1,4U*1024U*1024U,compacted) && recovered.verify_compaction(compacted),
+            "churn stream compacts and verifies exact context runs");
+    auto& candidate_bytes=files.files.at("intent.b");
+    candidate_bytes.back()^=1;
+    require(!recovered.verify_compaction(compacted),"tampered replacement is rejected before selection");
+    candidate_bytes.back()^=1;
+    require(recovered.verify_compaction(compacted),"restored replacement verifies against live ledger");
+    RuleIntentLedger compacted_reader(stream,crypto,key);
+    require(compacted_reader.recover(compacted,10,true) && compacted_reader.pending_count()==79,
+            "compacted churn stream recovers all unresolved results");
+    for (std::size_t n=1;n<expected.size();++n) {
+        bool found=false,exact=false,completed=false;
+        require(compacted_reader.matches(expected[n],found,exact,completed) && found && exact && !completed,
+                "compaction preserves every unresolved source and resolution reference");
+    }
+    std::cout<<"WP1_RESULT_CONTEXT_CHURN contexts="<<context_frames<<" full="<<full_frames
+        <<" compact="<<compact_frames<<" exact_pending=79 old_reader=REJECTED\n";
+}
+
 void hub_runtime_delayed_temporal_bound_test(
         std::uint64_t synthetic_capacity_bytes=7625ULL*1024ULL*1024ULL/1000ULL,
         bool expanded_storage_profile=false,
@@ -2852,9 +2935,11 @@ void hub_runtime_delayed_temporal_bound_test(
         semantic_owner_digests[node].fill(static_cast<std::uint8_t>(0x40U+node));
     std::map<std::string,Bytes> accepted_payloads;
     std::vector<HubRuleDecisionIntent> expected_intents;
+    std::array<std::uint64_t,9> output_kinds{};
     const auto remember_signals=[&](const std::vector<gs::RuleSignalDecision>& signals,
             gs::EpochSeconds decided_at,const std::string& source_event_key) {
         for(const auto& signal:signals) {
+            ++output_kinds.at(static_cast<std::size_t>(signal.kind));
             HubRuleDecisionIntent intent;
             intent.decision=signal;
             intent.decided_at=decided_at;
@@ -3577,6 +3662,12 @@ void hub_runtime_delayed_temporal_bound_test(
     std::uint64_t filesystem_total=0,filesystem_used=0;
     require(disk.state_capacity(filesystem_total,filesystem_used),
             "delayed-runtime capacity counters remain readable after recovery");
+    if (semantic_candidate) {
+        std::cout<<"WP1_RESULT_KINDS";
+        for (std::size_t kind=0;kind<output_kinds.size();++kind)
+            std::cout<<" kind_"<<kind<<'='<<output_kinds[kind];
+        std::cout<<'\n';
+    }
     std::cout<<"WP1_HUB_RUNTIME_DELAYED_BOUND synthetic_capacity="<<mib_bytes
              <<" expanded_storage_profile="<<expanded_storage_profile
              <<" raised_host_identity_limit="<<raised_host_identity_limit
@@ -5683,9 +5774,10 @@ int main(int argc, char** argv) {
             independent_door_candidate_test(); }
         if (selected == "semantic-retirement") { independent_door_candidate_test(true); host_semantic_local_completion_proof_test(true); }
         if (selected == "semantic-outages") semantic_repeated_outage_transition_test();
+        if (selected == "semantic-result-context") semantic_result_context_churn_test();
         if (selected == "semantic-duration") {
-            for (const auto capacity : {4ULL*1024ULL*1024ULL, 7ULL*1024ULL*1024ULL,
-                    7625ULL*1024ULL*1024ULL/1000ULL})
+            for (const auto capacity : {4ULL*1024ULL*1024ULL, 6500ULL*1024ULL*1024ULL/1000ULL,
+                    7ULL*1024ULL*1024ULL, 7625ULL*1024ULL*1024ULL/1000ULL})
                 hub_runtime_delayed_temporal_bound_test(capacity,false,false,true,true,true);
         }
         if (selected == "semantic-capacity-4m")
@@ -5714,6 +5806,7 @@ int main(int argc, char** argv) {
             selected != "epoch" && selected != "temporal" &&
             selected != "mixed-temporal" &&
             selected != "semantic-outages" &&
+            selected != "semantic-result-context" &&
             selected != "semantic-duration" &&
             selected != "semantic-capacity-4m" &&
             selected != "semantic-capacity" &&

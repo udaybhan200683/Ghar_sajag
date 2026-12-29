@@ -1,0 +1,6 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: *** [Makefile:91: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/82f75aaa9b3ace36/firmware/hub/storage/durable_transition.o] Terminated
+make[1]: *** [Makefile:91: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/82f75aaa9b3ace36/firmware/hub/storage/durable_journal_slot_store.o] Terminated
+make[1]: *** [Makefile:91: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/82f75aaa9b3ace36/firmware/hub/event_processing/coverage/coverage.o] Terminated
+make: *** [Makefile:9: __gs_host_cache_managed] Terminated

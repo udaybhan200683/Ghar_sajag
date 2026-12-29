@@ -1,0 +1,4 @@
+GS148-ARCH-001/002/003/004/005/006 PASS option_a_fault_cuts=59 reboot_per_cut=2
+GS148-ARCH-008/016/040/048 PASS option_a_negative_cases=24 reboot_per_case=2
+GS148-ARCH-007/009/010 PASS option_a_exact_retry=1 staged_failures=6 capacity_refusals=8 second_event=1
+GS148 correctness FAIL: same key replaced enrollment retry cannot commit
