@@ -17,12 +17,22 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <new>
+#include <set>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
 using gs::hub::durable::RetirementSnapshot;
 using gs::hub::durable::RetirementSnapshotReference;
 using gs::hub::durable::RetirementSnapshotRepository;
@@ -89,6 +99,42 @@ private:
     bool cut_{false};
 };
 }  // namespace
+
+#include "tests/cpp/semantic_repeated_outages_campaign.inc"
+
+namespace {
+void run_nvs_littlefs_campaign(std::uint64_t first_count,
+                               std::uint64_t second_count,
+                               std::uint64_t littlefs_bytes,
+                               bool expect_backpressure = false) {
+    REQUIRE(nvs_flash_erase_partition("gs_state") == ESP_OK);
+    gs::hub::target::NvsDurableBlobStore nvs;
+    REQUIRE(nvs.initialize());
+    const auto owner_restart = [&]() {
+        REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+        // A device restart also reconstructs the adapter object. Rebuild it at
+        // the same address because the campaign's DurableStore references this
+        // BlobStore for the lifetime of the test.
+        nvs.~NvsDurableBlobStore();
+        new (&nvs) gs::hub::target::NvsDurableBlobStore();
+        REQUIRE(nvs.initialize());
+    };
+    gs::host::storage::LittleFsMemoryStore disk(littlefs_bytes);
+    semantic_repeated_outages_campaign(disk, first_count, second_count,
+        littlefs_bytes, "littlefs+nvs", expect_backpressure, &nvs, owner_restart);
+    REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+}
+}  // namespace
+
+TEST_CASE("HubRuntime repeated outages use pinned LittleFS and S3 NVS roots",
+          "[gs148][nvs][littlefs][runtime][outages]") {
+    run_nvs_littlefs_campaign(3552, 6550, 7U * 1024U * 1024U);
+}
+
+TEST_CASE("HubRuntime combined stores preserve safe four MiB refusal",
+          "[gs148][nvs][littlefs][runtime][backpressure]") {
+    run_nvs_littlefs_campaign(3552, 6550, 4U * 1024U * 1024U, true);
+}
 
 TEST_CASE("256 KiB S3 state NVS stores and recovers authenticated retirement banks",
           "[gs148][nvs][retirement]") {

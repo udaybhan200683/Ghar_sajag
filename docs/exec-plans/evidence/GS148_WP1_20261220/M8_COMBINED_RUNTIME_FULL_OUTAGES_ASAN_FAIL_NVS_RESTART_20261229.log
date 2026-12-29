@@ -1,0 +1,36 @@
+Filters: "HubRuntime repeated outages use pinned LittleFS and S3 NVS roots"
+Randomness seeded to: 237595330
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x55e, 0x55d} -> {0x646, 0x55e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x646, 0x55e} -> {0xa3, 0x646}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xa3, 0x646} -> {0x26f, 0xa3}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x26f, 0xa3} -> {0x4b6, 0x26f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x4b6, 0x26f} -> {0x5f, 0x4b6}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5f, 0x4b6} -> {0x5d0, 0x5f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5d0, 0x5f} -> {0x8e, 0x5d0}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x8e, 0x5d0} -> {0x313, 0x8e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x313, 0x8e} -> {0x65c, 0x313}
+WP1_LITTLEFS_CUT retain=32
+WP1_OWNER_ROOT_RECOVERY fresh=0 nvs=1 recovered=0 has_reference=0 selected_match=0 report_loaded=0
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+gs148_nvs_runtime_host_test.elf is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+HubRuntime repeated outages use pinned LittleFS and S3 NVS roots
+-------------------------------------------------------------------------------
+./main/test_nvs_runtime.cpp:123
+...............................................................................
+
+./main/test_nvs_runtime.cpp:114: FAILED:
+  {Unknown expression after the reported line}
+due to unexpected exception with message:
+  restart selects authenticated retirement snapshot from separate owner storage
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 5 | 4 passed | 1 failed
+
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/runtime_state_store.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_runtime.cpp.gcda:overwriting an existing profile data with a different checksum

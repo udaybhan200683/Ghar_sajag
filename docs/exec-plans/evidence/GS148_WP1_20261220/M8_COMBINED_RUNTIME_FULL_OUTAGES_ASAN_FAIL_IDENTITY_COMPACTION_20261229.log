@@ -1,0 +1,23 @@
+Filters: "HubRuntime repeated outages use pinned LittleFS and S3 NVS roots"
+Randomness seeded to: 1121025426
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+gs148_nvs_runtime_host_test.elf is a Catch2 v3.16.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+HubRuntime repeated outages use pinned LittleFS and S3 NVS roots
+-------------------------------------------------------------------------------
+./main/test_nvs_runtime.cpp:123
+...............................................................................
+
+./main/test_nvs_runtime.cpp:111: FAILED:
+  {Unknown expression after the reported line}
+due to unexpected exception with message:
+  bounded identity generation selection
+
+===============================================================================
+test cases: 1 | 1 failed
+assertions: 3 | 2 passed | 1 failed
+
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.gcda:overwriting an existing profile data with a different checksum

@@ -1,0 +1,36 @@
+Filters: "HubRuntime repeated outages use pinned LittleFS and S3 NVS roots"
+Randomness seeded to: 3392287099
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2211:debug: Expanding superblock at rev 512
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x55e, 0x55d} -> {0x646, 0x55e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x646, 0x55e} -> {0xa3, 0x646}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xa3, 0x646} -> {0x26f, 0xa3}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x26f, 0xa3} -> {0x4b6, 0x26f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x4b6, 0x26f} -> {0x5f, 0x4b6}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5f, 0x4b6} -> {0x5d0, 0x5f}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5d0, 0x5f} -> {0x8e, 0x5d0}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x8e, 0x5d0} -> {0x313, 0x8e}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x313, 0x8e} -> {0x65c, 0x313}
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x65c, 0x313} -> {0x6f4, 0x65c}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x6f4, 0x65c} -> {0x28c, 0x6f4}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x28c, 0x6f4} -> {0x4c4, 0x28c}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x4c4, 0x28c} -> {0xb6, 0x4c4}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0xb6, 0x4c4} -> {0x47b, 0xb6}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x47b, 0xb6} -> {0x295, 0x47b}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x295, 0x47b} -> {0x1ab, 0x295}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1ab, 0x295} -> {0x17b, 0x1ab}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x17b, 0x1ab} -> {0x315, 0x17b}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x315, 0x17b} -> {0x5e0, 0x315}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5e0, 0x315} -> {0x34b, 0x5e0}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x34b, 0x5e0} -> {0x1a3, 0x34b}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x1a3, 0x34b} -> {0x181, 0x1a3}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x181, 0x1a3} -> {0x2ea, 0x181}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x2ea, 0x181} -> {0x5f5, 0x2ea}
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c:2474:debug: Relocating {0x5f5, 0x2ea} -> {0x3d9, 0x5f5}
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES inputs=10114 first_inputs=3552 second_inputs=6550 recovery_arrivals=12 first_results=10656 carry_in=32 second_results=19650 recovery_results=36 exact_committed=30342 retired_bodies=10114 allocation_kind=littlefs+nvs peak_allocation=3350528 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+===============================================================================
+All tests passed (13 assertions in 1 test case)
+
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.gcda:overwriting an existing profile data with a different checksum

@@ -37,7 +37,24 @@ actual `DurableEventOutbox` on the pinned LittleFS memory-NOR adapter alongside
 the maintained S3 NVS report/checkpoint roots. The focused `HubRuntime` case
 admits 12 authenticated door observations, advances six authenticated Node
 retirement reports, preserves six selected results and recovers the exact
-runtime/report state after LittleFS remount and NVS reinitialization. It does
-not qualify the full commercial workload over both stores, physical power cuts
-or target endurance. The large host-only semantic proof and backend model are
-not compiled into the ESP-IDF Linux fixture.
+runtime/report state after LittleFS remount and NVS reinitialization. Two
+additional cases reuse the maintained six-node `HubRuntime` outage campaign
+against both stores. The 7 MiB case exercises two simulated 48-hour outages,
+genuine 32-result carry-in, partial exact-result drain, 12 continuing recovery
+arrivals, authenticated Node reports, retirement, restart and both sides of
+LittleFS selected-root publication interruption. It reconciles 10,114 inputs
+to 30,342 exact results, retires all 10,114 bodies and records no raw receipts.
+The 4 MiB case safely refuses the 7,248th input at `OutboxWorkspace`, retaining
+7,247 inputs and 11,117 exact pending results through restart with no fabricated
+raw receipts. Both campaign cases run through the actual ESP-IDF Linux NVS
+adapter and selected report roots plus the pinned LittleFS memory-NOR adapter.
+They are software-host evidence, not physical power-loss, target endurance,
+physical C3 retention or live backend qualification. The host-only semantic
+proof and CloudSync worker are not compiled into the ESP-IDF Linux fixture; the
+fixture uses a deterministic exact-result transport through the maintained
+`HubRuntime` API.
+
+The Linux test component explicitly enables the identity-compaction compile
+guard so this fixture can execute the opt-in candidate path. This test-only
+definition does not change the canonical target Kconfig default, which remains
+disabled for production firmware.

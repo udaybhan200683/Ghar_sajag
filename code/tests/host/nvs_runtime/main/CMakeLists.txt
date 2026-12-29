@@ -50,6 +50,11 @@ idf_component_register(
 )
 
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE
+    GS148_REAL_LITTLEFS
+    # Exercise the opt-in identity-deletion API in this isolated Linux fixture.
+    # The canonical target Kconfig default remains disabled in production.
+    CONFIG_GS_IDENTITY_COMPACTION_ENABLED=1)
 target_link_libraries(${COMPONENT_LIB} PRIVATE Catch2WithMain crypto)
 
 if(GS148_NVS_SANITIZE)
