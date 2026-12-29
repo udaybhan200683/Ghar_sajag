@@ -16426,3 +16426,54 @@ rollback and whole-system N16R8 feasibility remain executable WP1 work.
 Production v6/32/raw source-event COMMITTED remain authoritative, GSI14 is
 inactive, WP1 is open and WP2 has not started. Later physical acceptance gates
 remain with their assigned work packages.
+
+### 2026-12-29 — M8 combined LittleFS/NVS full-workload continuation
+
+Resumed from verified `228dd4d9cfc161619a068f96885918b2e0262605` on
+`feature/r1-commercial-baseline`. The maintained HubRuntime repeated-outage
+campaign is now shared by the normal host and ESP-IDF Linux NVS fixture; the
+host-only semantic proof/CloudSync worker remains outside `ESP_PLATFORM`.
+The fixture uses the actual IDF Linux NVS implementation through S3
+`gs_state`, plus the pinned LittleFS 1.20.4 source and memory-NOR adapter.
+
+Normal host full campaign and combined-store 7 MiB leak-enabled ASan/UBSan
+passed: 10,114 inputs across two simulated 48-hour periods, 30,342 exact
+results, 32 genuine carry-in, 36 continuing recovery results, all input bodies
+retired, three restarts and zero raw receipts. Combined-store peak observed
+LittleFS allocation was 3,350,528 B; the normal host model reported 3,334,144
+B. Both selected-root publication cuts, GSI14 anchor tamper rejection and
+default-reader no-mutation rejection passed. The combined 4 MiB sanitizer case
+accepted 7,247 inputs, preserved 11,117 pending exact outcomes, then refused at
+`OutboxWorkspace`; the refusal and ledger survived restart, with no prepared
+identity or fabricated raw receipt. Peak allocation was 1,818,624 B. Separate
+NVS root-cut/retirement/registry tests passed 199 assertions under
+ASan/UBSan; `gs_state` occupancy was 596/8,064 entries and registry `nvs`
+occupancy 261/756. Detailed commands, limits and logs are in
+`M8_COMBINED_RUNTIME_QUALIFICATION_20261229.md`.
+
+Corrections made during the fixture work: the first synthetic boot no longer
+power-cycles NVS before consuming the selected root; identity compaction is
+enabled only in this isolated candidate test target; and restart reconstructs
+the NVS adapter in place so its `initialized_` state matches an actual process
+restart. The production Kconfig default remains off. Failed compaction-guard
+and first restart attempts are preserved in the evidence directory. Target
+source and target build configuration did not change; prior Engineering build
+evidence is reused.
+
+This is software-host evidence, not physical C3 30-hour retention, target
+LittleFS endurance/power loss, live backend availability, or installed-APK
+latency. The paired-source sensitivity first period is not the mixed HIGH
+composition, and the 3,946/5,772/6,358 populations were not separately run
+through the combined NVS fixture. The GIC4 80-session and combined enrollment
+replacement evidence still uses host BlobStores; full enrolled-session churn
+through actual NVS remains open.
+
+Validated source/test/evidence checkpoint: commit `3aef911` (full hash in Git
+history). Remaining executable WP1 software work: pinned current/historical
+GSI11–GSI14/GIC1–GIC4 reader matrix including GSI14 images; mixed-state
+upgrade and usable compatible software rollback; combined enrolled-session
+replacement with NVS roots; applicable combined-store workload compositions;
+and bounded whole-system N16R8 resource feasibility. Historical F01–F15,
+GS-145, C3-1, CAP-1, BE-1 and U01–U76 remain binding/open as previously
+dispositioned. Production v6/32 and legacy raw source-event COMMITTED remain
+authoritative; GSI14 remains inactive; WP1 is open and WP2 has not started.

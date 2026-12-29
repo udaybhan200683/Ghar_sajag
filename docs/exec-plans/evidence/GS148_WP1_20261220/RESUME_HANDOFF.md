@@ -2487,3 +2487,58 @@ source, persistent format or partition changed. Evidence and exact gaps are in
 `M8_COMBINED_RUNTIME_PAUSE_20261229.md`; the complete standalone continuation
 prompt is `M8_COMBINED_RUNTIME_RESUME_PROMPT_20261229.md`. Keep WP1 open and
 candidate inactive. Preserve unrelated work and the managed build cache.
+
+### M8 combined-store qualification continuation — 2026-12-29
+
+This continuation started with local and remote HEAD both at
+`228dd4d9cfc161619a068f96885918b2e0262605`, on the canonical branch. The
+expanded worktree and unrelated owner changes were retained. The actual
+ESP-IDF Linux fixture and managed cache at
+`/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8`
+were reused.
+
+The normal host `semantic-full-outages` case passes after extracting the
+existing campaign into `code/tests/cpp/semantic_repeated_outages_campaign.inc`.
+The ESP-IDF Linux fixture now uses that same HubRuntime campaign with pinned
+LittleFS and actual Linux NVS implementation through S3 `gs_state`. Leak-enabled
+ASan/UBSan passes both the 7 MiB full campaign and 4 MiB refusal case. The
+full case reconciles 10,114 inputs to 30,342 results (32 genuine carry-in,
+36 recovery-arrival results), retires all bodies, uses three restarts, and
+creates no raw receipts. Peak LittleFS adapter allocation is 3,350,528 B. The
+4 MiB case accepts 7,247 inputs / 11,117 exact pending results, then safely
+refuses at `OutboxWorkspace`; restart preserves exact pending obligations and
+no raw receipt. Separate NVS selected-root/cut/retirement/registry tests pass
+199 sanitizer assertions. See
+`M8_COMBINED_RUNTIME_QUALIFICATION_20261229.md` and its named logs for exact
+commands/results and the two preserved failed attempts.
+
+The fixture compiles host-only semantic proof/CloudSync APIs only outside
+`ESP_PLATFORM`; combined-store test transport submits exact result IDs and
+canonical payloads through HubRuntime's maintained API. Its test component
+alone defines the candidate identity-compaction guard; production Kconfig
+still defaults off. The adapter is reconstructed at the same address during
+simulated restart. No target source or production persistent format changed.
+Production v6/32 and raw source-event COMMITTED remain authoritative; GSI14
+remains opt-in/inactive.
+
+Validated source/test/evidence commit: `3aef911` (resolve full hash from
+`git log`). WP1 is still incomplete. Next execute the pinned reader/writer
+matrix against actual GSI11–GSI14/GIC1–GIC4 state, including current GSI14
+images with applicable historical readers. Preserve the known
+`FAIL_KNOWN_FIRST_EVENT_LIMITATION`; safe rejection is not usable rollback.
+Then qualify mixed-state upgrade and usable compatible software rollback,
+combined NodeRegistry/enrollment replacement with GIC4 exhaustion/fallback
+through real NVS roots, and finish whole-system N16R8 feasibility using the
+existing M7/M8 maps and profile evidence. Do not rerun the passing combined
+capacity campaigns unless an input changes. Do not add compression without a
+measured requirement.
+
+The 7 MiB combined case is paired-source maximum-field sensitivity, not the
+mixed HIGH composition. Combined NVS runs for 3,946, 5,772 and 6,358 were not
+performed. Full enrolled-session churn through NVS, actual historical GSI14
+binary reads, mixed-state/usable rollback, and whole-system optional-profile
+resource feasibility remain software work. Host results do not qualify
+physical C3 30-hour retention, target endurance/power loss, signed physical
+rollback, multi-board behavior or strict connected original-event-to-installed
+APK latency below 10 seconds. Carry F01–F15, GS-145, C3-1, CAP-1, BE-1 and
+U01–U76 forward. Keep WP1 open and do not start WP2.
