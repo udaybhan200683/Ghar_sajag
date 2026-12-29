@@ -82,3 +82,24 @@ Production v6/32 and legacy raw source-event COMMITTED remain authoritative.
 GSI14 remains opt-in and inactive. WP1 remains open; WP2 has not started.
 Physical C3 retention, signed physical rollback, target endurance, multi-board
 and installed-APK qualification remain in their assigned later work packages.
+
+## 2026-12-30 post-lineage follow-up
+
+The previously open exact-root cases and GIC1 report aggregation correction
+completed after this report. The GIC1 bidirectional driver now passes all four
+pinned/current writer-reader pairings (report:
+`M8_GIC1_BIDIRECTIONAL_REPORT_POST_FIX_20261230.json`). Exact GIC2 and GIC3
+roots written by their pinned revisions were each reopened by the pinned and
+current readers over two boots with exact pending-result authority. The
+pinned GSI13/GIC4 root also reopened through its pinned and current readers.
+See `M8_POST_LINEAGE_QUALIFICATION_20261230.md` and the adjacent exact-root
+reports/logs.
+
+Current GSI14/type-6 transition coverage separately passed 104 checks over 52
+persisted states. One usable compatible software-state return remains proven:
+GSI13/type-5 → current code with GSI14 unselected → GIC4 compaction → pinned
+GSI13 recovery. The wider GSI/GIC cross-product, remaining mixed-state
+transitions and other applicable compatible rollback pairings remain open;
+safe rejection is not being counted as usable rollback. These results
+supersede this report's earlier list that treated exact GIC2/GIC3 roots and
+the GIC1 report aggregation correction as untested.
