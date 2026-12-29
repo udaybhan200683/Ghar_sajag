@@ -2232,3 +2232,7 @@ pause commit is evidence/handoff only. No source files are in its index.
 All task-owned test processes had exited at capture. No build cache cleanup,
 hardware operation, activation or partition migration occurred. Git base before
 the pause commit remained local/remote `66821d1690184c5ee15745855e43cc093319ff9b`.
+
+Jira pause comments added after the evidence commit: GS-148 #12967,
+GS-178 #12968 and GS-176 #12969. Ticket statuses remain GS-148 In Progress,
+GS-178 In Progress and GS-176 To Do. No workflow transition was made.

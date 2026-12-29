@@ -299,3 +299,7 @@ ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 mak
 Then use each completed binary for focused related selectors. Current source,
 format, cut, reset, adapter or fixture changes invalidate any affected previous
 result. Preserve the earlier passing unchanged checkpoint evidence.
+
+Jira pause comments added after the evidence commit: GS-148 #12967,
+GS-178 #12968 and GS-176 #12969. Ticket statuses remain GS-148 In Progress,
+GS-178 In Progress and GS-176 To Do. No workflow transition was made.

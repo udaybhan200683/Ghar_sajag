@@ -16210,3 +16210,7 @@ their SHA-256 hashes are recorded in
 docs/exec-plans/evidence/GS148_WP1_20261220/M8_PAUSE_SOURCE_MANIFEST_20261229.md.
 At capture, Git reported 484 status entries (26 modified/staged, 7 deleted, 451
 untracked); none were removed. No task-owned test/build process remained.
+
+Jira pause comments added after the evidence commit: GS-148 #12967,
+GS-178 #12968 and GS-176 #12969. Ticket statuses remain GS-148 In Progress,
+GS-178 In Progress and GS-176 To Do. No workflow transition was made.
