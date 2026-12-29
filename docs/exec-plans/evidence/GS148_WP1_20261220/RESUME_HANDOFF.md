@@ -2247,3 +2247,46 @@ The evidence/handoff tip before this final status note was
 `d4c1d284c307894dc4b37999046dcacbe3cbd605`, equal to the remote. The latest
 commit adds this final status capture only. Unfinished source hashes remain in
 M8_PAUSE_SOURCE_MANIFEST_20261229.md.
+
+### 2026-12-29 — resumed GSI14 integrated recovery checkpoint
+
+Resumed from local/remote `af792edd85dc09558f6d3d7c7d875fc64e7d8c65` on
+`feature/r1-commercial-baseline`. The original 167 unrelated dirty paths and
+all source changes were preserved. The GSI14/type-6 checkpoint lineage and
+completion-stream reset helper are now validated in normal and leak-enabled
+ASan/UBSan runs; the canonical Engineering build also passed. Exact details
+and retained logs are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+The pinned LittleFS 4 MiB integration fixture passed both application-head
+publication cuts with exact 32-result old-root / zero-result new-root recovery,
+authenticated retirement-bank reload, tampered-anchor rejection and default
+reader rejection before mutation. Its bounded workload was 372 inputs and
+1,116 exact results, peak allocation 204,800 B; it is not full commercial
+LittleFS capacity qualification. Leak-enabled semantic duration/capacity,
+full repeated outages, GIC4 session churn, stream, semantic retirement, door,
+historical recovery and legacy capacity selectors passed. Full modeled
+repeated-outage reconciliation was 10,114 inputs / 30,342 results, including
+32 generated carry-in and 36 continuing-arrival results, with zero raw
+receipts. Full enrolled-session/enrollment replacement churn remains open.
+
+GSI14 adds a 40-byte authenticated identity-root boundary/digest to the GSI13
+selected-checkpoint header. A test fixture initially used the master key
+instead of RuntimeStateStore's HKDF key; it was corrected. An old assertion
+also expected every same-boundary checkpoint successor to fail. It now verifies
+exact authenticated successor selection, while the independent wrong-anchor
+fixture still verifies fail-closed rejection before mutation. Both original
+failure logs and corrected passing logs are retained.
+
+Engineering build image: 2,404,688 B, SHA-256
+`ae4db383d8a394a7bbe8e3221e05ffbdffb612154cf846867365a58be9f4eb29`.
+IRAM remains 16,384/16,384 B. Build PASS is not physical or commercial
+qualification. Production v6/32 and legacy source-event COMMITTED remain
+authoritative.
+
+Next WP1 software work: integrate the full applicable capacity/repeated-outage
+envelope through pinned LittleFS and separately constrained 256 KiB NVS;
+qualify actual enrollment replacement churn; complete pinned GSI11–GSI14 /
+GIC1–GIC4 reader, mixed-state transition and usable software rollback matrix;
+and finish bounded modular N16R8 resource feasibility. Preserve later physical
+C3 retention, endurance, signed rollback, multi-board and connected APK gates
+under WP3/WP6/WP7/WP8. WP1 remains open; WP2 has not started.

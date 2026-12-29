@@ -606,8 +606,19 @@ hub-backend-completion-host-test: hub-journal-migration-host-test
 GS148_BINARY ?= $(BUILD_DIR)/hub_storage_correctness_validation
 GS148_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp firmware/hub/commissioning/registry/registry_persistence.cpp firmware/common/security/runtime_frame_security.cpp firmware/common/security/rejoin_protocol.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS148_HOST_SOURCES))
+# Opt-in host allocator integration against the same pinned component as S3.
+GS148_LITTLEFS_DIR ?= firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs
+ifeq ($(GS148_LITTLEFS),1)
+GS148_LITTLEFS_FLAGS := -DGS148_REAL_LITTLEFS -I$(GS148_LITTLEFS_DIR)
+GS148_LITTLEFS_OBJECTS := $(BUILD_DIR)/gs148_lfs.o $(BUILD_DIR)/gs148_lfs_util.o
+.PHONY: gs148-littlefs-objects
+gs148-littlefs-objects: build
+	$(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs.c -o $(BUILD_DIR)/gs148_lfs.o
+	$(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs_util.c -o $(BUILD_DIR)/gs148_lfs_util.o
+hub-storage-correctness-host-test: gs148-littlefs-objects
+endif
 hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_storage_correctness_validation.cpp -lcrypto -o $(GS148_BINARY)
+	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) $(GS148_LITTLEFS_FLAGS) tests/cpp/hub_storage_correctness_validation.cpp $(GS148_LITTLEFS_OBJECTS) -lcrypto -o $(GS148_BINARY)
 	$(GS148_BINARY) $(GS148_CASE)
 
 # Historical source snapshots are build inputs, never a development worktree.

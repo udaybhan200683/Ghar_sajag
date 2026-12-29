@@ -501,6 +501,7 @@ private:
                                security::Key32& report_digest,
                                std::uint64_t& publication_ordinal,
                                std::uint8_t publication_digest[32], bool& reset_pending);
+    bool reset_completion_stream();
     bool complete_pending_reclaim();
     bool complete_pending_completion_reclaim();
     bool snapshot_completed(std::uint64_t ordinal) const;

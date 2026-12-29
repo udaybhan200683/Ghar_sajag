@@ -8,6 +8,46 @@ uncommitted pending validation. Verify current Git/remote HEAD and preserve the
 Read the latest RESUME_HANDOFF.md, M8_RESUME_QUALIFICATION_CHECKPOINT_20261229.md
 and R1_WORK_STATE.md; follow the newest Jira progress and AGENTS.md.
 
+### Newer verified continuation state — 2026-12-29
+
+The focused GSI14 recovery work described below has now passed normal and
+leak-enabled ASan/UBSan checks, plus the canonical Engineering build. Do not
+repeat those completed runs unless relevant code or build inputs change.
+
+- GSI14/type-6 encrypted checkpoint selection carries a 40-byte authenticated
+  identity-root boundary/digest lineage. Unsupported readers reject it before
+  identity cleanup. Completion-stream reset handles a genuinely absent empty
+  file without syncing a nonexistent extent.
+- Pinned LittleFS 4 MiB bounded integration passed both `application.head`
+  publication cuts, exact selected-root recovery, authenticated retirement
+  bank reload, wrong-anchor rejection and default-reader rejection before
+  mutation. It covered 372 inputs / 1,116 results, not the full commercial
+  capacity envelope.
+- ASan/UBSan passed semantic result-context, duration, capacity, modeled full
+  repeated outages, identity session churn, stream, corrected semantic
+  retirement, door episode, historical storage recovery, and legacy capacity.
+- Full modeled outage result: 10,114 inputs, 30,342 exact meaningful results,
+  32 generated carry-in, 36 continuing recovery results, 10,114 retired bodies,
+  3 restarts, zero raw receipts; modeled peak allocation 3,334,144 B.
+- GIC4 session churn: six sources, 80 authenticated origin sessions, 160
+  observations, 64 contexts, 74 fenced identities, 86 retained rows, 21,822 B
+  candidate identity storage and 80 exact pending results after restart.
+- Engineering image: 2,404,688 B, SHA-256
+  `ae4db383d8a394a7bbe8e3221e05ffbdffb612154cf846867365a58be9f4eb29`;
+  partition validation passed; dedicated IRAM remains 16,384/16,384 B.
+- The initial normal fixture failed because its test used the master key instead
+  of the HKDF runtime key. A first combined sanitizer sequence then encountered
+  an outdated same-boundary test oracle; that case now checks exact successor
+  selection, with the independent wrong-anchor rejection retained. Preserve
+  both failure logs and corrected PASS logs in the M8 GSI14 evidence folder.
+
+WP1 remains open. Continue with actual full-envelope integrated LittleFS and
+bounded 256 KiB NVS qualification, real enrollment replacement churn, the
+pinned GSI11–GSI14/GIC1–GIC4 reader and usable rollback matrix, and whole-system
+modular resource feasibility. Keep physical C3 retention, endurance, signed
+physical rollback and APK latency in their assigned later work packages. Do
+not activate semantic writing or start WP2.
+
 
 ### 2026-12-29 — M8 resumed qualification, owner-requested checkpoint pause
 

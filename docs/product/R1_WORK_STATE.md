@@ -16225,3 +16225,44 @@ The evidence/handoff tip before this final status note was
 `d4c1d284c307894dc4b37999046dcacbe3cbd605`, equal to the remote. The latest
 commit adds this final status capture only. Unfinished source hashes remain in
 M8_PAUSE_SOURCE_MANIFEST_20261229.md.
+
+### 2026-12-29 — GS-148/GS-178 GSI14 integrated recovery continuation
+
+Resumed M8 from `af792edd85dc09558f6d3d7c7d875fc64e7d8c65` without changing
+branch or dropping the 167 pre-existing unrelated dirty paths. GSI14/type 6
+now carries the 40-byte authenticated identity-root checkpoint anchor needed
+for legitimate same-input-ordinal completion successors. The empty completion
+stream reset syncs an extent only when the file exists. Unsupported readers
+reject GSI14 before identity-bank cleanup; wrong anchor rejection remains
+covered.
+
+Pinned LittleFS 4 MiB integration passed both selected-head publication cuts
+and exact restart recovery for 372 observations / 1,116 results, including 32
+generated carry-in, 12 continuing recovery arrivals, three remounts and zero
+fabricated raw receipts. Peak adapter allocation was 204,800 B; reads,
+programs and erases were 5,131,804 / 43,764 / 6,137. This bounded integration
+does not establish full commercial LittleFS capacity.
+
+Leak-enabled ASan/UBSan passed semantic duration/capacity, the 10,114-input /
+30,342-result modeled repeated-outage campaign, GIC4 session churn, stream,
+corrected semantic retirement, door lifecycle, historical recovery and legacy
+capacity. The 7 MiB paired-source case retained 19,682 results (32 carry-in),
+1,853,542 B selected frames, 964,418 B completion escrow, 1,871,872 B copy
+workspace, 3,813,376 B host intent index and zero input bodies. Six sources and
+80 authenticated sessions recovered all 80 pending results after restart.
+
+Canonical Engineering build PASS, image 2,404,688 B, SHA-256
+`ae4db383d8a394a7bbe8e3221e05ffbdffb612154cf846867365a58be9f4eb29`; the
+candidate partition table passed. IRAM remains 16,384/16,384 B. This is build
+evidence, not physical or commercial acceptance. Original wrong-key fixture
+and outdated same-boundary assertion failures are preserved with corrected
+normal/sanitizer logs under
+`docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+Remaining software work: full-envelope integrated LittleFS/NVS allocation and
+recovery; actual enrollment replacement churn; pinned historical reader,
+mixed-state and usable software rollback qualification; and whole-system
+modular resource feasibility. F01–F15, GS-145, C3-1, CAP-1 and BE-1 remain
+open/binding as previously dispositioned. WP1 is open, WP2 has not started,
+and production v6/32 with legacy raw source-event COMMITTED remains
+authoritative.

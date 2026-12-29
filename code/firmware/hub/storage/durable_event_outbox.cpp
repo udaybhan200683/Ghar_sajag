@@ -832,6 +832,17 @@ bool DurableEventOutbox::decode_lifecycle_root(
                     [](std::uint8_t b) { return b != 0; });
 }
 
+bool DurableEventOutbox::reset_completion_stream() {
+    if (!storage_.truncate_completion(0)) return false;
+    bool exists=false;
+    std::uint32_t bytes=0;
+    // A semantic-only stream may never have received a raw backend receipt.
+    // The target treats truncation of an absent file to zero as successful.
+    // Verify that no receipt bytes remain and sync an existing extent.
+    return storage_.completion_size(exists,bytes) && bytes==0 &&
+           (!exists || storage_.sync_completion());
+}
+
 bool DurableEventOutbox::complete_pending_reclaim() {
     if (!lifecycle_reset_pending_) return true;
     if (lifecycle_generation_ == 0 || retired_through_ == 0 ||
@@ -841,7 +852,7 @@ bool DurableEventOutbox::complete_pending_reclaim() {
     security::Bytes empty_completion_head;
     if (!encode_completion_publication(0, empty_digest, empty_completion_head) ||
         !storage_.publish_completion_publication(empty_completion_head) ||
-        !storage_.truncate_completion(0) || !storage_.sync_completion()) return false;
+        !reset_completion_stream()) return false;
     completion_publication_bytes_=empty_completion_head.size();
     for (std::uint16_t segment = 0; segment < limits_.segment_count; ++segment)
         if (!storage_.remove_segment(segment)) return false;
@@ -2536,7 +2547,7 @@ bool DurableEventOutbox::complete_pending_completion_reclaim() {
     security::Bytes empty_head;
     if (!encode_completion_publication(0, empty_digest, empty_head) ||
         !storage_.publish_completion_publication(empty_head) ||
-        !storage_.truncate_completion(0) || !storage_.sync_completion()) return false;
+        !reset_completion_stream()) return false;
     completion_publication_bytes_=empty_head.size();
     completion_reset_pending_ = false;
     security::Bytes root, observed;

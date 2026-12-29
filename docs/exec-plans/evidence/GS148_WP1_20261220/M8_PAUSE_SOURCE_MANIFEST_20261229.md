@@ -33,3 +33,28 @@ At the pause capture, no task-owned test or build process remained. The
 sanitizer process had been stopped during the existing `capacity` selector
 after emitting partial diagnostics. A separate GSI14 normal compile had been
 stopped during compilation before execution.
+
+## Resumed validation result — 2026-12-29
+
+The prior hashes remain the correct historical pause capture. Normal and
+leak-enabled ASan/UBSan integrated LittleFS, affected recovery/capacity
+selectors and the canonical Engineering build have now passed. The test file
+was updated to assert exact selection of an authenticated GSI14 same-boundary
+successor; wrong-anchor rejection and older-reader rejection remain explicit
+negative cases. No production activation or hardware operation occurred.
+
+Current source hashes after the validated correction:
+
+| File | SHA-256 |
+|---|---|
+| `code/Makefile` | `e0838da1990cf19ea1582cb7bd9534c0bef67695ff9b6e0c30ee3dd4da8bc965` |
+| `code/firmware/hub/storage/durable_event_outbox.cpp` | `f433eeade796546a25fab0d7c04147976b905921a137a7698d9036595ed35ab1` |
+| `code/firmware/hub/storage/durable_event_outbox.hpp` | `08790b6fed2d38fb0f27d75ad8debb0f62de5837f64e7e83f419d105e5ea9acd` |
+| `code/firmware/hub/storage/runtime_state_store.cpp` | `78bd7462f538c351feb58fb79d2f6963b20cdcf0ca567af432c41b1b65126f8b` |
+| `code/firmware/hub/storage/runtime_state_store.hpp` | `eeacbeec2cd664b8b0561bbdd0a8f3093348cbe37dec2dd6f8de8ea6cb39e146` |
+| `code/tests/cpp/hub_storage_correctness_validation.cpp` | `23deed117161e607c7e6ddccb6ab14ef38cff0650d84a442d16f160ba29ccdac` |
+| `code/tests/support/host/storage/littlefs_memory_store.hpp` | `ad665e6b1178b5630bf8d1e918eabfbb2d570b895e991df8c268a09e104c37b8` |
+
+The only change to the original seven-file set since the pause is the
+test-oracle correction above. Latest evidence and full WP1 remaining work are
+recorded in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.

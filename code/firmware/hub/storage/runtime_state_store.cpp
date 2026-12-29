@@ -36,8 +36,10 @@ constexpr std::array<std::uint8_t, 4> kIntentSelectionMagic{'G','S','I',10};
 constexpr std::array<std::uint8_t, 4> kSemanticSelectionMagic{'G','S','I',11};
 constexpr std::array<std::uint8_t, 4> kSemanticProgressiveSelectionMagic{'G','S','I',12};
 constexpr std::array<std::uint8_t, 4> kSemanticReferenceSelectionMagic{'G','S','I',13};
+constexpr std::array<std::uint8_t, 4> kSemanticLineageSelectionMagic{'G','S','I',14};
 constexpr std::size_t kMaximumIdentityAuthorityContexts = 64;
 constexpr std::size_t kIntentSelectionBytes = 65;
+constexpr std::size_t kIntentLineageSelectionBytes = kIntentSelectionBytes + 40;
 bool parse_semantic_event_key(const std::string& text, EventKey& key) {
     const auto number = [&](std::size_t& at, char terminator, std::uint64_t& value) {
         if (at >= text.size()) return false;
@@ -240,13 +242,15 @@ bool RuntimeStateStore::read_checkpoint_object(Bytes& plain, std::uint64_t& boun
     if(!read_object(kCheckpoint,blob,found,maximum_checkpoint_bytes+41)) return fault();
     if(!found) { plain.clear(); boundary=0; return true; }
     checkpoint_bytes_=blob.size();
-    if (blob.size()>4 && blob[4]==5) {
-        // The previous reader rejects this authenticated checkpoint object
-        // type before inspecting or truncating either selected ledger.
-        if (!semantic_candidate_allowed_ || !open(5,blob,boundary,plain) ||
-            plain.size()<4 || !std::equal(kSemanticReferenceSelectionMagic.begin(),
-                kSemanticReferenceSelectionMagic.end(),plain.begin())) return fault();
+    if (blob.size()>4 && (blob[4]==5 || blob[4]==6)) {
+        // Incompatible readers reject the authenticated object type before
+        // inspecting or truncating either selected ledger.
+        const bool lineage=blob[4]==6;
+        const auto& magic=lineage?kSemanticLineageSelectionMagic:kSemanticReferenceSelectionMagic;
+        if (!semantic_candidate_allowed_ || !open(blob[4],blob,boundary,plain) ||
+            plain.size()<4 || !std::equal(magic.begin(),magic.end(),plain.begin())) return fault();
         semantic_result_references_=true;
+        semantic_checkpoint_lineage_=lineage;
         return true;
     }
     return open(3,blob,boundary,plain) || fault();
@@ -281,10 +285,12 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     const bool semantic_progressive = plain.size() >= kSemanticProgressiveSelectionMagic.size() &&
         std::equal(kSemanticProgressiveSelectionMagic.begin(),
                    kSemanticProgressiveSelectionMagic.end(), plain.begin());
-    const bool semantic_references=plain.size()>=4 &&
-        std::equal(kSemanticReferenceSelectionMagic.begin(),kSemanticReferenceSelectionMagic.end(),plain.begin());
+    const bool lineage=plain.size()>=4 &&
+        std::equal(kSemanticLineageSelectionMagic.begin(),kSemanticLineageSelectionMagic.end(),plain.begin());
+    const bool semantic_references=lineage || (plain.size()>=4 &&
+        std::equal(kSemanticReferenceSelectionMagic.begin(),kSemanticReferenceSelectionMagic.end(),plain.begin()));
     if ((semantic || semantic_progressive || semantic_references) && !semantic_candidate_allowed_) return fault();
-    if (semantic_references!=semantic_result_references_) return fault();
+    if (semantic_references!=semantic_result_references_ || lineage!=semantic_checkpoint_lineage_) return fault();
     if (!v8 && !v9 && !v10 && !semantic && !semantic_progressive && !semantic_references) {
         semantic_selection_ = false;
         semantic_progressive_reserve_ = false;
@@ -296,7 +302,8 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
         intent_limits_ = {};
         return true;
     }
-    if (plain.size() <= kIntentSelectionBytes) return fault();
+    const auto header_bytes=lineage?kIntentLineageSelectionBytes:kIntentSelectionBytes;
+    if (plain.size() <= header_bytes) return fault();
     IntentStreamReference reference;
     reference.bank = plain[4];
     reference.bytes = get32(plain,5);
@@ -323,17 +330,18 @@ bool RuntimeStateStore::decode_checkpoint_selection(Bytes& plain) {
     // adopted, not on every proof query against the same selected root.
     if (selection_changed && !inspection_only_ &&
         !intent_stream_->remove_unselected_bank(reference)) return fault();
-    plain.erase(plain.begin(), plain.begin()+kIntentSelectionBytes);
+    plain.erase(plain.begin(), plain.begin()+header_bytes);
     return true;
 }
 bool RuntimeStateStore::encode_checkpoint_selection(const Bytes& plain,
         const std::optional<IntentStreamReference>& reference, std::uint64_t future_completion,
         IntentStreamLimits limits, Bytes& output) {
     if (!reference) { output = plain; return true; }
-    if (plain.empty() || plain.size() > maximum_checkpoint_bytes - kIntentSelectionBytes ||
+    const auto header_bytes=semantic_checkpoint_lineage_?kIntentLineageSelectionBytes:kIntentSelectionBytes;
+    if (plain.empty() || plain.size() > maximum_checkpoint_bytes - header_bytes ||
         future_completion > UINT32_MAX) return false;
     const auto& magic = semantic_selection_
-        ? (semantic_result_references_ ? kSemanticReferenceSelectionMagic :
+        ? (semantic_result_references_ ? (semantic_checkpoint_lineage_?kSemanticLineageSelectionMagic:kSemanticReferenceSelectionMagic) :
             (semantic_progressive_reserve_ ? kSemanticProgressiveSelectionMagic : kSemanticSelectionMagic))
         : kIntentSelectionMagic;
     output.assign(magic.begin(), magic.end());
@@ -344,6 +352,14 @@ bool RuntimeStateStore::encode_checkpoint_selection(const Bytes& plain,
     u64(output,future_completion);
     u32(output,limits.maximum_bytes);
     u32(output,limits.protected_bytes);
+    if (semantic_checkpoint_lineage_) {
+        // A checkpoint may change at the same input ordinal when a result is
+        // completed, a timer fires, or the selected intent bank is copied.
+        // Carry the authenticated identity-compaction anchor in each successor.
+        u64(output,semantic_compaction_checkpoint_boundary_);
+        output.insert(output.end(),semantic_compaction_checkpoint_digest_.begin(),
+                      semantic_compaction_checkpoint_digest_.end());
+    }
     output.insert(output.end(),plain.begin(),plain.end());
     return true;
 }
@@ -368,7 +384,7 @@ bool RuntimeStateStore::publish_checkpoint_object(const Bytes& plain, std::uint6
     }
     if(old_found && old_boundary==boundary && previous==plain) return true;
     Bytes blob,verify; bool found=false;
-    if(!seal(semantic_result_references_?5:3,boundary,plain,blob) || !files_.state_replace(kCheckpoint,blob) ||
+    if(!seal(semantic_checkpoint_lineage_?6:(semantic_result_references_?5:3),boundary,plain,blob) || !files_.state_replace(kCheckpoint,blob) ||
        !read_object(kCheckpoint,verify,found,maximum_checkpoint_bytes+41) || !found || verify!=blob)
         return fault();
     checkpoint_bytes_=blob.size(); return true;
@@ -498,7 +514,7 @@ bool RuntimeStateStore::save_checkpoint_with_intent_frames(const Bytes& plain, s
         IntentSelectionFailure* failure) {
     if (failure) *failure=IntentSelectionFailure::None;
     if (inspection_only_ || !healthy() || plain.empty() ||
-        plain.size() > maximum_checkpoint_bytes - kIntentSelectionBytes || boundary > count_ ||
+        plain.size() > maximum_checkpoint_bytes - (semantic_checkpoint_lineage_?kIntentLineageSelectionBytes:kIntentSelectionBytes) || boundary > count_ ||
         future_completion_bytes > UINT32_MAX || !ensure_intent_stream()) {
         if (failure) *failure=IntentSelectionFailure::Preconditions;
         return false;
@@ -598,6 +614,7 @@ bool RuntimeStateStore::enable_rule_intent_stream(const Bytes& plain,std::uint64
     semantic_selection_ = semantic_candidate;
     semantic_progressive_reserve_ = semantic_candidate;
     semantic_result_references_ = semantic_candidate;
+    semantic_checkpoint_lineage_ = semantic_candidate;
     const bool saved = save_checkpoint_with_intent_frames(plain,boundary,frames,limits,
         legacy.size()*intent_ledger_->selected_completion_frame_bytes(),ordinary,protected_bytes);
     if (!saved && semantic_candidate) return fault();
@@ -1401,6 +1418,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
     semantic_selection_=false;
     semantic_progressive_reserve_=false;
     semantic_result_references_=false;
+    semantic_checkpoint_lineage_=false;
     identity_authority_contexts_.clear();
     selected_intent_reference_.reset();
     intent_selected_bytes_=0;intent_completion_bytes_=0;intent_protected_remaining_bytes_=0;
@@ -1513,10 +1531,7 @@ bool RuntimeStateStore::recover_impl(std::uint64_t published_event_highwater,
                         [](std::uint8_t value){return value==0;}) ||
                     !selected_found || selected_boundary<semantic_compaction_checkpoint_boundary_)
                     return fault();
-                security::Key32 selected_digest{};
-                if (!crypto_.hmac_sha256(key_,selected_checkpoint,selected_digest) ||
-                    (selected_boundary==semantic_compaction_checkpoint_boundary_ &&
-                     selected_digest!=semantic_compaction_checkpoint_digest_)) return fault();
+                if (!checkpoint_matches_identity_anchor(selected_checkpoint,selected_boundary)) return fault();
                 // Startup binds the cross-root selection before runtime replay.
                 // Runtime replay re-authenticates this same state root; retain
                 // that binding only when the selected report, manifest,
@@ -2598,6 +2613,21 @@ bool RuntimeStateStore::semantic_identity_compaction_active() const {
     return healthy() && semantic_identity_compaction_;
 }
 
+bool RuntimeStateStore::checkpoint_matches_identity_anchor(const Bytes& checkpoint,
+        std::uint64_t boundary) {
+    if (boundary<semantic_compaction_checkpoint_boundary_) return false;
+    security::Key32 digest{};
+    if (!crypto_.hmac_sha256(key_,checkpoint,digest)) return false;
+    if (boundary==semantic_compaction_checkpoint_boundary_ &&
+        digest==semantic_compaction_checkpoint_digest_) return true;
+    if (!semantic_checkpoint_lineage_)
+        return boundary>semantic_compaction_checkpoint_boundary_;
+    return checkpoint.size()>kIntentLineageSelectionBytes &&
+        get(checkpoint,kIntentSelectionBytes)==semantic_compaction_checkpoint_boundary_ &&
+        crypto_.constant_time_equal(checkpoint.data()+kIntentSelectionBytes+8,
+            semantic_compaction_checkpoint_digest_.data(),semantic_compaction_checkpoint_digest_.size());
+}
+
 bool RuntimeStateStore::semantic_identity_roots_match(const security::Key32& manifest_digest) {
     auto lifecycle_lock = lock_lifecycle();
     const std::lock_guard<std::recursive_mutex> lock(state_mutex_);
@@ -2607,12 +2637,8 @@ bool RuntimeStateStore::semantic_identity_roots_match(const security::Key32& man
     Bytes checkpoint;
     std::uint64_t boundary=0;
     bool found=false;
-    security::Key32 digest{};
     if (!read_checkpoint_object(checkpoint,boundary,found) || !found ||
-        boundary<semantic_compaction_checkpoint_boundary_ ||
-        !crypto_.hmac_sha256(key_,checkpoint,digest) ||
-        (boundary==semantic_compaction_checkpoint_boundary_ &&
-         digest!=semantic_compaction_checkpoint_digest_)) return false;
+        !checkpoint_matches_identity_anchor(checkpoint,boundary)) return false;
     if (!semantic_identity_roots_bound_) {
         if ((active_slot_!=1 && !files_.state_remove("identity.a")) ||
             (active_slot_!=2 && !files_.state_remove("identity.b")) ||

@@ -406,6 +406,7 @@ private:
         std::optional<std::uint16_t>, const IdentityOwnerEvidence*,
         const IdentityDecisionAuthorityContext*, bool compact_key_candidate);
     bool decode_checkpoint_selection(security::Bytes&);
+    bool checkpoint_matches_identity_anchor(const security::Bytes&, std::uint64_t boundary);
     bool encode_checkpoint_selection(const security::Bytes&,
         const std::optional<IntentStreamReference>&, std::uint64_t, IntentStreamLimits, security::Bytes&);
     bool save_checkpoint_with_intent_frames(const security::Bytes&, std::uint64_t,
@@ -436,6 +437,7 @@ private:
     bool semantic_selection_{false};
     bool semantic_progressive_reserve_{false};
     bool semantic_result_references_{false};
+    bool semantic_checkpoint_lineage_{false};
     const bool semantic_candidate_allowed_;
     std::optional<IntentStreamReference> selected_intent_reference_;
     IntentStreamLimits intent_limits_{};
