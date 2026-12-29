@@ -16184,3 +16184,29 @@ GS-148/178 remain open, WP2 pending, production v6/32 authoritative.
 M8 pause checkpoint `233012cdc32a337a68a567d5528059b3125de7fe` pushed and
 independently verified; 167 unrelated dirty paths retained. Jira GS-148 #12964,
 GS-178 #12966, GS-176 #12965. Resume from the canonical M8 handoff.
+
+
+### 2026-12-29 — M8 resumed qualification, owner checkpoint pause
+
+M8 prior-source ASan/UBSan context tamper, duration, semantic capacity, stream,
+retirement, door and all-storage PASS; legacy capacity interrupted. New GIC4
+six-source 80-session fixture PASS, 64 contexts and 80 exact pending results.
+Modeled 7 MiB paired-source two 48-hour outages plus continuing recovery:
+10,114 inputs, 30,342 exact results, 32 genuine carry-in, all eligible bodies
+reclaimed, 3,334,144 B peak modeled allocation; no fabricated raw receipts.
+Integrated pinned LittleFS exposed absent completion-file sync and legitimate
+same-input-ordinal checkpoint successor rejection. Uncommitted reset helper
+and fresh GSI14/type 6 authenticated lineage candidate (+40 B) address these
+two defects; owner paused focused compilation before validation. No target
+build or activation. Preserve seven task-owned dirty source paths and 167
+original unrelated dirty paths; commit verified evidence only. Exact next
+command and full resume scope in
+docs/exec-plans/evidence/GS148_WP1_20261220/RESUME_HANDOFF.md and
+M8_RESUME_PROMPT_CHECKPOINT_20261229.md. WP1 open, GS-148/178 open, WP2 pending.
+
+
+Pause capture manifest: the seven unfinished task-owned source/test files and
+their SHA-256 hashes are recorded in
+docs/exec-plans/evidence/GS148_WP1_20261220/M8_PAUSE_SOURCE_MANIFEST_20261229.md.
+At capture, Git reported 484 status entries (26 modified/staged, 7 deleted, 451
+untracked); none were removed. No task-owned test/build process remained.

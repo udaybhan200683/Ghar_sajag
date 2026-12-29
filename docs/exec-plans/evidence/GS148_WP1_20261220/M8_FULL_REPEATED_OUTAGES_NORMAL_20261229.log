@@ -1,0 +1,2 @@
+WP1_FULL_REPEATED_OUTAGES inputs=10114 first_inputs=3552 second_inputs=6550 recovery_arrivals=12 first_results=10656 carry_in=32 second_results=19650 recovery_results=36 exact_committed=30342 retired_bodies=10114 allocation_kind=modeled peak_allocation=3334144 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+PASS: GS148 bounded admission and recovery correctness

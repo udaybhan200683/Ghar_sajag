@@ -2121,3 +2121,114 @@ was pushed and independently verified against the canonical remote. All 167
 unrelated dirty paths remain unstaged. Jira progress comments GS-148 #12964,
 GS-178 #12966 and GS-176 #12965 record the pause and current scope. No status
 closure or activation. See the standalone M8 resume prompt alongside this file.
+
+### 2026-12-29 — M8 resumed qualification, owner-requested checkpoint pause
+
+Starting local/remote HEAD was `66821d1690184c5ee15745855e43cc093319ff9b` on
+`feature/r1-commercial-baseline`; source implementation was M8 `233012c`.
+167 unrelated dirty entries were preserved. No hardware operation or activation.
+
+**Verified at the unchanged M8 production-source checkpoint:**
+
+- Leak-enabled ASan/UBSan result-context (including latest tamper assertion),
+  semantic-duration, semantic-capacity, stream, semantic-retirement, door-episode
+  and all-storage passed. Legacy capacity was interrupted by the owner after
+  partial results; no complete PASS from this run. Previous normal capacity
+  remains valid for unchanged M8. Logs M8_CONTEXT_ASAN_UBSAN_RESUME and
+  M8_AFFECTED_ASAN_UBSAN_RESUME.
+- New GIC4 session-churn normal fixture: six sources, 80 origin sessions, 160
+  inputs, 64 contexts, 86 retained rows, 74 fenced, 21,822 B candidate identity
+  bytes, all 80 exact pending results recover. Ingress authorization and
+  report selection are host fixtures; full registry/enrollment churn is open.
+- New two-duration normal modeled 7 MiB fixture: actual earlier 48-hour
+  paired-source outage with 3,552 inputs and 10,656 results; exact partial
+  backend model drain leaves 32 carry-in; second 48-hour paired-source outage
+  6,550 inputs and 19,650 results; 12 recovery arrivals produce 36 results.
+  Total 10,114 unique accepted inputs, 30,342 exact meaningful-result commits,
+  10,114 reclaimed bodies, 3,334,144 B peak modeled observed allocation, zero
+  fabricated raw receipts. Actual report codec/MAC and authenticated separate
+  host retirement-bank selection used; not physical C3 retention or live
+  backend/target allocator qualification. The first count is HIGH-sized
+  paired-source sensitivity, not the approved mixed HIGH composition.
+- Initial actual pinned LittleFS/NOR adapter run with 360 observations and
+  1,080 results reconciled all outcomes, 204,800 B measured peak allocation,
+  4,639,376 reads, 42,238 programs, 5,921 erases; overall exit 1 because new
+  selector was omitted from final dispatch allowlist. Corrected dispatch,
+  introduced true remount and pre/post checkpoint rename cuts. First cut run
+  failed on restarting the selected semantic state. Preserve all failures.
+
+**Uncommitted implementation to finish, not yet qualified:**
+
+1. Actual target behavior for truncating absent completion.log to zero is
+   successful, but the following unconditional sync fails. The empty semantic
+   retirement reset exposed this through the LittleFS adapter. Added a shared
+   DurableEventOutbox reset helper requiring zero selected completion bytes,
+   syncing an existing extent only. Focused diagnostic passed this boundary
+   and reached the next failure.
+2. After accepted results are completed, the checkpoint changes at the same
+   input ordinal as its GIC4 identity-compaction anchor. Prior equality check
+   rejects the legitimate selected checkpoint at restart. The pre-rename cut
+   reproduced this failure with 32 pending results. Added fresh opt-in GSI14
+   (encrypted object type 6) with 40 B authenticated identity-root anchor
+   boundary/digest lineage; selected checkpoint must match the exact root
+   digest or carry its anchor. Current reader continues to recognize prior
+   GSI13/type 5 and earlier formats with their existing behavior. Production
+   remains v6/32, no live migration. GSI14 remains unactivated and unqualified.
+   Review same-ordinal stale/alternate checkpoint and timer/result dependency
+   behavior; authenticate selection before mutation. Older GSI13 same-ordinal
+   recovery remains a compatibility limitation; no automatic conversion.
+3. Maintained optional GS148_LITTLEFS=1 host build links pinned LittleFS;
+   adapter shares one actual mounted filesystem for bodies, identities,
+   intents/checkpoints, with separate MemoryBlobStore retirement bank model.
+   Actual before/after rename cut and authenticated wrong-anchor/default-reader
+   checks are added in source. Owner paused the final focused normal compile
+   before execution. No GSI14 PASS or target build claimed.
+
+Task-owned uncommitted paths: code/Makefile,
+code/firmware/hub/storage/{durable_event_outbox.cpp,durable_event_outbox.hpp,
+runtime_state_store.cpp,runtime_state_store.hpp},
+code/tests/cpp/hub_storage_correctness_validation.cpp,
+code/tests/support/host/storage/littlefs_memory_store.hpp. Preserve all.
+The pause evidence commit intentionally excludes unvalidated implementation.
+The previous GSI13 Engineering artifact (2,404,352 B) remains prior-source
+evidence only. No replacement firmware built or flashed.
+
+**Next exact action:** resume the focused normal build with the partial managed
+cache, validate both cut points and wrong-anchor rejection, diagnose failures:
+
+```bash
+make -C code -j3 hub-storage-correctness-host-test GS148_LITTLEFS=1   GS148_CASE=semantic-littlefs   GS148_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/hub_storage_correctness_m8_lineage
+```
+
+Then reuse that binary for new full-outage, identity/session-churn and affected
+stream/recovery/retirement/door/current reader regressions. New GSI14/root and
+completion-reset source invalidates relevant earlier results; run affected
+normal and leak-enabled ASan/UBSan (GS148_LITTLEFS=1, same sanitizer options,
+separate binary), applicable capacity and canonical Engineering build at
+logical completion. Preserve original failures and unchanged passing evidence.
+Complete pinned historical reader matrix for GSI13/GSI14 and mixed compatible
+upgrade/usable rollback, integrated full commercial LittleFS allocation and
+NVS geometry, actual enrollment churn, bounded resource feasibility. 7 MiB
+modeled M8 paired sensitivity passed with 655,360 B flash tail; 4 MiB lower mix
+passed. Target memory/concurrency/future optional assets remain conditional.
+No further compression without evidence. All original GS-176/181, GS-116,
+GS-145, F01–F15/C3-1/CAP-1/BE-1 and 76 use cases, 48h/30h, six-node and
+strict <10 s connected APK requirements remain binding. Keep WP1 open, WP2
+pending, later physical qualification separate. No hardware, activation,
+partition migration, new worktree, parallel implementation or optional feature
+work. Resume standalone prompt: M8_RESUME_PROMPT_CHECKPOINT_20261229.md.
+
+
+### Pause capture details
+
+Task-owned source is preserved, uncommitted and unvalidated as recorded in
+`M8_PAUSE_SOURCE_MANIFEST_20261229.md`. SHA-256 values there identify the
+exact seven full files. Current `git status --short --untracked-files=all`
+count at capture was 484 entries, with 26 modified/staged, 7 deletions and
+451 untracked. This includes the 167 pre-existing owner entries plus later
+generated/managed files and task-owned additions. None were removed. The staged
+pause commit is evidence/handoff only. No source files are in its index.
+
+All task-owned test processes had exited at capture. No build cache cleanup,
+hardware operation, activation or partition migration occurred. Git base before
+the pause commit remained local/remote `66821d1690184c5ee15745855e43cc093319ff9b`.
