@@ -16297,3 +16297,38 @@ the enrollment registry uses default 24 KiB `nvs`, with an 8,192 B snapshot
 bound. The prior M7 shorthand grouped these owner objects under `gs_state`;
 the exact separation is now recorded in M7/M8 evidence. Neither NVS partition
 has integrated allocation/recovery qualification yet.
+
+### 2026-12-29 — complete M8 high-population sanitizer follow-up
+
+The full 7 MiB pinned-LittleFS two-outage campaign passed under leak-enabled
+ASan/UBSan after an earlier attempt was interrupted. It reconciled 10,114
+inputs to 30,342 exact results after both application-head publication cuts;
+all input bodies retired and no raw source-event receipt was fabricated.
+GSI14 anchor tamper and default-reader no-mutation rejection passed.
+`semantic-identity-churn` also passed under leak-enabled ASan/UBSan with six
+sources, 80 sessions, 160 inputs, 64 GIC4 contexts, 74 fenced identities, 86
+retained rows, 21,822 B candidate storage, and 80 exact pending results
+recovered after restart.
+
+The combined source churn now exercises actual NodeRegistry enrollment and
+replacement, authenticated retirement-bank selection, GIC4 exhaustion and
+full-value fallback, preserving and recovering all 81 pending results after
+restart. It uses host BlobStores and does not qualify target NVS allocation or
+radio ingress. Full NVS allocator/recovery, pinned historical reader,
+mixed-state upgrade, usable software rollback and whole-system resource
+feasibility remain WP1 software gaps. See
+`M8_GSI14_LINEAGE_RECOVERY_20261229.md` and the two resumed sanitizer logs for
+exact scope and callback counts.
+
+### 2026-12-29 — integrated 4 MiB LittleFS backpressure
+
+The repeated-outage HubRuntime fixture on pinned LittleFS now passes normally
+and under leak-enabled ASan/UBSan at 4 MiB with the expected protected
+`OutboxWorkspace` refusal. It accepted 7,247 inputs (3,552 in the first
+simulated 48 hours and 3,695 in the second) and retained 11,117 exact pending
+results including 32 carry-in. Restart preserved the accepted ledger, refused
+input identity was not prepared, and no raw source receipt was fabricated.
+Peak allocator observation was 1,818,624 B. This is safe-backpressure and
+recovery evidence, not full approved-envelope acceptance at 4 MiB. Details and
+the pinned historical-reader matrix result are in
+`M8_GSI14_LINEAGE_RECOVERY_20261229.md`.

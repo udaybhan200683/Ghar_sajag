@@ -1,0 +1,2 @@
+WP1_GIC4_SESSION_CHURN sources=6 sessions=80 inputs=160 contexts=64 retained=86 fenced=74 references=0 candidate_bytes=21822 exact_results=80 restart=PASS
+PASS: GS148 bounded admission and recovery correctness

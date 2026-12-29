@@ -2334,3 +2334,34 @@ explicit `gs_state` NVS (256 KiB), while the enrollment registry uses
 8,192 B). Their simultaneous NVS allocation/recovery needs remain open; this
 corrects the broader M7 owner-metadata shorthand. The separate partitions and
 target source were verified without modifying either adapter.
+
+### Qualification follow-up — 2026-12-29
+
+The previously interrupted full-population LittleFS ASan/UBSan attempt was
+rerun to completion and passed. The 10,114-input, 30,342-result fixture
+reconciled its final ledger after both selected-head publication cuts, with
+tampered-anchor and incompatible-reader rejection intact. The sanitizer log
+is `M8_GSI14_LITTLEFS_FULL_ASAN_UBSAN_RESUME2_20261229.log`.
+
+`semantic-identity-churn` also passed under leak-enabled ASan/UBSan, recovering
+all 80 exact pending results from six sources and 80 authenticated sessions
+after 74 identities were fenced and 86 identity rows retained. A follow-up
+combined fixture now passes normally and under ASan/UBSan: six enrolled
+sources, authenticated report-bank selection, 64-context GIC4 exhaustion,
+actual `NodeRegistry::replace`, one full-value fallback result, and exact
+recovery of all 81 pending obligations after restart. The context table stayed
+at 64; planned identity storage grew by 202 B from 21,822 B / 86 rows to
+22,024 B / 87 rows. The old physical owner is revoked in the restored
+registry. It remains host software evidence using host BlobStores; the full
+integrated NVS capacity/recovery, pinned
+historical/mixed-state/usable-rollback matrix, and whole-system modular
+resource assessment remain open. The integrated 4 MiB LittleFS repeated-outage
+selector also passed normally and under leak-enabled ASan/UBSan with expected
+safe backpressure: 3,552 first-period and 3,695 second-period inputs accepted
+(7,247 total), then `OutboxWorkspace` refusal with 11,117 pending exact results.
+Restart preserved the accepted ledger and obligations; the refused input left
+no prepared identity and produced no raw receipt. Peak allocator observation
+was 1,818,624 B. This is a refusal-boundary result, not full approved-workload
+acceptance at 4 MiB. The updated source hash and failure history are in
+`M8_PAUSE_SOURCE_MANIFEST_20261229.md`; detailed allocation and callback counts
+are in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.

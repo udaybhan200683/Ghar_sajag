@@ -3,6 +3,7 @@
 #define GS_CHECKPOINT_EMBEDDED
 #include "hub_runtime_checkpoint_validation.cpp"
 #include "firmware/hub/storage/rule_intent_ledger.hpp"
+#include "firmware/hub/commissioning/registry/node_registry.hpp"
 #ifdef GS148_REAL_LITTLEFS
 #include "tests/support/host/storage/littlefs_memory_store.hpp"
 #endif
@@ -2866,19 +2867,39 @@ void semantic_identity_session_churn_test() {
     rules.night_activity_enabled=false;
     runtime.configure_activity_rules(rules);
     std::array<std::string,6> logical,physical;
-    std::array<gs::security::Key32,6> owners{};
+    std::array<gs::security::Key32,10> owners{};
     std::array<std::uint64_t,6> sessions{};
+    std::array<std::array<std::uint8_t,6>,6> radio_macs{};
+    NodeRegistry enrolled(authority.home_id,authority.hub_device_id,10,16);
     for (std::size_t slot=0;slot<6;++slot) {
         logical[slot]=std::string(24,'n');logical[slot][0]=static_cast<char>('0'+slot);
         physical[slot]=std::string(64,'p');physical[slot][0]=static_cast<char>('0'+slot);
         owners[slot].fill(static_cast<std::uint8_t>(0x41U+slot));
         sessions[slot]=41;
+        radio_macs[slot]={0x02,0x47,0x53,0x14,0x00,static_cast<std::uint8_t>(slot+1)};
+        EnrolledNode node;
+        node.device_id=physical[slot];node.p256_public_key.fill(static_cast<std::uint8_t>(0x50U+slot));
+        node.p256_public_key[0]=0x04;node.radio_mac=radio_macs[slot];
+        node.home_id=authority.home_id;node.hub_id=authority.hub_device_id;
+        node.logical_id=logical[slot];node.room="entry";node.function="door";
+        node.last_session=sessions[slot];
+        require(enrolled.enroll(node)==RegistryResult::Accepted,
+                "actual bounded enrollment accepts each independent source");
+        const auto admitted=enrolled.find(physical[slot]);
+        require(admitted && admitted->enrollment_slot==slot &&
+                admitted->enrollment_generation==1,
+                "registry assigned stable source slot and generation");
     }
     std::vector<HubRuleDecisionIntent> expected;
     std::vector<SemanticInputProof> original_proofs;
     for (unsigned n=0;n<80;++n) {
         const auto slot=n%6U;
         const auto session=++sessions[slot];
+        require(enrolled.rejoin(physical[slot],radio_macs[slot],session)==RegistryResult::Accepted,
+                "registry accepts the next authenticated origin session");
+        const auto admitted=enrolled.find(physical[slot]);
+        require(admitted && admitted->last_session==session,
+                "selected enrollment carries the exact origin session");
         runtime.authorize_node(logical[slot],session,true);
         for (unsigned seq=1;seq<=2;++seq) {
             const auto at=1800001000+static_cast<gs::EpochSeconds>(n)*4+seq;
@@ -2891,7 +2912,8 @@ void semantic_identity_session_churn_test() {
             require(runtime.observe_authenticated_contact(logical[slot],session,
                         static_cast<std::uint64_t>(at)*1000U,at) &&
                     runtime.authenticated_radio_message_callback(message,logical[slot],physical[slot],
-                        session,at,static_cast<std::uint64_t>(at)*1000U,slot,9,owners[slot]),
+                        session,at,static_cast<std::uint64_t>(at)*1000U,
+                        admitted->enrollment_slot,admitted->enrollment_generation,owners[slot]),
                     "new authenticated transport and origin session enters ingress");
             const auto result=runtime.run_state_once(600,&authority);
             require(result && result->ack==gs::AckClass::Durable && result->state_changed &&
@@ -2914,13 +2936,45 @@ void semantic_identity_session_churn_test() {
     durable::RetirementSnapshot snapshot;
     snapshot.storage_epoch=7;snapshot.generation=1;snapshot.occupancy_mask=0x3f;
     durable::RetirementSnapshotReference reference;
-    reference.bank=1;reference.generation=1;reference.digest.fill(0x71);
+    durable::MemoryBlobStore retirement_storage;
+    durable::DurableStore selected_retirement(retirement_storage,crypto,key,7);
+    durable::RetirementSnapshotRepository report_repository(retirement_storage,crypto,key,7);
     for (std::size_t slot=0;slot<6;++slot) {
         auto& report=snapshot.nodes[slot];
-        report.binding_digest=owners[slot];report.enrollment_generation=9;
-        report.report_generation=1;report.report_hmac.fill(static_cast<std::uint8_t>(0x61+slot));
+        const auto admitted=enrolled.find(physical[slot]);
+        require(admitted.has_value(),"enrolled source remains selected for retirement reporting");
+        report.binding_digest=owners[slot];report.enrollment_generation=admitted->enrollment_generation;
+        report.report_generation=1;
         report.current_origin_session=sessions[slot];report.durable_admission_highwater=2;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch=7;wire.generation=report.report_generation;
+        wire.current_origin_session=report.current_origin_session;
+        wire.durable_admission_highwater=report.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        gs::security::Key32 report_key{};
+        require(gs::transport::derive_retirement_report_key(crypto,owners[slot],report_key) &&
+                gs::transport::fragment_retirement_report(crypto,report_key,wire,fragments),
+                "enrolled source creates an authenticated retirement report");
+        report.report_hmac=fragments.report_hmac;
     }
+    auto select_retirement=[&]() {
+        std::uint8_t mask=0;
+        if (reference.valid()) {
+            durable::RecoveryState prior;
+            require(selected_retirement.recover(prior),"prior enrollment report root recovers");
+            mask=prior.recovery_report_bank_mask;
+        }
+        require(report_repository.prepare_bank(snapshot,mask,reference),
+                "enrollment retirement bank is authenticated and prepared");
+        durable::Checkpoint checkpoint;
+        checkpoint.storage_epoch=7;checkpoint.generation=snapshot.generation;
+        checkpoint.report_snapshot=reference;
+        require(selected_retirement.checkpoint(checkpoint),
+                "enrollment retirement root is durably selected");
+        require(report_repository.load(reference,snapshot),
+                "selected enrollment retirement bank reloads exactly");
+    };
+    select_retirement();
     require(outbox.publish_replay_fence(7,reference,outbox.record_count()) &&
             runtime.bind_replay_fence(snapshot,7,reference,outbox),"identity churn report selects all six sources");
     BodyCompactionStats stats;
@@ -2955,10 +3009,134 @@ void semantic_identity_session_churn_test() {
                 recovered_state.match_rule_intent(expected[n],found,exact,completed) && found && exact && !completed,
                 "every historical authenticated identity and pending concern reconstructs exactly");
     }
+
+    const auto old_owner=enrolled.find(physical[0]);
+    require(old_owner.has_value(),"replacement identifies the current physical enrollment");
+    EnrolledNode replacement=*old_owner;
+    replacement.device_id="replacement-0";replacement.radio_mac={0x02,0x47,0x53,0x14,0x00,0x70};
+    replacement.p256_public_key[1]=0x7a;replacement.last_session=0;
+    require(enrolled.replace(physical[0],replacement)==RegistryResult::Accepted,
+            "NodeRegistry atomically replaces the first physical source owner");
+    const auto new_owner=enrolled.find(replacement.device_id);
+    require(new_owner && new_owner->enrollment_slot==6 && new_owner->enrollment_generation==1 &&
+            enrolled.is_revoked(physical[0]) &&
+            enrolled.rejoin(replacement.device_id,replacement.radio_mac,1)==RegistryResult::Accepted,
+            "replacement has a distinct enrollment slot and monotonic session");
+    const auto registry_snapshot=enrolled.snapshot();
+    NodeRegistry registry_after_restart(authority.home_id,authority.hub_device_id,10,16);
+    require(registry_after_restart.restore(registry_snapshot) &&
+            registry_after_restart.is_revoked(physical[0]) &&
+            registry_after_restart.find(replacement.device_id) &&
+            registry_after_restart.rejoin(physical[0],radio_macs[0],sessions[0]+1)==RegistryResult::RevokedDevice,
+            "replaced enrollment and revocation survive registry snapshot restart");
+
+    const auto new_slot=new_owner->enrollment_slot;
+    owners[new_slot].fill(0x7d);
+    snapshot.generation=2;snapshot.occupancy_mask=0x7f;
+    for (std::size_t slot=0;slot<6;++slot) {
+        auto& report=snapshot.nodes[slot];
+        report.report_generation=2;
+        gs::transport::NodeRetirementReportV1 wire;
+        wire.epoch=7;wire.generation=report.report_generation;
+        wire.current_origin_session=report.current_origin_session;
+        wire.durable_admission_highwater=report.durable_admission_highwater;
+        gs::transport::RetirementFragmentSet fragments;
+        gs::security::Key32 report_key{};
+        require(gs::transport::derive_retirement_report_key(crypto,owners[slot],report_key) &&
+                gs::transport::fragment_retirement_report(crypto,report_key,wire,fragments),
+                "retained owner report advances under authenticated retirement generation");
+        report.report_hmac=fragments.report_hmac;
+    }
+    auto& replacement_report=snapshot.nodes[new_slot];
+    replacement_report.binding_digest=owners[new_slot];
+    replacement_report.enrollment_generation=new_owner->enrollment_generation;
+    replacement_report.report_generation=2;
+    replacement_report.current_origin_session=1;
+    replacement_report.durable_admission_highwater=0;
+    gs::transport::NodeRetirementReportV1 replacement_wire;
+    replacement_wire.epoch=7;replacement_wire.generation=2;
+    replacement_wire.current_origin_session=1;replacement_wire.durable_admission_highwater=0;
+    gs::transport::RetirementFragmentSet replacement_fragments;
+    gs::security::Key32 replacement_report_key{};
+    require(gs::transport::derive_retirement_report_key(crypto,owners[new_slot],replacement_report_key) &&
+            gs::transport::fragment_retirement_report(crypto,replacement_report_key,
+                replacement_wire,replacement_fragments),
+            "replacement enrollment report carries exact authenticated session floor");
+    replacement_report.report_hmac=replacement_fragments.report_hmac;
+    select_retirement();
+    require(outbox.publish_replay_fence(7,reference,outbox.record_count()) &&
+            recovered.bind_replay_fence(snapshot,7,reference,outbox),
+            "new retirement root selects replacement while retaining old pending results");
+
+    constexpr gs::EpochSeconds replacement_at=1800001400;
+    auto replacement_message=make_message(1);
+    replacement_message.node_id=logical[0];replacement_message.session_id=1;
+    replacement_message.event_type=gs::EventKind::DoorOpen;
+    replacement_message.sensor_type=gs::SensorType::Reed;
+    replacement_message.location="entry";replacement_message.occurred_at=replacement_at;
+    replacement_message.monotonic_ms=1000;
+    recovered.authorize_node(logical[0],1,true);
+    require(recovered.observe_authenticated_contact(logical[0],1,
+                static_cast<std::uint64_t>(replacement_at)*1000U,replacement_at) &&
+            recovered.authenticated_radio_message_callback(replacement_message,logical[0],
+                replacement.device_id,1,replacement_at,
+                static_cast<std::uint64_t>(replacement_at)*1000U,new_slot,
+                new_owner->enrollment_generation,owners[new_slot]),
+            "authenticated replacement owner enters exhausted GIC4 table via full-value fallback");
+    const auto replacement_result=recovered.run_state_once(600,&authority);
+    require(replacement_result && replacement_result->ack==gs::AckClass::Durable &&
+            replacement_result->state_changed && replacement_result->rule_signals.size()==1,
+            "replacement owner produces one independently durable result");
+    HubRuleDecisionIntent replacement_intent;
+    replacement_intent.decision=replacement_result->rule_signals.front();
+    replacement_intent.decided_at=replacement_at;
+    replacement_intent.source_event_key=replacement_result->key.str();
+    replacement_intent.origin_home_id=authority.home_id;
+    replacement_intent.origin_hub_device_id=authority.hub_device_id;
+    replacement_intent.origin_ownership_epoch=authority.ownership_epoch;
+    IdentityCompactionPlan replacement_plan;
+    require(recovered.plan_identity_compaction(retain,nullptr,replacement_plan) &&
+            replacement_plan.authority_context_count==64 &&
+            replacement_plan.retained_records>=81,
+            "replacement falls back to exact full-value identity without growing GIC4 contexts");
+
+    RuntimeStateStore final_state(disk,crypto,key,true);
+    final_state.bind_lifecycle_capacity(budget);
+    HubRuntime final_runtime(32,backend);
+    final_runtime.bind_runtime_state(final_state);
+    require(final_state.recover(outbox.record_count()) &&
+            final_runtime.bind_replay_fence(snapshot,7,reference,outbox) &&
+            final_runtime.restore_from_journal(),
+            "replacement retirement bank and GIC4 identity root recover after restart");
+    for (std::size_t n=0;n<expected.size();++n) {
+        bool found=false,exact=false,completed=false;
+        SemanticInputProof proof;
+        require(final_state.semantic_input_proof(expected[n].source_event_key,proof) &&
+                proof.event_ordinal==original_proofs[n].event_ordinal &&
+                final_state.match_rule_intent(expected[n],found,exact,completed) &&
+                found && exact && !completed,
+                "all pre-replacement results preserve exact identity and obligation");
+    }
+    bool replacement_found=false,replacement_exact=false,replacement_completed=false;
+    SemanticInputProof replacement_proof;
+    require(final_state.semantic_input_proof(replacement_intent.source_event_key,replacement_proof) &&
+            replacement_proof.owner.enrollment_slot==new_slot &&
+            replacement_proof.owner.enrollment_generation==new_owner->enrollment_generation &&
+            replacement_proof.owner.binding_digest==owners[new_slot] &&
+            final_state.match_rule_intent(replacement_intent,replacement_found,
+                replacement_exact,replacement_completed) && replacement_found &&
+            replacement_exact && !replacement_completed,
+            "replacement fallback identity and independent result survive selected-root restart");
     std::cout<<"WP1_GIC4_SESSION_CHURN sources=6 sessions=80 inputs=160 contexts="
         <<unsigned(plan.authority_context_count)<<" retained="<<plan.retained_records
         <<" fenced="<<plan.fenced_records<<" references="<<plan.authority_context_references
-        <<" candidate_bytes="<<plan.candidate_record_bytes<<" exact_results=80 restart=PASS\n";
+        <<" candidate_bytes="<<plan.candidate_record_bytes<<" exact_results=80"
+        <<" replacement=NodeRegistry contexts_after_fallback="
+        <<unsigned(replacement_plan.authority_context_count)
+        <<" retained_after_replacement="<<replacement_plan.retained_records
+        <<" candidate_bytes_after_replacement="<<replacement_plan.candidate_record_bytes
+        <<" exact_results_after_replacement=81"
+        <<" restart=PASS\n";
 }
 
 // Two actual 48-hour schedules with a real partial modeled backend drain
@@ -2966,7 +3144,7 @@ void semantic_identity_session_churn_test() {
 // transport; the carry-in is never inserted directly into the result ledger.
 template<class Disk>
 void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, std::uint64_t second_count,
-        std::uint64_t partition, const char* allocation_kind) {
+        std::uint64_t partition, const char* allocation_kind, bool expect_backpressure=false) {
     using namespace gs::hub;
     using namespace gs::hub::storage;
     gs::host::security::OpenSslCommissioningCrypto crypto;
@@ -3095,6 +3273,9 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         }
     };
     std::uint64_t retired_bodies=0;
+    bool refused_input=false;
+    std::uint64_t refused_ordinal=0;
+    AdmissionRefusalStage refusal_stage=AdmissionRefusalStage::None;
     const auto maintenance=[&]() {
         bool changed=false;
         for (std::size_t slot=0;slot<6;++slot)
@@ -3132,6 +3313,7 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
             return runtime->authenticated_radio_message_callback(message,logical[slot],physical[slot],session,
                 at,static_cast<std::uint64_t>(at)*1000U,slot,9,owners[slot]);
         };
+        const auto prior_records=outbox->record_count();
         require(enqueue(),"full-outage arrival enters authenticated ingress");
         auto result=runtime->run_state_once(600,&authority);
         if(result && result->ack!=gs::AckClass::Durable) {
@@ -3144,6 +3326,14 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
             std::cerr<<"WP1_REPEATED_REFUSAL ordinal="<<ordinal<<" stage="
                 <<(result?static_cast<unsigned>(result->refusal_stage):255U)<<" inputs="<<accepted_keys.size()
                 <<" pending="<<(expected.size()-committed.size())<<'\n';
+            if (expect_backpressure) {
+                refused_input=true;refused_ordinal=ordinal;
+                refusal_stage=result?result->refusal_stage:AdmissionRefusalStage::None;
+                require(outbox->record_count()==prior_records && !state->has_prepared_identity() &&
+                        runtime->durable_admission_open(),
+                        "capacity refusal preserves selected roots and leaves retry available");
+                return false;
+            }
         }
         require(result && result->ack==gs::AckClass::Durable && result->state_changed,"full repeated-outage workload admitted");
         ++sequences[slot];require(accepted_keys.insert(result->key.str()).second,"exact input accepted once");
@@ -3161,6 +3351,7 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
                 "all independently due timer results selected without silent deferral");
         remember(timers,at,{});
         if((ordinal+1U)%512U==0) maintenance();
+        return true;
     };
     struct Authority final : CloudAuthoritySource {
         CloudAuthorityBinding binding{"Home-A","Hub-A",7};
@@ -3206,7 +3397,8 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
             }
             if(!retain && !continuing_arrivals) {
                 for(std::uint64_t n=0;n<continuing_count;++n)
-                    arrival(second_count+n,start+2*172800+3600+(n+1)*60);
+                    require(arrival(second_count+n,start+2*172800+3600+(n+1)*60),
+                            "continuing recovery arrival admitted after exact drain");
                 continuing_arrivals=true;
             }
         }
@@ -3262,7 +3454,8 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
         maintenance();
     };
     boot(true);
-    for(std::uint64_t n=0;n<first_count;++n) arrival(n,start+n*172800U/(first_count-1));
+    for(std::uint64_t n=0;n<first_count;++n)
+        require(arrival(n,start+n*172800U/(first_count-1)),"first 48-hour population admitted");
     maintenance();
     const auto first_results=expected.size();
     require(first_results>32,"first actual 48h HIGH outage generates carry-in");
@@ -3270,7 +3463,35 @@ void semantic_repeated_outages_campaign(Disk& disk, std::uint64_t first_count, s
     require(expected.size()-committed.size()==32,"actual partial drain leaves 32 independently selected obligations");
     boot(false);
     require(runtime->pending_hub_rule_decisions(32).size()==32,"restart retains actual prior-outage carry-in");
-    for(std::uint64_t n=0;n<second_count;++n) arrival(n,start+172800+3600+n*172800U/(second_count-1));
+    for(std::uint64_t n=0;n<second_count;++n) {
+        if (!arrival(n,start+172800+3600+n*172800U/(second_count-1))) break;
+    }
+    if (expect_backpressure) {
+        require(refused_input && refusal_stage==AdmissionRefusalStage::OutboxWorkspace,
+                "4 MiB reports its first exact insufficient-workspace refusal");
+        boot(false);
+        require(outbox->record_count()==accepted_keys.size() && accepted_keys.size()==7247,
+                "restart retains exactly the inputs durably accepted before backpressure");
+        for (const auto& entry:expected) if(!committed.count(entry.first)) {
+            bool found=false,exact=false,completed=false;
+            require(state->match_rule_intent(entry.second,found,exact,completed) &&
+                    found && exact && !completed,
+                    "all accepted uncommitted outcomes survive the 4 MiB refusal restart");
+        }
+        for (const auto& key_string:accepted_keys) {
+            bool raw=false;
+            require(outbox->backend_completed(key_string,raw) && !raw,
+                    "4 MiB backpressure does not fabricate a raw source receipt");
+        }
+        std::cout<<"WP1_FULL_REPEATED_BACKPRESSURE inputs="<<accepted_keys.size()
+            <<" first_inputs="<<first_count<<" second_inputs="<<(accepted_keys.size()-first_count)
+            <<" refused_second_ordinal="<<refused_ordinal
+            <<" refusal_stage=OutboxWorkspace pending="<<(expected.size()-committed.size())
+            <<" peak_allocation="<<disk.peak_observed_bytes
+            <<" restarts=3 accepted_ledger=EXACT raw_receipts=0 PASS\n";
+        return;
+    }
+    require(!refused_input,"unbounded selected population has no unexpected refusal");
     maintenance();
     boot(false);
     for(const auto& entry:expected) if(!committed.count(entry.first)) {
@@ -3308,10 +3529,9 @@ void semantic_littlefs_outages_test() {
     std::cout<<"WP1_LITTLEFS_IO reads="<<disk.reads<<" programs="<<disk.programs
              <<" erases="<<disk.erases<<'\n';
 }
-void semantic_littlefs_full_outages_test() {
-    constexpr std::uint64_t partition=7U*1024U*1024U;
+void semantic_littlefs_full_outages_test(std::uint64_t partition, const char* label) {
     gs::host::storage::LittleFsMemoryStore disk(partition);
-    semantic_repeated_outages_campaign(disk,3552,6550,partition,"littlefs-full");
+    semantic_repeated_outages_campaign(disk,3552,6550,partition,label,partition==4U*1024U*1024U);
     std::cout<<"WP1_LITTLEFS_FULL_IO reads="<<disk.reads<<" programs="<<disk.programs
              <<" erases="<<disk.erases<<'\n';
 }
@@ -6273,7 +6493,10 @@ int main(int argc, char** argv) {
         if (selected == "semantic-full-outages") semantic_full_repeated_outages_test();
 #ifdef GS148_REAL_LITTLEFS
         if (selected == "semantic-littlefs") semantic_littlefs_outages_test();
-        if (selected == "semantic-littlefs-full") semantic_littlefs_full_outages_test();
+        if (selected == "semantic-littlefs-full")
+            semantic_littlefs_full_outages_test(7U*1024U*1024U,"littlefs-full-7m");
+        if (selected == "semantic-littlefs-full-4m")
+            semantic_littlefs_full_outages_test(4U*1024U*1024U,"littlefs-full-4m");
 #endif
         if (selected == "semantic-duration") {
             for (const auto capacity : {4ULL*1024ULL*1024ULL, 6500ULL*1024ULL*1024ULL/1000ULL,
@@ -6312,6 +6535,7 @@ int main(int argc, char** argv) {
 #ifdef GS148_REAL_LITTLEFS
             selected != "semantic-littlefs" &&
             selected != "semantic-littlefs-full" &&
+            selected != "semantic-littlefs-full-4m" &&
 #endif
             selected != "semantic-duration" &&
             selected != "semantic-capacity-4m" &&

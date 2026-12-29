@@ -52,11 +52,34 @@ Current source hashes after the validated correction:
 | `code/firmware/hub/storage/durable_event_outbox.hpp` | `08790b6fed2d38fb0f27d75ad8debb0f62de5837f64e7e83f419d105e5ea9acd` |
 | `code/firmware/hub/storage/runtime_state_store.cpp` | `78bd7462f538c351feb58fb79d2f6963b20cdcf0ca567af432c41b1b65126f8b` |
 | `code/firmware/hub/storage/runtime_state_store.hpp` | `eeacbeec2cd664b8b0561bbdd0a8f3093348cbe37dec2dd6f8de8ea6cb39e146` |
-| `code/tests/cpp/hub_storage_correctness_validation.cpp` | `b6d1804a7587bd83fc22d3390c44c420f9b784736650256f9899bf81cf85b52e` |
+| `code/tests/cpp/hub_storage_correctness_validation.cpp` | `142e2560be204cb564c04da51b8db25188fb8bdce26d19c674188ca271b669d8` |
 | `code/tests/support/host/storage/littlefs_memory_store.hpp` | `ad665e6b1178b5630bf8d1e918eabfbb2d570b895e991df8c268a09e104c37b8` |
 
 Since the pause, the test file additionally gained the opt-in
 `semantic-littlefs-full` selector. Its normal 7 MiB two-outage campaign passed;
-its full-population sanitizer run reached both publication cuts but was
-interrupted before final ledger reconciliation. Current test and evidence
-details are recorded in `M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+the first full-population sanitizer attempt reached both publication cuts but
+was interrupted before final ledger reconciliation. A leak-enabled ASan/UBSan
+rerun then passed full final-ledger reconciliation. The combined
+`semantic-identity-churn` selector also passed normally and under leak-enabled
+ASan/UBSan after adding actual NodeRegistry replacement, authenticated report
+bank selection, GIC4 fallback and 81 exact result recoveries across restart.
+Current test and evidence details are recorded in
+`M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
+### Latest 4 MiB backpressure fixture source hash — 2026-12-29
+
+The test source was extended with an expected-backpressure branch and the
+`semantic-littlefs-full-4m` selector. Its current SHA-256 is
+`cc6c55518c44ded45016f6ede5f63b4221b7d1c676b42f5ac59e37a780bca373`.
+Normal and leak-enabled ASan/UBSan runs both passed with exact refusal and
+post-restart ledger recovery. The preserved first normal run expected full
+acceptance and failed that oracle at the correctly protected
+`OutboxWorkspace` boundary; that expectation was replaced with explicit
+backpressure assertions, not a relaxed product safety condition. Latest logs:
+
+- `M8_GSI14_LITTLEFS_FULL_4M_NORMAL_20261229.log` (first, incorrect full-acceptance expectation)
+- `M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_NORMAL_20261229.log`
+- `M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_FINAL_NORMAL_20261229.log`
+- `M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_ASAN_UBSAN_20261229.log`
+- `M8_PINNED_LEGACY_READER_MATRIX_NORMAL_20261229.log` (14 states, 2 reboots per reader; rollback availability remains FAIL)
+- `M8_PINNED_GSI13_READER_TRANSITION_20261229.log` (wrong baseline for the pre-stream expected case; preserved failure)

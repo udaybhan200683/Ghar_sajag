@@ -46,6 +46,17 @@ GSI11/12 and legacy checkpoint type 3 preserve their decode/writer behavior.
 Fresh candidate selection writes GSI13. No automatic migration of existing
 selected GSI11/12 roots is introduced.
 
+Resumed integrated-LittleFS recovery added fresh opt-in GSI14 using encrypted
+RuntimeStateStore object type 6. Its selected-intent header adds a 40-byte
+authenticated identity-compaction boundary/digest anchor so a legitimate
+same-input-ordinal checkpoint successor after result completion can be selected
+without accepting a stale or alternate identity root. Type 6 remains opt-in;
+the legacy/default reader rejects it before identity cleanup. Existing type 3
+GSI11/12 behavior and type 5 GSI13 decoding remain available to their supported
+readers. There is no automatic conversion or production activation. Detailed
+publication-cut and restart evidence is in
+`M8_GSI14_LINEAGE_RECOVERY_20261229.md`.
+
 The existing context HMAC covers Home/Hub/epoch and up to six exact source
 prefix strings (through canonical sequence separator), with a hard total of
 790 plaintext bytes per frame. A compact result stores index and exact
@@ -168,14 +179,16 @@ reproduction logs retained.
 | type 3 legacy v6/32, GSI8/9/10, GIC1 | Existing path | Existing path | Existing path |
 | type 3 GSI11/12, GIC2/3/4 | Reject before identity cleanup | Decode existing exact stream/context, retain 81 B completion format | Existing candidate path |
 | type 5 GSI13, GIC4 | Reject at authenticated checkpoint read | Exact new source references and 49 B completion escrow, tested host recovery | `open(3,...)` rejects type 5 before identity scan/cleanup |
+| type 6 GSI14, GIC4 | Reject before identity cleanup in the current default-reader fixture | Exact authenticated checkpoint/identity-root lineage, tested same-ordinal successor recovery | GSI13/type-5 source declares type 6 unsupported; historical binary against a complete GSI14 image remains untested |
 
 Scope of evidence: current reader source and affected host cases, plus
 previous decoder rejection on new context in read-only fixture. A pinned
-historical binary reading a complete GSI13 selected filesystem image, mixed
-GSI11/12 to GSI13 upgrade, usable eligible rollback pairing and signed target
-rollback remain independently executable/late qualification as applicable.
+historical binary reading complete GSI13 and GSI14 selected filesystem images,
+mixed GSI11/12/13-to-GSI14 upgrade, usable eligible rollback pairing and signed
+target rollback remain independently executable/late qualification as
+applicable.
 Safe rejection does not itself establish a usable rollback. The production
-writer remains v6/32 and GSI13 is only the fresh opt-in candidate.
+writer remains v6/32 and GSI13/GSI14 are only fresh opt-in candidates.
 
 ## LittleFS allocator probe and Engineering build
 

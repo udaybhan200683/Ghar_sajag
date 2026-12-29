@@ -103,8 +103,11 @@ mutation. No assertion was removed without a replacement invariant.
    above is intentionally bounded and does not satisfy this item.
 2. Qualify the separate 256 KiB NVS owner/retirement storage geometry and
    authenticated snapshot interruption/recovery together with LittleFS.
-3. Exercise real enrollment replacement/churn across GIC4 exhaustion and
-   fallback, not just authenticated session churn in host fixtures.
+3. Combined host enrollment/identity qualification now passes through the
+   actual NodeRegistry, GIC4 exhaustion/fallback, authenticated retirement
+   bank selection and restart. Target NVS persistence/geometry remains covered
+   separately under item 2; no target enrollment or physical qualification is
+   claimed.
 4. Complete the current and pinned historical reader/writer matrix for
    GSI11–GSI14 and GIC1–GIC4, mixed-state upgrade, exact obligation
    preservation, and usable compatible software rollback. Safe rejection of
@@ -157,13 +160,12 @@ physical target throughput/endurance results. The retirement snapshot store
 remains a separate in-memory BlobStore in this fixture; its 256 KiB target NVS
 allocation and integration with owner metadata remain unqualified.
 
-The full-population ASan/UBSan run reached and passed both selected-head cut
+The first full-population ASan/UBSan attempt reached both selected-head cut
 checks, including the GSI14 anchor tamper and default-reader rejection checks,
-then was interrupted after the second cut before final ledger reconciliation.
-It is recorded as NOT_RUN/incomplete, not PASS. Its high-population LittleFS
-execution took roughly fourteen minutes before interruption; existing bounded
-LittleFS and modeled full-outage sanitizer passes remain the applicable
-completed sanitizer evidence. No source sanitizer finding was reported.
+then was interrupted before final ledger reconciliation. A later leak-enabled
+rerun completed the entire selector successfully; details and its separate
+log are recorded below. The initial interruption log remains preserved as
+historical evidence. No source sanitizer finding was reported in either run.
 
 Related enrolled-registry host checks were rerun: `registry-host-test` and
 `registry-persistence-host-test` passed normally and with leak-enabled
@@ -196,3 +198,77 @@ production layout was selected or migrated. The lower-amplification M6 4 MiB
 model and M8 paired-source budgets remain separate evidence. Whole-system
 target RAM/PSRAM, NVS allocation, pinned historical-reader matrix, mixed-state
 upgrade and usable rollback are still WP1 software/resource gaps.
+
+### Complete sanitizer rerun and GIC4 sanitizer — 2026-12-29
+
+The leak-enabled ASan/UBSan rerun of `semantic-littlefs-full` completed PASS.
+It exercised the same 10,114-input / 30,342-result two-outage LittleFS fixture,
+including both application-head cuts, final exact ledger reconciliation,
+tampered GSI14 anchor rejection and old-reader no-mutation rejection. It
+reported 187,996,643 read callbacks, 1,124,074 program callbacks and 154,660
+block erases. These remain host adapter operation counts.
+
+The combined `semantic-identity-churn` selector now passes normally and under
+leak-enabled ASan/UBSan. It enrolled six sources through the production
+NodeRegistry, advanced 80 authenticated origin sessions across 160 inputs,
+selected an authenticated retirement-bank root, and exhausted the 64-entry
+GIC4 identity context table. The first selected state retained 86 identities
+(74 fenced) in 21,822 B. It then replaced one physical Node through
+`NodeRegistry::replace`, selected a new authenticated retirement report/root,
+processed one result through full-value fallback and recovered all 81 exact
+pending result obligations across another runtime restart. The GIC4 context
+bound remained 64; the planned retained identity population grew from 86 rows
+/ 21,822 B to 87 rows / 22,024 B. The restored registry revoked the old
+physical owner. The selector checks the new identity's enrollment
+slot/generation and owner digest. This is host software integration with the
+real registry and report repository; it uses host BlobStores and does not
+qualify NVS allocation or target radio ingress.
+
+Logs: `M8_GSI14_LITTLEFS_FULL_ASAN_UBSAN_RESUME2_20261229.log`,
+`M8_GIC4_ENROLLMENT_REPLACEMENT_NORMAL_FIX2_20261229.log`, and
+`M8_GIC4_ENROLLMENT_REPLACEMENT_ASAN_UBSAN_FIX1_20261229.log`. Earlier
+session-only normal/sanitizer runs and the first compile failure before the
+namespace correction remain preserved as historical evidence.
+
+### Integrated 4 MiB LittleFS backpressure — 2026-12-29
+
+The same maintained two-outage HubRuntime fixture was run against the current
+4 MiB LittleFS geometry with an expected safe refusal. It accepted 3,552
+first-period observations and 3,695 second-period observations before refusing
+second-period ordinal 3,695 at `OutboxWorkspace`. The selected state contained
+7,247 accepted input records and 11,117 pending exact results, including the
+genuine 32-result carry-in. Restart recovered the accepted ledger and pending
+result set exactly; the refused input did not add a record or prepared identity,
+admission remained retryable, and no raw source receipt was synthesized.
+
+The host LittleFS allocator reported peak allocation of 1,818,624 B for this
+4 MiB scenario. The NOR adapter counted 89,782,281 read callbacks, 619,693
+program callbacks and 86,322 erases. These are adapter operation counts, not
+physical byte throughput, target timing or endurance. This case demonstrates
+safe backpressure at this paired-source repeated-outage load; it does not claim
+that all approved workload compositions fit the current 4 MiB partition.
+Normal and leak-enabled ASan/UBSan runs both passed; logs are
+`M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_FINAL_NORMAL_20261229.log` and
+`M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_ASAN_UBSAN_20261229.log`.
+
+The test source SHA-256 after adding this selector and the combined
+enrollment-replacement metrics is
+`cc6c55518c44ded45016f6ede5f63b4221b7d1c676b42f5ac59e37a780bca373`.
+
+### Pinned historical reader check — 2026-12-29
+
+The maintained pinned-reader script passed its pre-stream legacy reader and
+current reader comparison across 14 persisted byte states, two reboots per
+reader, with snapshot-byte preservation. The old-reader commercial rollback
+availability remains explicitly `FAIL_KNOWN_FIRST_EVENT_LIMITATION`; this is
+not usable rollback qualification. The current GSI14 integrated fixture still
+proves only that its legacy/default reader rejects type 6 before identity
+cleanup. Executing a pinned historical binary against a complete GSI14
+filesystem image remains open.
+
+An attempted `--compatible-reader` run used commit `233012cdc32a337a68a567d5528059b3125de7fe`,
+which already supports the intent-stream state that the test labels
+pre-stream; it therefore correctly read that state while the harness
+incorrectly expected rejection. This is a profile mismatch and is preserved in
+`M8_PINNED_GSI13_READER_TRANSITION_20261229.log`. The successful default pinned
+legacy comparison is `M8_PINNED_LEGACY_READER_MATRIX_NORMAL_20261229.log`.

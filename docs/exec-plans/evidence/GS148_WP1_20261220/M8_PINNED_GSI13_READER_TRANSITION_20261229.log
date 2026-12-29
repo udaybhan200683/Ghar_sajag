@@ -1,0 +1,17 @@
+GS117 FD06 SUPERVISOR_POLICY PASS writer_lease=1 marker_history=1 transient_budget=1 independent_health_sequence=1 cooperative_pause=1
+GS117 FD06 NATIVE_OWNER PASS multiple_overlap=1 rejection_cases=5 subsequent_durable=1
+GS148 reader compatibility FAIL: {
+  "state": "intent-stream-selected",
+  "writer": "FIX",
+  "snapshot_sha256": "6587b79b8966241c82132dd7bd7ed0c1fad73ba7b2305d468b5b68b7202ae189",
+  "readers": {
+    "OLD": {
+      "exit": 0,
+      "expected_ready": false,
+      "actual_ready": true,
+      "passed": false,
+      "stdout": "F09 transition held_boots=4 byte_preservation=PASS startup=1\nF09 transition held_boots=4 byte_preservation=PASS startup=1\nGS148 READER intent-stream-selected READY public=1 identities=1 boots=2\n",
+      "stderr": ""
+    }
+  }
+}
