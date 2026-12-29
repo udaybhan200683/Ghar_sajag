@@ -16214,3 +16214,14 @@ untracked); none were removed. No task-owned test/build process remained.
 Jira pause comments added after the evidence commit: GS-148 #12967,
 GS-178 #12968 and GS-176 #12969. Ticket statuses remain GS-148 In Progress,
 GS-178 In Progress and GS-176 To Do. No workflow transition was made.
+
+### Final pause delivery state
+
+After evidence and Jira-handoff commits, the exact worktree status was 474
+entries: 16 modified tracked paths, 7 deleted tracked paths and 451 untracked
+paths. The index is clean. The prior report of 167 dirty owner paths was
+preserved; no unrelated changes were removed. No task-owned process remains.
+The evidence/handoff tip before this final status note was
+`d4c1d284c307894dc4b37999046dcacbe3cbd605`, equal to the remote. The latest
+commit adds this final status capture only. Unfinished source hashes remain in
+M8_PAUSE_SOURCE_MANIFEST_20261229.md.
