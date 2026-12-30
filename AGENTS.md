@@ -1,6 +1,9 @@
 # Ghar Sajag / Parivar Saathi — AGENTS.md
 
-> **Current integrated technical entry point (2026-12-30):** [system design](docs/product/GHAR_SAJAG_SYSTEM_DESIGN.md), [roadmap](docs/product/GHAR_SAJAG_DEVELOPMENT_ROADMAP.md), [decision and trace register](docs/product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md), [reconciliation audit](docs/product/GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md). This review candidate incorporates the owner's expanded local AGENTS document, preserving newer validation cadence, context preflight and GS-180 maintenance protections; reconcile actual local worktree before merging. Read live state/owning Jira/source first; no historical priority is an instruction to restart or interrupt active work.
+> **Current implementation checkpoint — 2026-12-30, following AP-F candidate delivery:** GS-147 #13049: AP-F bounded inventory/TX candidate delivered at 1037d949332dc07317b2b4f8796d33f305503a35; AP-F and WP2 remain open. Default GSN-R v3/LegacyCoupled, explicit opt-in v4 (OFF by default) retains business rows independently of 16-entry TX, still 32 rows/8192 B authenticated NVS snapshot. v1 retirement reports full retained + pending nonbusiness union and fails closed above 32. No production activation, new partition, or compatible Hub reader above 32. Remaining scalable append/retire/GC journal and 30h capacity, full-population retirement/reader-first compatibility, sleep/ACK/rejoin/FOTA/interruption and AP-E time/coverage/visit equivalence. No physical acceptance. Normal and leak-enabled ASan/UBSan 158,987 C++ checks each, C3 battery 72 and Python 11, both C3 images 955,040 B. See [GS-147 #13049](https://udaybhan200683.atlassian.net/browse/GS-147?focusedCommentId=13049), [maintained AP-F evidence](https://github.com/udaybhan200683/Ghar_sajag/blob/1037d949332dc07317b2b4f8796d33f305503a35/docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md) and live R1_WORK_STATE. Earlier AP-E-next/AP-F-not-started statements are historical. No new requirements or gates; no claim that the earlier exhaustive semantic/source audit is complete.
+
+
+> **Current integrated technical entry point (2026-12-30):** [system design](docs/product/GHAR_SAJAG_SYSTEM_DESIGN.md), [roadmap](docs/product/GHAR_SAJAG_DEVELOPMENT_ROADMAP.md), [decision and trace register](docs/product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md), [reconciliation audit](docs/product/GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md). This consolidated policy incorporates the owner's expanded local AGENTS document, preserving newer validation cadence, context preflight and GS-180 maintenance protections; reconcile actual local worktree before resuming. Read live state/owning Jira/source first; no historical priority is an instruction to restart or interrupt active work.
 
 
 ## 1. Product Identity and Objective
@@ -428,9 +431,9 @@ and latest owning-ticket comments, not a frozen list of session-specific command
 historical priorities against explicit owner-approved supersessions. GS-181 is the approved
 architecture authority; Done means design closure only.
 
-### Current implementation — GS-147 WP2 (2026-12-30 snapshot)
+### Current implementation — GS-147 WP2 (2026-12-30 AP-F candidate snapshot)
 
-AP-D host/build composition and AP-E minimum-information diagnostics are delivered at `976996bfa02c00d628238d38681a535020bff9d6` (GS-147 #13044 / GS-176 #13043). AP-F independently implements durable inventory/bounded TX with existing payloads; carry time/freshness, cross-source ordering, inactivity/post-door and night-visit boundary gaps as explicit open acceptance. No codec selection/activation or physical PASS. GS-148/178 WP1 software candidate checkpoint remains historical; keep all applicable capacity/compatibility/physical gates. Live Jira/work state govern any subsequent progress.
+AP-D host/build composition and AP-E minimum-information diagnostics are delivered at `976996bfa02c00d628238d38681a535020bff9d6` (GS-147 #13044 / GS-176 #13043). AP-F bounded candidate now implements independent inventory/bounded TX with existing payloads; scalable journal remains open; carry time/freshness, cross-source ordering, inactivity/post-door and night-visit boundary gaps as explicit open acceptance. No codec selection/activation or physical PASS. GS-148/178 WP1 software candidate checkpoint remains historical; keep all applicable capacity/compatibility/physical gates. Live Jira/work state govern any subsequent progress.
 
 ### HISTORICAL — GS-148 / GS-178 WP1, 2026-12-28 checkpoint
 
