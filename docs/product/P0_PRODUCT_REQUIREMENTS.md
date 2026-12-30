@@ -12,7 +12,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — 2026-12-20 earlier 48-hour-only wording (superseded by minimum clarification above)
+
+> Historical record only. Current minimum is at least 48h; longer incidental capacity welcome; no 72h requirement or age expiry. Do not apply the earlier wording as a cap.
 
 GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour
@@ -127,7 +129,7 @@ now lock the specified product directions without qualifying their implementatio
 
 ## Approved offline, aggregation and Node requirements — GS-D025–028
 
-- **GS-D025, LOCKED direction (owner clarification #12569):** Prefer 72 elapsed
+- **HISTORICAL GS-D025 (#12569; duration preference superseded by #12608):** Prefer 72 elapsed
   hours of internet-only outage resilience with powered Hub/Nodes and local
   connectivity; 48 hours is acceptable when measured reliability, resource and
   capacity tradeoffs justify it. Monitoring and routine learning continue;
@@ -226,6 +228,8 @@ policy. These remain security implementation gates owned by GS-109/GS-148.
 
 ### GS-181 detailed architecture — 2026-12-20
 
+> Duration wording in the historical paragraph below is superseded by GS-181 #12608: at least 48h S3, not 72h preference. Other targets unchanged.
+
 The owner-approved C3 Hub-unavailable design target is 30 hours, independently
 of S3 WAN outage retention (72 hours preferred, 48 hours acceptable with measured
 tradeoffs). Six nodes first, eight and ten evaluated; 12/16 deferred. Maintain
@@ -260,3 +264,7 @@ at least 10 qualifying observation days, preferably 15, subject to GS-104
 R01–R09 and caregiver review. Suggested values cannot silently change the S3
 schedule. Additional check-in modes, recurring windows, voice enhancements and
 APK settings remain with GS-104/155/177/128/129 and are outside current WP1.
+
+## 2026-12-30 integrated design cross-reference (approved direction, not activation)
+
+Read [integrated system design](GHAR_SAJAG_SYSTEM_DESIGN.md), [decision crosswalk](GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md) and live GS-176. GS-181 #12800 selects local durable semantic completion, superseding only the future requirement for ordinary raw backend COMMITTED after compatible qualification; production v6/32 and legacy source-before-decision remain authoritative now. Preserve exact input identity, selected reducer/provenance, independent output obligations, C3 durable ACK and full retirement, backend exact COMMITTED per required item, local durable completion, all recovery/rollback and 48h minimum/30h/<10s. No new retention/audit service. GS-147 #13000 AP-01–10; AP-E #13044 detects rule-information/time/visit-boundary gaps; AP-F journal independent, no selected codec. GS-148 #13038 and GS-179 #13039: measure first, managed HTTPS reuse/bounded batching, priority and joint exact receipts; MQTT conditional only. GS-181 #12809/#12829: narrow compiled profile capabilities and Hindi+English UC1/UC2 first, actual calls later within existing R1; actual physical and APK qualification distinct. Existing R01–R09 GS-104 independent. No change to release gates or production qualification.

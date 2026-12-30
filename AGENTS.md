@@ -1,5 +1,8 @@
 # Ghar Sajag / Parivar Saathi — AGENTS.md
 
+**Current integrated technical entry point (2026-12-30):** read `docs/product/GHAR_SAJAG_SYSTEM_DESIGN.md` after the release/work-state preflight. Use its relevant component/interface/use-case/failure chapters, `GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md` and `GHAR_SAJAG_DEVELOPMENT_ROADMAP.md` to locate authoritative requirements, rationale, Jira and exact source/tests. Existing authority precedence, single writer, original acceptance and autonomy rules remain unchanged. Use live Jira and work state for execution; a document snapshot is not a new priority or approval. Do not load all historic files unless the affected requirement/evidence needs them.
+
+
 ## 1. Primary Engineering Objective
 
 **Deliver commercially usable Ghar Sajag / Parivar Saathi functionality with minimum necessary complexity, maximum reuse of validated components, and no compromise to essential product quality or safety.**

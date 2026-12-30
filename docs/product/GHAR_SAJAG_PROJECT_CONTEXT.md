@@ -1,5 +1,8 @@
 # Ghar Sajag Project Context
 
+> Current system orientation: [integrated R1 design](GHAR_SAJAG_SYSTEM_DESIGN.md), [roadmap](GHAR_SAJAG_DEVELOPMENT_ROADMAP.md), [decisions and trace](GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md). Historical dated status below is preserved, not current execution priority; live GS-176/GS-147 and R1_WORK_STATE govern. See AP-E #13044/#13043 and WP4/5 #13038–13042.
+
+
 Read this as the orientation for a fresh Codex session. Detailed requirements and designs remain in the documents linked by the [canonical index](CANONICAL_REQUIREMENTS_INDEX.md).
 
 Before substantive implementation in any worktree, run `tools/context/ghar_sajag_context_preflight.sh` and require `PASS`. The canonical source is `/home/udaybhan/projects/Ghar_sajag_r1` at `feature/r1-commercial-baseline`; the machine-readable revision is in `CONTEXT_VERSION`. See `AGENTS.md` for version update and worktree safety rules.

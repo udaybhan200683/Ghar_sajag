@@ -521,7 +521,7 @@ Repeated low-value raw transitions may be coalesced when correctness allows.
 Prefer reclaim/compress lower-value history while preserving correctness-critical state and continuing operation.
 
 ### GS-D013 — Exact retention values
-**Status:** OPEN; partially superseded by GS-D025 for the internet-only outage design target
+**Status:** OPEN; partially superseded by GS-D025 / GS-181 #12608 (48h minimum); GS-181 #12780 selected 30-day eligible completed backend history direction only. Older numbers below are historical.
 
 GS-D025 locks the 72-hour design target, not a guaranteed capacity or exact local
 retention policy. Other durations/counts (including 90 d / 5k / 50k / 100k),
@@ -536,12 +536,12 @@ Define bounded offline backlog and behavior for extremely long backend outages w
 **Status:** OPEN  
 Do not alter partitions until byte budget and OTA impact are reviewed.
 
-### GS-D016 — Storage/data-lifecycle design is the next R1 product blocker
-**Status:** LOCKED (priority); policy details OPEN  
+### GS-D016 — Storage/data-lifecycle design (historical priority record)
+**Status:** LOCKED lifecycle principle; old immediate priority and 4MB target superseded by GS-176 current sequence and D030; policy details OPEN  
 The shared 128-event lifetime ceiling is commercially unacceptable. The next design must derive active correctness/dedupe state, materialized reducer state, backend outbox, short history/cache, safe reclamation, offline capacity, flash wear, and OTA fit for the existing 4 MB Hub and six shared Nodes. Do not increase the event constant as the fix or repeat the already-passed fresh-install/lost-ACK physical qualification absent an invalidating change.
 
 ### GS-D017 — Storage retention and outage limits remain undecided
-**Status:** OPEN; partially superseded by GS-D025/026 for approved direction
+**Status:** OPEN; partially superseded by GS-D025/026 and #12608: 48h minimum S3, 30h C3, no 72h target; prior 4MB platform and 72h text below historical; D030 current target.
 
 The 72-hour internet-only outage design target and eligible loss-aware ordinary
 motion aggregation are now LOCKED by GS-D025/026. An unconditional offline
@@ -596,8 +596,8 @@ conditional density; full-source serialization, target crypto/allocator,
 retirement progress, derived backend effects, rollback and wear remain OPEN.
 No production integration or partition change is authorized by this decision.
 
-### GS-D025 — 72-hour internet-only outage design target
-**Status:** LOCKED (design target); capacity guarantee and volume policy OPEN
+### GS-D025 — internet-only outage design target (historical 72-hour wording below)
+**Current status:** LOCKED minimum 48h per GS-181 #12608 (2026-12-20); 72h historical preference superseded; capacity guarantee and volume policy OPEN. Longer incidental welcome, no cap/expiry. C3 30h. Preserve old rationale below as historical record.
 
 **Approved:** 2026-10-08
 
@@ -695,6 +695,7 @@ rollback scope in GS-D023/024 only to this extent; remaining technical recovery,
 storage-format/FOTA compatibility, capacity and qualification gates stay open.
 
 ### GS-D030 — Approved ESP32-S3 N16R8 Hub development platform
+> Historical worktree/branch references below superseded by current canonical feature/r1-commercial-baseline and AGENTS/GS-176; hardware contract unchanged.
 **Status:** LOCKED (hardware direction); implementation and physical qualification pending
 
 **Approved:** 2026-10-09, explicitly by the product owner
@@ -2394,3 +2395,8 @@ Measure complete storage liabilities and the binding dimension before optimizing
 existing formats. The 10–30% figures are evaluation sensitivities. Retain the
 existing work sequence and deferred Engineering Portal configuration scope.
 See the dated GS-181 architecture clarification for the implementation boundaries.
+
+
+## 2026-12-30 — Consolidated owner decision crosswalk (no new decision IDs)
+
+See [integrated system design](GHAR_SAJAG_SYSTEM_DESIGN.md), [decision register](GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md), [roadmap](GHAR_SAJAG_DEVELOPMENT_ROADMAP.md). GS-181 #12608 minimum 48h/30h/<10s and #12800 selected semantic local completion (current raw v6/32 authority until compatible proof); #12780 30-day eligible completed history exceptions; #12809/#12829 narrow static product profiles and Hindi+English UC1/UC2 first, later actual Internet calls; #13002/AP-01–10; #13040/GS-148 #13038/GS-179 #13039 retain HTTPS and measure bottleneck first, bounded reuse/batching/deadline/receipts, MQTT conditional. Compact authenticated provenance is traceability against retained evidence, not reconstruction or sensor correctness; no new retention obligation. GS-147 #13044 AP-E diagnostic rule-information/time gaps, AP-F journal independent and unchanged payload. No code, format/layout selection, physical qualification, status or scope change. Prior contradictory wording is historical only where expressly superseded in crosswalk; original evidence retained. Canonical live status remains work state/Jira; do not restart WP1.

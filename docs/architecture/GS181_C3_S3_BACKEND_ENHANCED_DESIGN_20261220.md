@@ -1,5 +1,8 @@
 # GS-181 — C3–S3–Backend architecture review and enhanced design direction
 
+> **Current overlay (2026-12-30):** [Integrated system design](../product/GHAR_SAJAG_SYSTEM_DESIGN.md) and [decision register](../product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md) reconcile this detailed 13-output record with later GS-181 #12800/#12809/#12829/#13002/#13040, GS-147 #13000/#13044, GS-148 #13038, GS-179 #13039 and GS-176. Earlier pending semantic choice is resolved as selected target, current production v6/32 remains authoritative; original v5 layout/protocol numbers and 1024/16 are historical candidate design, not selected production. Old priority/status statements are dated evidence; current AP-F next, not GS-117 OnHold or WP1 restart. 48h minimum (#12608), 30h C3, <10s, all 13 outputs and 167 trace rows preserved. No historical failure/evidence deleted.
+
+
 ## 2026-12-20 minimum-retention clarification — GS-181 #12608
 
 At least 48 hours is mandatory for S3 WAN/backend outage retention. Longer
@@ -12,7 +15,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — 2026-12-20 earlier 48-hour-only wording (superseded by minimum clarification above)
+
+> Historical record only. Current minimum is at least 48h; longer incidental capacity welcome; no 72h requirement or age expiry. Do not apply the earlier wording as a cap.
 
 GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour
