@@ -16876,3 +16876,23 @@ raw/preprocessed routing equivalence is next. WP2 remains open; no preprocessing
 representation or savings claim is selected. AP-A source evidence and the rate
 fixture passed the affected normal and sanitizer checks; journal/TX separation
 remains an implementation requirement.
+
+### 2026-12-30 — GS-147 WP2 AP-D portable core checkpoint
+
+The shared ActivityEpisode source is now in both the existing C3 target
+composition and the S3 Engineering composition. The native deterministic trace
+fixture verifies exact first/repeat/summary outputs, recovered EventKeys,
+independent source deadlines, preprocessed-input bypass and summary recovery;
+the authenticated HubRuntime accepts the processed summary without a second
+activity effect. Normal and leak-enabled ASan/UBSan each passed 158,983 C++
+checks. S3 Engineering build passed at 2,404,752 B (SHA-256
+44cab467c162b7a2e9c4b5ebdfc272cfa2640c07a619fa8c313441c683690e68); the C3
+AP-C build remains applicable because no C3 target inputs changed. Evidence is
+under `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/`.
+
+This is native host behavior plus target compile evidence; no C3/S3 silicon
+execution or RAM-only repeat-state power-loss persistence is claimed. S3 still
+has no raw sensor adapter, and no BLE, wire, timing-policy or persistent-format
+change was made. AP-E's evidence-based comparison is next; AP-F remains the
+only stage authorized to implement a selected representation or the durable
+journal/TX separation.

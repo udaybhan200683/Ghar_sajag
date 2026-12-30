@@ -3009,3 +3009,26 @@ implementation; durable journal/TX separation remains existing AP-F work. AP-D
 Linux/C3/S3 same-trace, independent-instance and raw/preprocessed routing is
 next. No representation, savings, physical acceptance or WP2 completion is
 claimed.
+
+### 2026-12-30 — GS-147 WP2 AP-D portable trace and target composition
+
+AP-D now has a deterministic native trace fixture for the common
+ActivityEpisode capability/configuration contract. It checks the fixed
+first/repeat/summary outputs and exact recovered EventKeys, interleaved
+per-source isolation, raw-only rejection of preprocessed input, and one-time
+independent MotionSummary routing through HubRuntime. Normal and leak-enabled
+ASan/UBSan runs each passed 158,983 C++ checks. The C3 AP-C target build remains
+valid because its inputs are unchanged; the canonical S3 Engineering build now compiles the same
+shared source and passed at 2,404,752 B (SHA-256
+44cab467c162b7a2e9c4b5ebdfc272cfa2640c07a619fa8c313441c683690e68). No S3
+sensor adapter, BLE path, wire or storage format was added.
+
+This is host trace plus C3/S3 compile evidence. It does not claim the trace
+executed on target silicon or that RAM-only episode repeats survive power loss.
+Accepted NodeRuntime first/summary obligations survive the host recovery fixture.
+Detailed evidence and logs:
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_D_PORTABLE_TRACE_20261230.md`.
+
+Next is AP-E's bounded comparison against actual rule, timing, coverage,
+recovery and resource requirements. No representation or timing policy change
+is selected before that evidence.

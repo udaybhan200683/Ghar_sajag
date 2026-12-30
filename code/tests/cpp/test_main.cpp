@@ -11,6 +11,7 @@
 #include "event_processing/coverage/coverage.hpp"
 #include "gs/rules.hpp"
 #include "gs/protocol.hpp"
+#include "gs/activity_episode.hpp"
 #include "firmware/common/transport/data_plane_codec.hpp"
 #include "firmware/common/transport/session_id.hpp"
 #include "event_processing/ingest/ingest.hpp"
@@ -1893,6 +1894,189 @@ void test_activity_ap_a_rate_baseline() {
           "AP-A 10,000/day trace uses bounded episode summaries");
 }
 
+void test_activity_ap_d_portable_trace_and_routing() {
+    struct TraceResult {
+        gs::activity::ObservationDisposition first{};
+        gs::activity::ObservationDisposition repeat{};
+        gs::Milliseconds deadline{-1};
+        std::uint32_t summary_count{0};
+        gs::Milliseconds summary_first{-1};
+        gs::Milliseconds summary_last{-1};
+        std::vector<std::string> recovered_keys;
+    };
+    const auto run_trace = []() {
+        gs::activity::ActivityCapabilities capabilities;
+        capabilities.source_id = "ap-d-source";
+        capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+        capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+        capabilities.timestamp_semantics =
+            gs::activity::TimestampSemantics::MonotonicMilliseconds;
+        capabilities.timestamp_resolution_ms = 1;
+        capabilities.coverage = gs::activity::CoverageCapability::Unavailable;
+        capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+        const gs::activity::ActivityConfiguration configuration{};
+        gs::activity::ActivityEpisode episode;
+        check(episode.initialize(capabilities, configuration),
+              "AP-D trace initializes the shared qualified raw profile");
+        gs::node::NodeRuntime node(capabilities.source_id, 31);
+
+        gs::activity::ActivityObservation observation{
+            capabilities.source_id, "bedroom",
+            gs::activity::ObservationKind::QualifiedMotion,
+            gs::activity::ObservationMode::QualifiedRaw, 1000, 1000,
+            std::nullopt, gs::CoverageState::Unknown};
+        const auto first = episode.observe(observation, false);
+        check(first == gs::activity::ObservationDisposition::FirstEventRequired,
+              "AP-D first observation requests an independent durable event");
+        const auto first_key = node.record(gs::EventKind::Motion, "bedroom", 1000, 0,
+                                           0, 0, false, gs::SensorType::Pir);
+        check(first_key && episode.confirm_first_after_durable_admission(observation, false),
+              "AP-D first output confirms after exact NodeRuntime admission");
+
+        observation.occurred_ms = observation.received_ms = 5000;
+        const auto repeat = episode.observe(observation, false);
+        observation.occurred_ms = observation.received_ms = 10000;
+        check(episode.observe(observation, false) ==
+                  gs::activity::ObservationDisposition::RepeatAggregated,
+              "AP-D same-source trace aggregates its second repeat");
+        const auto deadline = episode.next_deadline_ms();
+        episode.poll(deadline, false);
+        const auto pending = episode.pending();
+        check(pending && pending->room == "bedroom" &&
+              pending->aggregate.additional_count == 2 &&
+              pending->aggregate.first_ms == 5000 && pending->aggregate.last_ms == 10000,
+              "AP-D exact summary preserves count, room and qualified timestamps");
+        const auto summary_key = node.record(gs::EventKind::MotionSummary, pending->room,
+            pending->aggregate.last_ms, 0, 0, 0, false, gs::SensorType::Pir, 0,
+            pending->aggregate);
+        check(summary_key.has_value(),
+              "AP-D summary remains a separate NodeRuntime obligation");
+        episode.summary_committed();
+
+        const auto accepted = node.recovery_snapshot();
+        gs::node::NodeRuntime restarted(capabilities.source_id, 32);
+        check(restarted.restore_recovery(accepted, deadline + 1) &&
+              restarted.pending() == 2 && restarted.persisted() == 2,
+              "AP-D recovery restores both accepted event obligations");
+        TraceResult result;
+        result.first = first;
+        result.repeat = repeat;
+        result.deadline = deadline;
+        result.summary_count = pending->aggregate.additional_count;
+        result.summary_first = pending->aggregate.first_ms;
+        result.summary_last = pending->aggregate.last_ms;
+        for (const auto& retained : restarted.recovery_snapshot().retained)
+            result.recovered_keys.push_back(retained.key.str());
+        return result;
+    };
+
+    const auto trace = run_trace();
+    const auto replay = run_trace();
+    check(trace.first == gs::activity::ObservationDisposition::FirstEventRequired &&
+          trace.repeat == gs::activity::ObservationDisposition::RepeatAggregated &&
+          trace.deadline == 40000 && trace.summary_count == 2 &&
+          trace.summary_first == 5000 && trace.summary_last == 10000,
+          "AP-D native trace matches the fixed first/repeat/summary oracle");
+    check(trace.first == replay.first && trace.repeat == replay.repeat &&
+          trace.deadline == replay.deadline &&
+          trace.summary_count == replay.summary_count &&
+          trace.summary_first == replay.summary_first &&
+          trace.summary_last == replay.summary_last &&
+          trace.recovered_keys == replay.recovered_keys,
+          "AP-D repeated identical portable trace produces exact outputs and recovery keys");
+
+    gs::activity::ActivityCapabilities a_capabilities;
+    a_capabilities.source_id = "ap-d-door-a";
+    a_capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    a_capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    a_capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    a_capabilities.timestamp_resolution_ms = 1;
+    a_capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    auto b_capabilities = a_capabilities;
+    b_capabilities.source_id = "ap-d-door-b";
+    gs::activity::ActivityEpisode a_episode;
+    gs::activity::ActivityEpisode b_episode;
+    gs::node::NodeRuntime a_node(a_capabilities.source_id, 41);
+    gs::node::NodeRuntime b_node(b_capabilities.source_id, 42);
+    check(a_episode.initialize(a_capabilities) && b_episode.initialize(b_capabilities),
+          "AP-D creates two bounded independent source instances");
+    const gs::activity::ActivityObservation a_first{
+        a_capabilities.source_id, "hall-a", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 1000, 1000,
+        std::nullopt, gs::CoverageState::Unknown};
+    const gs::activity::ActivityObservation b_first{
+        b_capabilities.source_id, "hall-b", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 2000, 2000,
+        std::nullopt, gs::CoverageState::Unknown};
+    check(a_episode.observe(a_first, false) ==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          a_node.record(gs::EventKind::Motion, "hall-a", 1000, 0) &&
+          a_episode.confirm_first_after_durable_admission(a_first, false) &&
+          b_episode.observe(b_first, false) ==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          b_node.record(gs::EventKind::Motion, "hall-b", 2000, 0) &&
+          b_episode.confirm_first_after_durable_admission(b_first, false),
+          "AP-D interleaved sources independently admit and confirm their first events");
+    check(a_episode.observe({a_capabilities.source_id, "hall-a",
+              gs::activity::ObservationKind::QualifiedMotion,
+              gs::activity::ObservationMode::QualifiedRaw, 5000, 5000,
+              std::nullopt, gs::CoverageState::Unknown}, false) ==
+              gs::activity::ObservationDisposition::RepeatAggregated &&
+          b_episode.observe({b_capabilities.source_id, "hall-b",
+              gs::activity::ObservationKind::QualifiedMotion,
+              gs::activity::ObservationMode::QualifiedRaw, 8000, 8000,
+              std::nullopt, gs::CoverageState::Unknown}, false) ==
+              gs::activity::ObservationDisposition::RepeatAggregated,
+          "AP-D interleaved source repeats remain isolated");
+    a_episode.poll(35000, false);
+    check(a_episode.pending() && a_episode.pending()->room == "hall-a" &&
+          a_episode.pending()->aggregate.last_ms == 5000 && !b_episode.pending(),
+          "AP-D closing one source leaves the other active source untouched");
+    b_episode.poll(38000, false);
+    check(b_episode.pending() && b_episode.pending()->room == "hall-b" &&
+          b_episode.pending()->aggregate.last_ms == 8000,
+          "AP-D independent source closes at its own deadline");
+
+    gs::activity::ActivityEpisode raw_processor;
+    auto raw_capabilities = a_capabilities;
+    raw_capabilities.source_id = "ap-d-mixed-source";
+    gs::node::NodeRuntime mixed_node(raw_capabilities.source_id, 51);
+    check(raw_processor.initialize(raw_capabilities),
+          "AP-D mixed route creates one raw processor for its source");
+    const gs::activity::ActivityObservation processed{
+        raw_capabilities.source_id, "lounge", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::PreprocessedActivity, 9000, 9000,
+        std::nullopt, gs::CoverageState::Unknown};
+    const auto rejected = raw_processor.observe(processed, false);
+    const auto aggregate = gs::DomainEvent::MotionAggregate{3, 4000, 9000};
+    const auto preprocessed_key = mixed_node.record(gs::EventKind::MotionSummary,
+        "lounge", 9000, 0, 0, 0, false, gs::SensorType::Pir, 0, aggregate);
+    const auto mixed_snapshot = mixed_node.recovery_snapshot();
+    gs::node::NodeRuntime mixed_restart(raw_capabilities.source_id, 52);
+    check(rejected == gs::activity::ObservationDisposition::RejectedInputMode &&
+          preprocessed_key && mixed_snapshot.retained.size() == 1 &&
+          mixed_snapshot.retained.front().key.str() == preprocessed_key->str() &&
+          mixed_snapshot.retained.front().motion_aggregate &&
+          mixed_snapshot.retained.front().motion_aggregate->additional_count == 3 &&
+          mixed_snapshot.retained.front().motion_aggregate->first_ms == 4000 &&
+          mixed_snapshot.retained.front().motion_aggregate->last_ms == 9000 &&
+          !gs::is_activity(gs::EventKind::MotionSummary) &&
+          mixed_restart.restore_recovery(mixed_snapshot, 10000) &&
+          mixed_restart.pending() == 1,
+          "AP-D preprocessed activity bypasses raw aggregation and recovers as one passive obligation");
+    gs::hub::HubRuntime mixed_hub(4, 8);
+    mixed_hub.authorize_node(raw_capabilities.source_id, 51, true);
+    const auto processed_message =
+        gs::node_message_from_event(mixed_snapshot.retained.front());
+    const bool hub_queued = mixed_hub.authenticated_radio_message_callback(
+        processed_message, raw_capabilities.source_id, "physical-ap-d", 51, 0, 10001);
+    const auto hub_result = mixed_hub.run_state_once();
+    check(hub_queued && hub_result && hub_result->ack == gs::AckClass::Durable &&
+          hub_result->rule_signals.empty() && !mixed_hub.routine_state().activity_seen,
+          "AP-D Hub accepts processed summary without a second routine activity effect");
+}
+
 void test_security_seams() {
     gs::security::CredentialRegistry registry;
     check(registry.install({"node-1", "nvs:key:1", 1}), "credential reference installs");
@@ -2130,6 +2314,7 @@ int main() {
         test_data_plane_codec_and_ack_policy();
         test_activity_episode_and_compaction();
         test_activity_ap_a_rate_baseline();
+        test_activity_ap_d_portable_trace_and_routing();
         test_security_seams();
         test_logging_policy();
         test_feature_flag_defaults();

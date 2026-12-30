@@ -20,6 +20,11 @@ if(IDF_TARGET STREQUAL "esp32s3")
     if(GS40_TEST_ONLY_CLOUDSYNC AND CONFIG_ESP_TLS_USE_DS_PERIPHERAL)
         message(FATAL_ERROR "GS-40 TEST_ONLY software-key profile requires CONFIG_ESP_TLS_USE_DS_PERIPHERAL=n")
     endif()
+    # Compile the same portable raw-activity core used by C3. Existing Hub
+    # ingress remains preprocessed Node events; this does not add an S3 sensor
+    # adapter or change MotionSummary handling.
+    list(APPEND GS_HUB_SRCS
+        "${GS_ROOT}/firmware/common/shared/src/activity_episode.cpp")
     list(APPEND GS_TARGET_STORAGE_REQUIRES s3_storage esp_http_client esp-tls)
     list(APPEND GS_HUB_SRCS
         "${GS_ROOT}/firmware/hub/cloud_sync/cloud_sync.cpp"
