@@ -1,0 +1,4 @@
+daytime exact_last=1199 summary_last=1000 summary_signals=0 exact_timer=0 summary_timer=1
+c3_shape last_activity=1000 summary_occurred_at=0 summary_received_at=1498
+c3_first last_activity=0 time_trusted=1 timer=1
+post_door rows=1 activity_seen=0 signals=1

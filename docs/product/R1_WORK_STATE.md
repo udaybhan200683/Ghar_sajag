@@ -16896,3 +16896,26 @@ has no raw sensor adapter, and no BLE, wire, timing-policy or persistent-format
 change was made. AP-E's evidence-based comparison is next; AP-F remains the
 only stage authorized to implement a selected representation or the durable
 journal/TX separation.
+
+### 2026-12-30 — GS-147 WP2 AP-E minimum-information comparison
+
+AP-E source comparison and a deterministic current-rule trace are recorded in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_20261230.md`.
+The existing first Motion plus MotionSummary remains the baseline; no cadence,
+wire or storage format was selected. The trace found that a summary is ignored
+for daytime timer anchors and post-door activity state, so an exact-event trace
+avoids a timer concern where the grouped trace emits one. The current C3 path
+uses monotonic milliseconds, `occurred_at=0`, and 24-hour uncertainty; mapping
+that safely to Hub time is unresolved. The trace also found epoch-zero activity
+can be marked trusted and immediately produce a daytime inactivity signal.
+These are rule-time provenance gaps, not a reason to use Hub receipt time as
+occurrence time. Offline 30-minute aggregation can also span the five-minute
+night visit merge boundary, which `first_ms/last_ms/count` cannot reconstruct.
+
+Normal and leak-enabled ASan/UBSan diagnostic runs both produced the same
+characterization output. They are not functional acceptance of the mismatched
+rule paths; no product or timing semantics were changed. `AP-E` remains open
+for trusted time, coverage and outage visit-boundary semantics. Independent
+AP-F durable journal / bounded TX-window work can retain current event payloads
+and obligations while carrying these cases as acceptance tests. No physical
+or battery qualification is claimed.
