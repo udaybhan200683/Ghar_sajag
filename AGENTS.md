@@ -304,15 +304,31 @@ owner-approved GS-116 #12912 and #12919 cadence and the existing release contrac
    selectors together. Reuse existing helpers. Run cheap compilation/registry checks and
    isolated new/failing tests first; correct related issues as a batch. Avoid expensive
    campaigns on a knowingly incomplete intermediate revision.
-3. **Intermediate edits:** run focused relevant tests and lightweight checks. Immediately run
+3. **Change-impact-based regression selection (project-wide, 2026-12-30):** for every
+   task and prompt, determine the affected functionality from the actual source/configuration
+   diff, direct and transitive dependencies, shared contracts, existing requirement/test
+   registry and applicable acceptance criteria. Select new tests and affected existing test
+   cases, not the broadest available executable or Makefile target. During coding, run isolated
+   new/failing cases, focused relevant regressions and lightweight checks. Immediately run
    risk-relevant regressions for changes to authentication, persistence, ACK, replay, recovery,
    migration, security or shared contracts. Preserve actual failures; never weaken assertions.
+   Prefer existing focused targets, case selectors and reusable normal/instrumented binaries.
+   Do not routinely execute the entire general C++ suite (`make -C code cpp-test`), complete
+   backend/APK suites or unrelated tests merely because a source file changed, tests share
+   an executable, a checkpoint was committed, or a large assertion count appears reassuring.
+   If affected cases cannot be selected, add a minimal reusable selector to the maintained
+   harness when justified, without duplicating test logic, weakening the default full suite
+   or creating a parallel validation framework. Verify selector coverage and failure
+   propagation. Where safe selection is unavailable or uncertain, run the necessary broader
+   regression rather than omit required coverage. A broad run is justified by actual shared
+   dependency impact, inability to isolate required cases safely, a mandatory acceptance gate,
+   release qualification or an explicit owner request; record the reason before execution.
 4. **Coherent feature/fix/milestone:** the default execution unit is the complete approved
    implementation task or coherent feature milestone, not an individual source edit, test
    adjustment, defect correction or Git commit. Consolidate related implementation changes
    before final validation. Before claiming software delivery or committing a fully validated
-   milestone, run new tests, ALL existing regressions of affected components, affected
-   cross-component/contract suites and applicable sanitizer/build gates; include required
+   milestone, run all new and affected existing regression cases across affected components
+   and their cross-component contracts, and applicable sanitizer/build gates; include required
    capacity, stress, recovery and compatibility/rollback checks. Plan applicable gates and
    exact inputs once. Intermediate source checkpoints may be committed with truthful scoped
    evidence and explicit NOT_RUN status for deferred gates; they are not fully accepted
@@ -352,8 +368,11 @@ owner-approved GS-116 #12912 and #12919 cadence and the existing release contrac
    neither artifact deletion nor automatic retention activation. It does not waive any
    mandatory security, durability, recovery, capacity, sanitizer, compatibility, target,
    physical or release gate.
-6. **Release/full-suite validation:** unconditional full `make validation-fast` or full
-   Node/Hub/backend/PWA/browser campaigns are not ordinary development gates. Execute the
+6. **Release/full-suite validation:** unconditional full `make cpp-test`, full
+   `make validation-fast` or full Node/Hub/backend/PWA/browser campaigns are not ordinary
+   development gates. Apply the change-impact selection rule in item 3 at intermediate
+   checkpoints and at task completion; completing a task alone does not justify unrelated
+   regression cases. Execute the
    complete applicable build-derived product suite and `make release-gate-final` at a genuine
    frozen release candidate or explicit owner request. Preserve dedicated HIL, physical,
    security/FOTA, backend, APK and other release/qualification acceptance. Automatic Portal
@@ -362,8 +381,11 @@ owner-approved GS-116 #12912 and #12919 cadence and the existing release contrac
    can be N/A. Never hide missing mandatory capability or coverage.
 7. **Compact evidence:** register every new feature/regression in GS-130's canonical registry;
    verify selection/failure propagation with cheap checks. Maintain one concise gate ledger:
-   milestone, changed inputs, command, build identity, exit status, counts, elapsed time,
-   evidence path, first failure and next action. Preserve raw logs once, avoid overwriting
+   milestone, changed inputs, affected requirements/components and dependencies, selected
+   cases/targets, reason for any broader execution, command, build identity, exit status,
+   counts, elapsed time, evidence path, first failure and next action. Record justified
+   exclusions or deferred mandatory gates with their actual status; never equate an
+   assertion count with complete requirement coverage. Preserve raw logs once, avoid overwriting
    failure evidence and inspect relevant excerpts. Do not claim PASS from elapsed time or
    apply arbitrary time/token quotas that waive required gates.
 
