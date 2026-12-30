@@ -56,7 +56,8 @@ enum class ObservationDisposition : std::uint8_t {
     RejectedTimestamp,
     RejectedDelayedObservation,
     RejectedCoverageClaim,
-    RejectedOutOfOrder
+    RejectedOutOfOrder,
+    RequiresStandaloneAdmission
 };
 
 // A local, immutable-at-initialization description of one source instance.

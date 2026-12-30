@@ -17050,3 +17050,27 @@ final C3/S3 builds and the remaining WP2 gates remain open. No activation,
 partition change, hardware operation or WP3 start. Exact implementation,
 failures and logs are in AP_F_NVS_PUBLICATION_AND_SUMMARY_PROGRESS_20261230.md
 under the existing WP2 evidence directory. This is progress, not another pause.
+
+### 2026-12-31 — WP2 AP-E pending-summary boundary and journal burst witness
+
+While a closed MotionSummary awaits durable admission, ActivityEpisode now
+returns a standalone-admission disposition for later positive motion instead of
+folding it into a count/first/last summary that loses the intervening episode
+boundary. The existing C3 owner persists this disposition as standalone Motion;
+no wire or persistent format changed. Normal and leak-enabled ASan/UBSan
+`activity-rules` each pass 27 checks.
+
+The existing six-source 30-hour journal witness now spaces arrivals as bursts of
+10 while retaining skew, earlier simulated outage/partial exact drain, 60
+genuine carry-in identities and 72 continuing recovery arrivals. Normal and
+leak-enabled ASan/UBSan selectors each reconcile all 2,412 accepted identities.
+The maintained Linux NVS publication-cut normal selector passes 257 assertions,
+matching the existing sanitizer result. Evidence and scope limits are recorded
+in `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_PENDING_SUMMARY_AND_30H_BURST_20261231.md`.
+
+This is scoped host/software progress, not full AP-E/WP2 acceptance. Open-episode
+state recovery, five-minute visit boundaries through outage summaries, approved
+source-clock mapping/freshness, remaining journal/security/capacity checks,
+sleep/FOTA and reader/rollback work remain open. Current C3 occurrence time
+remains unknown; Hub receipt time is not substituted. GSNJ1 remains inactive;
+no target build, hardware operation, partition change or WP3 start occurred.

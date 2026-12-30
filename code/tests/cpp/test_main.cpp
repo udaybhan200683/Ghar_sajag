@@ -1157,6 +1157,51 @@ void test_ap_e_activity_time_provenance() {
           std::none_of(hub_summary_timers.begin(),hub_summary_timers.end(),[](const auto& decision) {
               return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
           }),"Hub preserves uncertain summary without converting receive time into occurrence time");
+
+    gs::activity::ActivityEpisode pending_summary;
+    gs::activity::ActivityCapabilities episode_capabilities;
+    episode_capabilities.source_id="pending-summary-node";
+    episode_capabilities.sensor_semantics=gs::activity::SensorSemantics::QualifiedPirMotion;
+    episode_capabilities.timestamp_semantics=gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    episode_capabilities.timestamp_resolution_ms=1;
+    episode_capabilities.delivery=gs::activity::DeliverySemantics::DurableBeforeSend;
+    check(pending_summary.initialize(episode_capabilities),
+          "pending summary episode profile initializes");
+    const gs::activity::ActivityObservation episode_first{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,1000,1000,0,gs::CoverageState::Unknown};
+    check(pending_summary.observe(episode_first,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          pending_summary.confirm_first_after_durable_admission(episode_first,true),
+          "first episode starts only after durable admission");
+    const gs::activity::ActivityObservation episode_repeat{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,2000,2000,0,gs::CoverageState::Unknown};
+    check(pending_summary.observe(episode_repeat,true)==
+              gs::activity::ObservationDisposition::RepeatAggregated,
+          "closed-summary fixture aggregates a repeat before close");
+    pending_summary.poll(2000+gs::activity::ActivityEpisode::offline_idle_ms,true);
+    check(pending_summary.pending().has_value() &&
+          pending_summary.pending()->aggregate.additional_count==1,
+          "quiet boundary closes one pending activity summary");
+    const auto pending_first_ms=pending_summary.pending()->aggregate.first_ms;
+    const auto pending_last_ms=pending_summary.pending()->aggregate.last_ms;
+    const gs::activity::ActivityObservation blocked_episode{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,
+        2000+gs::activity::ActivityEpisode::offline_idle_ms+1000,
+        2000+gs::activity::ActivityEpisode::offline_idle_ms+1000,
+        0,gs::CoverageState::Unknown};
+    check(pending_summary.observe(blocked_episode,true)==
+              gs::activity::ObservationDisposition::RequiresStandaloneAdmission &&
+          pending_summary.pending()->aggregate.additional_count==1 &&
+          pending_summary.pending()->aggregate.first_ms==pending_first_ms &&
+          pending_summary.pending()->aggregate.last_ms==pending_last_ms,
+          "new positive activity stays standalone while a closed summary awaits durable admission");
+    pending_summary.summary_committed();
+    check(pending_summary.observe(blocked_episode,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired,
+          "summary admission restores episode aggregation for later activity");
 }
 
 void test_authenticated_hub_event_log() {

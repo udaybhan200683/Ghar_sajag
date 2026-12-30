@@ -110,6 +110,11 @@ ObservationDisposition ActivityEpisode::observe(
         const ActivityObservation& observation, bool outage) {
     const auto validation = validate(observation);
     if (validation != ObservationDisposition::FirstEventRequired) return validation;
+    // A closed summary remains pending until NodeRuntime durably admits it.
+    // Do not fold later observations into that summary: its two timestamps
+    // cannot preserve intervening episode boundaries required by Hub rules.
+    // The runtime treats this disposition as a standalone durable Motion.
+    if (pending_) return ObservationDisposition::RequiresStandaloneAdmission;
     // The C3 owner supplies a same-clock local observation. A delayed remote
     // sample must remain an independently handled event until AP-D establishes
     // ordered replay semantics for cross-platform traces.

@@ -162,8 +162,13 @@ void duration_workload(host::security::OpenSslCommissioningCrypto& crypto,const 
         require(second.recover() && second.load_metadata(metadata),"duration restart");
         NodeRuntime outage(node,8,1024,16,NodeInventoryMode::FlashJournalCandidate,&second);
         require(outage.restore_flash_inventory(metadata,0),"duration inventory refill");
+        const unsigned burst_size=10;
+        const unsigned burst_count=(populations[source]+burst_size-1)/burst_size;
         for(unsigned i=0;i<populations[source];++i) {
-            const auto at=static_cast<Milliseconds>(108000000ULL*i/populations[source]);
+            const auto burst=i/burst_size;
+            const auto within_burst=i%burst_size;
+            const auto at=static_cast<Milliseconds>(
+                108000000ULL*burst/burst_count+within_burst*1000ULL);
             auto id=outage.record(EventKind::Motion,"room",at,100000+at/1000);
             require(id.has_value(),"30h outage skew admission"); accepted.insert(*id);
         }
@@ -195,7 +200,7 @@ void duration_workload(host::security::OpenSslCommissioningCrypto& crypto,const 
     }
     const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
     std::cout<<"duration nodes=6 simulated_outage_ms=108000000 ordinary_inputs=2220 earlier_inputs=120"
-             <<" genuine_carry_in=60 continuing_inputs=72 reconciled="<<total
+             <<" burst_size=10 genuine_carry_in=60 continuing_inputs=72 reconciled="<<total
              <<" elapsed_host_ms="<<elapsed<<" physical_retention=NOT_QUALIFIED\n";
 }
 void retirement_and_copy_cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
@@ -433,6 +438,7 @@ int main(int argc,char** argv){try{
     if(argc==2) {
         if(std::string(argv[1])=="offline-summary") offline_summary(crypto,key);
         else if(std::string(argv[1])=="byte-cuts") byte_cuts(crypto,key);
+        else if(std::string(argv[1])=="duration-30h") duration_workload(crypto,key);
         else return 2;
     } else {
         campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);offline_summary(crypto,key);byte_cuts(crypto,key);
