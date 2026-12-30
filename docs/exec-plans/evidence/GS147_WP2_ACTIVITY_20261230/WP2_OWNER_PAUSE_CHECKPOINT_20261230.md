@@ -6,6 +6,7 @@
 - Branch: `feature/r1-commercial-baseline`
 - HEAD at pause work start: `0558222f9c0350c622f0fb6a05d9918faa1529b1`
 - `origin/feature/r1-commercial-baseline` matched that HEAD before this checkpoint.
+- Validated source/test/evidence delivery: `f1fb52a75fd7f200264b999dd1577475d5b7ff25`; push succeeded and direct `git ls-remote` matched.
 - The selective documentation stash `173cdc838156b7f2abc41e23beee86cade580693` remains present and unapplied.
 - At inspection, the index was clean, no task-owned build/test process was running, and managed build artifacts were left untouched. Worktree status then had 12 modified tracked paths, 7 deleted tracked paths and 205 untracked paths (224 status entries). Five tracked source/test paths and the new WP2 evidence logs are task-owned; remaining dirty paths are owner work or prior evidence and must be preserved.
 - Do not infer that all dirty entries are newly created by this task. The expanded owner worktree was already large before this continuation.

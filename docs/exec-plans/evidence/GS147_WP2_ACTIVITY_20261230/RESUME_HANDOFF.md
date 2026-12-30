@@ -409,6 +409,13 @@ latency below 10 seconds. Later physical retention, battery/endurance, signed
 rollback, multi-board, target concurrency and installed-APK gates remain in
 their assigned work packages.
 
+Pause checkpoint source/test/evidence commit:
+`f1fb52a75fd7f200264b999dd1577475d5b7ff25`. Push succeeded and a direct
+`git ls-remote origin refs/heads/feature/r1-commercial-baseline` returned the
+same hash. The current checkpoint remains documentation of scoped progress,
+not WP2 completion. The work-state file contains unrelated owner edits plus
+this pause note and is intentionally not staged as a whole.
+
 
 ### Pause delivery verification
 
