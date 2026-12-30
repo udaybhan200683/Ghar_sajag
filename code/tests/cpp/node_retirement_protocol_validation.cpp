@@ -208,19 +208,24 @@ void heartbeat_retirement_and_admission() {
             failed_reboot.recovery_snapshot().durable_admission_highwater == 0,
             "failed sequence became retransmittable after reboot");
 
-    NodeRuntime queue_full("sensor", 50, 8, 1);
+    NodeRuntime queue_full("sensor", 50, 8, 1,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
     require(queue_full.set_retirement_epoch(7), "queue-full retirement epoch setup failed");
     const auto first = queue_full.record(EventKind::Motion, "room", 1, 0);
-    require(first && !queue_full.record(EventKind::Motion, "room", 2, 0) &&
-            queue_full.next_sequence() == 2 && queue_full.acknowledge(*first, AckClass::Durable),
-            "transport-capacity refusal did not consume a Node EventKey sequence");
+    const auto buffered = queue_full.record(EventKind::Motion, "room", 2, 0);
+    require(first && buffered && queue_full.next_sequence() == 3 &&
+            queue_full.pending() == 1 && queue_full.persisted() == 2 &&
+            queue_full.acknowledge(*first, AckClass::Durable) &&
+            queue_full.has_pending_key(*buffered),
+            "full radio window did not retain and refill the exact second EventKey");
     const auto contiguous = queue_full.record(EventKind::Motion, "room", 3, 0);
     NodeRetirementReportV1 contiguous_report;
-    require(contiguous && contiguous->sequence == 2,
-            "transport refusal created a sequence gap");
+    require(contiguous && contiguous->sequence == 3,
+            "refill or admission changed the contiguous EventKey prefix");
     require(make_retirement_report(queue_full.recovery_snapshot(), contiguous_report) &&
-            contiguous_report.durable_admission_highwater == 2,
-            "retirement high-water remains a contiguous admitted prefix after local refusal");
+            contiguous_report.durable_admission_highwater == 3 &&
+            contiguous_report.pending_count == 2,
+            "retirement report omitted retained inventory behind the TX window");
 }
 
 void highwater_and_health_scope(OpenSslCommissioningCrypto& crypto) {

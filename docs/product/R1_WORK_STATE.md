@@ -16919,3 +16919,30 @@ for trusted time, coverage and outage visit-boundary semantics. Independent
 AP-F durable journal / bounded TX-window work can retain current event payloads
 and obligations while carrying these cases as acceptance tests. No physical
 or battery qualification is claimed.
+
+### 2026-12-30 — GS-147 WP2 AP-F bounded inventory/TX-window candidate
+
+Implemented an explicit GSN-R v4 opt-in candidate in the existing C3 NodeRuntime
+and NVS recovery path. The default runtime remains coupled and writes GSN-R v3;
+only the candidate buffers retained business rows outside its 16-entry TX
+window. Candidate NVS snapshots preserve the exact retained rows under the
+existing authenticated selected-root mechanism. The v1 retirement report
+contains the union of retained and pending nonbusiness identities and fails
+closed above 32 entries. This is a bounded 32-row candidate, not the scalable
+30-hour / 1,024-entry journal acceptance. No partition, wire, Hub reader or
+production writer changed.
+
+Normal and leak-enabled ASan/UBSan affected batches passed recovery persistence,
+NodeRuntime recovery, retirement protocol, C3 battery (72 checks), 11 Python
+power invariants and the complete C++ suite (158,987 checks). ESP-IDF 6.0.3
+default v3 and opt-in v4 C3 builds both linked at 955,040 B and passed the
+existing dual-OTA app-slot check. The final default link map reports 752,102 B
+flash code, 115,892 B flash data and 113,982 B static DRAM. No image was flashed.
+Evidence and original failed command/test attempts are in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md`.
+
+AP-F remains in progress: the flash-backed >32-row journal/report and Hub
+compatible reader are not implemented, and the current C3 storage boundary
+does not qualify 30-hour retention. AP-E time/freshness and outage visit
+boundaries remain acceptance inputs. No battery, physical power-loss or
+commercial retention PASS is claimed.

@@ -108,18 +108,24 @@ bool decode_retirement_report(const std::uint8_t* logical, std::size_t size,
 
 bool make_retirement_report(const node::NodeRuntimeRecoveryState& snapshot,
                             NodeRetirementReportV1& report) {
-    if (snapshot.pending.size() > kMaxRetirementKeys) return false;
     report = {};
     report.epoch = snapshot.retirement_epoch;
     report.generation = snapshot.report_generation;
     report.current_origin_session = snapshot.prior_boot_session;
     report.durable_admission_highwater = snapshot.durable_admission_highwater;
-    report.pending_count = static_cast<std::uint8_t>(snapshot.pending.size());
-    for (std::size_t i = 0; i < snapshot.pending.size(); ++i) {
-        report.pending[i] = {snapshot.pending[i].event.key.session_id,
-                             snapshot.pending[i].event.key.sequence};
+    std::vector<RetirementEventKey> keys;
+    keys.reserve(kMaxRetirementKeys);
+    for (const auto& event : snapshot.retained)
+        keys.push_back({event.key.session_id, event.key.sequence});
+    for (const auto& pending : snapshot.pending) {
+        const RetirementEventKey key{pending.event.key.session_id,
+                                     pending.event.key.sequence};
+        if (std::find(keys.begin(), keys.end(), key) == keys.end()) keys.push_back(key);
     }
-    std::sort(report.pending.begin(), report.pending.begin() + report.pending_count);
+    if (keys.size() > kMaxRetirementKeys) return false;
+    std::sort(keys.begin(), keys.end());
+    report.pending_count = static_cast<std::uint8_t>(keys.size());
+    std::copy(keys.begin(), keys.end(), report.pending.begin());
     security::Bytes encoded;
     return encode_retirement_report(report, encoded);
 }

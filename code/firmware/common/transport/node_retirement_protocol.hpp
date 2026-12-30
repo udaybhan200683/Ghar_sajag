@@ -11,7 +11,7 @@
 
 namespace gs::transport {
 
-constexpr std::size_t kMaxRetirementKeys = 32;
+constexpr std::size_t kMaxRetirementKeys = kMaxNodeRetirementKeys;
 constexpr std::size_t kRetirementReportHeaderBytes = 30;
 constexpr std::size_t kMaxRetirementReportBytes =
     kRetirementReportHeaderBytes + 16 * kMaxRetirementKeys;

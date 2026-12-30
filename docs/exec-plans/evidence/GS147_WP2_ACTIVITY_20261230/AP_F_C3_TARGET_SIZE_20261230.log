@@ -1,0 +1,34 @@
+Executing action: size
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4
+Executing "ninja all"...
+[1/4] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 && /home/udaybhan/.espressif/tools/python/v6.0.3/venv/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/partition_table/partition-table.bin /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/gs_hw_m1_node.bin
+gs_hw_m1_node.bin binary size 0xe9280 bytes. Smallest app partition is 0x1e0000 bytes. 0xf6d80 bytes (51%) free.
+[2/4] Performing build step for 'bootloader'
+[1/1] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/bootloader && /home/udaybhan/.espressif/tools/python/v6.0.3/venv/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/bootloader/bootloader.bin
+Bootloader binary size 0x53a0 bytes. 0x2c60 bytes (35%) free.
+[3/4] No install step for 'bootloader'
+[4/4] Completed 'bootloader'
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4
+Executing "ninja size"...
+[0/1] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 && /usr/bin/cmake -D "IDF_SIZE_TOOL=/home/udaybhan/.espressif/tools/python/v6.0.3/venv/bin/python;-m;esp_idf_size" -D MAP_FILE=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/gs_hw_m1_node.map -D OUTPUT_JSON= -P /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/run_size_tool.cmake
+Memory Type Usage Summary
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │       752082 │          │                │               │
+│    .text            │       752082 │          │                │               │
+│ Flash Data          │       115892 │          │                │               │
+│    .rodata          │       115356 │          │                │               │
+│    .init_array      │          264 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│    .tdata           │           16 │          │                │               │
+│ DRAM                │       113982 │    35.48 │         207314 │        321296 │
+│    .text            │        73162 │    22.77 │                │               │
+│    .bss             │        27096 │     8.43 │                │               │
+│    .data            │        13724 │     4.27 │                │               │
+│ RTC SLOW            │           60 │     0.73 │           8132 │          8192 │
+│    .force_slow      │           36 │     0.44 │                │               │
+│    .rtc_reserved    │           24 │     0.29 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 954632 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size.

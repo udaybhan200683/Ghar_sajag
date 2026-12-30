@@ -3,12 +3,22 @@
 #include "firmware/common/security/association_persistence.hpp"
 #include "firmware/node/runtime/node_runtime.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
 namespace gs::node {
 
 enum class NodeRecoveryLoadStatus { Missing, Ready, Corrupt, IoError };
+
+// Version 3 keeps every retained business event inside the radio retry set.
+// Version 4 stores retained inventory independently so a bounded radio window
+// can be refilled without truncating accepted EventKeys. The v4 writer remains
+// an explicit candidate; the default writer preserves the deployed v3 contract.
+enum class NodeRecoveryFormat : std::uint8_t {
+    LegacyCoupledV3 = 3,
+    IndependentInventoryV4 = 4,
+};
 
 struct NodeRecoveryLoad {
     NodeRecoveryLoadStatus status{NodeRecoveryLoadStatus::Missing};
@@ -17,16 +27,18 @@ struct NodeRecoveryLoad {
 };
 
 // The owner must commit a new snapshot before exposing a newly accepted event
-// to radio, and after retiring an ACK. A failed commit leaves the earlier
-// snapshot in place and must be treated as a storage fault. Target wiring,
-// protected-key sourcing and physical power-cut behavior are separate gates.
+// to radio, and after retiring an ACK. The legacy v3 writer remains default;
+// v4 is an opt-in authenticated retained-inventory / bounded-TX-window
+// candidate. A failed commit leaves the earlier snapshot in place and must be
+// treated as a storage fault. Physical power-cut behavior remains separate.
 class NodeRecoveryRepository {
 public:
     NodeRecoveryRepository(security::CommissioningCrypto& crypto,
                            security::SecurityBlobStore& store,
                            const security::Key32& protected_wrapping_key,
                            std::string home_id, std::string hub_id,
-                           std::string node_id);
+                           std::string node_id,
+                           NodeRecoveryFormat format = NodeRecoveryFormat::LegacyCoupledV3);
     ~NodeRecoveryRepository();
     NodeRecoveryRepository(const NodeRecoveryRepository&) = delete;
     NodeRecoveryRepository& operator=(const NodeRecoveryRepository&) = delete;
@@ -60,6 +72,7 @@ private:
     std::string home_id_;
     std::string hub_id_;
     std::string node_id_;
+    NodeRecoveryFormat format_;
 };
 
 }  // namespace gs::node

@@ -954,7 +954,12 @@ void owner_task(void*) {
     if (rejoining_existing_association) energy.authenticated_rejoins = 1;
     g_security_phase.store(false, std::memory_order_release);
     const Milliseconds initial_authenticated_contact_ms = monotonic_ms();
+#if GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+    NodeRuntime runtime(security_link.binding()->logical_id, g_session_id, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+#else
     NodeRuntime runtime(security_link.binding()->logical_id, g_session_id);
+#endif
 #else
     g_security_phase.store(false, std::memory_order_release);
     NodeRuntime runtime(kNodeId, g_session_id);
@@ -1404,7 +1409,7 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
             const bool matched_pending = runtime.has_pending_key(key);
 #endif
-            const bool retired = runtime.acknowledge(key, decoded.value->ack_type);
+            const bool retired = runtime.acknowledge(key, decoded.value->ack_type, now);
 #if GS_BAT_C8_ACK_TRACE
             // Reaching this point in the non-HIL physical profile means the
             // secure frame was authenticated/replay-checked and decoded.

@@ -128,6 +128,99 @@ void legacy_business_ack_retirement(OpenSslCommissioningCrypto& crypto,
             after.state->pending.empty() && after.state->retained.empty(),
             "legacy ACK retirement was not durable after repository reload");
 }
+
+void independent_inventory_and_window(OpenSslCommissioningCrypto& crypto,
+                                      const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime writer("journal-node", 70, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(writer.set_retirement_epoch(4), "independent journal epoch setup");
+    for (unsigned i = 0; i < 28; ++i)
+        require(writer.record(EventKind::Motion, "room", i, 0).has_value(),
+                "journal inventory rejected an ordinary event before its bounded capacity");
+    for (unsigned i = 0; i < 4; ++i)
+        require(writer.record(EventKind::DoorOpen, "door", 28 + i, 0).has_value(),
+                "protected event reserve did not accept a distinct door obligation");
+    auto selected = writer.recovery_snapshot();
+    require(selected.retained.size() == 32 && selected.pending.size() == 16 &&
+            !writer.can_admit_motion() &&
+            (writer.motion_admission_blocks() & NodeRuntime::StoreCapacity) != 0 &&
+            (writer.motion_admission_blocks() & NodeRuntime::RetirementCapacity) != 0,
+            "bounded inventory and independent TX window did not preserve capacity reserve");
+    NodeRecoveryRepository candidate(crypto, store, key, "home-a", "hub-a", "journal-node",
+        gs::node::NodeRecoveryFormat::IndependentInventoryV4);
+    require(candidate.save(selected) && store.bytes.size() <= 8192 &&
+            store.bytes[4] == 4, "authenticated v4 candidate did not publish exact inventory");
+    gs::transport::NodeRetirementReportV1 report;
+    require(gs::transport::make_retirement_report(selected, report) && report.pending_count == 32 &&
+            report.pending[report.pending_count - 1] ==
+                gs::transport::RetirementEventKey{70, 32},
+            "retirement report omitted inventory outside the RAM TX window");
+
+    Bytes published = store.bytes;
+    auto conflicting = selected;
+    conflicting.retained.back().location = "changed-under-existing-EventKey";
+    require(!candidate.save(conflicting) && store.bytes == published,
+            "candidate changed immutable event content under an existing EventKey");
+    auto advanced = selected;
+    ++advanced.report_generation;
+    store.fail_next_write = true;
+    require(!candidate.save(advanced) && store.bytes == published,
+            "pre-publication failure changed the selected candidate root");
+    store.persist_then_fail = true;
+    require(candidate.save(advanced) && store.bytes != published,
+            "late publication error was not resolved from the authenticated selected candidate");
+    selected = advanced;
+
+    MemoryBlob tampered_store = store;
+    tampered_store.bytes.back() ^= 0x80;
+    const Bytes tampered_bytes = tampered_store.bytes;
+    NodeRecoveryRepository tampered_reader(crypto, tampered_store, key, "home-a", "hub-a",
+        "journal-node", gs::node::NodeRecoveryFormat::IndependentInventoryV4);
+    require(tampered_reader.load().status == NodeRecoveryLoadStatus::Corrupt &&
+            tampered_store.bytes == tampered_bytes,
+            "candidate AEAD tamper did not fail closed");
+    NodeRecoveryRepository wrong_authority(crypto, store, key, "home-b", "hub-a", "journal-node",
+        gs::node::NodeRecoveryFormat::IndependentInventoryV4);
+    require(wrong_authority.load().status == NodeRecoveryLoadStatus::Corrupt,
+            "candidate checkpoint loaded under a different Home authority");
+
+    const Bytes v4_before_legacy_read = store.bytes;
+    NodeRecoveryRepository legacy_reader(crypto, store, key, "home-a", "hub-a", "journal-node");
+    require(legacy_reader.load().status == NodeRecoveryLoadStatus::Corrupt &&
+            !legacy_reader.save(selected) && store.bytes == v4_before_legacy_read,
+            "v3 reader did not reject v4 before persistent mutation");
+
+    const auto loaded = candidate.load();
+    NodeRuntime recovered("journal-node", 71, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const bool loaded_ok = loaded.status == NodeRecoveryLoadStatus::Ready && loaded.state;
+    const bool restored_ok = loaded_ok && recovered.restore_recovery(*loaded.state, 0);
+    require(loaded_ok && loaded.state->retained.size() == 32 &&
+            loaded.state->pending.size() == 16 && restored_ok &&
+            recovered.persisted() == 32 && recovered.pending() == 16,
+            "v4 inventory/window ownership did not survive restart");
+    const gs::EventKey first_motion{"journal-node", 70, 1};
+    require(recovered.acknowledge(first_motion, gs::AckClass::Durable, 1000),
+            "exact durable ACK did not retire first-window item");
+    for (std::uint64_t sequence = 29; sequence <= 32; ++sequence)
+        require(recovered.acknowledge(gs::EventKey{"journal-node", 70, sequence},
+                                      gs::AckClass::Durable, 1000 + sequence),
+                "priority ACK failed while draining the bounded window");
+    selected = recovered.recovery_snapshot();
+    require(selected.retained.size() == 27 && selected.pending.size() == 12 &&
+            recovered.has_pending_key(gs::EventKey{"journal-node", 70, 13}) &&
+            candidate.save(selected),
+            "ACK retirement did not refill the window from retained inventory");
+    const auto after_refill = candidate.load();
+    NodeRuntime final_recovery("journal-node", 72, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(after_refill.status == NodeRecoveryLoadStatus::Ready && after_refill.state &&
+            after_refill.state->retained.size() == 27 &&
+            final_recovery.restore_recovery(*after_refill.state, 0) &&
+            final_recovery.persisted() == 27,
+            "refilled inventory or original accepted obligations were lost on restart");
+}
 }
 
 int main() {
@@ -146,6 +239,7 @@ int main() {
                 "v2 migration fabricated retirement data or lost a retryable heartbeat");
         legacy_business_ack_retirement(crypto,wrapping_key,1);
         legacy_business_ack_retirement(crypto,wrapping_key,2);
+        independent_inventory_and_window(crypto, wrapping_key);
         NodeRuntime migrated("bathroom",8);
         require(migrated.restore_recovery(*legacy.state,0)&&migrated.set_retirement_epoch(9)&&
                 legacy_repo.save(migrated.recovery_snapshot()),"v2 pending heartbeat did not migrate into v3");

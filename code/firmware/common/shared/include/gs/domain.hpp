@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <optional>
 #include <set>
 #include <string>
@@ -19,6 +20,10 @@ namespace gs {
 
 using EpochSeconds = std::int64_t;
 using Milliseconds = std::int64_t;
+
+// Current retirement-report wire contract can carry this many exact keys.
+// Inventory may be larger only after a separately versioned/chunked protocol.
+inline constexpr std::size_t kMaxNodeRetirementKeys = 32U;
 
 enum class EventKind {
     Motion,

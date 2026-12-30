@@ -45,13 +45,20 @@ struct NodeRuntimeRecoveryState {
     std::uint64_t report_generation{0};
 };
 
+enum class NodeInventoryMode : std::uint8_t {
+    LegacyCoupled,
+    IndependentTxWindowCandidate,
+};
+
 class NodeRuntime {
 public:
     NodeRuntime(std::string node_id, std::uint64_t session_id,
-                std::size_t journal_capacity = 32, std::size_t tx_capacity = 32);
+                std::size_t journal_capacity = 32, std::size_t tx_capacity = 32,
+                NodeInventoryMode inventory_mode = NodeInventoryMode::LegacyCoupled);
     // @requirements E01, E02, NFR-04
-    // Allocate one identity and atomically admit it to both bounded retained
-    // and retry state. A refusal is counted and cannot strand a store record.
+    // Allocate one exact identity into the bounded retained inventory. Only
+    // the explicit candidate mode refills a smaller radio window from retained
+    // business rows; legacy mode keeps its coupled admission contract.
     std::optional<EventKey> record(EventKind kind, const std::string& location,
                                    Milliseconds monotonic_ms, EpochSeconds occurred_at,
                                    std::uint32_t uncertainty_s = 0, std::uint16_t battery_mv = 0,
@@ -61,7 +68,7 @@ public:
     // @requirements E01, E02, NFR-04
     // Apply the explicit acknowledgement policy; resident check-in and caregiver acknowledgement remain
     // separate concepts.
-    bool acknowledge(const EventKey& key, AckClass ack);
+    bool acknowledge(const EventKey& key, AckClass ack, Milliseconds now_ms = 0);
     std::optional<DomainEvent> next_transmission(Milliseconds now_ms);
     // Typed wire contract for the eventual ESP-NOW/other physical adapter.
     std::optional<NodeMessage> next_message(Milliseconds now_ms);
@@ -76,14 +83,18 @@ public:
         SecurityPhaseActive = 1U << 1,
         RadioRestorePending = 1U << 2,
         MaintenanceActive = 1U << 3,
-        RadioCapacity = 1U << 4,
+        RadioCapacity = 1U << 4,  // Kept for legacy diagnostics; journaled motion may buffer behind the window.
         StoreCapacity = 1U << 5,
         IdentityOrGeneration = 1U << 6,
+        RetirementCapacity = 1U << 7,
     };
     unsigned motion_admission_blocks() const {
         unsigned blocks = 0;
-        if (!radio_.can_enqueue(EventKind::Motion)) blocks |= RadioCapacity;
-        if (store_.size() >= store_.capacity()) blocks |= StoreCapacity;
+        if (inventory_mode_ == NodeInventoryMode::LegacyCoupled &&
+            !radio_.can_enqueue(EventKind::Motion)) blocks |= RadioCapacity;
+        if (!store_.can_append(EventKind::Motion)) blocks |= StoreCapacity;
+        if (retirement_population_size() >= retirement_capacity_)
+            blocks |= RetirementCapacity;
         if (!motion_identity_available()) blocks |= IdentityOrGeneration;
         return blocks;
     }
@@ -94,7 +105,10 @@ public:
             pending_generation_ != std::numeric_limits<std::uint64_t>::max();
     }
     bool can_admit_motion() const {
-        return radio_.can_enqueue(EventKind::Motion) && store_.size() < store_.capacity() &&
+        if (inventory_mode_ == NodeInventoryMode::LegacyCoupled &&
+            !radio_.can_enqueue(EventKind::Motion)) return false;
+        return store_.can_append(EventKind::Motion) &&
+            retirement_population_size() < retirement_capacity_ &&
             motion_identity_available();
     }
     std::size_t persisted() const { return store_.size(); }
@@ -122,8 +136,13 @@ public:
     bool restore_recovery(const NodeRuntimeRecoveryState& state, Milliseconds now_ms);
 
 private:
+    void refill_transmit_window(Milliseconds now_ms);
+    std::size_t retirement_population_size() const;
+
     std::string node_id_;
     std::uint64_t session_id_;
+    NodeInventoryMode inventory_mode_;
+    std::size_t retirement_capacity_;
     std::uint64_t next_sequence_{1};
     std::uint64_t durable_admission_highwater_{0};
     std::uint64_t report_generation_{1};

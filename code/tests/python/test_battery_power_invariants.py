@@ -96,7 +96,7 @@ class BatteryPowerInvariantTest(unittest.TestCase):
         ack_end = source.index("breadcrumb = retired", ack_start)
         ack_path = source[ack_start:ack_end]
 
-        self.assertIn("const bool retired = runtime.acknowledge(key, decoded.value->ack_type)", ack_path)
+        self.assertIn("const bool retired = runtime.acknowledge(key, decoded.value->ack_type, now)", ack_path)
         self.assertIn("if (matched_pending) {", ack_path)
         self.assertIn("health_cadence.observe_authenticated_contact(now)", ack_path)
         self.assertIn("last_authenticated_contact_ms = now", ack_path)

@@ -123,14 +123,43 @@ void test_node_modules() {
           "full retained store rejects motion even when radio has space");
     check(bounded.motion_admission_blocks() == gs::node::NodeRuntime::StoreCapacity,
           "admission diagnostics distinguish retained-store exhaustion");
-    gs::node::NodeRuntime radio_limited("node-radio-capacity", 7, 8, 4);
+    gs::node::NodeRuntime radio_limited(
+        "node-radio-capacity", 7, 8, 4,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
     for (int i = 0; i < 3; ++i)
         check(radio_limited.record(gs::EventKind::Motion, "room", i + 1, 0).has_value(),
               "ordinary motion uses unreserved radio slots");
-    check(radio_limited.motion_admission_blocks() == gs::node::NodeRuntime::RadioCapacity,
-          "admission diagnostics distinguish the radio priority reserve");
+    check(radio_limited.motion_admission_blocks() == 0 && radio_limited.can_admit_motion(),
+          "bounded TX-window pressure does not reject an available durable inventory slot");
+    const auto buffered = radio_limited.record(gs::EventKind::Motion, "room", 4, 0);
+    check(buffered && radio_limited.persisted() == 4 && radio_limited.pending() == 3,
+          "durable inventory accepts beyond the bounded TX window without mutating EventKey");
+    check(radio_limited.acknowledge(*radio_limited.oldest_pending_key(),
+                                    gs::AckClass::Durable, 5) &&
+          radio_limited.pending() == 3 && radio_limited.has_pending_key(*buffered),
+          "durable ACK refills the exact TX window from retained inventory");
+    gs::node::NodeRuntime heartbeat_window(
+        "node-heartbeat-window", 7, 8, 2,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const auto heartbeat_first = heartbeat_window.record(gs::EventKind::Motion, "room", 1, 0);
+    const auto heartbeat = heartbeat_window.record(gs::EventKind::Heartbeat, "", 2, 0);
+    const auto motion_behind_heartbeat =
+        heartbeat_window.record(gs::EventKind::Motion, "room", 3, 0);
+    check(heartbeat_first && heartbeat && motion_behind_heartbeat &&
+          heartbeat_window.pending() == 2 &&
+          heartbeat_window.acknowledge(*heartbeat, gs::AckClass::ReceivedVolatile, 4) &&
+          heartbeat_window.has_pending_key(*motion_behind_heartbeat) &&
+          !heartbeat_window.has_pending_key(*heartbeat) && heartbeat_window.pending() == 2,
+          "volatile nonbusiness ACK did not refill the candidate TX window");
     check(bounded.acknowledge(*admitted_first, gs::AckClass::Durable) &&
           bounded.can_admit_motion(), "durable retirement restores motion capacity");
+
+    gs::node::NodeRuntime legacy_radio_full("legacy-radio-capacity", 7, 8, 1);
+    const auto legacy_first = legacy_radio_full.record(gs::EventKind::Motion, "room", 1, 0);
+    const auto legacy_rejected = legacy_radio_full.record(gs::EventKind::Motion, "room", 2, 0);
+    check(legacy_first && !legacy_rejected && legacy_radio_full.persisted() == 1 &&
+          legacy_radio_full.next_sequence() == 2 && !legacy_radio_full.can_admit_motion(),
+          "legacy coupled writer changed admission when its TX queue filled");
 
     gs::node::NodeRadio paced_radio(2);
     check(paced_radio.enqueue(event(10, gs::EventKind::DoorOpen, 101), 0) &&

@@ -76,6 +76,10 @@ public:
     void set_outage_profile(bool enabled, Milliseconds now_ms);
     bool outage_profile() const { return outage_profile_; }
     std::vector<PendingTx> pending_snapshot() const;
+    template <typename Visitor>
+    void for_each_pending(Visitor&& visitor) const {
+        for (const auto& item : queue_) visitor(item);
+    }
     // Old monotonic deadlines cannot cross a reboot. Every unacknowledged
     // transmission becomes due in the new clock domain; retry attempt count
     // and event identity are preserved.

@@ -39,9 +39,12 @@ bool same_event(const DomainEvent& left, const DomainEvent& right) {
 }
 
 NodeRuntime::NodeRuntime(std::string node_id, std::uint64_t session_id,
-                         std::size_t journal_capacity, std::size_t tx_capacity)
+                         std::size_t journal_capacity, std::size_t tx_capacity,
+                         NodeInventoryMode inventory_mode)
     : node_id_(std::move(node_id)),
       session_id_(session_id),
+      inventory_mode_(inventory_mode),
+      retirement_capacity_(std::max(journal_capacity, tx_capacity)),
       store_(journal_capacity),
       radio_(tx_capacity) {
     GS_TRACE(gs::log::Category::Node, "N00", "NodeRuntime.enter", "-");}
@@ -70,9 +73,20 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     DomainEvent event{key, kind, location, monotonic_ms, occurred_at, occurred_at,
                       uncertainty_s, battery_mv, is_test, resolved_sensor, rssi_dbm,
                       motion_aggregate};
-    // Preflight the transport queue before retaining so an admission failure
-    // cannot create an unreachable/stranded journal record.
-    if (!radio_.can_enqueue(kind)) {
+    if (retirement_population_size() >= retirement_capacity_) {
+        ++stats_.store_full;
+        if (is_ordinary_motion(kind)) ++stats_.dropped_motion;
+        else ++stats_.priority_rejected;
+        GS_ERROR(gs::log::Category::Storage, "N00", "record.failed",
+                 "retirement_report_capacity");
+        return std::nullopt;
+    }
+    // Preserve the legacy coupled admission contract unless the explicitly
+    // selected candidate mode can durably recover a business row outside the
+    // bounded TX window. Nonbusiness traffic has no retained row to refill it.
+    const bool can_buffer_behind_window = is_business_event(kind) &&
+        inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate;
+    if (!can_buffer_behind_window && !radio_.can_enqueue(kind)) {
         ++stats_.tx_queue_full;
         if (is_ordinary_motion(kind)) ++stats_.dropped_motion;
         else ++stats_.priority_rejected;
@@ -90,7 +104,10 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     durable_admission_highwater_ = key.sequence;
     ++report_generation_;
     ++pending_generation_;
-    if (!radio_.enqueue(event, monotonic_ms)) {
+    if (is_business_event(kind) &&
+        inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate) {
+        refill_transmit_window(monotonic_ms);
+    } else if (!radio_.enqueue(event, monotonic_ms)) {
         // Single-owner preflight makes this defensive path unexpected, but
         // preserve the store/radio invariant if capacities ever diverge.
         (void)store_.acknowledge(key, AckClass::DiscardedPolicy);
@@ -107,7 +124,7 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
 // @requirements E01, E02, NFR-04
 // Apply the explicit acknowledgement policy; resident check-in and caregiver acknowledgement remain
 // separate concepts.
-bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack) {
+bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds now_ms) {
     GS_TRACE(gs::log::Category::Node, "N00", "acknowledge.enter", "-");
     const bool is_pending = radio_.contains(key);
     // Durable/policy ACKs remove any kind. A volatile ACK can remove only a
@@ -122,6 +139,9 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack) {
     const bool will_remove = is_pending && ack != AckClass::Rejected &&
         !(item != before.end() && is_business_event(item->event.kind) &&
           ack == AckClass::ReceivedVolatile);
+    const bool business_removal = will_remove && item != before.end() &&
+        is_business_event(item->event.kind);
+    if (business_removal && !store_.contains(key)) return false;
     if (will_remove && (report_generation_ == std::numeric_limits<std::uint64_t>::max() ||
                         pending_generation_ == std::numeric_limits<std::uint64_t>::max()))
         return false;
@@ -132,10 +152,15 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack) {
     }
     if (ack == AckClass::ReceivedVolatile) {
         ++stats_.volatile_acks;
+        if (inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate &&
+            radio_removed) refill_transmit_window(now_ms);
         return radio_removed;
     }
     const bool store_removed = store_.acknowledge(key, ack);
     if (ack == AckClass::Durable && radio_removed && store_removed) ++stats_.durable_acks;
+    if (inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate &&
+        radio_removed && (store_removed || !business_removal))
+        refill_transmit_window(now_ms);
     return radio_removed && (store_removed || ack == AckClass::DiscardedPolicy);
 }
 
@@ -161,6 +186,23 @@ NodeRuntimeRecoveryState NodeRuntime::recovery_snapshot() const {
     return {node_id_, session_id_, store_.retained_snapshot(),
             radio_.pending_snapshot(), store_.gap_marker_required(), retirement_epoch_,
             durable_admission_highwater_, report_generation_};
+}
+
+void NodeRuntime::refill_transmit_window(Milliseconds now_ms) {
+    if (inventory_mode_ != NodeInventoryMode::IndependentTxWindowCandidate || now_ms < 0)
+        return;
+    for (const auto& event : store_.retained_snapshot()) {
+        if (radio_.contains(event.key) || !radio_.can_enqueue(event.kind)) continue;
+        if (!radio_.enqueue(event, now_ms)) return;
+    }
+}
+
+std::size_t NodeRuntime::retirement_population_size() const {
+    std::size_t count = store_.size();
+    radio_.for_each_pending([this, &count](const PendingTx& pending) {
+        if (!store_.contains(pending.event.key)) ++count;
+    });
+    return count;
 }
 
 bool NodeRuntime::set_retirement_epoch(std::uint32_t epoch) {
@@ -203,16 +245,27 @@ bool NodeRuntime::restore_recovery(const NodeRuntimeRecoveryState& state,
     std::set<EventKey> retained_keys;
     NodeStore restored_store(store_.capacity());
     for (const auto& event : state.retained) {
-        if (!is_business_event(event.kind) ||
+        if (event.key.source_id != node_id_ || event.key.session_id == 0 ||
+            event.key.session_id > state.prior_boot_session || event.key.sequence == 0 ||
+            !is_business_event(event.kind) ||
+            (event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
+            (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)) ||
             !retained_keys.insert(event.key).second ||
-            pending_keys.count(event.key) == 0 ||
             !restored_store.append(event)) return false;
+        if (inventory_mode_ == NodeInventoryMode::LegacyCoupled &&
+            pending_keys.count(event.key) == 0) return false;
     }
     restored_store.restore_gap_marker(state.gap_marker_required);
+    std::size_t retirement_population = restored_store.size();
+    for (const auto& pending : state.pending) {
+        if (!restored_store.contains(pending.event.key)) ++retirement_population;
+    }
+    if (retirement_population > retirement_capacity_) return false;
     NodeRadio restored_radio(radio_.capacity());
     if (!restored_radio.restore_pending(state.pending, now_ms)) return false;
     store_ = std::move(restored_store);
     radio_ = std::move(restored_radio);
+    refill_transmit_window(now_ms);
     retirement_epoch_ = state.retirement_epoch;
     durable_admission_highwater_ = 0;
     report_generation_ = state.report_generation == 0 ? 1 : state.report_generation + 1;

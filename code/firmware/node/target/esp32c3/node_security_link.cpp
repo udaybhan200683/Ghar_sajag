@@ -14,6 +14,13 @@
 namespace gs::node::target {
 namespace {
 constexpr char kTag[] = "gs117_fixture";
+#if GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
+    node::NodeRecoveryFormat::IndependentInventoryV4;
+#else
+constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
+    node::NodeRecoveryFormat::LegacyCoupledV3;
+#endif
 
 class CommissioningBindingKeyWiper {
 public:
@@ -393,7 +400,7 @@ bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
     if (!ready() || !binding_ || recovery_repository_) return false;
     recovery_repository_ = std::make_unique<node::NodeRecoveryRepository>(
         crypto_, recovery_store_, recovery_key_, binding_->home_id,
-        binding_->hub_id, binding_->logical_id);
+        binding_->hub_id, binding_->logical_id, kNodeRecoveryFormat);
     const auto loaded = recovery_repository_->load();
     if (loaded.status == node::NodeRecoveryLoadStatus::Ready) {
         crypto_.secure_zero(recovery_key_.data(), recovery_key_.size());

@@ -3,9 +3,9 @@
 // @requirements E02, E05, NFR-03
 // Requirement links identify design responsibility, not completed acceptance coverage.
 // See docs/progress/Requirement_Traceability.csv and the v2.0 LLD for boundaries.
-// Business events are retained while ordinary heartbeats need not be journalled in the same way. A full
-// store raises a gap requirement. NodeRuntime performs single-owner preflight and rollback so a record
-// cannot remain here without corresponding bounded retry state.
+// Business events are retained independently from the bounded radio retry
+// window. A full store raises a gap requirement; NodeRuntime owns refill and
+// owner-persisted publication before any queued copy can reach the adapter.
 
 #pragma once
 
@@ -25,10 +25,12 @@ public:
     // Retain a business event before sending it and surface capacity exhaustion instead of silently
     // dropping evidence.
     bool append(const DomainEvent& event);
+    bool can_append(EventKind kind) const;
     // @requirements E02, E05, NFR-03
     // Apply the explicit acknowledgement policy; resident check-in and caregiver acknowledgement remain
     // separate concepts.
     bool acknowledge(const EventKey& key, AckClass ack);
+    bool contains(const EventKey& key) const;
     std::optional<DomainEvent> oldest() const;
     std::vector<DomainEvent> retained_snapshot() const;
     bool gap_marker_required() const { return gap_marker_required_; }

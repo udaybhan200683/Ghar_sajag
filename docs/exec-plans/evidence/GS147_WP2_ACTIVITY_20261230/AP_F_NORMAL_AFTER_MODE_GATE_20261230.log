@@ -1,0 +1,19 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -DGS_ENABLE_TRACE=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/common/shared/src/logging.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/common/transport/data_plane_codec.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/common/transport/node_retirement_protocol.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/node/communication/radio/node_radio.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/node/storage/node_store.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/node/runtime/node_runtime.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/firmware/node/storage/node_recovery_persistence.o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/obj/base/3a3ef6393a810f23/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/node_recovery_persistence_validation.cpp -lcrypto -o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/node_recovery_persistence_validation
+tests/cpp/node_recovery_persistence_validation.cpp: In function ‘void {anonymous}::independent_inventory_and_window(gs::host::security::OpenSslCommissioningCrypto&, const gs::security::Key32&)’:
+tests/cpp/node_recovery_persistence_validation.cpp:136:9: error: ‘NodeInventoryMode’ has not been declared
+  136 |         NodeInventoryMode::IndependentTxWindowCandidate);
+      |         ^~~~~~~~~~~~~~~~~
+tests/cpp/node_recovery_persistence_validation.cpp:196:9: error: ‘NodeInventoryMode’ has not been declared
+  196 |         NodeInventoryMode::IndependentTxWindowCandidate);
+      |         ^~~~~~~~~~~~~~~~~
+tests/cpp/node_recovery_persistence_validation.cpp:217:9: error: ‘NodeInventoryMode’ has not been declared
+  217 |         NodeInventoryMode::IndependentTxWindowCandidate);
+      |         ^~~~~~~~~~~~~~~~~
+make[1]: *** [Makefile:341: node-recovery-persistence-host-test] Error 1
+make[1]: *** Waiting for unfinished jobs....
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+Build failed; no cache removal
+make: *** [Makefile:9: __gs_host_cache_managed] Error 2
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

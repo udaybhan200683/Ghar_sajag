@@ -7,6 +7,8 @@ option(GS_HIL_FORCE_BOOT_HEALTH_FAIL "Force failed OTA boot health for a disposa
 option(GS_BAT_C8_PHYSICAL_WAKE "Enable BAT-C8 physical-wake telemetry in a qualification image" OFF)
 option(GS_BAT_C8_ACK_TRACE "Enable bounded P9-A ACK-wait diagnostics in a qualification image" OFF)
 option(GS_BAT_C8_FIXTURE_SECURITY "Read existing R&D test identity state without HIL commands or NVS creation" OFF)
+option(GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+       "Build the unactivated GSN-R v4 independent inventory/TX-window candidate" OFF)
 if(GS_HIL_BUILD)
     set(GS_HIL_CONTROL ON)
 endif()

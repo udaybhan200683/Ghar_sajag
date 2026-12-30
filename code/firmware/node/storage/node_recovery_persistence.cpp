@@ -69,7 +69,69 @@ bool get_location(const Bytes& in, std::size_t& pos, std::string& value) {
     pos += size;
     return true;
 }
-bool encode(const NodeRuntimeRecoveryState& state, Bytes& out) {
+bool encode_retained_event(Bytes& out, const DomainEvent& event) {
+    if (!put_location(out, event.location)) return false;
+    put_u64(out, event.key.session_id);
+    put_u64(out, event.key.sequence);
+    out.push_back(static_cast<std::uint8_t>(event.kind));
+    put_i64(out, event.monotonic_ms);
+    put_i64(out, event.occurred_at);
+    put_i64(out, event.received_at);
+    put_u32(out, event.uncertainty_s);
+    put_u16(out, event.battery_mv);
+    out.push_back(event.is_test ? 1 : 0);
+    out.push_back(static_cast<std::uint8_t>(event.sensor_type));
+    std::uint16_t rssi_bits = 0;
+    std::memcpy(&rssi_bits, &event.rssi_dbm, sizeof(rssi_bits));
+    put_u16(out, rssi_bits);
+    out.push_back(event.motion_aggregate ? 1 : 0);
+    if (event.motion_aggregate) {
+        put_u32(out, event.motion_aggregate->additional_count);
+        put_i64(out, event.motion_aggregate->first_ms);
+        put_i64(out, event.motion_aggregate->last_ms);
+    }
+    return true;
+}
+
+bool decode_retained_event(const Bytes& in, std::size_t& pos,
+                           const std::string& source_id, DomainEvent& event) {
+    std::uint64_t value = 0;
+    event.key.source_id = source_id;
+    if (!get_location(in, pos, event.location) ||
+        !get_unsigned(in, pos, 8, event.key.session_id) ||
+        !get_unsigned(in, pos, 8, event.key.sequence) || pos >= in.size() ||
+        in[pos] > static_cast<std::uint8_t>(EventKind::MotionSummary)) return false;
+    event.kind = static_cast<EventKind>(in[pos++]);
+    if (!get_i64(in, pos, event.monotonic_ms) ||
+        !get_i64(in, pos, event.occurred_at) ||
+        !get_i64(in, pos, event.received_at) ||
+        !get_unsigned(in, pos, 4, value)) return false;
+    event.uncertainty_s = static_cast<std::uint32_t>(value);
+    if (!get_unsigned(in, pos, 2, value)) return false;
+    event.battery_mv = static_cast<std::uint16_t>(value);
+    if (pos + 2 > in.size() || in[pos] > 1 ||
+        in[pos + 1] > static_cast<std::uint8_t>(SensorType::System)) return false;
+    event.is_test = in[pos++] != 0;
+    event.sensor_type = static_cast<SensorType>(in[pos++]);
+    if (!get_unsigned(in, pos, 2, value) || pos >= in.size()) return false;
+    const auto rssi_bits = static_cast<std::uint16_t>(value);
+    std::memcpy(&event.rssi_dbm, &rssi_bits, sizeof(rssi_bits));
+    if (in[pos] > 1) return false;
+    const bool has_aggregate = in[pos++];
+    if (has_aggregate) {
+        DomainEvent::MotionAggregate aggregate;
+        if (!get_unsigned(in, pos, 4, value)) return false;
+        aggregate.additional_count = static_cast<std::uint32_t>(value);
+        if (!get_i64(in, pos, aggregate.first_ms) ||
+            !get_i64(in, pos, aggregate.last_ms)) return false;
+        event.motion_aggregate = aggregate;
+    }
+    return (event.kind == EventKind::MotionSummary) == event.motion_aggregate.has_value() &&
+           (!event.motion_aggregate || valid_motion_aggregate(*event.motion_aggregate));
+}
+
+bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
+            std::uint8_t version = 3) {
     if (!put_string(out, state.node_id) || state.pending.size() > kMaximumEvents) return false;
     put_u64(out, state.prior_boot_session);
     put_u32(out, state.retirement_epoch);
@@ -107,6 +169,32 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out) {
             put_u32(out, event.motion_aggregate->additional_count);
             put_i64(out, event.motion_aggregate->first_ms);
             put_i64(out, event.motion_aggregate->last_ms);
+        }
+    }
+    if (version >= 4) {
+        std::vector<const DomainEvent*> independent;
+        for (const auto& retained : state.retained) {
+            const bool in_pending = std::any_of(state.pending.begin(), state.pending.end(),
+                [&retained](const PendingTx& pending) {
+                    return pending.event.key.source_id == retained.key.source_id &&
+                           pending.event.key.session_id == retained.key.session_id &&
+                           pending.event.key.sequence == retained.key.sequence;
+                });
+            if (!in_pending) independent.push_back(&retained);
+        }
+        if (independent.size() > kMaximumEvents) return false;
+        out.push_back(static_cast<std::uint8_t>(independent.size()));
+        for (const auto* event : independent)
+            if (!encode_retained_event(out, *event)) return false;
+    } else {
+        for (const auto& retained : state.retained) {
+            const bool in_pending = std::any_of(state.pending.begin(), state.pending.end(),
+                [&retained](const PendingTx& pending) {
+                    return pending.event.key.source_id == retained.key.source_id &&
+                           pending.event.key.session_id == retained.key.session_id &&
+                           pending.event.key.sequence == retained.key.sequence;
+                });
+            if (!in_pending) return false;
         }
     }
     return true;
@@ -174,28 +262,60 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
         if (retained) state.retained.push_back(event);
         state.pending.push_back(std::move(pending));
     }
+    if (version >= 4) {
+        if (pos >= in.size() || in[pos] > kMaximumEvents) return false;
+        const auto independent_count = in[pos++];
+        if (state.retained.size() + independent_count > kMaximumEvents) return false;
+        for (unsigned i = 0; i < independent_count; ++i) {
+            DomainEvent event;
+            if (!decode_retained_event(in, pos, state.node_id, event)) return false;
+            state.retained.push_back(std::move(event));
+        }
+    }
     return pos == in.size();
 }
 bool valid_identity(const std::string& value) {
     return !value.empty() && value.size() <= 64;
+}
+
+bool same_event_key(const EventKey& left, const EventKey& right) {
+    return left.source_id == right.source_id &&
+           left.session_id == right.session_id && left.sequence == right.sequence &&
+           left.physical_device_id == right.physical_device_id;
+}
+
+bool same_event_payload(const DomainEvent& left, const DomainEvent& right) {
+    return same_event_key(left.key, right.key) && left.kind == right.kind &&
+           left.location == right.location && left.monotonic_ms == right.monotonic_ms &&
+           left.occurred_at == right.occurred_at && left.received_at == right.received_at &&
+           left.uncertainty_s == right.uncertainty_s && left.battery_mv == right.battery_mv &&
+           left.is_test == right.is_test && left.sensor_type == right.sensor_type &&
+           left.rssi_dbm == right.rssi_dbm &&
+           left.motion_aggregate.has_value() == right.motion_aggregate.has_value() &&
+           (!left.motion_aggregate ||
+            (left.motion_aggregate->additional_count == right.motion_aggregate->additional_count &&
+             left.motion_aggregate->first_ms == right.motion_aggregate->first_ms &&
+             left.motion_aggregate->last_ms == right.motion_aggregate->last_ms));
 }
 }  // namespace
 
 NodeRecoveryRepository::NodeRecoveryRepository(
     security::CommissioningCrypto& crypto, security::SecurityBlobStore& store,
     const security::Key32& protected_wrapping_key, std::string home_id,
-    std::string hub_id, std::string node_id)
+    std::string hub_id, std::string node_id, NodeRecoveryFormat format)
     : crypto_(crypto), store_(store), wrapping_key_(protected_wrapping_key),
       home_id_(std::move(home_id)), hub_id_(std::move(hub_id)),
-      node_id_(std::move(node_id)) {}
+      node_id_(std::move(node_id)), format_(format) {}
 
 NodeRecoveryRepository::~NodeRecoveryRepository() {
     crypto_.secure_zero(wrapping_key_.data(), wrapping_key_.size());
 }
 
 bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const {
+    const auto version = static_cast<std::uint8_t>(format_);
     if (!valid_identity(home_id_) || !valid_identity(hub_id_) ||
         !valid_identity(node_id_) || state.node_id != node_id_ ||
+        (version != 3 && version != 4) ||
         state.prior_boot_session == 0 ||
         state.prior_boot_session == std::numeric_limits<std::uint64_t>::max() ||
         state.durable_admission_highwater == std::numeric_limits<std::uint64_t>::max() ||
@@ -203,7 +323,11 @@ bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const 
         state.pending.size() > kMaximumEvents || state.retained.size() > kMaximumEvents ||
         !std::any_of(wrapping_key_.begin(), wrapping_key_.end(),
                      [](std::uint8_t byte) { return byte != 0; })) return false;
-    NodeRuntime candidate(node_id_, state.prior_boot_session + 1);
+    const auto inventory_mode = format_ == NodeRecoveryFormat::IndependentInventoryV4
+        ? NodeInventoryMode::IndependentTxWindowCandidate
+        : NodeInventoryMode::LegacyCoupled;
+    NodeRuntime candidate(node_id_, state.prior_boot_session + 1, kMaximumEvents,
+                          kMaximumEvents, inventory_mode);
     return candidate.restore_recovery(state, 0);
 }
 
@@ -214,7 +338,8 @@ NodeRecoveryLoad NodeRecoveryRepository::load() {
     if (!found) return {};
     if (blob.size() < kHeaderSize + security::GcmTag{}.size() ||
         blob.size() > kMaximumBlob || blob[0] != 'G' || blob[1] != 'S' ||
-        blob[2] != 'N' || blob[3] != 'R' || blob[4] < 1 || blob[4] > 3)
+        blob[2] != 'N' || blob[3] != 'R' || blob[4] < 1 ||
+        blob[4] > static_cast<std::uint8_t>(format_))
         return {NodeRecoveryLoadStatus::Corrupt, 0, std::nullopt};
     std::size_t pos = 5;
     std::uint64_t generation = 0;
@@ -259,10 +384,31 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
               state.retirement_epoch < current.state->retirement_epoch))) return false;
         if (state.prior_boot_session > current.state->prior_boot_session &&
             state.report_generation <= current.state->report_generation) return false;
+        const auto find_next = [&state](const DomainEvent& prior) -> const DomainEvent* {
+            const auto pending = std::find_if(state.pending.begin(), state.pending.end(),
+                [&prior](const PendingTx& item) {
+                    return same_event_key(item.event.key, prior.key);
+                });
+            if (pending != state.pending.end()) return &pending->event;
+            const auto retained = std::find_if(state.retained.begin(), state.retained.end(),
+                [&prior](const DomainEvent& event) {
+                    return same_event_key(event.key, prior.key);
+                });
+            return retained == state.retained.end() ? nullptr : &*retained;
+        };
+        for (const auto& prior : current.state->retained) {
+            const auto* next = find_next(prior);
+            if (next != nullptr && !same_event_payload(prior, *next)) return false;
+        }
+        for (const auto& pending : current.state->pending) {
+            const auto* next = find_next(pending.event);
+            if (next != nullptr && !same_event_payload(pending.event, *next)) return false;
+        }
     }
     if (current.generation == std::numeric_limits<std::uint64_t>::max()) return false;
+    const auto version = static_cast<std::uint8_t>(format_);
     Bytes plain;
-    if (!encode(state, plain) ||
+    if (!encode(state, plain, version) ||
         plain.size() + kHeaderSize + security::GcmTag{}.size() > kMaximumBlob) {
         crypto_.secure_zero(plain.data(), plain.size());
         return false;
@@ -272,7 +418,7 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
         crypto_.secure_zero(plain.data(), plain.size());
         return false;
     }
-    Bytes blob{'G', 'S', 'N', 'R', 3};
+    Bytes blob{'G', 'S', 'N', 'R', version};
     put_u64(blob, current.generation + 1);
     blob.insert(blob.end(), nonce.begin(), nonce.end());
     put_u16(blob, static_cast<std::uint16_t>(plain.size()));
@@ -297,10 +443,10 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
     const auto verified = load();
     Bytes expected_plain;
     Bytes verified_plain;
-    const bool resolved = encode(state, expected_plain) &&
+    const bool resolved = encode(state, expected_plain, version) &&
         verified.status == NodeRecoveryLoadStatus::Ready &&
         verified.generation == current.generation + 1 && verified.state &&
-        encode(*verified.state, verified_plain) && verified_plain == expected_plain;
+        encode(*verified.state, verified_plain, version) && verified_plain == expected_plain;
     crypto_.secure_zero(expected_plain.data(), expected_plain.size());
     crypto_.secure_zero(verified_plain.data(), verified_plain.size());
     return resolved;
@@ -317,7 +463,8 @@ bool NodeRecoveryRepository::rebind_from_authenticated_previous(
         previous_ciphertext.size() > kMaximumBlob ||
         previous_ciphertext[0] != 'G' || previous_ciphertext[1] != 'S' ||
         previous_ciphertext[2] != 'N' || previous_ciphertext[3] != 'R' ||
-        previous_ciphertext[4] < 1 || previous_ciphertext[4] > 3 ||
+        previous_ciphertext[4] < 1 ||
+        previous_ciphertext[4] > static_cast<std::uint8_t>(format_) ||
         !valid(state)) return false;
 
     // The prior repository has already authenticated this ciphertext. Here we
@@ -333,11 +480,12 @@ bool NodeRecoveryRepository::rebind_from_authenticated_previous(
         return false;
 
     const auto current = load();
+    const auto version = static_cast<std::uint8_t>(format_);
     if (current.status == NodeRecoveryLoadStatus::Ready && current.state) {
         security::Bytes current_plain;
         security::Bytes requested_plain;
-        const bool same = encode(*current.state, current_plain) &&
-                          encode(state, requested_plain) &&
+        const bool same = encode(*current.state, current_plain, version) &&
+                          encode(state, requested_plain, version) &&
                           current_plain == requested_plain;
         crypto_.secure_zero(current_plain.data(), current_plain.size());
         crypto_.secure_zero(requested_plain.data(), requested_plain.size());
@@ -347,7 +495,7 @@ bool NodeRecoveryRepository::rebind_from_authenticated_previous(
         previous_generation == std::numeric_limits<std::uint64_t>::max()) return false;
 
     security::Bytes plain;
-    if (!encode(state, plain) ||
+    if (!encode(state, plain, version) ||
         plain.size() + kHeaderSize + security::GcmTag{}.size() > kMaximumBlob) {
         crypto_.secure_zero(plain.data(), plain.size());
         return false;
@@ -357,7 +505,7 @@ bool NodeRecoveryRepository::rebind_from_authenticated_previous(
         crypto_.secure_zero(plain.data(), plain.size());
         return false;
     }
-    security::Bytes blob{'G', 'S', 'N', 'R', 3};
+    security::Bytes blob{'G', 'S', 'N', 'R', version};
     put_u64(blob, previous_generation + 1U);
     blob.insert(blob.end(), nonce.begin(), nonce.end());
     put_u16(blob, static_cast<std::uint16_t>(plain.size()));
@@ -380,10 +528,10 @@ bool NodeRecoveryRepository::rebind_from_authenticated_previous(
     const auto verified = load();
     security::Bytes expected_plain;
     security::Bytes actual_plain;
-    const bool resolved = encode(state, expected_plain) &&
+    const bool resolved = encode(state, expected_plain, version) &&
         verified.status == NodeRecoveryLoadStatus::Ready && verified.state &&
         verified.generation == previous_generation + 1U &&
-        encode(*verified.state, actual_plain) && actual_plain == expected_plain;
+        encode(*verified.state, actual_plain, version) && actual_plain == expected_plain;
     crypto_.secure_zero(expected_plain.data(), expected_plain.size());
     crypto_.secure_zero(actual_plain.data(), actual_plain.size());
     return committed || resolved;

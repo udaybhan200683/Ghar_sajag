@@ -18,9 +18,21 @@ namespace gs::node {
 NodeStore::NodeStore(std::size_t capacity) : capacity_(capacity) {
     GS_TRACE(gs::log::Category::Storage, "N05", "NodeStore.enter", "-");}
 
+bool NodeStore::can_append(EventKind kind) const {
+    if (!is_business_event(kind)) return true;
+    const std::size_t priority_reserve = std::min<std::size_t>(4U, capacity_ / 4U);
+    const std::size_t ordinary_limit = capacity_ - priority_reserve;
+    if (records_.size() >= capacity_) return false;
+    if (!is_ordinary_motion(kind)) return true;
+    const auto ordinary_count = static_cast<std::size_t>(std::count_if(
+        records_.begin(), records_.end(),
+        [](const DomainEvent& event) { return is_ordinary_motion(event.kind); }));
+    return ordinary_count < ordinary_limit;
+}
+
 // @requirements E02, E05, NFR-03
-// Retain a business event before sending it and surface capacity exhaustion instead of silently
-// dropping evidence.
+// Retain business events independently from radio retry slots and preserve
+// protected inventory capacity for non-motion obligations.
 bool NodeStore::append(const DomainEvent& event) {
     GS_TRACE(gs::log::Category::Storage, "N05", "append.enter", "-");
     if (!is_business_event(event.kind)) return true;
@@ -28,7 +40,7 @@ bool NodeStore::append(const DomainEvent& event) {
         return existing.key.str() == event.key.str();
     });
     if (duplicate) return true;
-    if (records_.size() >= capacity_) {
+    if (!can_append(event.kind)) {
         gap_marker_required_ = true;
         GS_ERROR(gs::log::Category::Storage, "N05", "append.failed", "capacity_exhausted");
         return false;
@@ -49,6 +61,15 @@ bool NodeStore::acknowledge(const EventKey& key, AckClass ack) {
     if (it == records_.end()) return false;
     records_.erase(it);
     return true;
+}
+
+bool NodeStore::contains(const EventKey& key) const {
+    return std::any_of(records_.begin(), records_.end(), [&key](const DomainEvent& event) {
+        return event.key.source_id == key.source_id &&
+               event.key.session_id == key.session_id &&
+               event.key.sequence == key.sequence &&
+               event.key.physical_device_id == key.physical_device_id;
+    });
 }
 
 std::optional<DomainEvent> NodeStore::oldest() const {
