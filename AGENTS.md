@@ -307,22 +307,51 @@ owner-approved GS-116 #12912 and #12919 cadence and the existing release contrac
 3. **Intermediate edits:** run focused relevant tests and lightweight checks. Immediately run
    risk-relevant regressions for changes to authentication, persistence, ACK, replay, recovery,
    migration, security or shared contracts. Preserve actual failures; never weaken assertions.
-4. **Coherent feature/fix/milestone:** before claiming software delivery or committing a
-   validated milestone, run new tests, ALL existing regressions of affected components,
-   affected cross-component/contract suites and applicable sanitizer/build gates; include
-   required capacity, stress, recovery and compatibility/rollback checks. Plan applicable
-   gates and exact inputs once. Run physical/HIL or other dedicated acceptance when the
-   owning task requires it. Do not substitute host/build results for target evidence.
-5. **Build and evidence reuse:** build each required normal/instrumented binary once per
-   exact applicable source/configuration/toolchain/dependency identity. Reuse it for compatible
-   selected cases. Rerun only invalidated or mandatory affected checks; do not rerun passing
-   unchanged campaigns merely because a session starts, Markdown/logs change or an unrelated
-   test fails. Do not rebuild target firmware solely for documentation/test-only edits when
-   relevant target inputs and compatibility are verified unchanged. Build at logical
-   checkpoints when applicable inputs change. Do not start competing managed-cache builds,
-   remove active locks, repeatedly retry a held lock or restart a healthy build. Diagnose
-   malformed objects and failed fixtures at the first failing dependency; repair only the
-   affected managed scope, with evidence preserved.
+4. **Coherent feature/fix/milestone:** the default execution unit is the complete approved
+   implementation task or coherent feature milestone, not an individual source edit, test
+   adjustment, defect correction or Git commit. Consolidate related implementation changes
+   before final validation. Before claiming software delivery or committing a fully validated
+   milestone, run new tests, ALL existing regressions of affected components, affected
+   cross-component/contract suites and applicable sanitizer/build gates; include required
+   capacity, stress, recovery and compatibility/rollback checks. Plan applicable gates and
+   exact inputs once. Intermediate source checkpoints may be committed with truthful scoped
+   evidence and explicit NOT_RUN status for deferred gates; they are not fully accepted
+   firmware delivery. Continue implementation after intermediate checkpoints until the task
+   is complete or a genuine blocker prevents the affected work. Run physical/HIL or other
+   dedicated acceptance when the owning task requires it. Do not substitute host/build
+   results for target evidence.
+5. **Consolidated firmware builds and evidence reuse (project-wide, 2026-12-30):** apply this
+   policy to every implementation task and prompt, regardless of Jira ownership. During
+   development, use focused host tests, lightweight checks and immediate risk-relevant
+   regressions under item 3. Do not automatically compile/link or package target firmware
+   after each edit, fix, test adjustment or intermediate Git checkpoint. By default, complete
+   related changes, run consolidated affected software validation and perform the final
+   required target builds at the feature-completion boundary. Verify final artifacts against
+   exact source, effective configuration, toolchain, partition layout, capability manifest
+   and compatibility requirements; run all required artifact-specific and target-dependent
+   validation against those final artifacts. An earlier target build is justified when a
+   target-specific compilation/linking, SDK, memory, partition, resource, compatibility or
+   mandatory qualification issue needs resolution before further work or cannot reasonably
+   be deferred. Record the reason and keep the build scoped. A single final build checkpoint
+   can legitimately produce multiple required target/profile images (including default and
+   candidate, Engineering and Release, C3 and S3); never omit mandatory builds merely to
+   produce one binary. Build each required normal/instrumented or target binary once per
+   exact applicable source/configuration/toolchain/dependency identity and reuse it for
+   compatible selected cases. Rerun only invalidated or mandatory affected checks; do not
+   rerun passing unchanged campaigns merely because a session starts, Markdown/logs change
+   or an unrelated test fails. Do not rebuild target firmware solely for documentation/test-only
+   edits when relevant target inputs and compatibility are verified unchanged. Reuse managed
+   incremental workspaces and caches; avoid unnecessary clean builds, duplicate build roots
+   and dependency recompilation. Do not start competing managed-cache builds, remove active
+   locks, repeatedly retry a held lock or restart a healthy build. Diagnose malformed objects
+   and failed fixtures at the first failing dependency; repair only the affected managed scope,
+   with evidence preserved. Retain final qualified artifacts and necessary intermediate
+   evidence under existing managed storage protections. Do not require permanent archival
+   of every reproducible intermediate image. Preserve deployed/rollback images, protected
+   pins, exact provenance, valid receipts and irreplaceable evidence. This policy authorizes
+   neither artifact deletion nor automatic retention activation. It does not waive any
+   mandatory security, durability, recovery, capacity, sanitizer, compatibility, target,
+   physical or release gate.
 6. **Release/full-suite validation:** unconditional full `make validation-fast` or full
    Node/Hub/backend/PWA/browser campaigns are not ordinary development gates. Execute the
    complete applicable build-derived product suite and `make release-gate-final` at a genuine
