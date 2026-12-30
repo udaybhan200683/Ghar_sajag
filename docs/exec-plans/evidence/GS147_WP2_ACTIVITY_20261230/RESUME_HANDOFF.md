@@ -152,3 +152,76 @@ Update evidence, canonical work state, traceability, handoff and GS-147/GS-176
 at meaningful verified milestones; commit selectively, push and independently
 verify remote equality. Keep priorities unchanged. Once applicable WP2 software
 acceptance is established, follow WP3 in the approved GS-176 sequence.
+
+## Latest owner-requested pause — 2026-12-30 — AP-E door time in progress
+
+Canonical branch: `feature/r1-commercial-baseline`. Local and origin HEAD at
+resume: `b6bd9c4723d3de288721c1a71e0bdc6e1f941cf3`. The index was clean and the
+worktree had 219 status entries at the last count. Existing owner changes and
+the documentation stash were preserved. No task build/test process remains
+active at this pause.
+
+The latest project-wide `AGENTS.md` was reread. Tests were selected by changed
+behavior and the existing managed host cache was reused. The normal focused
+`activity-rules` selector passed 12 checks after the AP-E door changes.
+`door-episode` compiled the current host executable, then stopped at the
+existing assertion `independent source keeps its own durable concern output`.
+That fixture still supplies the helper's 250 ms timestamp uncertainty while
+asserting a clocked concern; the new conservative source-time contract requires
+zero uncertainty for a clock-eligible occurrence. Set the `side-door` fixture
+message's `time_uncertainty_ms=0` and keep the assertion. The first compile
+attempt used a nonexistent `NodeMessage::uncertainty_s`; it was corrected to
+the wire-level `time_uncertainty_ms` before the compiled run. Neither failed
+`door-episode` attempt is PASS.
+
+Uncommitted task-owned implementation paths are: `code/Makefile`;
+`code/firmware/common/shared/include/gs/rules.hpp` and
+`code/firmware/common/shared/src/rules.cpp`;
+`code/firmware/hub/runtime/hub_checkpoint_codec.cpp` and `hub_runtime.cpp`;
+the Node communication, runtime, storage, and ESP32-C3 security-link `.cpp` /
+`.hpp` files; and `code/tests/cpp/node_flash_journal_validation.cpp`,
+`test_main.cpp`, and `hub_storage_correctness_validation.cpp`. Preserve these
+exact working files; do not overwrite them from a commit or handoff.
+
+Current AP-E behavior is conservative: only a positive, zero-uncertainty
+occurrence in trusted Hub time can anchor the affected rules. Trusted
+MotionSummary updates the inactivity anchor; a delayed summary cannot move it
+backward. Uncertain positive motion/summary prevents unsupported inactivity or
+post-door absence conclusions. An unknown-time door retains exact identity but
+cannot acquire a continued-open or post-door timer; an unknown-time close does
+not invent a duration. Independent-door candidate checkpoints now serialize
+`timer_anchor_trusted` with marker `0x400` alongside the existing `0x200`
+extension. Old v2 candidate rows derive trust from a positive anchor. This
+checkpoint extension remains unvalidated through integrated restart and
+compatibility cases. No event/wire format or production writer selection
+changed.
+
+Current validation boundary:
+
+- Normal `activity-rules`: PASS, 12 checks.
+- Normal `door-episode`: NOT PASS; compiled then failed at the above fixture
+  assertion.
+- Current AP-E ASan/UBSan after door/checkpoint changes: NOT RUN. Earlier
+  sanitizer logs predate these edits and cannot qualify them.
+- Target C3/S3 builds after these common RulesCore/checkpoint changes: NOT RUN;
+  use the consolidated feature-completion build checkpoint.
+- Earlier Node journal/recovery normal and sanitizer results remain recorded in
+  the prior evidence but do not validate these AP-E edits.
+- A repository-wide `git diff --check` surfaced trailing whitespace in two
+  unrelated owner-edited GS-117 documents. They were not changed. Recheck only
+  task-owned paths after the next source correction.
+
+Resume in this order: (1) set the existing independent `side-door` test input
+to zero timestamp uncertainty; (2) compile the focused `door-episode` case and
+then run the resulting binary's `door-episode` and `semantic-retirement`
+selectors; (3) diagnose any failures and correct source/fixtures without
+weakening assertions; (4) run leak-enabled ASan/UBSan for `activity-rules`,
+`door-episode`, and `semantic-retirement` against the corrected files; (5)
+continue the remaining AP-E time/freshness/visit-boundary, scalable journal,
+sleep-first and complete-population compatibility work. No repeated M1–M8
+campaign is needed unless its inputs change.
+
+This is a paused, incomplete WP2 software checkpoint. Keep the GSNJ1 candidate
+inactive, production GSN-R v3 and existing ACK/retirement contracts
+authoritative, and GS-147 open. No physical qualification, reader/rollback
+acceptance, WP2 completion or WP3 start is claimed.
