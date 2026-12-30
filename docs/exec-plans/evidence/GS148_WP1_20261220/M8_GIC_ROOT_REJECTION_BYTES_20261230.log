@@ -1,0 +1,66 @@
+reader=GIC1 root=GIC1 exit=0 snapshot_sha256=a4522d2c28b16ecb3ddf50fa28ec1448cefe041e0728c655810a05c5a648fb98
+GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+
+reader=GIC1 root=GIC2 exit=2 snapshot_sha256=2fdeefe2af7c2355ff598f55ecd7162389b479108d5a7af4ba58078af20864c7
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL legacy-outbox result=4
+GS148_BOOT_FAIL legacy-outbox result=4
+
+reader=GIC1 root=GIC3 exit=2 snapshot_sha256=e90a4a574f68a468ebc21b4874135044ed35d6001f3db7a10ddcd45458937d02
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL legacy-outbox result=4
+GS148_BOOT_FAIL legacy-outbox result=4
+
+reader=GIC1 root=GIC4 exit=2 snapshot_sha256=deb498f8c6be0b5f61fcc2f243f2f821ed31df5e79d070b3b06c2b931c23383f
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL legacy-outbox result=4
+GS148_BOOT_FAIL legacy-outbox result=4
+
+reader=GIC2 root=GIC1 exit=0 snapshot_sha256=a4522d2c28b16ecb3ddf50fa28ec1448cefe041e0728c655810a05c5a648fb98
+GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+
+reader=GIC2 root=GIC2 exit=0 snapshot_sha256=2fdeefe2af7c2355ff598f55ecd7162389b479108d5a7af4ba58078af20864c7
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader=GIC2 root=GIC3 exit=2 snapshot_sha256=e90a4a574f68a468ebc21b4874135044ed35d6001f3db7a10ddcd45458937d02
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_RESTORE_DIAGNOSTIC state_healthy=0 semantic=0 intent=0 checkpoint_loaded=1 checkpoint_found=1 checkpoint_boundary=1 reducer_decode=0 reducer_pending=0 journal_size=1
+GS148_BOOT_FAIL reducer-restore
+GS148_RESTORE_DIAGNOSTIC state_healthy=0 semantic=0 intent=0 checkpoint_loaded=1 checkpoint_found=1 checkpoint_boundary=1 reducer_decode=0 reducer_pending=0 journal_size=1
+GS148_BOOT_FAIL reducer-restore
+
+reader=GIC2 root=GIC4 exit=2 snapshot_sha256=deb498f8c6be0b5f61fcc2f243f2f821ed31df5e79d070b3b06c2b931c23383f
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL replay-fence
+GS148_BOOT_FAIL replay-fence
+
+reader=GIC3 root=GIC1 exit=0 snapshot_sha256=a4522d2c28b16ecb3ddf50fa28ec1448cefe041e0728c655810a05c5a648fb98
+GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+
+reader=GIC3 root=GIC2 exit=1 snapshot_sha256=2fdeefe2af7c2355ff598f55ecd7162389b479108d5a7af4ba58078af20864c7
+reader fixture FAIL: first semantic root boot preserves every selected storage byte
+
+reader=GIC3 root=GIC3 exit=0 snapshot_sha256=e90a4a574f68a468ebc21b4874135044ed35d6001f3db7a10ddcd45458937d02
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader=GIC3 root=GIC4 exit=2 snapshot_sha256=deb498f8c6be0b5f61fcc2f243f2f821ed31df5e79d070b3b06c2b931c23383f
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL replay-fence
+GS148_BOOT_FAIL replay-fence
+
+reader=GIC4 root=GIC1 exit=0 snapshot_sha256=a4522d2c28b16ecb3ddf50fa28ec1448cefe041e0728c655810a05c5a648fb98
+GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+
+reader=GIC4 root=GIC2 exit=1 snapshot_sha256=2fdeefe2af7c2355ff598f55ecd7162389b479108d5a7af4ba58078af20864c7
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+reader fixture FAIL: first semantic root boot preserves every selected storage byte
+
+reader=GIC4 root=GIC3 exit=0 snapshot_sha256=e90a4a574f68a468ebc21b4874135044ed35d6001f3db7a10ddcd45458937d02
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader=GIC4 root=GIC4 exit=0 snapshot_sha256=deb498f8c6be0b5f61fcc2f243f2f821ed31df5e79d070b3b06c2b931c23383f
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2

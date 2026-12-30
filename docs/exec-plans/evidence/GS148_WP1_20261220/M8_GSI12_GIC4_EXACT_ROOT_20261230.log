@@ -1,0 +1,15 @@
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4
+GSI12 checkpoint_type=3 GIC4 authenticated writer assertion PASS snapshot_sha256=e247af995194858166af4be80fd11e49461d404ac3cf1b40ee1364052e89e663
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS

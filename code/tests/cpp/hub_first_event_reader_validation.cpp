@@ -965,8 +965,9 @@ int main(int argc,char** argv) {
                     "compatible GSI13 checkpoint is present before update");
             Bytes selected(selected_size);
             require(f.files.state_read("application.head",0,selected.data(),selected.size()) &&
-                    selected[4]==5,
-                    "GSI14 code opens the compatible GSI13 checkpoint format");
+                    (selected[4]==5 || selected[4]==6),
+                    "current code opens the selected compatible checkpoint format");
+            const auto selected_type=selected[4];
             const auto before=f.runtime->pending_hub_rule_decisions(96);
             require(!before.empty(),"pre-upgrade accepted result obligations are selected");
             const auto before_digest=pending_intent_digest(f);
@@ -1100,12 +1101,13 @@ int main(int argc,char** argv) {
                     selected_found,"compatible selected checkpoint remains present after update");
             selected.resize(selected_size);
             require(f.files.state_read("application.head",0,selected.data(),selected.size()) &&
-                    selected[4]==5,
-                    "compatible update keeps the checkpoint readable by the pinned prior reader");
+                    selected[4]==selected_type,
+                    "compatible update preserves the selected checkpoint format for the prior reader");
             const auto digest=pending_intent_digest(f);
             require(after.size()>=before.size(),
                     "updated result ledger retains all prior accepted obligations");
             std::cout<<"GSI14_COMPATIBLE_UPDATE inputs=3 pending="<<after.size()
+                     <<" checkpoint_type="<<static_cast<unsigned>(selected_type)
                      <<" pending_digest="<<digest<<" previous_digest="<<before_digest<<'\n';
             snapshot(f,argv[4],false);
             return 0;
@@ -1142,7 +1144,8 @@ int main(int argc,char** argv) {
         }
 #endif
 #endif
-        const bool transition=std::string(argv[1])=="transition-probe";
+        const bool continue_root=std::string(argv[1])=="continue-root";
+        const bool transition=std::string(argv[1])=="transition-probe" || continue_root;
         require(std::string(argv[1])=="probe" || transition,"reader mode");
         FirstFixture f;load_snapshot(f,argv[3]);
         const std::string name=argv[2];
@@ -1206,8 +1209,16 @@ int main(int argc,char** argv) {
         if (name=="semantic-identity-root-selected") {
             const auto before=persisted_bytes(f);
             const bool first=boot();
+            require(persisted_bytes(f)==before,
+                    "first semantic root boot preserves every selected storage byte");
             const bool second=boot();
-            require(first && second,"supported semantic identity-root reader recovers twice");
+            require(persisted_bytes(f)==before && first==second,
+                    "semantic root reboot classification and selected bytes remain stable");
+            if (!second) {
+                std::cout<<"GS148 READER semantic-identity-root-selected FAIL_CLOSED"
+                         <<" public=0 identities=0 boots=2 byte_preservation=PASS\n";
+                return 2;
+            }
             const auto pending=f.runtime->pending_hub_rule_decisions(32);
             std::size_t selected_bodies=0;
             const auto count_body=[](void* opaque,std::uint64_t,const std::string&,
@@ -1226,6 +1237,48 @@ int main(int argc,char** argv) {
                     "semantic identity-root reader preserves selected authenticated bytes");
             std::cout<<"GS148 READER semantic-identity-root-selected READY public=0 identities=1"
                      <<" pending=1 boots=2\n";
+#ifndef GS148_OLD_READER
+            if (continue_root) {
+                const auto previous=pending.front();
+                require(f.runtime->durable_admission_open(),"recovered root admission is open");
+                f.rejoin();
+                require(f.runtime->durable_admission_open(),"authenticated rejoin preserves admission");
+                auto message=make_message(2);
+                message.event_type=gs::EventKind::DoorClosed;
+                message.sensor_type=gs::SensorType::Reed;
+                message.location="bedroom";
+                message.occurred_at=message.occurred_at.value()+60;
+                message.monotonic_ms+=60000;
+                const gs::hub::CloudAuthorityBinding authority{"home","hub",1};
+                bool ingress_rejected=false;
+                const auto result=f.send(message,174,nullptr,&ingress_rejected,&authority);
+                if (!result || result->ack!=gs::AckClass::Durable || result->rule_signals.empty())
+                    std::cerr<<"CONTINUE_ROOT result="<<bool(result)
+                             <<" ingress_rejected="<<ingress_rejected
+                             <<" admission_open="<<f.runtime->durable_admission_open()
+                             <<" healthy="<<f.state->healthy()
+                             <<" ack="<<(result?static_cast<int>(result->ack):-1)
+                             <<" refusal="<<(result?static_cast<int>(result->refusal_stage):-1)
+                             <<" signals="<<(result?result->rule_signals.size():0)<<'\n';
+                require(result && result->ack==gs::AckClass::Durable &&
+                        !result->rule_signals.empty(),
+                        "current reader continues the recovered opening episode");
+                const auto after=f.runtime->pending_hub_rule_decisions(32);
+                const auto digest=pending_intent_digest(f);
+                require(after.size()>pending.size() && boot() &&
+                        pending_intent_digest(f)==digest,
+                        "continued processing preserves exact pending ledger on restart");
+                bool found=false,exact=false,completed=false;
+                require(f.state->match_rule_intent(previous,found,exact,completed) &&
+                        found && exact && !completed,
+                        "earlier accepted result remains independently owed");
+                bool raw=false;
+                require(f.outbox->backend_completed(previous.source_event_key,raw) && !raw,
+                        "continued processing does not fabricate raw receipt");
+                std::cout<<"GS148 CONTINUE_ROOT PASS pending="<<after.size()
+                         <<" digest="<<digest<<"\n";
+            }
+#endif
             return 0;
         }
         if (name == "semantic-gsi14-selected" || name == "semantic-candidate-selected" ||

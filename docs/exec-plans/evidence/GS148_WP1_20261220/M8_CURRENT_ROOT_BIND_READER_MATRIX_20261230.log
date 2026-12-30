@@ -1,0 +1,29 @@
+reader-r91__qpb transition-probe exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader-r91__qpb probe exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+reader-zfdtjpwk transition-probe exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader-zfdtjpwk probe exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+reader-k9k9gr8k transition-probe exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+reader-k9k9gr8k probe exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox

@@ -1,0 +1,20 @@
+reader-r91__qpb exit=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+CONTINUE_ROOT result=1 ingress_rejected=0 admission_open=1 healthy=1 ack=3 refusal=2 signals=0
+reader fixture FAIL: current reader continues the recovered opening episode
+
+reader-zfdtjpwk exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4
+
+reader-k9k9gr8k exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4

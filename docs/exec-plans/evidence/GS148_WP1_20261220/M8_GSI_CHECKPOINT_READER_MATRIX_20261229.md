@@ -130,3 +130,7 @@ sequence with GIC4 compaction is separately verified in
 `M8_GSI13_GSI14_SOFTWARE_ROLLBACK_NORMAL_PASS_20261230.log`; signed and
 physical OTA rollback are not qualified. WP1 remains open, and production v6/32
 plus legacy raw source-event COMMITTED remain authoritative.
+
+## 2026-12-30 final supported-path reconciliation
+
+See M8_FINAL_FEASIBILITY_20261230.md. Per-boot fixture storage-byte assertions establish six historical incompatible newer-root rejections and identify two historical GIC2 cross-reader mutation failures; those intermediate incompatible images are excluded from usable return paths. Current native startup now binds the semantic identity root after ledger recovery. Continued current operation succeeds from GIC3, GSI12/type-3/GIC4 and GSI13/type-5/GIC4, and matching type-5 and type-6 pinned/current readers recover the exact pending result after current update and retirement/compaction. GIC2 active-door state predates durable owner/chronology fields and is an intermediate read/inspection candidate only; current close admission refuses rather than inventing ownership. Production v6/32 remains authoritative. The supported host transition evidence and exclusions are complete for the approved WP1 A candidate. Signed commercial pair selection, physical rollback and live migration remain later gates.

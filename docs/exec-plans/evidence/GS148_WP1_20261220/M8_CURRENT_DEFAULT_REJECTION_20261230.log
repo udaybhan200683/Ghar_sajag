@@ -1,0 +1,14 @@
+reader-r91__qpb exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+reader-zfdtjpwk exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+reader-k9k9gr8k exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox

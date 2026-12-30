@@ -1,0 +1,10 @@
+GS148 READER identity-gic1-selected READY public=1 identities=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2

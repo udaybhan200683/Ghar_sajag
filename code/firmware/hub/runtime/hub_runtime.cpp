@@ -1112,6 +1112,19 @@ bool HubRuntime::restore_from_journal() {
         }
         security::Bytes bytes; bool found=false; std::uint64_t boundary=0;
         if (!runtime_state_->load_checkpoint(bytes,boundary,found)) { checkpoint_fault_=true; return false; }
+        // Native startup reconciles the selected Node report before identity
+        // recovery. A compacted semantic root becomes visible only after
+        // recover(), so authenticate its manifest and checkpoint anchor now
+        // before restoring the reducer or admitting the next observation.
+        if (runtime_state_->semantic_identity_compaction_active()) {
+            security::Key32 manifest_digest{};
+            if (!replay_fence_ready_ ||
+                !journal_.semantic_retirement_checkpoint_digest(manifest_digest) ||
+                !runtime_state_->semantic_identity_roots_match(manifest_digest)) {
+                checkpoint_fault_=true;
+                return false;
+            }
+        }
         if (found && !HubCheckpointCodec::restore(*this,bytes)) { checkpoint_fault_=true; return false; }
         if (runtime_state_->selected_intent_reference() && !pending_rule_decisions_.empty()) {
             checkpoint_fault_=true; return false;

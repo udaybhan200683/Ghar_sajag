@@ -166,3 +166,7 @@ operation occurred. Keep production v6/32 and legacy raw source-event
 COMMITTED authoritative, GSI14 inactive, WP1 open, and WP2 unstarted. Preserve
 F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76 as applicable; no historical
 finding is closed by this report.
+
+## 2026-12-30 bounded feasibility follow-up
+
+M8_FINAL_FEASIBILITY_20261230.md reconciles the fixed reserves and actual target ABI index sizes. The 5 MiB actual Linux NVS/LittleFS mixed headroom and burst test passes 6,358 and 6,550 requested observations; 7 MiB remains the smallest demonstrated common budget including maximum-field paired sensitivity. The target-ABI index model is approximately 4,626,560 B before rehash and other runtime allocations. High-end 4 MiB voice sensitivity exceeds 8 MiB PSRAM by 432,256 B before additional costs; low-end 2 MiB leaves 1,664,896 B before overhead. Core candidate fit is conditional and the feature/target measurements remain assigned to their owners. Engineering image after root binding correction is 2,404,752 B; production layout and writer selection remain unchanged. The bounded WP1 A feasibility review is complete; no final partition or all-feature runtime PASS is claimed.

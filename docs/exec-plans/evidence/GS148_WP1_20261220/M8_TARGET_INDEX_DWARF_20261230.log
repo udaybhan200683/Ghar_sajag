@@ -1,0 +1,46 @@
+    <4b52c>   DW_AT_name        : (indirect string, offset: 0x88863): IdentityIndexEntry
+    <4b530>   DW_AT_byte_size   : 48
+    <4b531>   DW_AT_decl_file   : 1
+    <4b532>   DW_AT_decl_line   : 98
+    <4b533>   DW_AT_decl_column : 27
+--
+    <4b56e>   DW_AT_name        : (indirect string, offset: 0x88863): IdentityIndexEntry
+    <4b572>   DW_AT_linkage_name: (indirect string, offset: 0xe7fb): _ZN2gs3hub7storage17RuntimeStateStore18IdentityIndexEntryC4Ev
+    <4b576>   DW_AT_artificial  : 1
+    <4b576>   DW_AT_declaration : 1
+    <4b576>   DW_AT_object_pointer: <0x4b57a>
+--
+    <4ba46>   DW_AT_name        : (indirect string, offset: 0x410a5): SourceEntry
+    <4ba4a>   DW_AT_byte_size   : 24
+    <4ba4b>   DW_AT_decl_file   : 31
+    <4ba4c>   DW_AT_decl_line   : 371
+    <4ba4e>   DW_AT_decl_column : 12
+--
+    <4ba7f>   DW_AT_name        : (indirect string, offset: 0x410a5): SourceEntry
+    <4ba83>   DW_AT_linkage_name: (indirect string, offset: 0x96621): _ZN2gs3hub7storage16RuleIntentLedger11SourceEntryC4Ev
+    <4ba87>   DW_AT_artificial  : 1
+    <4ba87>   DW_AT_declaration : 1
+    <4ba87>   DW_AT_object_pointer: <0x4ba8b>
+--
+    <4baaa>   DW_AT_name        : (indirect string, offset: 0xdf850): Entry
+    <4baae>   DW_AT_byte_size   : 152
+    <4baaf>   DW_AT_decl_file   : 31
+    <4bab0>   DW_AT_decl_line   : 379
+    <4bab2>   DW_AT_decl_column : 12
+--
+    <4bb61>   DW_AT_name        : (indirect string, offset: 0xdf850): Entry
+    <4bb65>   DW_AT_linkage_name: (indirect string, offset: 0xb1258): _ZN2gs3hub7storage16RuleIntentLedger5EntryC4Ev
+    <4bb69>   DW_AT_artificial  : 1
+    <4bb69>   DW_AT_declaration : 1
+    <4bb69>   DW_AT_object_pointer: <0x4bb6d>
+    <17619>   DW_AT_name        : (indirect string, offset: 0x23966): IndexEntry
+    <1761d>   DW_AT_byte_size   : 56
+    <1761e>   DW_AT_decl_file   : 1
+    <1761f>   DW_AT_decl_line   : 180
+    <17620>   DW_AT_decl_column : 28
+--
+    <1768f>   DW_AT_name        : (indirect string, offset: 0x23966): IndexEntry
+    <17693>   DW_AT_linkage_name: (indirect string, offset: 0x20807): _ZN2gs3hub7storage18DurableEventOutbox10IndexEntryC4Ev
+    <17697>   DW_AT_artificial  : 1
+    <17697>   DW_AT_declaration : 1
+    <17697>   DW_AT_object_pointer: <0x1769b>

@@ -29,9 +29,9 @@ def main():
     parser.add_argument('--transition', action='store_true',
                         help='exercise recovery-only startup and paired 819/818 snapshots')
     parser.add_argument('--software-rollback-probe', action='store_true',
-                        help='update a pinned type-5 semantic state with current code and reopen it with the pinned reader')
+                        help='update a pinned type-5/type-6 semantic state and reopen it with the pinned reader')
     parser.add_argument('--semantic-identity-root-probe', action='store_true',
-                        help='write the exact pinned semantic GIC2/GIC3 root and reopen it with pinned/current readers')
+                        help='write the exact pinned semantic GIC2/GIC3/GIC4 root and reopen it with pinned/current readers')
     parser.add_argument('--policy-v7-probe', action='store_true',
                         help='compare selected policy v7 against its pinned pre-v7 reader')
     args=parser.parse_args()
@@ -80,8 +80,8 @@ def main():
             baseline_semantic_identity_root_version not in (2,3,4) or
             not baseline_supports_semantic_candidate_api):
         parser.error('--semantic-identity-root-probe requires a pinned GIC2/GIC3/GIC4 semantic writer')
-    if args.software_rollback_probe and baseline_gsi_checkpoint_type!=5:
-        parser.error('--software-rollback-probe requires a pinned type-5 reader/writer')
+    if args.software_rollback_probe and baseline_gsi_checkpoint_type not in (5,6):
+        parser.error('--software-rollback-probe requires a pinned type-5/type-6 reader/writer')
     folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
     # Direct invocations must use the current dependency-tracked reader too.
@@ -302,6 +302,25 @@ def main():
                 if hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest:
                     raise RuntimeError('reader mutated shared input snapshot')
                 if not valid: raise RuntimeError(json.dumps(record,indent=2))
+            if args.semantic_identity_root_probe:
+                # The same cached snapshot must also reject with the default
+                # candidate gate disabled, including both in-memory storage boots.
+                disabled=run([str(fixed),'probe',name,str(snapshot)])
+                if (disabled.returncode!=2 or 'byte_preservation=PASS' not in disabled.stdout or
+                        hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest):
+                    raise RuntimeError('disabled semantic root '+disabled.stdout+disabled.stderr)
+                record['default_disabled']={'exit':disabled.returncode,'stdout':disabled.stdout,
+                    'stderr':disabled.stderr}
+                # GIC2-era active doors lack the later persisted owner/chronology
+                # fields. Preserve exact read coverage without treating that
+                # intermediate candidate as an eligible live-upgrade image.
+                if baseline_semantic_identity_root_version>=3:
+                    continued=run([str(fixed),'continue-root',name,str(snapshot)])
+                    if (continued.returncode or 'GS148 CONTINUE_ROOT PASS' not in continued.stdout or
+                            hashlib.sha256(snapshot.read_bytes()).hexdigest()!=digest):
+                        raise RuntimeError('continued semantic root '+continued.stdout+continued.stderr)
+                    record['continued_current']={'exit':continued.returncode,'stdout':continued.stdout,
+                        'stderr':continued.stderr}
             records.append(record)
     fd06_states=[x for x in records if x['state'] in ('fd06-repaired','fd06-repaired-later')]
     v5_record=next((x for x in records if x['state']=='fd06-v5-fence'),None)
@@ -320,7 +339,11 @@ def main():
             'READY_EXACT' if v5_record['readers']['OLD']['actual_ready'] else 'FAIL_CLOSED'),
         'reader_binary_sha256':{label:hashlib.sha256(executable.read_bytes()).hexdigest()
                                 for label,executable in [('OLD',old),('FIX',fixed)]},
-        'cases':records,'checks':len(records)*2,'software_compatibility':'PASS',
+        'cases':records,'checks':len(records)*2,
+        'additional_semantic_root_checks':sum(
+            int('default_disabled' in record)+int('continued_current' in record)
+            for record in records),
+        'software_compatibility':'PASS',
         'phase2_prepublication_cut_availability':('FAIL_NON_IDEMPOTENT_REBOOT' if args.phase2_reader
                                                 else 'NOT_APPLICABLE'),
         'pinned_reader_state_compatibility':('FAIL_POLICY_V7_NOT_SUPPORTED' if args.policy_v7_probe
@@ -357,11 +380,11 @@ def main():
     if args.phase2_reader:
         print('PHASE2_PREPUBLICATION_CUT_AVAILABILITY='+report['phase2_prepublication_cut_availability'])
     if args.software_rollback_probe:
-        legacy_snapshot=work/'ROLLBACK_GSI13-semantic-candidate-selected.bin'
+        legacy_snapshot=work/f'ROLLBACK_TYPE{baseline_gsi_checkpoint_type}-semantic-candidate-selected.bin'
         update_snapshot=work/'UPGRADE_GSI14_COMPATIBLE-semantic-selected.bin'
         writer=run([str(old),'write','semantic-candidate-selected',str(legacy_snapshot)])
         if writer.returncode:
-            raise RuntimeError('pinned type-5 semantic writer '+writer.stdout+writer.stderr)
+            raise RuntimeError('pinned semantic writer '+writer.stdout+writer.stderr)
         update=run([str(fixed),'upgrade','semantic-compatible-upgrade',
                     str(legacy_snapshot),str(update_snapshot)])
         (work/'compatible-upgrade.log').write_text(update.stdout+update.stderr)
@@ -381,7 +404,7 @@ def main():
         report['compatible_software_transition']={
             'pinned_reader_commit':baseline,
             'selected_checkpoint_type':baseline_gsi_checkpoint_type,
-            'current_update':'GSI14 code, candidate lineage not selected',
+            'current_update':'Current code preserves selected semantic checkpoint type',
             'pinned_reader_recovery':'PASS_EXACT_PENDING_LEDGER',
             'pending_result_digest':updated_digest.group(1),
             'physical_or_signed_ota_rollback':'NOT_QUALIFIED'}

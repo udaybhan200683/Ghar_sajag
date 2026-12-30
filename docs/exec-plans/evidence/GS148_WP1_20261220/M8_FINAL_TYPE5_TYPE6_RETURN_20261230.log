@@ -1,0 +1,10 @@
+Compatible selected checkpoint type 5
+GSI14_COMPATIBLE_UPDATE inputs=3 pending=1 checkpoint_type=5 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 previous_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2
+Compatible selected checkpoint type 6
+GSI14_COMPATIBLE_UPDATE inputs=3 pending=1 checkpoint_type=6 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 previous_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2

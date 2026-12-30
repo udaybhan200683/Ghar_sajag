@@ -1,0 +1,79 @@
+transition-probe OLD-semantic-identity-root-selected.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+probe OLD-semantic-identity-root-selected.bin exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+transition-probe OLD-semantic-identity-root-selected.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+probe OLD-semantic-identity-root-selected.bin exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+continue-root OLD-semantic-identity-root-selected.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4
+
+transition-probe OLD-semantic-identity-root-selected.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+
+probe OLD-semantic-identity-root-selected.bin exit=2
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+
+continue-root OLD-semantic-identity-root-selected.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4
+
+continue-root m8_final_gsi12_gic4.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-identity-root-selected READY public=0 identities=1 pending=1 boots=2
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 CONTINUE_ROOT PASS pending=2 digest=d0bf6af54c30fcb408b6da352f18c3c9aecef0b77f6bd5c29abfc2c7c4d890c4
+
+upgrade m8_final_return-5-san-after.bin exit=0
+GSI14_COMPATIBLE_UPDATE inputs=3 pending=1 checkpoint_type=5 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 previous_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209
+
+transition-probe m8_final_return-5-san-after.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2
+
+transition-probe m8_final_return-5-san-after.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2
+
+upgrade m8_final_return-6-san-after.bin exit=0
+GSI14_COMPATIBLE_UPDATE inputs=3 pending=1 checkpoint_type=6 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 previous_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209
+
+transition-probe m8_final_return-6-san-after.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2
+
+transition-probe m8_final_return-6-san-after.bin exit=0
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+F09 transition held_boots=4 byte_preservation=PASS startup=1
+GS148 READER semantic-compatible-upgrade READY public=0 identities=2 pending=1 pending_digest=a6ec760ffd828e28b5f19d3231afbc90a6984333857d831317ee62d161852209 boots=2
+GS148_BOOT_FAIL native-outbox
+GS148_BOOT_FAIL native-outbox
+GS148 READER semantic-identity-root-selected FAIL_CLOSED public=0 identities=0 boots=2 byte_preservation=PASS

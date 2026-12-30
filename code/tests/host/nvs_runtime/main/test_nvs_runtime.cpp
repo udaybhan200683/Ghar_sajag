@@ -170,6 +170,19 @@ TEST_CASE("HubRuntime mixed six-source headroom and burst outages fit seven MiB 
     }
 }
 
+TEST_CASE("HubRuntime mixed six-source headroom and burst outages fit five MiB LittleFS",
+          "[gs148][nvs][littlefs][runtime][mixed-outages][five-mib]") {
+    constexpr std::uint64_t carry_in_outage_inputs = 512;
+    for (const auto population : {6358U, 6550U}) {
+        std::cout << "NVS_LITTLEFS_MIXED_PROFILE prior_outage_inputs="
+                  << carry_in_outage_inputs << " second_outage_population="
+                  << population << " six_nodes=6 duration_hours_each=48 littlefs_budget=5242880\n";
+        run_nvs_littlefs_campaign(carry_in_outage_inputs, population,
+            5U * 1024U * 1024U, false,
+            SemanticOutageProfile::MixedHighCompound);
+    }
+}
+
 TEST_CASE("256 KiB S3 state NVS stores and recovers authenticated retirement banks",
           "[gs148][nvs][retirement]") {
     using namespace gs::hub::durable;

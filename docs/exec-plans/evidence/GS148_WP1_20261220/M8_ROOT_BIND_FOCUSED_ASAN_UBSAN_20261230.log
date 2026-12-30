@@ -1,0 +1,17 @@
+WP1_SEMANTIC_RETIREMENT reclaimed=483 manifest=369 workspace=20480 classification_reads=12 host_us=8151
+WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes=415
+WP1_INDEPENDENT_DOORS sources=2 obligations=6 maximum_sources=10 row_bytes=240
+WP1_SEMANTIC_PROOF_DIAGNOSTIC created=1 valid=1 ordinal=1 owner=1 authority=1 root=1 boundary=1
+WP1_TIMER_ONLY_PROOF_RECOVERY outbox=1 state=1
+WP1_SEMANTIC_IDENTITY_RECLAIM source_bytes=364 retained_bytes=183 reclaimed_bytes=181 selected_rows=1 replay_fences=1 root_bytes=316 root_growth=243 transaction_reads=29 transaction_host_us=3991 required_workspace=18615
+WP1_RETIRED_MULTI_OUTPUT outputs=2 raw_receipt=UNSET reclaimed=164
+WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version=1 ordinal=1 boundary=1 output_count=1 authenticated_owner=1 semantic_host_result_receipt=EXACT raw_input_receipt=UNSET production_retirement=NOT_AUTHORIZED restart_digest=EXACT
+PASS: GS148 bounded admission and recovery correctness
+WP1_LITTLEFS_CUT retain=32
+WP1_LINEAGE_CONFLICT_AND_DEFAULT_READER PASS
+WP1_LITTLEFS_CUT retain=0
+WP1_FULL_REPEATED_OUTAGES workload=paired-door-sensitivity inputs=372 first_inputs=120 second_inputs=240 recovery_arrivals=12 first_results=360 carry_in=32 second_results=720 recovery_results=36 exact_committed=1116 retired_bodies=372 allocation_kind=littlefs peak_allocation=204800 duration_seconds_each=172800 restarts=3 raw_receipts=0 PASS
+WP1_LITTLEFS_IO reads=4807162 programs=43756 erases=6135
+PASS: GS148 bounded admission and recovery correctness
+WP1_GIC4_SESSION_CHURN sources=6 sessions=80 inputs=160 contexts=64 retained=86 fenced=74 references=0 candidate_bytes=21822 exact_results=80 replacement=NodeRegistry contexts_after_fallback=64 retained_after_replacement=87 candidate_bytes_after_replacement=22024 exact_results_after_replacement=81 restart=PASS
+PASS: GS148 bounded admission and recovery correctness
