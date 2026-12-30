@@ -1629,6 +1629,133 @@ void test_activity_episode_and_compaction() {
     check(continuous.needs_first("bathroom", gs::node::ActivityEpisode::max_ms,
                                  false) && continuous.pending(),
           "120-second maximum closes a continuously active episode");
+
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "portable-node-a";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.coverage = gs::activity::CoverageCapability::Unavailable;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityConfiguration portable_config;
+    gs::activity::ActivityEpisode portable;
+    check(capabilities.structurally_valid() && portable_config.valid() &&
+          portable.initialize(capabilities, portable_config),
+          "portable episode binds one valid source and the unchanged baseline policy");
+    check(!portable.initialize(capabilities, portable_config) &&
+          !capabilities.expected_report_interval_ms && !capabilities.freshness_limit_ms &&
+          !capabilities.offline_retention_ms,
+          "capabilities stay immutable and unqualified reporting, freshness, and retention stay unknown");
+    gs::activity::ActivityObservation observation{
+        "portable-node-a", "bedroom", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 1000, 1000,
+        std::nullopt, gs::CoverageState::Unknown};
+    check(portable.observe(observation, false) ==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          portable.next_deadline_ms() < 0,
+          "normalized first observation waits for independent durable admission");
+    gs::node::NodeRuntime portable_node("portable-node-a", 21);
+    const auto portable_first = portable_node.record(EventKind::Motion, "bedroom", 1000, 0);
+    auto altered_first = observation;
+    altered_first.room = "bathroom";
+    check(portable_first && !portable.confirm_first_after_durable_admission(altered_first, false) &&
+          portable.confirm_first_after_durable_admission(observation, false),
+          "episode start confirms only the exact observation after NodeRuntime admission");
+    observation.occurred_ms = observation.received_ms = 1300;
+    check(portable.observe(observation, false) ==
+              gs::activity::ObservationDisposition::RepeatAggregated &&
+          portable.coalesced() == 1 && portable.next_deadline_ms() == 31300,
+          "normalized repeat follows the unchanged quiet timing");
+    const auto coalesced_before_reject = portable.coalesced();
+    auto delayed = observation;
+    delayed.occurred_ms = 1400;
+    delayed.received_ms = 1450;
+    check(portable.observe(delayed, false) ==
+              gs::activity::ObservationDisposition::RejectedDelayedObservation &&
+          portable.coalesced() == coalesced_before_reject,
+          "unsupported delayed activity is refused by the core without loss of the caller event");
+    auto wrong_source = observation;
+    wrong_source.source_id = "portable-node-b";
+    check(portable.observe(wrong_source, false) ==
+              gs::activity::ObservationDisposition::RejectedSourceMismatch &&
+          portable.coalesced() == coalesced_before_reject,
+          "source mismatch cannot mutate a bound episode");
+    auto wrong_kind = observation;
+    wrong_kind.kind = gs::activity::ObservationKind::ImportantIndependentEvent;
+    check(portable.observe(wrong_kind, false) ==
+              gs::activity::ObservationDisposition::RejectedObservationKind,
+          "important independent outcomes stay outside ordinary motion processing");
+    auto false_coverage = observation;
+    false_coverage.coverage = gs::CoverageState::Covered;
+    check(portable.observe(false_coverage, false) ==
+              gs::activity::ObservationDisposition::RejectedCoverageClaim,
+          "unavailable coverage capability cannot claim complete observation coverage");
+    auto explicitly_covered_capabilities = capabilities;
+    explicitly_covered_capabilities.source_id = "portable-node-c";
+    explicitly_covered_capabilities.coverage =
+        gs::activity::CoverageCapability::ExplicitState;
+    gs::activity::ActivityEpisode incomplete_coverage_source;
+    auto incomplete_coverage_observation = observation;
+    incomplete_coverage_observation.source_id = "portable-node-c";
+    incomplete_coverage_observation.coverage = gs::CoverageState::Fault;
+    check(incomplete_coverage_source.initialize(explicitly_covered_capabilities) &&
+          incomplete_coverage_source.observe(incomplete_coverage_observation, false) ==
+              gs::activity::ObservationDisposition::FirstEventRequired,
+          "positive activity with an explicit incomplete-coverage state remains processable");
+    auto preprocessed = observation;
+    preprocessed.mode = gs::activity::ObservationMode::PreprocessedActivity;
+    check(portable.observe(preprocessed, false) ==
+              gs::activity::ObservationDisposition::RejectedInputMode,
+          "preprocessed inputs cannot be aggregated again by the raw-motion core");
+    auto invalid_time = observation;
+    invalid_time.occurred_ms = -1;
+    check(portable.observe(invalid_time, false) ==
+              gs::activity::ObservationDisposition::RejectedTimestamp,
+          "invalid monotonic time cannot enter the episode");
+    auto out_of_order = observation;
+    out_of_order.occurred_ms = out_of_order.received_ms = 1200;
+    check(portable.observe(out_of_order, false) ==
+              gs::activity::ObservationDisposition::RejectedOutOfOrder &&
+          portable.coalesced() == coalesced_before_reject,
+          "out-of-order input is preserved outside the current episode aggregate");
+    gs::activity::ActivityCapabilities other_capabilities = capabilities;
+    other_capabilities.source_id = "portable-node-b";
+    gs::activity::ActivityEpisode other_source;
+    check(other_source.initialize(other_capabilities) &&
+          other_source.observe({"portable-node-b", "hall",
+              gs::activity::ObservationKind::QualifiedMotion,
+              gs::activity::ObservationMode::QualifiedRaw, 500, 500,
+              std::nullopt, gs::CoverageState::Unknown}, false) ==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          portable.coalesced() == coalesced_before_reject,
+          "separate source instances do not share activity state");
+    auto unsupported_config = portable_config;
+    unsupported_config.connected_max_ms = 180000;
+    gs::activity::ActivityEpisode invalid_profile;
+    check(!invalid_profile.initialize(capabilities, unsupported_config),
+          "unqualified timing configuration is rejected without changing the C3 baseline");
+    auto unqualified_delivery = capabilities;
+    unqualified_delivery.delivery = gs::activity::DeliverySemantics::Unknown;
+    gs::activity::ActivityEpisode delivery_profile;
+    check(!delivery_profile.initialize(unqualified_delivery),
+          "activity processing requires the existing durable-before-send owner contract");
+    auto malformed_capabilities = capabilities;
+    malformed_capabilities.freshness_limit_ms = 0;
+    check(!malformed_capabilities.structurally_valid(),
+          "invalid freshness bounds are rejected rather than treated as qualified");
+    malformed_capabilities = capabilities;
+    malformed_capabilities.sensor_semantics =
+        static_cast<gs::activity::SensorSemantics>(255);
+    check(!malformed_capabilities.structurally_valid(),
+          "unknown sensor capability values fail closed");
+    auto preprocessed_capabilities = capabilities;
+    preprocessed_capabilities.input_mode =
+        gs::activity::ObservationMode::PreprocessedActivity;
+    gs::activity::ActivityEpisode unsupported_input_profile;
+    check(!unsupported_input_profile.initialize(preprocessed_capabilities),
+          "current episode implementation refuses an unqualified preprocessed profile");
 }
 
 void test_security_seams() {

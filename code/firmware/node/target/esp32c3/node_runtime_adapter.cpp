@@ -45,6 +45,7 @@
 #include <cstring>
 #include <cstdio>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace gs::node::target {
@@ -971,6 +972,21 @@ void owner_task(void*) {
         vTaskDelete(nullptr);
         return;
     }
+    gs::activity::ActivityCapabilities activity_capabilities;
+    activity_capabilities.source_id = security_link.binding()->logical_id;
+    activity_capabilities.sensor_semantics =
+        gs::activity::SensorSemantics::QualifiedPirMotion;
+    activity_capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    activity_capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    activity_capabilities.timestamp_resolution_ms = 1;
+    activity_capabilities.coverage = gs::activity::CoverageCapability::Unavailable;
+    activity_capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    if (!activity_episode.initialize(std::move(activity_capabilities))) {
+        ESP_LOGE(kTag, "Portable activity profile does not match authenticated Node runtime");
+        vTaskDelete(nullptr);
+        return;
+    }
     transport::NodeRetirementReportV1 active_retirement_report{};
     transport::RetirementFragmentSet active_retirement_fragments{};
     std::uint64_t prepared_retirement_generation = 0;
@@ -1691,13 +1707,26 @@ void owner_task(void*) {
             if (!maintenance) {
 #if !GS_HIL_BUILD
                 const auto& motion_room = security_link.binding()->room;
+                const gs::activity::ActivityObservation observation{
+                    security_link.binding()->logical_id, motion_room,
+                    gs::activity::ObservationKind::QualifiedMotion,
+                    gs::activity::ObservationMode::QualifiedRaw,
+                    now, now, std::nullopt, CoverageState::Unknown};
+                const auto episode_disposition = *sensed == EventKind::Motion
+                    ? activity_episode.observe(observation, runtime.outage_profile())
+                    : gs::activity::ObservationDisposition::RejectedObservationKind;
                 if (*sensed == EventKind::Motion &&
-                    !activity_episode.needs_first(motion_room, now,
-                                                  runtime.outage_profile())) {
+                    episode_disposition != gs::activity::ObservationDisposition::FirstEventRequired &&
+                    episode_disposition != gs::activity::ObservationDisposition::RepeatAggregated) {
+                    ESP_LOGW(kTag, "Activity observation bypassed aggregation disposition=%u; preserving standalone event",
+                             static_cast<unsigned>(episode_disposition));
+                }
+                if (*sensed == EventKind::Motion &&
+                    episode_disposition ==
+                        gs::activity::ObservationDisposition::RepeatAggregated) {
 #if GS_HIL_CONTROL
                     const auto omitted_before_repeat = activity_episode.omitted();
 #endif
-                    activity_episode.note_repeat(now);
 #if GS_HIL_CONTROL
                     if (pending != 0U) {
                         if (hil_repeat_ms) {
@@ -1742,9 +1771,16 @@ void owner_task(void*) {
                     gs::node::target::gs68::publish_event_admitted(
                         *key, security_link.binding()->device_id.c_str());
 #endif
-                    if (*sensed == EventKind::Motion)
-                        activity_episode.note_first(motion_room, now,
-                                                    runtime.outage_profile());
+                    if (*sensed == EventKind::Motion) {
+                        if (episode_disposition ==
+                                gs::activity::ObservationDisposition::FirstEventRequired &&
+                            !activity_episode.confirm_first_after_durable_admission(
+                                observation, runtime.outage_profile())) {
+                            ESP_LOGE(kTag, "Durable motion did not match pending portable episode input");
+                            vTaskDelete(nullptr);
+                            return;
+                        }
+                    }
 #endif
 #if GS_HIL_CONTROL
 #if !GS_HIL_BUILD

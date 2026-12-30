@@ -16816,3 +16816,33 @@ implementation. Preserve sleep-first, independent exact important events,
 coverage and uncertainty, EventKey/ACK/retirement, 30-hour C3 and 48-hour S3
 requirements. No physical testing, production BLE, voice/learner implementation
 or production activation occurred.
+
+### 2026-12-30 — GS-147 WP2 AP-C normalized activity contract
+
+AP-C extends the common ActivityEpisode core with a source-bound capability
+profile, versioned baseline configuration and normalized observation input.
+The C3 target builds its capability from the authenticated logical Node ID and
+declares monotonic millisecond timing, qualified PIR, unavailable coverage and
+durable-before-send ownership. Reporting interval, freshness limit, offline
+retention and time uncertainty remain unknown rather than inferred. Schema v1
+accepts only the existing 30s/120s/30m timing policy; any changed timing must
+follow evidence in AP-E.
+
+The first event is confirmed to the episode only after NodeRuntime admission
+and recovery persistence. Unsupported identity, timing, mode or coverage
+claims bypass aggregation; the existing adapter preserves them as standalone
+events. Important events remain outside this motion core. Delayed observations
+and preprocessed activity are not aggregated by the current raw C3 profile.
+No new persistence, wire data, task, timer or source registry was added.
+
+Final affected validation passed normally and with leak-enabled ASan/UBSan:
+1,597 C++ checks, 72 C3 battery-focused checks and 11 Python power invariants.
+ESP-IDF 6.0.3 C3 build passed at 948,944 B, with 52% app-partition headroom.
+Logs and the exact image digest are in
+docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_C_NORMALIZED_ACTIVITY_CONTRACT_20261230.md.
+
+AP-C is implemented; WP2 remains open. Complete the remaining AP-A workload
+baseline, then AP-D Linux/C3/S3 same-trace and mixed raw/preprocessed routing
+qualification. AP-E remains the evidence gate for any changed representation
+or timing policy. Physical battery, retention, BLE, voice and learning work
+remain in their existing owning milestones.

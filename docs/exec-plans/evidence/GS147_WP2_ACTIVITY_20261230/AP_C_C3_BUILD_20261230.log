@@ -1,0 +1,34 @@
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build
+Executing "ninja all"...
+[1/11] Performing build step for 'bootloader'
+[1/1] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/bootloader && /home/udaybhan/.espressif/tools/python/v6.0.3/venv/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/bootloader/bootloader.bin
+Bootloader binary size 0x53a0 bytes. 0x2c60 bytes (35%) free.
+[2/11] No install step for 'bootloader'
+[3/11] Completed 'bootloader'
+[4/11] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/activity_episode.cpp.obj
+[5/11] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/power/power.cpp.obj
+[6/11] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp.obj
+[7/11] Linking C static library esp-idf/main/libmain.a
+[8/11] Generating esp-idf/esp_system/ld/sections.ld
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/host/nimble/Kconfig.in:1453: BT_NIMBLE_MESH_PROVISIONER: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:230: FATFS_PRINT_LLI: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:235: FATFS_PRINT_FLOAT: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+[9/11] Linking CXX executable gs_hw_m1_node.elf; Checking ioctl definition overlaps
+[10/11] Generating binary image from built executable
+esptool v5.4.0
+Creating ESP32-C3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-C3 image.
+Generated /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/gs_hw_m1_node.bin
+[11/11] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build && /home/udaybhan/.espressif/tools/python/v6.0.3/venv/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/partition_table/partition-table.bin /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/gs_hw_m1_node.bin
+gs_hw_m1_node.bin binary size 0xe7ad0 bytes. Smallest app partition is 0x1e0000 bytes. 0xf8530 bytes (52%) free.
+
+Project build complete. To flash, run:
+ idf.py flash
+or
+ idf.py -p PORT flash
+or
+ python -m esptool --chip esp32c3 -b 460800 --before default-reset --after hard-reset write-flash --flash-mode dio --flash-size 4MB --flash-freq 80m 0x0 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/bootloader/bootloader.bin 0x8000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/partition_table/partition-table.bin 0xf000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/ota_data_initial.bin 0x20000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build/gs_hw_m1_node.bin
+or from the "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/wp2_apb_c3_build_20261230/build" directory
+ python -m esptool --chip esp32c3 -b 460800 --before default-reset --after hard-reset write-flash "@flash_args"

@@ -5,6 +5,155 @@
 
 namespace gs::activity {
 
+bool ActivityCapabilities::structurally_valid() const {
+    if (source_id.empty()) return false;
+    switch (sensor_semantics) {
+        case SensorSemantics::QualifiedPirMotion:
+        case SensorSemantics::ReedTransition:
+        case SensorSemantics::ExplicitAction:
+            break;
+        case SensorSemantics::Unknown:
+        default:
+            return false;
+    }
+    switch (input_mode) {
+        case ObservationMode::QualifiedRaw:
+        case ObservationMode::PreprocessedActivity:
+            break;
+        default:
+            return false;
+    }
+    switch (timestamp_semantics) {
+        case TimestampSemantics::Unavailable:
+        case TimestampSemantics::MonotonicMilliseconds:
+            break;
+        default:
+            return false;
+    }
+    switch (coverage) {
+        case CoverageCapability::Unavailable:
+        case CoverageCapability::ExplicitState:
+            break;
+        default:
+            return false;
+    }
+    switch (delivery) {
+        case DeliverySemantics::Unknown:
+        case DeliverySemantics::DurableBeforeSend:
+            break;
+        default:
+            return false;
+    }
+    if ((timestamp_semantics == TimestampSemantics::Unavailable &&
+         timestamp_resolution_ms != 0) ||
+        (timestamp_semantics == TimestampSemantics::MonotonicMilliseconds &&
+         timestamp_resolution_ms == 0)) return false;
+    if (expected_report_interval_ms && *expected_report_interval_ms <= 0)
+        return false;
+    if (freshness_limit_ms && *freshness_limit_ms <= 0) return false;
+    if (offline_retention_ms && *offline_retention_ms < 0) return false;
+    return true;
+}
+
+bool ActivityConfiguration::valid() const {
+    // The first portable contract carries the current C3 baseline unchanged.
+    // AP-E may add a separately evidenced version; accepting arbitrary timing
+    // here would silently change summary and sleep behavior.
+    return version == current_version &&
+           connected_quiet_ms == ActivityEpisode::quiet_ms &&
+           connected_max_ms == ActivityEpisode::max_ms &&
+           outage_idle_ms == ActivityEpisode::offline_idle_ms;
+}
+
+bool ActivityEpisode::initialize(ActivityCapabilities capabilities,
+                                 ActivityConfiguration configuration) {
+    if (initialized_ || !capabilities.structurally_valid() ||
+        !configuration.valid() ||
+        capabilities.sensor_semantics != SensorSemantics::QualifiedPirMotion ||
+        capabilities.input_mode != ObservationMode::QualifiedRaw ||
+        capabilities.timestamp_semantics != TimestampSemantics::MonotonicMilliseconds ||
+        capabilities.delivery != DeliverySemantics::DurableBeforeSend) return false;
+    capabilities_ = std::move(capabilities);
+    configuration_ = configuration;
+    initialized_ = true;
+    return true;
+}
+
+ObservationDisposition ActivityEpisode::validate(
+        const ActivityObservation& observation) const {
+    if (!initialized_) return ObservationDisposition::RejectedUninitialized;
+    if (observation.source_id != capabilities_.source_id)
+        return ObservationDisposition::RejectedSourceMismatch;
+    if (capabilities_.sensor_semantics != SensorSemantics::QualifiedPirMotion)
+        return ObservationDisposition::RejectedSensorSemantics;
+    if (observation.mode != capabilities_.input_mode ||
+        observation.mode != ObservationMode::QualifiedRaw)
+        return ObservationDisposition::RejectedInputMode;
+    if (observation.kind != ObservationKind::QualifiedMotion)
+        return ObservationDisposition::RejectedObservationKind;
+    if (observation.occurred_ms < 0 || observation.received_ms < 0 ||
+        observation.received_ms < observation.occurred_ms ||
+        capabilities_.timestamp_semantics != TimestampSemantics::MonotonicMilliseconds ||
+        capabilities_.timestamp_resolution_ms == 0)
+        return ObservationDisposition::RejectedTimestamp;
+    if (capabilities_.coverage == CoverageCapability::Unavailable &&
+        observation.coverage != CoverageState::Unknown)
+        return ObservationDisposition::RejectedCoverageClaim;
+    if (observation.coverage != CoverageState::Unknown &&
+        observation.coverage != CoverageState::Covered &&
+        observation.coverage != CoverageState::Fault)
+        return ObservationDisposition::RejectedCoverageClaim;
+    return ObservationDisposition::FirstEventRequired;
+}
+
+ObservationDisposition ActivityEpisode::observe(
+        const ActivityObservation& observation, bool outage) {
+    const auto validation = validate(observation);
+    if (validation != ObservationDisposition::FirstEventRequired) return validation;
+    // The C3 owner supplies a same-clock local observation. A delayed remote
+    // sample must remain an independently handled event until AP-D establishes
+    // ordered replay semantics for cross-platform traces.
+    if (observation.received_ms != observation.occurred_ms)
+        return ObservationDisposition::RejectedDelayedObservation;
+    if (started_ms_ >= 0 && observation.occurred_ms < last_ms_)
+        return ObservationDisposition::RejectedOutOfOrder;
+    if (needs_first(observation.room, observation.occurred_ms, outage)) {
+        pending_first_valid_ = true;
+        if (observation.room.empty()) pending_first_room_.clear();
+        else pending_first_room_.assign(observation.room.data(), observation.room.size());
+        pending_first_ms_ = observation.occurred_ms;
+        pending_first_uncertainty_ms_ = observation.uncertainty_ms;
+        pending_first_coverage_ = observation.coverage;
+        return ObservationDisposition::FirstEventRequired;
+    }
+    note_repeat(observation.occurred_ms);
+    return ObservationDisposition::RepeatAggregated;
+}
+
+bool ActivityEpisode::same_pending_first(
+        const ActivityObservation& observation) const {
+    return pending_first_valid_ &&
+           pending_first_room_ == observation.room &&
+           pending_first_ms_ == observation.occurred_ms &&
+           observation.received_ms == observation.occurred_ms &&
+           pending_first_uncertainty_ms_ == observation.uncertainty_ms &&
+           pending_first_coverage_ == observation.coverage;
+}
+
+bool ActivityEpisode::confirm_first_after_durable_admission(
+        const ActivityObservation& observation, bool outage) {
+    if (validate(observation) != ObservationDisposition::FirstEventRequired ||
+        observation.received_ms != observation.occurred_ms ||
+        !same_pending_first(observation) || started_ms_ >= 0) return false;
+    note_first(observation.room, observation.occurred_ms, outage);
+    pending_first_valid_ = false;
+    pending_first_room_.clear();
+    pending_first_ms_ = -1;
+    pending_first_uncertainty_ms_.reset();
+    pending_first_coverage_ = CoverageState::Unknown;
+    return true;
+}
+
 void ActivityEpisode::close() {
     if (started_ms_ < 0) return;
     if (repeats_ != 0) {
@@ -27,16 +176,17 @@ void ActivityEpisode::close() {
     repeats_ = 0;
 }
 
-bool ActivityEpisode::needs_first(const std::string& room, Milliseconds now_ms,
+bool ActivityEpisode::needs_first(std::string_view room, Milliseconds now_ms,
                                   bool outage) {
     poll(now_ms, outage);
     if (started_ms_ >= 0 && room != room_) close();
     return started_ms_ < 0;
 }
 
-void ActivityEpisode::note_first(const std::string& room, Milliseconds now_ms,
+void ActivityEpisode::note_first(std::string_view room, Milliseconds now_ms,
                                  bool outage) {
-    room_ = room;
+    if (room.empty()) room_.clear();
+    else room_.assign(room.data(), room.size());
     started_ms_ = last_ms_ = now_ms;
     first_repeat_ms_ = -1;
     repeats_ = 0;
@@ -54,8 +204,11 @@ void ActivityEpisode::note_repeat(Milliseconds now_ms) {
 
 Milliseconds ActivityEpisode::next_deadline_ms() const {
     if (started_ms_ < 0 || last_ms_ < 0) return -1;
-    if (outage_) return last_ms_ + offline_idle_ms;
-    return std::min(last_ms_ + quiet_ms, started_ms_ + max_ms);
+    if (outage_) return last_ms_ + (initialized_ ? configuration_.outage_idle_ms
+                                                 : offline_idle_ms);
+    const auto quiet = initialized_ ? configuration_.connected_quiet_ms : quiet_ms;
+    const auto maximum = initialized_ ? configuration_.connected_max_ms : max_ms;
+    return std::min(last_ms_ + quiet, started_ms_ + maximum);
 }
 
 void ActivityEpisode::poll(Milliseconds now_ms, bool outage) {
@@ -63,10 +216,14 @@ void ActivityEpisode::poll(Milliseconds now_ms, bool outage) {
         close();
         outage_ = outage;
     }
+    const auto quiet = initialized_ ? configuration_.connected_quiet_ms : quiet_ms;
+    const auto maximum = initialized_ ? configuration_.connected_max_ms : max_ms;
+    const auto outage_idle = initialized_ ? configuration_.outage_idle_ms
+                                          : offline_idle_ms;
     if (started_ms_ >= 0 && now_ms >= last_ms_ && now_ms >= started_ms_ &&
-        (outage ? now_ms - last_ms_ >= offline_idle_ms
-                : (now_ms - last_ms_ >= quiet_ms ||
-                   now_ms - started_ms_ >= max_ms))) close();
+        (outage ? now_ms - last_ms_ >= outage_idle
+                : (now_ms - last_ms_ >= quiet ||
+                   now_ms - started_ms_ >= maximum))) close();
 }
 
 }  // namespace gs::activity

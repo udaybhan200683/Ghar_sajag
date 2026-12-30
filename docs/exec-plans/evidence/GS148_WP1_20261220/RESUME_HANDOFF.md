@@ -2958,3 +2958,27 @@ compare representation candidates against real rules, chronology, coverage,
 recovery and resource evidence before any AP-F policy or format change. WP2
 remains open. Production C3/S3 activation, physical retention/battery evidence,
 BLE, voice/learning implementation and WP3 work have not started.
+
+### 2026-12-30 — WP2 AP-C normalized contract checkpoint
+
+AP-C adds a one-source immutable-at-initialization capability, versioned
+baseline configuration and normalized qualified-motion observation boundary to
+the shared ActivityEpisode core. C3 constructs the source binding from its
+authenticated logical Node ID. The first Motion remains independent and is
+confirmed to the episode only after NodeRuntime admission and recovery-state
+persistence. Unsupported observations bypass aggregation and remain on the
+standalone durable Motion path. No Hub, journal, radio or wire format changed.
+
+Normal and leak-enabled ASan/UBSan checks pass: 1,597 C++ checks, 72 C3 checks
+and 11 Python power invariants. ESP-IDF 6.0.3 C3 build passed at 948,944 B,
+SHA-256 c76233d213c7727d6dfe5e48dd60bbfeb607ea0e307d1f28a016cef0fc02d797,
+with 52% reported app-partition headroom. Evidence and logs are under
+docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/.
+
+AP-A's complete rate/radio/byte and journal-versus-TX baseline remains open.
+AP-D still needs Linux/C3/S3 same-trace, capability/configuration, independent
+instance and raw/preprocessed routing evidence. The raw core currently rejects
+delayed inputs for aggregation, so adapters must preserve those as independent
+events until AP-D defines ordered cross-platform replay. Preprocessed input is
+not double-aggregated. No new timing policy, representation, persistent format,
+storage savings, physical qualification or production activation is claimed.
