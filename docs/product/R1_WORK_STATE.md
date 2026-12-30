@@ -17000,3 +17000,9 @@ physical gates remain open. No further implementation until explicitly resumed.
 The competing Codex controller PID 263601 was paused on owner instruction; do
 not resume a second writer. Preserve all unrelated dirty work, the selective
 docs stash, ec119213 GS-180 docs and 1a1d25a8 AGENTS cadence update.
+
+Owner handoff direction: after preserving source checkpoint
+`dcf1436f56f1ff007dba103069cf9bd636eae865`, resume the previously paused Codex
+controller PID 263601 as the sole continuation writer. This session stops
+implementation. The complete standalone continuation is
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md`.
