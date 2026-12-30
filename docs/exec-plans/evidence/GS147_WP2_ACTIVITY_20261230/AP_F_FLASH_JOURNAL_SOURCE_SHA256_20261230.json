@@ -1,0 +1,25 @@
+{
+  "pause_base": "1a1d25a85770d6a354ce1dc7e586a441534c51d4",
+  "files": {
+    "code/Makefile": "01b59773d63e85a028afa25f3914bf2000e67819ca7250e858a0a145bb69b5fb",
+    "code/config/build_capability_profiles.json": "9c192b8c458875c0bd90f35f19aef0cfacb99d853e6b9509ccc6e7860912b5ed",
+    "code/firmware/node/runtime/node_runtime.cpp": "9d3042a416cae37505eaafef97da8f9c5acacaf10169ed7b308443d6cb379f48",
+    "code/firmware/node/runtime/node_runtime.hpp": "b8e155558b9ec31e754251e17352fec33a7704080b5609f16dac8b971e8d6276",
+    "code/firmware/node/storage/node_store.cpp": "e04d9b7f10d1b4ea07845f040ab3d772200cc2a44197f24bdfb95f7a7dbd979b",
+    "code/firmware/node/storage/node_store.hpp": "2b84a7375d5ba34fbc19360f84e5225b49d1b96d714a2da4c2d7574d69702bfe",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "17afa7f908da92ec2223941176158283cdbbed5b8f614b45650aa4c2c7100ea9",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "5e1e47114afa861080e5b0fa4d5c75e6b9269cd32bf2a13488f2c075e7dd5b7e",
+    "code/firmware/node/storage/node_flash_journal.cpp": "88c4ab7499e8d782e2150519389a66a8da03bc8497fcbb812b60760cdf996600",
+    "code/firmware/node/storage/node_flash_journal.hpp": "f82d4c26001e3993c39d2b2fc46fd5328af9e03203ad1c7ff182f386c414ab0b",
+    "code/firmware/node/target/esp32c3/node_journal_partition.hpp": "f590d379be1d8dc7b6a98d47fd0c204e2d8428266159495682679086c8df0a8d",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "9f066aaffea86050b7710ec3861df5b41b6bca0fb62b4aac62a4b7e3701cef4b",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "8361b14c7257fc05e4f96639711281237d2cf50d864f58fe1ec01a9912289148",
+    "code/firmware/node/target/esp32c3/node_security_link.hpp": "96ed58bf52926009a83d16b9a8118896c87106a0a20010776ad8b0a9188d5f84",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "a3213731bee03362d595731cc893ffe0fc0aa928011c855cfbbcee97f66bad20",
+    "code/firmware/node/target/esp32c3/idf/main/CMakeLists.txt": "325fcd113078733cc8a02df8b9cde35f147be7fad6f7b8bcb611c3cf6efe3b60",
+    "code/scripts/build_capability_manifest.py": "0268a1541b40e5cca54881303f057a22fe709bf8d30c7239fd257f3c612659e9",
+    "code/tests/cpp/node_flash_journal_validation.cpp": "7e0f4640f87398585ed5173322cacea6ae9e9c7e41982031476704d5c4ac323a",
+    "code/tests/python/test_build_capability_manifest.py": "af8c642aa0e2c04d13f6ecdc2f723bfae95c78a05e037b7f5924d15bcf1631a2",
+    "code/validation/suites.json": "2dd30b06505e95a8d0001d8497d5ce588534fe4464ec6d04745c888d9d325823"
+  }
+}

@@ -41,12 +41,12 @@ bool same_event(const DomainEvent& left, const DomainEvent& right) {
 
 NodeRuntime::NodeRuntime(std::string node_id, std::uint64_t session_id,
                          std::size_t journal_capacity, std::size_t tx_capacity,
-                         NodeInventoryMode inventory_mode)
+                         NodeInventoryMode inventory_mode, NodeInventory* inventory)
     : node_id_(std::move(node_id)),
       session_id_(session_id),
       inventory_mode_(inventory_mode),
-      retirement_capacity_(std::max(journal_capacity, tx_capacity)),
-      store_(journal_capacity),
+      retirement_capacity_(std::max(inventory ? inventory->capacity() : journal_capacity, tx_capacity)),
+      store_(journal_capacity, inventory),
       radio_(tx_capacity) {
     GS_TRACE(gs::log::Category::Node, "N00", "NodeRuntime.enter", "-");}
 
@@ -75,6 +75,7 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
                       uncertainty_s, battery_mv, is_test, resolved_sensor, rssi_dbm,
                       motion_aggregate};
     if (retirement_population_size() >= retirement_capacity_) {
+        if (is_business_event(kind)) store_.restore_gap_marker(true);
         ++stats_.store_full;
         if (is_ordinary_motion(kind)) ++stats_.dropped_motion;
         else ++stats_.priority_rejected;
@@ -86,8 +87,9 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     // selected candidate mode can durably recover a business row outside the
     // bounded TX window. Nonbusiness traffic has no retained row to refill it.
     const bool can_buffer_behind_window = is_business_event(kind) &&
-        inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate;
+        inventory_mode_ != NodeInventoryMode::LegacyCoupled;
     if (!can_buffer_behind_window && !radio_.can_enqueue(kind)) {
+        if (is_business_event(kind)) store_.restore_gap_marker(true);
         ++stats_.tx_queue_full;
         if (is_ordinary_motion(kind)) ++stats_.dropped_motion;
         else ++stats_.priority_rejected;
@@ -106,7 +108,7 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     ++report_generation_;
     ++pending_generation_;
     if (is_business_event(kind) &&
-        inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate) {
+        inventory_mode_ != NodeInventoryMode::LegacyCoupled) {
         refill_transmit_window(monotonic_ms);
     } else if (!radio_.enqueue(event, monotonic_ms)) {
         // Single-owner preflight makes this defensive path unexpected, but
@@ -146,6 +148,8 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds no
     if (will_remove && (report_generation_ == std::numeric_limits<std::uint64_t>::max() ||
                         pending_generation_ == std::numeric_limits<std::uint64_t>::max()))
         return false;
+    // Persistent inventory retirement must finish before releasing its TX copy.
+    if (business_removal && !store_.acknowledge(key, ack)) return false;
     const bool radio_removed = radio_.apply_ack(key, ack);
     if (radio_removed) {
         ++report_generation_;
@@ -153,13 +157,13 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds no
     }
     if (ack == AckClass::ReceivedVolatile) {
         ++stats_.volatile_acks;
-        if (inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate &&
+        if (inventory_mode_ != NodeInventoryMode::LegacyCoupled &&
             radio_removed) refill_transmit_window(now_ms);
         return radio_removed;
     }
-    const bool store_removed = store_.acknowledge(key, ack);
+    const bool store_removed = business_removal || store_.acknowledge(key, ack);
     if (ack == AckClass::Durable && radio_removed && store_removed) ++stats_.durable_acks;
-    if (inventory_mode_ == NodeInventoryMode::IndependentTxWindowCandidate &&
+    if (inventory_mode_ != NodeInventoryMode::LegacyCoupled &&
         radio_removed && (store_removed || !business_removal))
         refill_transmit_window(now_ms);
     return radio_removed && (store_removed || ack == AckClass::DiscardedPolicy);
@@ -167,6 +171,7 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds no
 
 std::optional<DomainEvent> NodeRuntime::next_transmission(Milliseconds now_ms) {
     GS_TRACE(gs::log::Category::Node, "N00", "next_transmission.enter", "-");
+    if (!store_.healthy()) return std::nullopt;
     return radio_.next_due(now_ms);
 }
 
@@ -184,16 +189,43 @@ void NodeRuntime::transport_result(const EventKey& key, bool accepted_by_radio, 
 }
 
 NodeRuntimeRecoveryState NodeRuntime::recovery_snapshot() const {
-    return {node_id_, session_id_, store_.retained_snapshot(),
+    auto retained=store_.retained_snapshot();
+    if (!store_.healthy()) return {}; // never publish a partial inventory
+    return {node_id_, session_id_, std::move(retained),
             radio_.pending_snapshot(), store_.gap_marker_required(), retirement_epoch_,
             durable_admission_highwater_, report_generation_};
 }
 
+NodeRuntimeRecoveryState NodeRuntime::recovery_metadata() const {
+    return {node_id_, session_id_, {}, {}, store_.gap_marker_required(),
+            retirement_epoch_, durable_admission_highwater_, report_generation_};
+}
+
+bool NodeRuntime::restore_flash_inventory(const NodeRuntimeRecoveryState& state,
+                                         Milliseconds now_ms) {
+    if (inventory_mode_ != NodeInventoryMode::FlashJournalCandidate || !store_.healthy() ||
+        state.node_id != node_id_ || session_id_ <= state.prior_boot_session ||
+        state.report_generation == std::numeric_limits<std::uint64_t>::max() ||
+        !state.retained.empty() || !state.pending.empty() || radio_.pending() != 0 ||
+        next_sequence_ != 1 || now_ms < 0) return false;
+    retirement_epoch_ = state.retirement_epoch;
+    report_generation_ = state.report_generation + 1;
+    pending_generation_ = report_generation_;
+    store_.restore_gap_marker(state.gap_marker_required);
+    refill_transmit_window(now_ms);
+    return store_.healthy();
+}
+
 void NodeRuntime::refill_transmit_window(Milliseconds now_ms) {
-    if (inventory_mode_ != NodeInventoryMode::IndependentTxWindowCandidate || now_ms < 0)
+    if (inventory_mode_ == NodeInventoryMode::LegacyCoupled || now_ms < 0)
         return;
-    for (const auto& event : store_.retained_snapshot()) {
-        if (radio_.contains(event.key) || !radio_.can_enqueue(event.kind)) continue;
+    for (std::size_t i = 0; i < store_.size(); ++i) {
+        EventKey key;
+        EventKind kind;
+        if (!store_.key_at(i, key, kind)) return;
+        if (radio_.contains(key) || !radio_.can_enqueue(kind)) continue;
+        DomainEvent event;
+        if (!store_.read_at(i, event)) return;
         if (!radio_.enqueue(event, now_ms)) return;
     }
 }
@@ -218,6 +250,7 @@ bool NodeRuntime::set_retirement_epoch(std::uint32_t epoch) {
 
 bool NodeRuntime::restore_recovery(const NodeRuntimeRecoveryState& state,
                                    Milliseconds now_ms) {
+    if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate) return false;
     if (now_ms < 0 || node_id_.empty() || state.node_id != node_id_ ||
         state.prior_boot_session == 0 || session_id_ <= state.prior_boot_session ||
         store_.size() != 0 || radio_.pending() != 0 || next_sequence_ != 1 ||

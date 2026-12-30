@@ -395,8 +395,36 @@ Gs117FreshCommissioningStatus NodeSecurityLink::begin_gs117_test_fresh_commissio
     return Gs117FreshCommissioningStatus::Ready;
 }
 
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+bool NodeSecurityLink::prepare_flash_inventory() {
+    if (!ready() || !binding_ || flash_journal_ || !journal_partition_.mount()) return false;
+    security::Bytes legacy; bool found=false;
+    const security::Bytes marker{'G','S','N','R',5};
+    if (!recovery_store_.read(legacy,found) || (found && legacy!=marker)) return false;
+    flash_journal_=std::make_unique<NodeFlashJournal>(crypto_,journal_partition_,journal_roots_,
+        recovery_key_,binding_->home_id,binding_->hub_id,binding_->logical_id,1024);
+    security::Bytes root; bool selected=false;
+    if (!journal_roots_.read(root,selected)) return false;
+    if (selected) {
+        if (!flash_journal_->recover() || (!found && flash_journal_->size()!=0)) return false;
+    } else if (found || !flash_journal_->initialize_empty()) return false;
+    if (!found) {
+        (void)recovery_store_.write(marker);
+        security::Bytes check; bool exists=false;
+        if (!recovery_store_.read(check,exists) || !exists || check!=marker) return false;
+    }
+    crypto_.secure_zero(recovery_key_.data(),recovery_key_.size());
+    return true;
+}
+#endif
+
 bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
                                         Milliseconds now_ms) {
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+    NodeRuntimeRecoveryState metadata;
+    return ready() && flash_journal_ && flash_journal_->load_metadata(metadata) &&
+        runtime.restore_flash_inventory(metadata,now_ms);
+#else
     if (!ready() || !binding_ || recovery_repository_) return false;
     recovery_repository_ = std::make_unique<node::NodeRecoveryRepository>(
         crypto_, recovery_store_, recovery_key_, binding_->home_id,
@@ -517,9 +545,17 @@ bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
     crypto_.secure_zero(recovery_key_.data(), recovery_key_.size());
     phase_ = Phase::Fault;
     return false;
+#endif
 }
 
 bool NodeSecurityLink::persist_recovery(const node::NodeRuntime& runtime) {
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+    if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) || !flash_journal_ ||
+        !flash_journal_->save_metadata(runtime.recovery_metadata())) {
+        phase_=Phase::Fault; return false;
+    }
+    return true;
+#else
     if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) ||
         !recovery_repository_ ||
         !recovery_repository_->save(runtime.recovery_snapshot())) {
@@ -527,6 +563,7 @@ bool NodeSecurityLink::persist_recovery(const node::NodeRuntime& runtime) {
         return false;
     }
     return true;
+#endif
 }
 
 bool NodeSecurityLink::retirement_report_key(security::Key32& out) {

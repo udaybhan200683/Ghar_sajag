@@ -168,6 +168,13 @@ def make_manifest(*, catalog_path: Path, profile_id: str, source_commit: str,
     files = (image_path, partition_binary, partition_csv, sdkconfig, cmake_cache)
     if any(not path.is_file() or path.is_symlink() for path in files):
         raise ValueError("build is missing an effective image/configuration input")
+    sdk_targets = [line.split("=", 1)[1].strip().strip('"')
+                   for line in sdkconfig.read_text().splitlines()
+                   if line.startswith("CONFIG_IDF_TARGET=")]
+    cached_target = cmake_cache_values(cmake_cache).get("IDF_TARGET")
+    if sdk_targets != [profile["target"]] or (
+            cached_target is not None and cached_target != profile["target"]):
+        raise ValueError("effective target differs from capability profile")
     effective_options = cache_values(cmake_cache)
     expected = profile.get("effective_options", {})
     mismatched = {key: {"expected": value, "actual": effective_options.get(key)}
@@ -266,7 +273,7 @@ def make_manifest(*, catalog_path: Path, profile_id: str, source_commit: str,
             "omitted_optional_feature_ids": omitted,
             "compiled_locales": profile.get("compiled_locales", []),
             "runtime_enable_policy": "requested_features_must_be_compiled_authorized_and_qualified",
-            "gsi14_semantic_candidate": {"compiled_candidate": True,
+            "gsi14_semantic_candidate": {"compiled_candidate": profile["target"] == "esp32s3",
                 "active_writer": False, "production_writer": "v6/32",
                 "source_commit_contract": "legacy raw source-event COMMITTED"}
         },
@@ -277,6 +284,16 @@ def make_manifest(*, catalog_path: Path, profile_id: str, source_commit: str,
             "physical_qualification": "NOT_RUN"
         }
     }
+    if profile["target"] == "esp32c3":
+        flash = effective_options.get("GS_C3_FLASH_JOURNAL_CANDIDATE") == "ON"
+        independent = effective_options.get("GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE") == "ON"
+        payload["capabilities"]["node_inventory"] = {
+            "writer_format": "GSNJ1" if flash else ("GSNR4" if independent else "GSNR3"),
+            "flash_candidate_compiled": flash,
+            "required_partition_label": "gs_node_journal" if flash else None,
+            "complete_v1_retirement_limit": 32,
+            "physical_retention_qualified": False,
+        }
     payload["manifest_sha256"] = hashlib.sha256(canonical_bytes(payload)).hexdigest()
     encoded = json.dumps(payload, sort_keys=True, indent=2).encode() + b"\n"
     if len(encoded) > MAX_MANIFEST_BYTES:

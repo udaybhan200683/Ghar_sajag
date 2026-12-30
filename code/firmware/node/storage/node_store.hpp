@@ -18,9 +18,26 @@
 
 namespace gs::node {
 
+// Single-owner inventory contract. Implementations must finish durable
+// publication before append/retire returns success. Indexed reads stream one
+// payload; runtime refill must never materialize the complete flash backlog.
+class NodeInventory {
+public:
+    virtual ~NodeInventory() = default;
+    virtual bool can_append(EventKind) const = 0;
+    virtual bool append(const DomainEvent&) = 0;
+    virtual bool retire(const EventKey&, AckClass) = 0;
+    virtual bool contains(const EventKey&) const = 0;
+    virtual bool read_at(std::size_t, DomainEvent&) const = 0;
+    virtual bool key_at(std::size_t, EventKey&, EventKind&) const = 0;
+    virtual std::size_t size() const = 0;
+    virtual std::size_t capacity() const = 0;
+    virtual bool healthy() const = 0;
+};
+
 class NodeStore {
 public:
-    explicit NodeStore(std::size_t capacity = 32);
+    explicit NodeStore(std::size_t capacity = 32, NodeInventory* inventory = nullptr);
     // @requirements E02, E05, NFR-03
     // Retain a business event before sending it and surface capacity exhaustion instead of silently
     // dropping evidence.
@@ -36,11 +53,15 @@ public:
     bool gap_marker_required() const { return gap_marker_required_; }
     void clear_gap_marker() { gap_marker_required_ = false; }
     void restore_gap_marker(bool required) { gap_marker_required_ = required; }
-    std::size_t size() const { return records_.size(); }
+    std::size_t size() const { return inventory_ ? inventory_->size() : records_.size(); }
     std::size_t capacity() const { return capacity_; }
+    bool read_at(std::size_t, DomainEvent&) const;
+    bool key_at(std::size_t, EventKey&, EventKind&) const;
+    bool healthy() const { return !inventory_ || inventory_->healthy(); }
 
 private:
     std::size_t capacity_;
+    NodeInventory* inventory_;
     std::deque<DomainEvent> records_;
     bool gap_marker_required_{false};
 };

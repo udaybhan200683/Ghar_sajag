@@ -1,0 +1,19 @@
+...........E....
+======================================================================
+ERROR: test_portal_preview_binds_exact_verified_build_job (test_build_capability_manifest.BuildCapabilityManifestTests.test_portal_preview_binds_exact_verified_build_job)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/tests/python/test_build_capability_manifest.py", line 262, in test_portal_preview_binds_exact_verified_build_job
+    result = preview(REPO,
+        "/api/validation/plan?source=head&mode=delta&build_job="
+        "job-20261230T120000Z-0123456789ab", build_manager=BuildManagerStub())
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/tools/local/gs180_validation_plan.py", line 39, in preview
+    return plan(root, capability_manifest=manifest, **request)
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/validation/impact_selection.py", line 467, in plan
+    raise ValueError("Source changed during planning; refresh")
+ValueError: Source changed during planning; refresh
+
+----------------------------------------------------------------------
+Ran 16 tests in 7.806s
+
+FAILED (errors=1)

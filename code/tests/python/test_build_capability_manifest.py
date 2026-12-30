@@ -82,6 +82,35 @@ class BuildCapabilityManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "effective CMake profile options mismatch"):
             self.manifest()
 
+    def test_c3_journal_writer_is_build_derived_and_excluded_from_production(self):
+        catalog = capability.load_catalog(self.catalog_path)
+        self.sdkconfig.write_text("CONFIG_IDF_TARGET=esp32c3\n")
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+        tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=REPO, text=True).strip()
+        for profile_id, writer in (("c3-production", "GSNR3"),
+                                   ("c3-flash-journal-candidate", "GSNJ1")):
+            options = catalog["profiles"][profile_id]["effective_options"]
+            self.cache.write_text("".join(f"{key}:BOOL={value}\n" for key, value in options.items()))
+            manifest = capability.make_manifest(catalog_path=self.catalog_path,
+                profile_id=profile_id, source_commit=commit, source_tree=tree,
+                source_fingerprint="3" * 64, image_path=self.image,
+                partition_binary=self.partition_binary, partition_csv=self.partition_csv,
+                sdkconfig=self.sdkconfig, cmake_cache=self.cache, idf_version="ESP-IDF v6.0.3")
+            self.assertEqual(manifest["capabilities"]["node_inventory"]["writer_format"], writer)
+            self.assertFalse(manifest["capabilities"]["gsi14_semantic_candidate"]["compiled_candidate"])
+            self.assertFalse(manifest["capabilities"]["node_inventory"]["physical_retention_qualified"])
+        with self.assertRaisesRegex(ValueError, "effective CMake profile options mismatch"):
+            capability.make_manifest(catalog_path=self.catalog_path,
+                profile_id="c3-production", source_commit=commit, source_tree=tree,
+                source_fingerprint="3" * 64, image_path=self.image,
+                partition_binary=self.partition_binary, partition_csv=self.partition_csv,
+                sdkconfig=self.sdkconfig, cmake_cache=self.cache, idf_version="ESP-IDF v6.0.3")
+
+    def test_manifest_rejects_actual_target_disagreement(self):
+        self.sdkconfig.write_text("CONFIG_IDF_TARGET=esp32c3\n")
+        with self.assertRaisesRegex(ValueError, "effective target differs"):
+            self.manifest()
+
     def test_profile_dependencies_and_effective_toolchain_flags_are_bound(self):
         manifest = self.manifest()
         dependencies = manifest["capabilities"]["feature_dependencies"]

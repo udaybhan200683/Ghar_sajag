@@ -299,6 +299,31 @@ bool same_event_payload(const DomainEvent& left, const DomainEvent& right) {
 }
 }  // namespace
 
+bool encode_node_inventory_row(const DomainEvent& event, security::Bytes& out) {
+    if (static_cast<unsigned>(event.kind)>static_cast<unsigned>(EventKind::MotionSummary) ||
+        static_cast<unsigned>(event.sensor_type)>static_cast<unsigned>(SensorType::System) ||
+        !event.key.physical_device_id.empty() || event.key.session_id == 0 ||
+        event.key.sequence == 0 || !is_business_event(event.kind) ||
+        (event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
+        (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate))) return false;
+    security::Bytes encoded;
+    if (!encode_retained_event(encoded, event)) return false;
+    out = std::move(encoded);
+    return true;
+}
+
+bool decode_node_inventory_row(const security::Bytes& bytes, const std::string& node,
+                               DomainEvent& event) {
+    std::size_t position = 0;
+    DomainEvent decoded;
+    if (!decode_retained_event(bytes, position, node, decoded) || position != bytes.size())
+        return false;
+    security::Bytes canonical;
+    if (!encode_node_inventory_row(decoded, canonical) || canonical != bytes) return false;
+    event = std::move(decoded);
+    return true;
+}
+
 NodeRecoveryRepository::NodeRecoveryRepository(
     security::CommissioningCrypto& crypto, security::SecurityBlobStore& store,
     const security::Key32& protected_wrapping_key, std::string home_id,

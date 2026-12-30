@@ -12,6 +12,10 @@ if(GS_HIL_BUILD OR GS_HIL_CONTROL)
         "${GS_ROOT}/firmware/node/target/esp32c3/zero_length_aead_qualification.cpp")
 endif()
 
+if(GS_C3_FLASH_JOURNAL_CANDIDATE)
+    list(APPEND GS_NODE_SRCS "${GS_ROOT}/firmware/node/storage/node_flash_journal.cpp")
+endif()
+
 idf_component_register(
     SRCS
         ${GS_NODE_SRCS}
@@ -72,5 +76,6 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     GS_BAT_C8_FIXTURE_SECURITY=$<BOOL:${GS_BAT_C8_FIXTURE_SECURITY}>
     GS_GS68_NODE_OBSERVER=$<BOOL:${GS_GS68_NODE_OBSERVER}>
     GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE=$<BOOL:${GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE}>
+    GS_C3_FLASH_JOURNAL_CANDIDATE=$<BOOL:${GS_C3_FLASH_JOURNAL_CANDIDATE}>
     GS68_NODE_SOURCE_COMMIT=\"${GS68_NODE_SOURCE_COMMIT}\"
     GS68_NODE_PROFILE_SHA256=\"${GS68_NODE_PROFILE_SHA256}\")

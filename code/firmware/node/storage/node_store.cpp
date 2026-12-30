@@ -15,10 +15,12 @@
 
 namespace gs::node {
 
-NodeStore::NodeStore(std::size_t capacity) : capacity_(capacity) {
+NodeStore::NodeStore(std::size_t capacity, NodeInventory* inventory)
+    : capacity_(inventory ? inventory->capacity() : capacity), inventory_(inventory) {
     GS_TRACE(gs::log::Category::Storage, "N05", "NodeStore.enter", "-");}
 
 bool NodeStore::can_append(EventKind kind) const {
+    if (inventory_) return inventory_->healthy() && inventory_->can_append(kind);
     if (!is_business_event(kind)) return true;
     const std::size_t priority_reserve = std::min<std::size_t>(4U, capacity_ / 4U);
     const std::size_t ordinary_limit = capacity_ - priority_reserve;
@@ -36,6 +38,11 @@ bool NodeStore::can_append(EventKind kind) const {
 bool NodeStore::append(const DomainEvent& event) {
     GS_TRACE(gs::log::Category::Storage, "N05", "append.enter", "-");
     if (!is_business_event(event.kind)) return true;
+    if (inventory_) {
+        const bool accepted = inventory_->append(event);
+        if (!accepted) gap_marker_required_ = true;
+        return accepted;
+    }
     const auto duplicate = std::any_of(records_.begin(), records_.end(), [&event](const DomainEvent& existing) {
         return existing.key.str() == event.key.str();
     });
@@ -55,6 +62,7 @@ bool NodeStore::append(const DomainEvent& event) {
 bool NodeStore::acknowledge(const EventKey& key, AckClass ack) {
     GS_TRACE(gs::log::Category::Storage, "N05", "acknowledge.enter", "-");
     if (ack != AckClass::Durable && ack != AckClass::DiscardedPolicy) return false;
+    if (inventory_) return inventory_->retire(key, ack);
     auto it = std::find_if(records_.begin(), records_.end(), [&key](const DomainEvent& event) {
         return event.key.str() == key.str();
     });
@@ -64,6 +72,7 @@ bool NodeStore::acknowledge(const EventKey& key, AckClass ack) {
 }
 
 bool NodeStore::contains(const EventKey& key) const {
+    if (inventory_) return inventory_->contains(key);
     return std::any_of(records_.begin(), records_.end(), [&key](const DomainEvent& event) {
         return event.key.source_id == key.source_id &&
                event.key.session_id == key.session_id &&
@@ -74,12 +83,40 @@ bool NodeStore::contains(const EventKey& key) const {
 
 std::optional<DomainEvent> NodeStore::oldest() const {
     GS_TRACE(gs::log::Category::Storage, "N05", "oldest.enter", "-");
+    if (inventory_) {
+        DomainEvent event;
+        if (!inventory_->read_at(0, event)) return std::nullopt;
+        return event;
+    }
     if (records_.empty()) return std::nullopt;
     return records_.front();
 }
 
 std::vector<DomainEvent> NodeStore::retained_snapshot() const {
+    if (inventory_) {
+        std::vector<DomainEvent> result;
+        result.reserve(size());
+        for (std::size_t i = 0; i < size(); ++i) {
+            DomainEvent event;
+            if (!inventory_->read_at(i, event)) return {};
+            result.push_back(std::move(event));
+        }
+        return result;
+    }
     return {records_.begin(), records_.end()};
+}
+
+bool NodeStore::read_at(std::size_t index, DomainEvent& event) const {
+    if (inventory_) return inventory_->read_at(index, event);
+    if (index >= records_.size()) return false;
+    event = records_[index];
+    return true;
+}
+
+bool NodeStore::key_at(std::size_t index, EventKey& key, EventKind& kind) const {
+    if (inventory_) return inventory_->key_at(index, key, kind);
+    if (index >= records_.size()) return false;
+    key = records_[index].key; kind = records_[index].kind; return true;
 }
 
 }  // namespace gs::node

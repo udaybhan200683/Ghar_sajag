@@ -9,6 +9,11 @@
 
 namespace gs::node {
 
+// Exact bounded row codec shared by snapshot and flash inventory. Authority
+// authentication belongs to the enclosing selected record, not this codec.
+bool encode_node_inventory_row(const DomainEvent&, security::Bytes&);
+bool decode_node_inventory_row(const security::Bytes&, const std::string&, DomainEvent&);
+
 enum class NodeRecoveryLoadStatus { Missing, Ready, Corrupt, IoError };
 
 // Version 3 keeps every retained business event inside the radio retry set.

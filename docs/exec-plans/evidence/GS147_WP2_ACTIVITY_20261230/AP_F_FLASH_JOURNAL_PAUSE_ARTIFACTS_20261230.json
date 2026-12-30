@@ -1,0 +1,36 @@
+{
+  "candidate": {
+    "directory": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_flash_journal_final_20261230T084039Z",
+    "image": {
+      "sha256": "1da36e2d6dbbac450eece9b917048d6e7998e93e2b6f103d37b363af395080da",
+      "bytes": 954272
+    },
+    "manifest_sha256": "b883ee2f061a8d5697f389be59bcfa1ee7edd1c9aeb5a233155049db218f2175",
+    "writer": {
+      "writer_format": "GSNJ1",
+      "flash_candidate_compiled": true,
+      "required_partition_label": "gs_node_journal",
+      "complete_v1_retirement_limit": 32,
+      "physical_retention_qualified": false
+    },
+    "build_base": "ec119213da12b6b30ee33fe6573d87b76faabd78",
+    "source_fingerprint": "c994baae8ec33dc4198afd5da9626b36fa914063734a28e313f49048ab580e46"
+  },
+  "default": {
+    "directory": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_flash_journal_default_final_20261230T084253Z",
+    "image": {
+      "sha256": "285cca76725e4ac0cf8f9f557523d78b89d96fe3e0c514a955a31364476eec13",
+      "bytes": 956512
+    },
+    "manifest_sha256": "bea5355b34a986738fa659bb86d9facef5d0955c995bcb0d4cc3154149a886f0",
+    "writer": {
+      "writer_format": "GSNR3",
+      "flash_candidate_compiled": false,
+      "required_partition_label": null,
+      "complete_v1_retirement_limit": 32,
+      "physical_retention_qualified": false
+    },
+    "build_base": "ec119213da12b6b30ee33fe6573d87b76faabd78",
+    "source_fingerprint": "c994baae8ec33dc4198afd5da9626b36fa914063734a28e313f49048ab580e46"
+  }
+}

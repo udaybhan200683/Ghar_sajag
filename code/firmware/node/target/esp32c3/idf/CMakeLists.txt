@@ -9,6 +9,10 @@ option(GS_BAT_C8_ACK_TRACE "Enable bounded P9-A ACK-wait diagnostics in a qualif
 option(GS_BAT_C8_FIXTURE_SECURITY "Read existing R&D test identity state without HIL commands or NVS creation" OFF)
 option(GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
        "Build the unactivated GSN-R v4 independent inventory/TX-window candidate" OFF)
+option(GS_C3_FLASH_JOURNAL_CANDIDATE "Build inactive flash journal candidate; requires explicit journal partition" OFF)
+if(GS_C3_FLASH_JOURNAL_CANDIDATE AND GS_HIL_BUILD)
+    message(FATAL_ERROR "Flash journal candidate excludes legacy HIL composition")
+endif()
 if(GS_HIL_BUILD)
     set(GS_HIL_CONTROL ON)
 endif()

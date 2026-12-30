@@ -16,6 +16,10 @@
 #include <optional>
 #include <string>
 
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+#include "firmware/node/target/esp32c3/node_journal_partition.hpp"
+#endif
+
 namespace gs::node::target {
 
 // The Node's target radio owner calls this service. It never trusts a MAC by
@@ -67,6 +71,10 @@ public:
     std::uint64_t session() const { return session_; }
     bool start_rejoin(std::uint64_t session, std::uint8_t version = 2);
     std::optional<Outbound> fallback_to_v1();
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+    bool prepare_flash_inventory();
+    NodeInventory* flash_inventory() { return flash_journal_.get(); }
+#endif
     bool restore_recovery(node::NodeRuntime& runtime, Milliseconds now_ms);
     bool persist_recovery(const node::NodeRuntime& runtime);
     bool retirement_report_key(security::Key32& out);
@@ -87,6 +95,11 @@ private:
     security::NvsPreviousAssociationBlobStore previous_store_;
     security::NvsNodeRecoveryBlobStore recovery_store_;
     security::NvsPreviousNodeRecoveryBlobStore previous_recovery_store_;
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+    NodeJournalPartition journal_partition_;
+    security::NvsBoundedSecurityBlobStore journal_roots_{"gs_node", "journal_root", 256};
+    std::unique_ptr<NodeFlashJournal> flash_journal_;
+#endif
     security::Key32 wrapping_key_{};
     security::Key32 recovery_key_{};
     std::unique_ptr<security::AssociationRepository> repository_;

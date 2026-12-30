@@ -747,6 +747,19 @@
       "timeout": 600
     },
     {
+      "id": "node-flash-journal",
+      "components": ["node", "contract"],
+      "command": ["make", "node-flash-journal-host-test"],
+      "inputs": [
+        "tests/cpp/node_flash_journal_validation.cpp",
+        "firmware/node/storage/node_flash_journal.cpp",
+        "firmware/node/storage/node_flash_journal.hpp",
+        "firmware/node/target/esp32c3/node_journal_partition.hpp"
+      ],
+      "success": "^NODE FLASH JOURNAL PASS$",
+      "timeout": 600
+    },
+    {
       "id": "node-persistence",
       "components": [
         "node",

@@ -48,13 +48,15 @@ struct NodeRuntimeRecoveryState {
 enum class NodeInventoryMode : std::uint8_t {
     LegacyCoupled,
     IndependentTxWindowCandidate,
+    FlashJournalCandidate,
 };
 
 class NodeRuntime {
 public:
     NodeRuntime(std::string node_id, std::uint64_t session_id,
                 std::size_t journal_capacity = 32, std::size_t tx_capacity = 32,
-                NodeInventoryMode inventory_mode = NodeInventoryMode::LegacyCoupled);
+                NodeInventoryMode inventory_mode = NodeInventoryMode::LegacyCoupled,
+                NodeInventory* inventory = nullptr);
     // @requirements E01, E02, NFR-04
     // Allocate one exact identity into the bounded retained inventory. Only
     // the explicit candidate mode refills a smaller radio window from retained
@@ -111,6 +113,7 @@ public:
             retirement_population_size() < retirement_capacity_ &&
             motion_identity_available();
     }
+    std::size_t retirement_population() const { return retirement_population_size(); }
     std::size_t persisted() const { return store_.size(); }
     std::size_t retained_capacity() const { return store_.capacity(); }
     std::size_t pending() const { return radio_.pending(); }
@@ -127,6 +130,8 @@ public:
     const NodeRuntimeStats& stats() const { return stats_; }
     const NodeRadioStats& radio_stats() const { return radio_.stats(); }
     NodeRuntimeRecoveryState recovery_snapshot() const;
+    NodeRuntimeRecoveryState recovery_metadata() const;
+    bool restore_flash_inventory(const NodeRuntimeRecoveryState&, Milliseconds now_ms);
     // Set only from an authenticated Hub epoch offer. Persist the following
     // recovery_snapshot before creating or sending a retirement report.
     bool set_retirement_epoch(std::uint32_t epoch);

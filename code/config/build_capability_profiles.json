@@ -30,7 +30,7 @@
     },
     "node.durable-retention": {
       "requirement_ids": ["GS-STORE-01"],
-      "traceability_feature_ids": ["NODE-STORE-01", "NODE-RESTART-02", "NODE-RETIREMENT"],
+      "traceability_feature_ids": ["NODE-STORE-01", "NODE-RESTART-02", "NODE-RETIREMENT", "NODE-FLASH-JOURNAL"],
       "dependencies": ["node.event-identity"],
       "optional": false
     },
@@ -158,10 +158,43 @@
         "GS_HIL_FORCE_BOOT_HEALTH_FAIL": "OFF",
         "GS_BAT_C8_PHYSICAL_WAKE": "OFF",
         "GS_BAT_C8_ACK_TRACE": "OFF",
-        "GS_BAT_C8_FIXTURE_SECURITY": "OFF"
+        "GS_BAT_C8_FIXTURE_SECURITY": "OFF",
+        "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+        "GS_C3_FLASH_JOURNAL_CANDIDATE": "OFF"
       },
       "compiled_locales": [],
       "qualification_class": "CORE_TARGET_BUILD_ONLY"
+    },
+    "c3-flash-journal-candidate": {
+      "target": "esp32c3",
+      "firmware_profile": "engineering",
+      "build_route": "code/firmware/node/target/esp32c3/idf; idf.py -DGS_C3_FLASH_JOURNAL_CANDIDATE=ON build",
+      "compiled_feature_ids": [
+        "node.sensing",
+        "node.event-identity",
+        "node.durable-retention",
+        "node.authenticated-radio"
+      ],
+      "required_feature_ids": [
+        "node.sensing",
+        "node.event-identity",
+        "node.durable-retention",
+        "node.authenticated-radio"
+      ],
+      "runtime_selectable_feature_ids": [],
+      "effective_options": {
+        "GS_HIL_BUILD": "OFF",
+        "GS_HIL_CONTROL": "OFF",
+        "GS_GS68_NODE_OBSERVER": "OFF",
+        "GS_HIL_FORCE_BOOT_HEALTH_FAIL": "OFF",
+        "GS_BAT_C8_PHYSICAL_WAKE": "OFF",
+        "GS_BAT_C8_ACK_TRACE": "OFF",
+        "GS_BAT_C8_FIXTURE_SECURITY": "OFF",
+        "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+        "GS_C3_FLASH_JOURNAL_CANDIDATE": "ON"
+      },
+      "compiled_locales": [],
+      "qualification_class": "INACTIVE_CANDIDATE_TARGET_BUILD_ONLY"
     },
     "s3-engineering": {
       "target": "esp32s3",

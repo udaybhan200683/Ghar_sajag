@@ -16973,3 +16973,30 @@ sleep-first and AP-E correctness remain incomplete; WP2 is not accepted.
 Evidence and current continuation are in
 `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_EXACT_IDENTITY_RECOVERY_20261230.md`
 and its `RESUME_HANDOFF.md`. Preserve the existing owner work and docs stash.
+
+### 2026-12-30 — GS-147 scalable flash journal checkpoint / owner pause
+
+Implemented the inactive GSNJ1 flash inventory through NodeStore/NodeRuntime,
+streaming TX refill, authenticated selected roots, durable ACK-before-TX release,
+replay fences and copy/verify/publish compaction. Default v3 and bounded v4 remain
+available; no production activation or partition change. Host 1024-entry mixed
+case selects 126,972 B plus 48,128 B retirement liability; smallest tested passing
+banks are 188 KiB each. The six-source simulated 30h planning witness reconciles
+2,412 exact inputs including genuine carry-in and continuing arrivals. Numeric
+index is 32 KiB on host; target peak resource and physical retention remain open.
+
+Focused normal and leak-enabled ASan/UBSan recovery/journal/retirement checks
+passed, as did BAT-C8/GS-150 and 17 manifest tests. Candidate/default C3 builds
+passed at 954,272/956,512 B; exact hashes/artifacts/source manifest are in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_SCALABLE_FLASH_JOURNAL_CHECKPOINT_20261230.md`.
+The new manifest profile cannot be labelled production; v1 reports remain
+complete only <=32, with no truncation. Persisted gap state no longer blocks
+sleep as unfinished work. Original failures are retained.
+
+Owner requested pause before WP2 completion. AP-E source-time/summary/coverage/
+visit correctness, complete journal qualification, automatic I/O-fault recovery,
+full-population WP3 reader/transition/rollback, target provisioning and later
+physical gates remain open. No further implementation until explicitly resumed.
+The competing Codex controller PID 263601 was paused on owner instruction; do
+not resume a second writer. Preserve all unrelated dirty work, the selective
+docs stash, ec119213 GS-180 docs and 1a1d25a8 AGENTS cadence update.

@@ -954,7 +954,14 @@ void owner_task(void*) {
     if (rejoining_existing_association) energy.authenticated_rejoins = 1;
     g_security_phase.store(false, std::memory_order_release);
     const Milliseconds initial_authenticated_contact_ms = monotonic_ms();
-#if GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+    if (!security_link.prepare_flash_inventory()) {
+        ESP_LOGE(kTag,"Flash inventory unavailable or incompatible; refusing admission");
+        vTaskDelete(nullptr); return;
+    }
+    NodeRuntime runtime(security_link.binding()->logical_id,g_session_id,1024,16,
+        NodeInventoryMode::FlashJournalCandidate,security_link.flash_inventory());
+#elif GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
     NodeRuntime runtime(security_link.binding()->logical_id, g_session_id, 32, 16,
         gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
 #else
@@ -1355,7 +1362,7 @@ void owner_task(void*) {
                 const auto epoch = transport::decode_hub_storage_epoch(
                     verified_ack.bytes.data(), verified_ack.size);
                 if (!epoch || epoch.value.value() == 0) continue;
-                const auto prior_epoch = runtime.recovery_snapshot().retirement_epoch;
+                const auto prior_epoch = runtime.recovery_metadata().retirement_epoch;
                 if (!runtime.set_retirement_epoch(*epoch.value)) {
                     ESP_LOGW(kTag, "Rejected stale or invalid authenticated Hub epoch");
                     continue;
@@ -1377,7 +1384,7 @@ void owner_task(void*) {
                 if (!transport::decode_node_retirement_ack(
                         verified_ack.bytes.data(), verified_ack.size, report_ack))
                     continue;
-                const auto current = runtime.recovery_snapshot();
+                const auto current = runtime.recovery_metadata();
                 if (report_ack.epoch == current.retirement_epoch &&
                     report_ack.generation == prepared_retirement_generation &&
                     report_ack.generation == current.report_generation &&
@@ -1848,6 +1855,7 @@ void owner_task(void*) {
         if (!maintenance && !runtime.outage_profile() &&
             now >= next_summary_attempt_ms && activity_episode.pending()) {
             const auto summary = *activity_episode.pending();
+            const bool gap_before_summary = runtime.gap_marker_required();
             const auto key = runtime.record(EventKind::MotionSummary, summary.room,
                 summary.aggregate.last_ms, 0, 24U * 60U * 60U, 0, false,
                 SensorType::Pir, 0, summary.aggregate);
@@ -1878,7 +1886,14 @@ void owner_task(void*) {
                          static_cast<unsigned>(summary.aggregate.additional_count),
                          static_cast<unsigned long long>(activity_episode.coalesced()),
                          static_cast<unsigned long long>(activity_episode.omitted()));
-            } else next_summary_attempt_ms = now + 60000;
+            } else {
+                if (!gap_before_summary && runtime.gap_marker_required() &&
+                    !security_link.persist_recovery(runtime)) {
+                    ESP_LOGE(kTag,"Node recovery summary gap commit failed; stopping owner");
+                    vTaskDelete(nullptr); return;
+                }
+                next_summary_attempt_ms = now + 60000;
+            }
         }
 #endif
 #if GS_HIL_BUILD
@@ -1981,7 +1996,8 @@ void owner_task(void*) {
             health.volatile_acks = stats.volatile_acks;
             health.retries = radio_stats.retries;
             health.periodic_backoff_entries = radio_stats.periodic_backoff_entries;
-            health.last_error = last_error;
+            health.last_error = runtime.gap_marker_required() && last_error == NodeHealthError::None
+                ? NodeHealthError::StoreFull : last_error;
             health.free_heap = esp_get_free_heap_size();
             health.minimum_free_heap = esp_get_minimum_free_heap_size();
             health.maintenance_active = maintenance;
@@ -2064,6 +2080,7 @@ void owner_task(void*) {
             !g_security_phase.load(std::memory_order_acquire) &&
             !in_flight && !health_in_flight &&
             !retirement_fragment_in_flight && !maintenance &&
+            runtime.retirement_population() <= 32 &&
             !g_control_plane_active.load(std::memory_order_acquire)) {
             const auto recovery = runtime.recovery_snapshot();
             if (recovery.retirement_epoch != 0 &&
@@ -2352,7 +2369,11 @@ void owner_task(void*) {
             retirement_fragment_in_flight;
         sleep_observation.retry_due = security_link.ready() && sleep_retry_deadline &&
             *sleep_retry_deadline <= sleep_now;
-        sleep_observation.recovery_work = runtime.gap_marker_required() ||
+        // A selected, persisted coverage-gap flag is historical fault state,
+        // not unfinished flash work. Every failed synchronous persistence
+        // above stops the owner before this sleep decision. Retaining that
+        // flag must not keep a full/offline Node awake indefinitely.
+        sleep_observation.recovery_work =
 #if !GS_HIL_BUILD
             (!runtime.outage_profile() && activity_episode.pending().has_value()) ||
 #endif
