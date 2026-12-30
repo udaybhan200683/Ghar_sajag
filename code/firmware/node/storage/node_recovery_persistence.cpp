@@ -312,6 +312,14 @@ NodeRecoveryRepository::~NodeRecoveryRepository() {
 }
 
 bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const {
+    // These deployed codecs bind the logical Node through authenticated AAD
+    // but do not encode an explicit physical-device field. Never accept a
+    // snapshot whose EventKey would change when decoded. A future journal
+    // codec must preserve that field explicitly if it supports such keys.
+    for (const auto& event : state.retained)
+        if (!event.key.physical_device_id.empty()) return false;
+    for (const auto& pending : state.pending)
+        if (!pending.event.key.physical_device_id.empty()) return false;
     const auto version = static_cast<std::uint8_t>(format_);
     if (!valid_identity(home_id_) || !valid_identity(hub_id_) ||
         !valid_identity(node_id_) || state.node_id != node_id_ ||

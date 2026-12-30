@@ -21,6 +21,7 @@ namespace gs::node {
 namespace {
 bool same_event(const DomainEvent& left, const DomainEvent& right) {
     return left.key.source_id == right.key.source_id &&
+           left.key.physical_device_id == right.key.physical_device_id &&
            left.key.session_id == right.key.session_id &&
            left.key.sequence == right.key.sequence &&
            left.kind == right.kind && left.location == right.location &&

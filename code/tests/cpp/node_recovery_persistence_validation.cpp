@@ -229,6 +229,33 @@ int main() {
         Key32 wrapping_key{};
         require(crypto.random_bytes(wrapping_key.data(), wrapping_key.size()),
                 "test key generation failed");
+        for (const auto format : {gs::node::NodeRecoveryFormat::LegacyCoupledV3,
+                                 gs::node::NodeRecoveryFormat::IndependentInventoryV4}) {
+            MemoryBlob identity_store;
+            NodeRuntime original("identity-node", 7);
+            require(original.record(EventKind::Motion, "room", 100, 200).has_value(),
+                    "identity guard fixture admission");
+            const auto selected = original.recovery_snapshot();
+            NodeRecoveryRepository repository(crypto, identity_store, wrapping_key,
+                                              "home-a", "hub-a", "identity-node", format);
+            require(repository.save(selected), "identity guard initial publication");
+            const auto previous_bytes = identity_store.bytes;
+            auto explicit_identity = selected;
+            explicit_identity.retained[0].key.physical_device_id = "physical-node";
+            explicit_identity.pending[0].event.key.physical_device_id = "physical-node";
+            require(!repository.save(explicit_identity) && identity_store.bytes == previous_bytes,
+                    "snapshot must reject unencoded physical identity before mutation");
+            explicit_identity.retained[0].key.physical_device_id.clear();
+            NodeRuntime mismatch("identity-node", 8);
+            require(!mismatch.restore_recovery(explicit_identity, 0) &&
+                    mismatch.pending() == 0 && mismatch.persisted() == 0,
+                    "retained and TX physical identity mismatch must reject atomically");
+            const auto recovered = repository.load();
+            require(recovered.status == NodeRecoveryLoadStatus::Ready && recovered.state &&
+                    recovered.state->pending[0].event.key.str() ==
+                        selected.pending[0].event.key.str(),
+                    "rejected identity change must preserve selected recoverable obligations");
+        }
         MemoryBlob store;
         MemoryBlob legacy_store;install_v2_heartbeat(crypto,wrapping_key,legacy_store);
         NodeRecoveryRepository legacy_repo(crypto,legacy_store,wrapping_key,"home-a","hub-a","bathroom");

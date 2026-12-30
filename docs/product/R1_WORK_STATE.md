@@ -16959,3 +16959,17 @@ latest status comments; no status or priority changed. This was a documentation
 checkpoint only: AP-F/AP-E implementation was not resumed and no WP2 work began.
 The comparison and its non-exhaustive audit limits are recorded in
 `docs/exec-plans/evidence/GS176_DOCS_STASH_RECONCILIATION_20261230.md`.
+
+### 2026-12-30 — GS-147 WP2 exact recovery identity correction
+
+Resumed AP-F after canonical documentation reconciliation. GSN-R v3/v4 now
+reject physical-device identities their codecs cannot encode before storage
+mutation; NodeRuntime also rejects retained/TX physical identity mismatch.
+Focused recovery and persistence cases passed normally and with leak-enabled
+ASan/UBSan. Default C3 build passed at 955,104 B, SHA-256
+`8269fa28c565f1e517aac9141a7f376700b0f2d0d759c180e999fa9c8e228895`.
+No new format or activation. Scalable flash inventory, 30h capacity, remaining
+sleep-first and AP-E correctness remain incomplete; WP2 is not accepted.
+Evidence and current continuation are in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_EXACT_IDENTITY_RECOVERY_20261230.md`
+and its `RESUME_HANDOFF.md`. Preserve the existing owner work and docs stash.
