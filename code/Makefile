@@ -344,9 +344,10 @@ node-recovery-persistence-host-test: build $(call host_objects,$(GS116_NODE_RECO
 
 GS147_FLASH_JOURNAL_SOURCES := $(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES) firmware/node/storage/node_flash_journal.cpp
 .PHONY: node-flash-journal-host-test
+GS147_JOURNAL_CASE ?=
 node-flash-journal-host-test: build $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES)) tests/cpp/node_flash_journal_validation.cpp -lcrypto -o $(BUILD_DIR)/node_flash_journal_validation
-	$(BUILD_DIR)/node_flash_journal_validation
+	$(BUILD_DIR)/node_flash_journal_validation $(GS147_JOURNAL_CASE)
 
 GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/common/security/runtime_frame_security.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES))

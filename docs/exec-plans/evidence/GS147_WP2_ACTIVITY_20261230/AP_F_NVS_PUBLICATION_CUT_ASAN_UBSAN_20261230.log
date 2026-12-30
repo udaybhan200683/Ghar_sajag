@@ -1,0 +1,8 @@
+Filters: [gs147] [nvs] [journal]
+Randomness seeded to: 3465215320
+WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280
+===============================================================================
+All tests passed (257 assertions in 1 test case)
+
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/rules.cpp.gcda:overwriting an existing profile data with a different checksum
+libgcov profiling error:/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.gcda:overwriting an existing profile data with a different checksum

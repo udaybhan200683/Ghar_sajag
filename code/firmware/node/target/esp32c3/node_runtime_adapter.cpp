@@ -1850,9 +1850,12 @@ void owner_task(void*) {
         }
 #if !GS_HIL_BUILD
         // Commit a separate immutable summary before it is eligible for TX.
-        // During an outage the rolling aggregate stays in RAM; its first
-        // meaningful motion was already committed through the normal path.
-        if (!maintenance && !runtime.outage_profile() &&
+        // The flash inventory can admit a closed summary independently of
+        // Hub availability and TX capacity. Keep the legacy coupled path's
+        // admission policy until its reader transition is qualified.
+        const bool summary_admission_enabled = !runtime.outage_profile() ||
+            GS_C3_FLASH_JOURNAL_CANDIDATE;
+        if (!maintenance && summary_admission_enabled &&
             now >= next_summary_attempt_ms && activity_episode.pending()) {
             const auto summary = *activity_episode.pending();
             const bool gap_before_summary = runtime.gap_marker_required();
@@ -2373,11 +2376,12 @@ void owner_task(void*) {
         // not unfinished flash work. Every failed synchronous persistence
         // above stops the owner before this sleep decision. Retaining that
         // flag must not keep a full/offline Node awake indefinitely.
-        sleep_observation.recovery_work =
+        sleep_observation.recovery_work = false;
 #if !GS_HIL_BUILD
-            (!runtime.outage_profile() && activity_episode.pending().has_value()) ||
+        observe_summary_admission(sleep_observation,
+            activity_episode.pending().has_value(), !summary_admission_enabled,
+            next_summary_attempt_ms);
 #endif
-            false;
         sleep_observation.persistence_clean = true;
         sleep_observation.fota_active = maintenance ||
             g_control_plane_active.load(std::memory_order_acquire);

@@ -708,6 +708,22 @@ inline const char* light_sleep_deadline_name(const LightSleepObservation& o,
 
 LightSleepDecision evaluate_light_sleep(const LightSleepObservation& observation);
 
+// Pending summaries stay in RAM during light sleep. Only an executable
+// admission attempt inhibits sleep; a failed admission's backoff is a wake
+// deadline, just like the existing delivery retry deadline.
+inline void observe_summary_admission(LightSleepObservation& observation,
+                                      bool pending, bool outage,
+                                      Milliseconds retry_at) {
+    if (!pending || outage) return;
+    if (retry_at < 0 || retry_at <= observation.now_ms) {
+        observation.recovery_work = true;
+        return;
+    }
+    if (observation.next_maintenance_ms < 0 ||
+        retry_at < observation.next_maintenance_ms)
+        observation.next_maintenance_ms = retry_at;
+}
+
 // Builds the retained-delivery part of the authoritative owner snapshot.
 // recovery_work already describes executable work (gap/summary/persistence),
 // distinct from committed records waiting for their unchanged future retry.

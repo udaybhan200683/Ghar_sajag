@@ -443,3 +443,29 @@ GS-147 is OnHold for owner pause (High); GS-176 priority/status unchanged.
 Jira pause comments: GS-147 #13063 and GS-176 #13064. Do not resume until the
 owner explicitly directs continuation. Follow the entire scope and immediate
 NVS compile correction above on resumption.
+
+
+## Active resumption — 2026-12-30 — publication cuts and offline summaries
+
+Owner resumed implementation from a914201e8287f54644620991dc21ca702d8b8163.
+GS-147 is In Progress / High, GS-176 remains In Progress / Highest. This section
+supersedes the previous owner-pause execution state, not its historical evidence.
+See AP_F_NVS_PUBLICATION_AND_SUMMARY_PROGRESS_20261230.md for current changes,
+exact logs, failure corrections and remaining gates. Candidate closed summaries
+can be admitted offline to GSNJ1 behind the bounded TX window; summary-admission
+backoff is a maintenance deadline rather than continuous executable work.
+GS-150 normal and leak-enabled ASan/UBSan: 1583 checks each PASS. Offline summary
+17-retained/16-TX restart case: both modes PASS. Linux NVS publication cuts:
+257 sanitizer assertions PASS. Representative byte-prefix interruption case:
+135 append/retirement prefixes plus 89 occupied inactive-bank erase prefixes,
+normal and sanitizer PASS; unsupported selector exits 2. Original fixture
+compile/protected-TX assertion failures are preserved. No source-time mapping,
+open-episode durability, full AP-E or WP2 completion is claimed.
+
+Next executable work remains the actual source-time mapping and required AP-E
+information preservation, plus normal NVS cuts, final target/profile builds,
+remaining journal capacity/fault/security, sleep/FOTA and applicable compatibility
+qualification. The Node ACK does not provide bounded time-anchor uncertainty;
+never convert its receipt time into original occurrence time. Preserve all
+previous requirements, exact obligations and candidate inactivity. No physical
+operation, activation, production partition change or WP3 start occurred.

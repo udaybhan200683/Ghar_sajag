@@ -17024,3 +17024,29 @@ remaining approved scope are in GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md
 and AP_E_AP_F_OWNER_PAUSE_MANIFEST_20261230.json. GS-147 pauses on owner
 instruction; production contracts/candidate inactivity and all acceptance gates
 remain unchanged.
+
+
+### 2026-12-30 — GS-147 resumed: offline summary admission and sleep backoff
+
+GS-147 resumed In Progress / High from a914201e8287f54644620991dc21ca702d8b8163;
+context preflight and the activity mark passed. GSNJ1 remains inactive.
+The candidate C3 owner now admits a closed summary during Hub outage rather
+than deferring it in RAM until reconnect. The existing payload and episode
+cadence are retained. A failed admission's existing retry becomes a maintenance
+wake deadline; its pending summary alone no longer keeps the owner awake
+through backoff. GS-150 passed 1583 checks normally and with leak-enabled
+ASan/UBSan. The journal case recovers an exact closed summary as retained row
+17 behind 16 important TX entries, normally and with leak-enabled sanitizers.
+Actual Linux NVS publication-cut coverage passed 257 sanitizer assertions.
+Normal byte-prefix cuts passed 135 interrupted append/retirement prefixes and
+89 occupied inactive-bank erase prefixes; the same case also passed with
+leak-enabled ASan/UBSan. Unknown selector failure propagation returned exit 2.
+
+These are scoped software results. Open-episode persistence, source-clock
+mapping/uncertainty/freshness and outage visit boundaries remain incomplete.
+The actual ACK lacks a bounded time-anchor/uncertainty contract; source unknown
+time must not be replaced by Hub receipt time. Full workload, compatibility,
+final C3/S3 builds and the remaining WP2 gates remain open. No activation,
+partition change, hardware operation or WP3 start. Exact implementation,
+failures and logs are in AP_F_NVS_PUBLICATION_AND_SUMMARY_PROGRESS_20261230.md
+under the existing WP2 evidence directory. This is progress, not another pause.

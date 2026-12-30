@@ -2,6 +2,24 @@
 #include "../support/authenticated_pair.hpp"
 namespace {
 void policy_matrix() {
+    auto summary_wait = observation(12000);
+    observe_summary_admission(summary_wait, true, false, 20000);
+    require(evaluate_light_sleep(summary_wait).eligible &&
+            evaluate_light_sleep(summary_wait).requested_sleep_ms == 7500,
+            "summary admission backoff sleeps until its guarded retry deadline");
+    summary_wait.now_ms = 20000;
+    observe_summary_admission(summary_wait, true, false, 20000);
+    require(!evaluate_light_sleep(summary_wait).eligible,
+            "due summary admission remains executable recovery work");
+    summary_wait = observation(12000);
+    summary_wait.next_maintenance_ms = 16000;
+    observe_summary_admission(summary_wait, true, false, 20000);
+    require(summary_wait.next_maintenance_ms == 16000,
+            "summary backoff preserves an earlier episode deadline");
+    summary_wait = observation(12000);
+    observe_summary_admission(summary_wait, true, true, 0);
+    require(!summary_wait.recovery_work,
+            "outage summary alone does not inhibit sleep");
     AckListeningWindow window;
     require(AckListeningWindow::receive_budget_ms == 300, "budget derives from 200 + 100, never MAC timeout");
     window.application_transport_completed(1000, false);

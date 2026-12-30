@@ -17,6 +17,7 @@ struct Banks : NodeJournalBanks {
     std::uint32_t capacity;
     bool fail_append=false,fail_sync=false;
     bool partial_erase_once=false;
+    std::optional<std::size_t> erase_prefix_once;
     std::size_t partial_append_once=0;
     explicit Banks(std::uint32_t bytes):capacity(bytes) {}
     std::uint32_t bank_capacity() const override {return capacity;}
@@ -37,6 +38,11 @@ struct Banks : NodeJournalBanks {
     }
     bool sync(std::uint8_t) override {return !fail_sync;}
     bool erase(std::uint8_t bank) override {
+        if(erase_prefix_once) {
+            std::fill_n(data[bank].begin(),std::min(*erase_prefix_once,data[bank].size()),0xff);
+            erase_prefix_once.reset();
+            return false;
+        }
         if(partial_erase_once) {
             partial_erase_once=false;
             const auto count=data[bank].size()/2;
@@ -311,6 +317,87 @@ void transient_storage_recovery(host::security::OpenSslCommissioningCrypto& cryp
     std::cout<<"transient storage recovery=PASS ack_retry=PASS lost_ack_reply=PASS "
              <<"partial_append=PASS lost_root_readback=PASS partial_erase=PASS\n";
 }
+void offline_summary(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
+    Banks banks(256*1024); RootStore roots;
+    NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+    require(journal.initialize_empty(),"offline summary initialize");
+    NodeRuntime runtime("node",7,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+    runtime.set_outage_profile(true,0);
+    for(unsigned i=0;i<16;++i)
+        require(runtime.record(EventKind::DoorOpen,"hall",i*1000,0).has_value(),"fill bounded TX including important reserve");
+    // Episode closure itself remains covered by the portable activity tests.
+    // This fixture starts with its closed, immutable summary and qualifies
+    // the journal/TX/restart boundary without duplicating the episode engine.
+    const DomainEvent::MotionAggregate summary{2,21000,22000};
+    const auto id=runtime.record(EventKind::MotionSummary,"hall",
+        summary.last_ms,0,86400,0,false,SensorType::Pir,0,summary);
+    require(id.has_value() && runtime.pending()==16 && runtime.persisted()==17,
+        "offline summary durable behind full bounded TX window");
+    require(journal.save_metadata(runtime.recovery_metadata()),"commit summary recovery metadata");
+    NodeFlashJournal reboot(crypto,banks,roots,key,"home","hub","node");
+    require(reboot.recover() && reboot.size()==17,"closed outage summary survives restart");
+    DomainEvent selected;
+    require(reboot.read_at(16,selected) && selected.key.str()==id->str() &&
+        selected.occurred_at==0 && selected.uncertainty_s==86400 &&
+        selected.motion_aggregate && selected.motion_aggregate->additional_count==2 &&
+        selected.motion_aggregate->first_ms==21000 && selected.motion_aggregate->last_ms==22000,
+        "summary preserves exact identity unknown epoch and original aggregate endpoints");
+    std::cout<<"OFFLINE_SUMMARY PASS retained=17 tx=16 original_time=UNKNOWN\n";
+}
+void byte_cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
+    Banks measured(256*1024); RootStore measured_roots;
+    NodeFlashJournal sizing(crypto,measured,measured_roots,key,"home","hub","node");
+    require(sizing.initialize_empty() && sizing.append(event(1)),"byte cut sizing");
+    const auto first_bytes=sizing.selected_bytes();
+    require(sizing.append(event(2)),"byte cut append sizing");
+    const auto append_bytes=sizing.selected_bytes()-first_bytes;
+    const auto before_retire=sizing.selected_bytes();
+    require(sizing.retire(event(1).key,AckClass::Durable),"byte cut retirement sizing");
+    const auto retire_bytes=sizing.selected_bytes()-before_retire;
+    std::size_t tested=0;
+    for(const bool retirement : {false,true}) {
+        const auto limit=retirement ? retire_bytes : append_bytes;
+        for(std::size_t prefix=0;prefix<limit;++prefix) {
+            Banks banks(256*1024); RootStore roots;
+            NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+            require(journal.initialize_empty() && journal.append(event(1)),"byte cut initialize");
+            const auto root_before=roots.data;
+            banks.fail_append=prefix==0;
+            banks.partial_append_once=prefix;
+            const bool accepted=retirement ? journal.retire(event(1).key,AckClass::Durable)
+                                           : journal.append(event(2));
+            require(!accepted && roots.data==root_before,"every incomplete frame preserves selected root");
+            banks.fail_append=false;
+            NodeFlashJournal reboot(crypto,banks,roots,key,"home","hub","node");
+            require(reboot.recover() && reboot.size()==1 && reboot.contains(event(1).key),
+                    "torn frame recovery preserves prior exact obligation");
+            require(retirement ? reboot.retire(event(1).key,AckClass::Durable)
+                               : reboot.append(event(2)),"retry safely reclaims unselected torn tail");
+            NodeFlashJournal final(crypto,banks,roots,key,"home","hub","node");
+            require(final.recover() && final.size()==(retirement ? 0U : 2U),
+                    "torn frame retry publishes exact final inventory");
+            ++tested;
+        }
+    }
+    std::size_t erase_cuts=0;
+    for(std::size_t prefix=0;prefix<=first_bytes;++prefix) {
+        Banks banks(256*1024); RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty() && journal.append(event(1)) && journal.compact(),
+                "erase cut keeps occupied previous bank");
+        const auto root_before=roots.data;
+        banks.erase_prefix_once=prefix;
+        require(!journal.compact() && roots.data==root_before,
+                "interrupted inactive erase cannot publish new selection");
+        NodeFlashJournal reboot(crypto,banks,roots,key,"home","hub","node");
+        require(reboot.recover() && reboot.size()==1 && reboot.contains(event(1).key) &&
+                reboot.compact(),"erase cut preserves selected data and permits safe reuse");
+        ++erase_cuts;
+    }
+    std::cout<<"BYTE_CUTS PASS append_bytes="<<append_bytes<<" retirement_bytes="
+             <<retire_bytes<<" interrupted_prefixes="<<tested
+             <<" occupied_erase_prefixes="<<erase_cuts<<'\n';
+}
 void cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
     Banks banks(128*1024);RootStore roots;
     NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
@@ -340,8 +427,15 @@ void cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key
     require(!damaged.recover(),"selected ciphertext corruption rejected");
 }
 }
-int main(){try{
+int main(int argc,char** argv){try{
+    if(argc>2) return 2;
     host::security::OpenSslCommissioningCrypto crypto;security::Key32 key{};key.fill(7);
-    campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);
+    if(argc==2) {
+        if(std::string(argv[1])=="offline-summary") offline_summary(crypto,key);
+        else if(std::string(argv[1])=="byte-cuts") byte_cuts(crypto,key);
+        else return 2;
+    } else {
+        campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);offline_summary(crypto,key);byte_cuts(crypto,key);
+    }
     std::cout<<"NODE FLASH JOURNAL PASS\n";return 0;
 }catch(const std::exception& e){std::cerr<<"NODE FLASH JOURNAL FAIL "<<e.what()<<'\n';return 1;}}

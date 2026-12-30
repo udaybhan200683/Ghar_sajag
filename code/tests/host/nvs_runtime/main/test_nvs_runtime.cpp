@@ -1469,7 +1469,21 @@ TEST_CASE("C3 journal recovers exact inventory with actual NVS selected root",
     REQUIRE(banks.mount());
     OpenSslCommissioningCrypto crypto;
     gs::security::Key32 key{}; key.fill(0x39);
-    gs::security::NvsBoundedSecurityBlobStore roots("gs_node","journal_root",256);
+    // Exercise interruption at the existing root publication boundary while
+    // retaining the actual ESP-IDF NVS implementation underneath.
+    class PublicationCuts final : public gs::security::SecurityBlobStore {
+    public:
+        gs::security::NvsBoundedSecurityBlobStore nvs{"gs_node","journal_root",256};
+        bool fail_before_write{false};
+        bool lose_write_response{false};
+        bool read(Bytes& blob, bool& found) override { return nvs.read(blob,found); }
+        bool write(const Bytes& blob) override {
+            if (fail_before_write) { fail_before_write=false; return false; }
+            const bool committed=nvs.write(blob);
+            if (lose_write_response) { lose_write_response=false; return false; }
+            return committed;
+        }
+    } roots;
     const auto input=[](std::uint64_t sequence) {
         gs::DomainEvent event;
         event.key={"node",7,sequence}; event.kind=gs::EventKind::Motion;
@@ -1480,7 +1494,23 @@ TEST_CASE("C3 journal recovers exact inventory with actual NVS selected root",
     {
         gs::node::NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
         REQUIRE(journal.initialize_empty());
-        for (std::uint64_t sequence=1;sequence<=40;++sequence)
+        Bytes prior,selected; bool found=false;
+        REQUIRE(roots.read(prior,found)); REQUIRE(found);
+        roots.fail_before_write=true;
+        REQUIRE_FALSE(journal.append(input(1)));
+        REQUIRE(roots.read(selected,found)); REQUIRE(found);
+        REQUIRE(selected==prior);
+        REQUIRE(nvs_flash_deinit()==ESP_OK);
+        REQUIRE(nvs_flash_init()==ESP_OK);
+        REQUIRE(journal.recover());
+        REQUIRE(journal.size()==0);
+        REQUIRE(journal.append(input(1)));
+        roots.lose_write_response=true;
+        REQUIRE(journal.append(input(2)));
+        REQUIRE(journal.size()==2);
+        REQUIRE(journal.recover());
+        REQUIRE(journal.size()==2);
+        for (std::uint64_t sequence=3;sequence<=40;++sequence)
             REQUIRE(journal.append(input(sequence)));
         for (std::uint64_t sequence=1;sequence<=20;++sequence)
             REQUIRE(journal.retire(input(sequence).key,gs::AckClass::Durable));
