@@ -584,13 +584,47 @@ physical deployment prerequisites. Preserve existing recovery guarantees, device
 persistent events and protected storage. If updater integration is incomplete, implement and
 validate it rather than repeatedly documenting the same missing connection.
 
-### Managed build storage and retention — GS-180
+### Managed build storage and retention — project-wide policy
 
-Follow `docs/architecture/PROJECT_BUILD_RETENTION.md`, GS-180 and approved policy. Reuse
-compatible fixed S3 direct/Portal, paired C3/S3 and host normal/sanitizer workspaces; preserve
-exact source/configuration/toolchain/dependency identities and immutable receipt/manifest paths.
-Avoid redundant packages, large logs and unnecessary builds. Use existing budget inventory
-and maintenance mechanisms; no second cleanup framework.
+Keep the development laptop/build system lean. Generated artifacts are working resources,
+not a permanent archive of every historical build. Apply this rule to every task and prompt,
+independent of Jira ownership. Follow `docs/architecture/PROJECT_BUILD_RETENTION.md` and
+the existing GS-180 protection, budget and maintenance mechanisms; no second cleanup framework.
+
+**Retain by engineering value, not simply by age or historical existence:**
+
+- Keep the exact compatible active incremental workspaces and useful object/dependency caches
+  for S3 direct/Portal, paired C3/S3, host normal/sanitizer and other affected profiles.
+  Reuse these workspaces across revisions through maintained dependency tracking. Do not create
+  a fresh permanent build directory or duplicate full tree for each commit/checkpoint.
+- Keep final qualified artifacts, essential recent compatible packages, current deployed and
+  rollback images, required compatibility/migration fixtures, live dependencies, protected
+  pins/references and assets needed to reproduce or continue current and approved upcoming work.
+  Preserve applicable BIN/ELF/MAP, partition/boot/configuration and provenance/manifest/receipt
+  data in the maintained package format when needed for qualification, debugging or deployment.
+- Keep important validation results, exact build and test identities, commands, failure
+  predicates, irreplaceable logs and evidence required for audit, regression, recovery or
+  release. Preserve unresolved failure evidence; retain concise result records for historical
+  successful work rather than unnecessary duplicate verbose output or repeated build trees.
+  A compact result record does not substitute for an artifact or log required by acceptance.
+- Treat superseded, reproducible intermediate binaries, duplicate generated trees, stale
+  compilation objects, temporary exports/scratch directories, redundant successful logs and
+  other generated data with no continuing dependency or evidentiary value as reclamation
+  candidates, not perpetual assets. Do not archive them by default. Establish reproducibility,
+  exact references, active locks/processes, recovery relevance and eligibility before removal.
+
+At each coherent task/feature completion, reuse the compatible workspace, verify final
+artifact publication and evidence, and review the affected generated storage using the
+existing read-only inventory/retention preview. Record material excess, eligible obsolete
+candidates and protected items when relevant; do not repeatedly scan unrelated trees or
+interrupt active implementation. Prefer qualified compaction of completed immutable packages
+and bounded reuse of working caches over accumulating full historical build directories.
+Actual compaction, expiry or deletion must use only already approved, qualified maintenance
+paths and their existing protection rules. This general retention objective is not permission
+to enable automatic cleanup, rewrite sealed packages, remove unresolved or referenced data,
+or bypass active-day expiry. Report blocked reclamation and its exact reason; do not treat
+a disabled policy as permission for manual deletion. Preserve source, owner-local changes,
+Git history, security material and unrelated workspaces.
 
 Current approved defaults are 7 GB managed allocated storage, 80% candidate/low-water
 (5.6 GB) and 90% cleanup-required thresholds, and 14/15 registered active-day expiry as
