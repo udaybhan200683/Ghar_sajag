@@ -416,9 +416,10 @@ same hash. The current checkpoint remains documentation of scoped progress,
 not WP2 completion. The work-state file contains unrelated owner edits plus
 this pause note and is intentionally not staged as a whole.
 
-Final pause-documentation HEAD is
-`aa3d717426ed04829832fc2f834b48a5a03b80ec`; local and direct remote refs match.
-After delivery, the clean index is preserved with 7 modified tracked paths, 7
+The prior pause-documentation delivery
+`aa3d717426ed04829832fc2f834b48a5a03b80ec` was direct-remote verified; a later
+metadata-only handoff update records the final pause state. Re-read local and
+remote refs on resumption. After delivery, the clean index is preserved with 7 modified tracked paths, 7
 deleted tracked paths and 195 untracked paths (209 status entries). The
 modified `R1_WORK_STATE.md` includes the new pause summary alongside prior
 owner changes; it was not staged wholesale. Stash object

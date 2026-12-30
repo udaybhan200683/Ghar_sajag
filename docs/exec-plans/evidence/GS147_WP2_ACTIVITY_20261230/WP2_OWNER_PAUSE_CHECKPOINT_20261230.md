@@ -7,7 +7,7 @@
 - HEAD at pause work start: `0558222f9c0350c622f0fb6a05d9918faa1529b1`
 - `origin/feature/r1-commercial-baseline` matched that HEAD before this checkpoint.
 - Validated source/test/evidence delivery: `f1fb52a75fd7f200264b999dd1577475d5b7ff25`; push succeeded and direct `git ls-remote` matched.
-- Final pause-documentation HEAD: `aa3d717426ed04829832fc2f834b48a5a03b80ec`; local and direct remote branch matched after push.
+- Prior pause-documentation delivery `aa3d717426ed04829832fc2f834b48a5a03b80ec` matched the direct remote branch after push. A later metadata-only handoff update records this final state; always re-read local and remote refs on resumption.
 - The selective documentation stash `173cdc838156b7f2abc41e23beee86cade580693` remains present and unapplied.
 - At inspection, the index was clean, no task-owned build/test process was running, and managed build artifacts were left untouched. Worktree status then had 12 modified tracked paths, 7 deleted tracked paths and 205 untracked paths (224 status entries). Five tracked source/test paths and the new WP2 evidence logs are task-owned; remaining dirty paths are owner work or prior evidence and must be preserved.
 - Final post-delivery status: index clean; 7 modified tracked paths, 7 deleted tracked paths and 195 untracked paths (209 entries). `R1_WORK_STATE.md` contains both preexisting owner edits and the latest WP2 pause note; it was not staged wholesale. The stash object `173cdc838156b7f2abc41e23beee86cade580693` is still `stash@{0}`.
