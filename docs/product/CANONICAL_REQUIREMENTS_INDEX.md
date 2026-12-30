@@ -1,5 +1,8 @@
 # Canonical Requirements and Documentation Index
 
+**Second reconciliation:** [requirements audit and implementation evidence](GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md). Preserve expanded local AGENTS, full WP4/WP5 handoff, Support Lite and Option A reconciliation and build-derived validation scope. Review candidate, not exhaustive semantic sign-off. See actual release gates and live source.
+
+
 
 ## Integrated R1 design — 2026-12-30
 
@@ -39,9 +42,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — earlier 48-hour-only wording (superseded by GS-181 #12608)
 
-GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+Historical wording before #12608: GS-D025 required **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour
 alternative and exploratory longer outage objectives are superseded. C3
 Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved

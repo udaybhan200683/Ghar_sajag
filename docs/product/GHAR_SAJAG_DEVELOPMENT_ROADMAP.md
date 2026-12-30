@@ -50,3 +50,10 @@ Single connection with deadline-constrained batches preferred if meets throughpu
 ## Implementation discipline
 
 Verify repo/worktree/branch/local+remote HEAD and dirty files; reconcile live ticket/latest comments, AGENTS, locked decisions, requirements, relevant design/source/Git/tests. One highest-priority applicable task at a time; actual confirmed start changes ticket status, not prompt. Implement bounded milestone; review affected code/contracts, focused regressions and logical builds, reuse unchanged artifacts. Keep docs/trace/work state and dated Jira comments synced, commit/push to canonical branch through active writer, verify actual remote HEAD; close only full acceptance, exact remaining gaps otherwise. No new dates, rank, scope or release claims. Use [all issue index](GHAR_SAJAG_JIRA_SOURCE_INDEX.md) to locate related owners.
+
+## 2026-12-30 second reconciliation (no execution change)
+
+- GS-176 B profile foundation source delivered d4d8c8a; 15 manifest tests reported PASS, optional capabilities not implemented; do not repeat the completed foundation. Actual connected build/applied config-derived full-suite execution, future feature additions and qualification remain as GS-181 #12847/#12856/GS-116/130/180.
+- Support Lite under GS-65/120/122/124/125/143/76: one verified operator/manual request, in-app consent, exact limited read grant, 30min expiry and revoke; supersede multi-staff dispatch/email OTP only. Keep scoped tests and production trust; no parallel portal project.
+- Option A reconciles older DS non-exportability requirement in release register DTP-001; no release-gate PASS. Native APK FCM and qualified Internet calling remain required at appropriate scheduled feature stage, no browser push or mandatory PSTN.
+- See audit report for full retrieval coverage, reviewed source evidence and remaining semantic audit scope. Existing active AP-F writer continues.
