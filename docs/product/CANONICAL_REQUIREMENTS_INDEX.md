@@ -1,5 +1,38 @@
 # Canonical Requirements and Documentation Index
 
+> **Current implementation checkpoint — 2026-12-30, following AP-F candidate delivery:** GS-147 #13049: AP-F bounded inventory/TX candidate delivered at 1037d949332dc07317b2b4f8796d33f305503a35; AP-F and WP2 remain open. Default GSN-R v3/LegacyCoupled, explicit opt-in v4 (OFF by default) retains business rows independently of 16-entry TX, still 32 rows/8192 B authenticated NVS snapshot. v1 retirement reports full retained + pending nonbusiness union and fails closed above 32. No production activation, new partition, or compatible Hub reader above 32. Remaining scalable append/retire/GC journal and 30h capacity, full-population retirement/reader-first compatibility, sleep/ACK/rejoin/FOTA/interruption and AP-E time/coverage/visit equivalence. No physical acceptance. Normal and leak-enabled ASan/UBSan 158,987 C++ checks each, C3 battery 72 and Python 11, both C3 images 955,040 B. See [GS-147 #13049](https://udaybhan200683.atlassian.net/browse/GS-147?focusedCommentId=13049), [maintained AP-F evidence](https://github.com/udaybhan200683/Ghar_sajag/blob/1037d949332dc07317b2b4f8796d33f305503a35/docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md) and live R1_WORK_STATE. Earlier AP-E-next/AP-F-not-started statements are historical. No new requirements or gates; no claim that the earlier exhaustive semantic/source audit is complete.
+
+
+**Second reconciliation:** [requirements audit and implementation evidence](GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md). Preserve expanded local AGENTS, full WP4/WP5 handoff, Support Lite and Option A reconciliation and build-derived validation scope. Consolidated guide, not exhaustive semantic sign-off. See actual release gates and live source.
+
+
+
+## Integrated R1 design — 2026-12-30
+
+**Primary technical entry point after AGENTS/release/work state:** [GHAR_SAJAG_SYSTEM_DESIGN.md](GHAR_SAJAG_SYSTEM_DESIGN.md) — integrated C3/S3/backend/APK processing, interfaces, use cases, negative/compound scenarios, tradeoffs, current vs selected semantics and qualification. [Decision and trace register](GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md), [development roadmap](GHAR_SAJAG_DEVELOPMENT_ROADMAP.md), [Jira source index](GHAR_SAJAG_JIRA_SOURCE_INDEX.md). Read relevant chapters and linked authoritative detailed design; do not re-read every historical source indiscriminately. No new authority above LOCKED decisions or release contract; all preexisting trace IDs preserved. AP-E diagnostic #13044/#13043, remaining AP-F scalable journal next, WP4/WP5 #13038–13042 integrated. [AP-01–10 / AP-A–F](GS147_WP2_PORTABLE_ACTIVITY_PROCESSING_20261230.md) owner uploaded design, dated status overlay. [Original uploaded product context](GHAR_SAJAG_CODEX_PRODUCT_CONTEXT.md) SUPPORTING/HISTORICAL snapshot, not another current roadmap.
+
+## 2026-12-30 — Optimized C3 preprocessing and portable C3/S3 Activity Processing Engine
+
+The owner has approved incorporating the following architectural direction into the existing implementation roadmap:
+
+- Bounded and predictable ordinary-motion storage, primarily dependent on observation duration and required information resolution rather than repetitive trigger frequency.
+- A single portable, hardware-independent Activity Processing Engine capable of executing on C3 or S3.
+- Capability-aware sensor adapters enabling future supported third-party Bluetooth sensor integration.
+- Behavior-preserving extraction of existing C3 activity-processing logic before functional optimization.
+- Preservation of existing safety, security, durability, chronology, coverage, latency, recovery and battery-first requirements.
+
+**Mandatory reference:** [GS147 WP2 Portable Activity Processing — Requirements, Architecture and Roadmap](GS147_WP2_PORTABLE_ACTIVITY_PROCESSING_20261230.md).
+
+Jira references:
+- GS-147 #13000 — Detailed requirements and acceptance.
+- GS-176 #13001 — Revised master execution roadmap.
+- GS-181 #13002 — Architecture addendum.
+- GS-148 #13003 — WP1/WP2 dependency protection.
+
+Historical execution context: WP1 preceded WP2; AP-D/AP-E have now reached their reported checkpoints (see current overlay). Incorporate AP-01–AP-10 and AP-A–AP-F into the existing GS-147 WP2 implementation scope. Preserve all original requirements and acceptance criteria.
+
+Specific encoding, temporal resolution, reporting cadence, persistence format and measurable savings remain open for WP2 evaluation. Production third-party BLE integration remains future scope.
+
 ## 2026-12-20 minimum-retention clarification — GS-181 #12608
 
 At least 48 hours is mandatory for S3 WAN/backend outage retention. Longer
@@ -12,9 +45,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — earlier 48-hour-only wording (superseded by GS-181 #12608)
 
-GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
+Historical wording before #12608: GS-D025 required **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour
 alternative and exploratory longer outage objectives are superseded. C3
 Hub-unavailable remains 30 hours. No age expiry or silent eviction of unresolved
@@ -71,6 +104,11 @@ handoff, subordinate to this index and canonical storage requirements.
 
 | Path | Classification | Purpose | Read when |
 |---|---|---|---|
+| `docs/product/GHAR_SAJAG_SYSTEM_DESIGN.md` | CANONICAL CONSOLIDATED GUIDE (subordinate to locked decisions/release) | End-to-end design, processing, interfaces, use cases, negative cases and tradeoffs | Every substantive task, relevant chapters |
+| `docs/product/GHAR_SAJAG_DEVELOPMENT_ROADMAP.md` | SUPPORTING / current plan snapshot | WP0–WP8 and sequential features; GS-176 governs | Planning / resumption |
+| `docs/product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md` | SUPPORTING / decision and trace crosswalk | Current vs superseded rationale, source/acceptance mapping | Design/review |
+| `docs/product/GHAR_SAJAG_JIRA_SOURCE_INDEX.md` | SUPPORTING / Jira inventory snapshot | All visible GS issues, scope/status navigation | Owning ticket discovery |
+| `docs/product/GS147_WP2_PORTABLE_ACTIVITY_PROCESSING_20261230.md` | APPROVED PLANNING / IMPLEMENTATION_DESIGN | AP-01–10 and AP-A–F, current status overlay | WP2/3 |
 | `AGENTS.md` | CANONICAL | Codex source order, triage and closeout rules | Every substantive task |
 | `docs/product/CANONICAL_REQUIREMENTS_INDEX.md` | CANONICAL | Authority map, requirement register and document navigation | Every substantive task; use to choose domain sources |
 | `docs/product/GHAR_SAJAG_PROJECT_CONTEXT.md` | CANONICAL | Concise product, architecture, status and priority orientation | Every substantive task |

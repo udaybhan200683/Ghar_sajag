@@ -29,28 +29,27 @@
       "implementation_state": "PARTIAL",
       "dev_effective_state": "PARTIAL",
       "prod_readiness": "BLOCKED",
-      "deferred_or_missing": "Per-Hub production issuer, DS key custody, issuance, rotation, revocation, recovery, provisioning and qualified trusted-time deployment are not activated.",
+      "deferred_or_missing": "Commercial per-Hub registered identity, signed HTTPS, lifecycle/revocation/recovery and trusted-time deployment remain unqualified. Historical October DS/mTLS direction is not a mandatory hardware-backed prerequisite under approved Option A; legacy mTLS isolated during migration.",
       "test_identity_termination": "TEST_ONLY roots, identities and Home remain within the isolated development backend and TEST_ONLY S3 build; no shared production secret or production trust root is used.",
-      "production_switch_over": "DECISION_PENDING for issuer/custody and lifecycle details; then configure existing DS/mTLS provider, provision through separately approved factory/security procedures and qualify current ownership/time.",
+      "production_switch_over": "Qualify approved Option A software-backed unique per-device signing identity, server-validated signed HTTPS, replay and Home/epoch checks, revocation, persistent configuration and recovery; hardware-backed protection or Secure Boot optional separately qualified. Preserve test-only separation and exact production trust.",
       "dependencies_and_approvals": [
-        "GS-109 comment 11797 architecture direction",
-        "GS-148 comment 11798 architecture direction",
-        "separate security/credential approval",
-        "separate physical provisioning approval"
+        "GS-117 #12154/#12158; canonical DECISION_LOG 2026-12-09 Option A",
+        "GS-68/109/148/165–172 production registration and trust lifecycle",
+        "Existing applicable credential/provisioning scope; no new hardware approval gate for software-backed profile"
       ],
       "security_rollback": "Fail closed on invalid chain, stale/revoked authority, trusted-time failure or identity mismatch. Preserve current TEST_ONLY identity and device state; no irreversible activation in DEV.",
       "required_tests": [
         "cloudsync-security-ut",
-        "GS-68 issuer/verifier and DS non-exportability tests",
-        "rotation/revocation/recovery negative tests",
-        "production identity and trust-chain qualification"
+        "GS-68/117 signed HTTPS identity, ownership/epoch and nonce/replay negative tests",
+        "registration/revocation/renewal/recovery and Engineering/commercial isolation",
+        "production identity, server trust and trusted-time qualification"
       ],
-      "acceptance": "Unique non-exportable production identity per Hub validates against an approved root; lifecycle, revocation, recovery, ownership and trusted-time behavior pass on the production profile.",
-      "evidence": "GS-109/148 decision comments and existing TEST_ONLY trust-provider tests; no production credential or physical receipt claimed.",
+      "acceptance": "Unique registered production identity per Hub, approved software-backed or separately qualified hardware-backed storage; signed HTTPS server validation, exact per-device signing/ownership/epoch/replay, lifecycle, revocation, recovery and trusted-time PASS on actual production profile. Physical extraction/tampering residual risk accepted under Option A; DS non-exportability not mandatory.",
+      "evidence": "GS-109/148 decision comments and existing TEST_ONLY trust-provider tests; no production credential or physical receipt claimed. Historical October source/evidence checkpoint; later signed HTTPS source exists at 976996bf, no production readiness elevation.",
       "release_blocking": true,
       "gate_status": "BLOCKED",
       "accountable_reviewer": "GS-173 owner/security; GS-116 validation",
-      "owner_security_approval": "Architecture direction approved; issuer/custody/provisioning approvals pending",
+      "owner_security_approval": "Option A software-backed profile approved 2026-12-09; commercial implementation/provisioning and qualification pending; optional hardware protections separate.",
       "last_verified_commit": "732b848df157859cffaf813332d8ab1e0058ad7a",
       "dev_state_detail": "Isolated TEST_ONLY profile; physical current receipt unverified"
     },
@@ -403,7 +402,7 @@
         "refresh/replay no duplicate UI",
         "foreground/background notification delivery if required"
       ],
-      "acceptance": "The actual installed application presents the real Hub Morning Routine completion with the correct Home and decision identity after refresh, with screenshot/accessibility evidence.",
+      "acceptance": "Actual installed APK automatically presents the real Hub Morning Routine completion with exact Home/decision identity and screenshot/accessibility evidence, without manual refresh for connected GS-117 applicable acceptance; independently verify original NodeRuntime-to-installed APK strictly <10s and native/background delivery where required. API/provider success is not device receipt.",
       "evidence": "Historical HOST_SIM EventKey was observed in actual APK. GS-117 controller now requires one PostgreSQL MORNING_ROUTINE_COMPLETED decision linked to the original EventKey, matching authenticated caregiver API projection, and exact Hub Decision ID in installed APK Reports with screenshot/accessibility evidence; mocked controller/observer regressions pass 58/58. No physical Morning Routine decision or current APK outcome is verified.",
       "release_blocking": true,
       "gate_status": "NOT_RUN",
@@ -452,7 +451,7 @@
       "accountable_reviewer": "GS-173 release owner; GS-116 validation",
       "owner_security_approval": "Build-profile enforcement authorized; production security activation remains separately controlled",
       "last_verified_commit": "732b848df157859cffaf813332d8ab1e0058ad7a",
-      "dev_state_detail": "Production profile verified to disable TEST_ONLY paths; selected TEST_ONLY compile remains isolated and is not deployed. GS-D034 target approved in GS-173#11946: intrinsic ENGINEERING versus strict RC/PRODUCTION, standing revocable network-only lab authority with bounded sessions. Limited standing network authority implemented/offline-tested for source-pinned engineering images using existing audited installed receipts; live eligibility BLOCKED by missing current proof. Full three-mode target NOT_QUALIFIED. Prior profile-isolation qualification does not qualify this target. Automatic mode-status reporting implemented: built Engineering image hashes known, current running C3/S3 and RC/Production identity NOT_VERIFIED. Daily capture dependency remains unresolved; no full GS-D034 qualification. Owner11958\u201311962: Engineering functional admission independent of Scope A/24h readback; UNKNOWN hashes remain unqualified, actual runtime/identity/security guards retained. USB-first milestone distinct from optical/release. Owner11986: fixed protected Scheduled Task network executor implemented; administrator installation independently verified 2026-11-12; actual locked non-elevated task launch, bounded route, host mTLS read and closure after controller loss observed. Timed auto listener closure observed by a poll18.35s after nominal1800s deadline; exact transition unverified; SYSTEM actor not readable without administrator audit. Strict cutoff and full unattended/release qualification remain open. No hardware authority or production exception."
+      "dev_state_detail": "Production profile verified to disable TEST_ONLY paths; selected TEST_ONLY compile remains isolated and is not deployed. GS-D034 target approved in GS-173#11946: intrinsic ENGINEERING versus strict RC/PRODUCTION, standing revocable network-only lab authority with bounded sessions. Limited standing network authority implemented/offline-tested for source-pinned engineering images using existing audited installed receipts; live eligibility BLOCKED by missing current proof. Full three-mode target NOT_QUALIFIED. Prior profile-isolation qualification does not qualify this target. Automatic mode-status reporting implemented: built Engineering image hashes known, current running C3/S3 and RC/Production identity NOT_VERIFIED. Daily capture dependency remains unresolved; no full GS-D034 qualification. Owner11958–11962: Engineering functional admission independent of Scope A/24h readback; UNKNOWN hashes remain unqualified, actual runtime/identity/security guards retained. USB-first milestone distinct from optical/release. Owner11986: fixed protected Scheduled Task network executor implemented; administrator installation independently verified 2026-11-12; actual locked non-elevated task launch, bounded route, host mTLS read and closure after controller loss observed. Timed auto listener closure observed by a poll18.35s after nominal1800s deadline; exact transition unverified; SYSTEM actor not readable without administrator audit. Strict cutoff and full unattended/release qualification remain open. No hardware authority or production exception."
     }
   ]
 }

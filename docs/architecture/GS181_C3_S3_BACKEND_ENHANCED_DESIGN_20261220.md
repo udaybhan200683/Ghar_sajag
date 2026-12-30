@@ -1,5 +1,11 @@
 # GS-181 — C3–S3–Backend architecture review and enhanced design direction
 
+> **Current implementation checkpoint — 2026-12-30, following AP-F candidate delivery:** GS-147 #13049: AP-F bounded inventory/TX candidate delivered at 1037d949332dc07317b2b4f8796d33f305503a35; AP-F and WP2 remain open. Default GSN-R v3/LegacyCoupled, explicit opt-in v4 (OFF by default) retains business rows independently of 16-entry TX, still 32 rows/8192 B authenticated NVS snapshot. v1 retirement reports full retained + pending nonbusiness union and fails closed above 32. No production activation, new partition, or compatible Hub reader above 32. Remaining scalable append/retire/GC journal and 30h capacity, full-population retirement/reader-first compatibility, sleep/ACK/rejoin/FOTA/interruption and AP-E time/coverage/visit equivalence. No physical acceptance. Normal and leak-enabled ASan/UBSan 158,987 C++ checks each, C3 battery 72 and Python 11, both C3 images 955,040 B. See [GS-147 #13049](https://udaybhan200683.atlassian.net/browse/GS-147?focusedCommentId=13049), [maintained AP-F evidence](https://github.com/udaybhan200683/Ghar_sajag/blob/1037d949332dc07317b2b4f8796d33f305503a35/docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md) and live R1_WORK_STATE. Earlier AP-E-next/AP-F-not-started statements are historical. No new requirements or gates; no claim that the earlier exhaustive semantic/source audit is complete.
+
+
+> **Current overlay (2026-12-30):** [Integrated system design](../product/GHAR_SAJAG_SYSTEM_DESIGN.md) and [decision register](../product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md) reconcile this detailed 13-output record with later GS-181 #12800/#12809/#12829/#13002/#13040, GS-147 #13000/#13044, GS-148 #13038, GS-179 #13039 and GS-176. Earlier pending semantic choice is resolved as selected target, current production v6/32 remains authoritative; original v5 layout/protocol numbers and 1024/16 are historical candidate design, not selected production. Old priority/status statements are dated evidence; current AP-F remaining scalable journal work after bounded candidate #13049, not GS-117 OnHold or WP1 restart. 48h minimum (#12608), 30h C3, <10s, all 13 outputs and 167 trace rows preserved. No historical failure/evidence deleted.
+
+
 ## 2026-12-20 minimum-retention clarification — GS-181 #12608
 
 At least 48 hours is mandatory for S3 WAN/backend outage retention. Longer
@@ -12,7 +18,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — 2026-12-20 earlier 48-hour-only wording (superseded by minimum clarification above)
+
+> Historical record only. Current minimum is at least 48h; longer incidental capacity welcome; no 72h requirement or age expiry. Do not apply the earlier wording as a cap.
 
 GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour

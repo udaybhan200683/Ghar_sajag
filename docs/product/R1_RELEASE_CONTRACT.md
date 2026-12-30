@@ -12,7 +12,9 @@ GS-148/147 preserve existing GS-D026 information and exact accepted obligations.
 GS-104 adaptive aggregation/learning and R01–R09 remain deferred.
 
 
-## 2026-12-20 owner supersession — mandatory 48-hour S3 retention
+## HISTORICAL — 2026-12-20 earlier 48-hour-only wording (superseded by minimum clarification above)
+
+> Historical record only. Current minimum is at least 48h; longer incidental capacity welcome; no 72h requirement or age expiry. Do not apply the earlier wording as a cap.
 
 GS-D025 now requires **48 hours only** of S3 WAN/backend outage retention within
 the supported commercial workload. The earlier 72-hour preferred/48-hour
@@ -197,9 +199,7 @@ Application rollback is separate from stored-data rollback and is not waived.
 
 GS-D029 itself approves no new security hardware or partitions; GS-D030 separately
 selects the S3 Hub. Gate C protected NVS capacity/progress and supported
-outage-volume/capacity remain unresolved. Per owner clarification GS-117 #12569,
-72 hours is preferred and 48 hours is acceptable when measured reliability,
-resource and capacity tradeoffs justify it. This is neither an automatic event
+outage-volume/capacity remain unresolved. HISTORICAL duration preference (GS-117 #12569, superseded by GS-181 #12608): 72h preferred / 48h alternative. Current minimum is at least 48h; 72h is not a separate target. This is neither an automatic event
 expiry nor a capacity guarantee. This decision does not establish production
 integration or physical firmware/storage qualification.
 
@@ -447,3 +447,10 @@ Current scoped comparison and measured reference costs:
 [WP1 semantic contract comparison](../exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CONTRACT_COMPARISON_20261227.md).
 This addition records direction and proposals without superseding existing
 acceptance, security, compatibility or retention obligations.
+
+## 2026-12-30 integrated design cross-reference (approved direction, not activation)
+
+Read [integrated system design](GHAR_SAJAG_SYSTEM_DESIGN.md), [decision crosswalk](GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md) and live GS-176. GS-181 #12800 selects local durable semantic completion, superseding only the future requirement for ordinary raw backend COMMITTED after compatible qualification; production v6/32 and legacy source-before-decision remain authoritative now. Preserve exact input identity, selected reducer/provenance, independent output obligations, C3 durable ACK and full retirement, backend exact COMMITTED per required item, local durable completion, all recovery/rollback and 48h minimum/30h/<10s. No new retention/audit service. GS-147 #13000 AP-01–10; AP-E #13044 detects rule-information/time/visit-boundary gaps; AP-F bounded candidate delivered; scalable journal remains open, no selected codec. GS-148 #13038 and GS-179 #13039: measure first, managed HTTPS reuse/bounded batching, priority and joint exact receipts; MQTT conditional only. GS-181 #12809/#12829: narrow compiled profile capabilities and Hindi+English UC1/UC2 first, actual calls later within existing R1; actual physical and APK qualification distinct. Existing R01–R09 GS-104 independent. No change to release gates or production qualification.
+
+
+> **Current implementation checkpoint — 2026-12-30, following AP-F candidate delivery:** GS-147 #13049: AP-F bounded inventory/TX candidate delivered at 1037d949332dc07317b2b4f8796d33f305503a35; AP-F and WP2 remain open. Default GSN-R v3/LegacyCoupled, explicit opt-in v4 (OFF by default) retains business rows independently of 16-entry TX, still 32 rows/8192 B authenticated NVS snapshot. v1 retirement reports full retained + pending nonbusiness union and fails closed above 32. No production activation, new partition, or compatible Hub reader above 32. Remaining scalable append/retire/GC journal and 30h capacity, full-population retirement/reader-first compatibility, sleep/ACK/rejoin/FOTA/interruption and AP-E time/coverage/visit equivalence. No physical acceptance. Normal and leak-enabled ASan/UBSan 158,987 C++ checks each, C3 battery 72 and Python 11, both C3 images 955,040 B. See [GS-147 #13049](https://udaybhan200683.atlassian.net/browse/GS-147?focusedCommentId=13049), [maintained AP-F evidence](https://github.com/udaybhan200683/Ghar_sajag/blob/1037d949332dc07317b2b4f8796d33f305503a35/docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md) and live R1_WORK_STATE. Earlier AP-E-next/AP-F-not-started statements are historical. No new requirements or gates; no claim that the earlier exhaustive semantic/source audit is complete.

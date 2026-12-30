@@ -151,3 +151,7 @@ alive, with final open/closed poll timestamps5.64s/18.35s past nominal deadline;
 exact physical transition timing is not established by these OS-query polls. SYSTEM actor proof protected/pending. Strict idle-cutoff/full
 qualification remain OPEN; no silent tolerance. All temporary services/exposure
 cleaned,443 retained; no new physical product event or source change.
+
+## 2026-12-30 requirement reconciliation — gate status unchanged
+
+DTP-001 October DS/non-exportable hardware requirement superseded by approved Option A (DECISION_LOG 2026-12-09, GS-117 #12154/#12158): qualify unique registered signing identity, signed HTTPS, server validation, current ownership/epoch, replay, revocation, trusted time and recovery, with software-backed or separately qualified optional hardware-backed storage. Keep BLOCKED, no production PASS. DTP-009 automatic connected installed APK visibility/strict <10s and actual notification evidence replace any implication that manual refresh suffices; keep NOT_RUN. Original evidence dates/commits, gate IDs and all other readiness states unchanged; no physical operation or new gate. [Audit](GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md).

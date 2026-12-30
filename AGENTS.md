@@ -1,67 +1,177 @@
 # Ghar Sajag / Parivar Saathi — AGENTS.md
 
-## 1. Primary Engineering Objective
+> **Current implementation checkpoint — 2026-12-30, following AP-F candidate delivery:** GS-147 #13049: AP-F bounded inventory/TX candidate delivered at 1037d949332dc07317b2b4f8796d33f305503a35; AP-F and WP2 remain open. Default GSN-R v3/LegacyCoupled, explicit opt-in v4 (OFF by default) retains business rows independently of 16-entry TX, still 32 rows/8192 B authenticated NVS snapshot. v1 retirement reports full retained + pending nonbusiness union and fails closed above 32. No production activation, new partition, or compatible Hub reader above 32. Remaining scalable append/retire/GC journal and 30h capacity, full-population retirement/reader-first compatibility, sleep/ACK/rejoin/FOTA/interruption and AP-E time/coverage/visit equivalence. No physical acceptance. Normal and leak-enabled ASan/UBSan 158,987 C++ checks each, C3 battery 72 and Python 11, both C3 images 955,040 B. See [GS-147 #13049](https://udaybhan200683.atlassian.net/browse/GS-147?focusedCommentId=13049), [maintained AP-F evidence](https://github.com/udaybhan200683/Ghar_sajag/blob/1037d949332dc07317b2b4f8796d33f305503a35/docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_DURABLE_INVENTORY_TX_WINDOW_20261230.md) and live R1_WORK_STATE. Earlier AP-E-next/AP-F-not-started statements are historical. No new requirements or gates; no claim that the earlier exhaustive semantic/source audit is complete.
 
-**Deliver commercially usable Ghar Sajag / Parivar Saathi functionality with minimum necessary complexity, maximum reuse of validated components, and no compromise to essential product quality or safety.**
 
-Ghar Sajag is a real commercial elder-care product under development, not a demonstration project.
+> **Current integrated technical entry point (2026-12-30):** [system design](docs/product/GHAR_SAJAG_SYSTEM_DESIGN.md), [roadmap](docs/product/GHAR_SAJAG_DEVELOPMENT_ROADMAP.md), [decision and trace register](docs/product/GHAR_SAJAG_DESIGN_DECISIONS_AND_TRACE.md), [reconciliation audit](docs/product/GHAR_SAJAG_REQUIREMENTS_RECONCILIATION_AUDIT_20261230.md). This consolidated policy incorporates the owner's expanded local AGENTS document, preserving newer validation cadence, context preflight and GS-180 maintenance protections; reconcile actual local worktree before resuming. Read live state/owning Jira/source first; no historical priority is an instruction to restart or interrupt active work.
 
-Our immediate development priority is completing **TC-001: physical end-to-end event delivery**, from the existing Web Simulation Portal through the physical C3 and S3 devices to the installed Parivar Saathi Android application.
 
-Prioritize working product use cases and functional validation over infrastructure expansion, enterprise-scale frameworks, repetitive readiness audits or documentation-only progress.
+## 1. Product Identity and Objective
 
-Implement commercially appropriate solutions that are reliable, maintainable, extensible and usable.
+**Ghar Sajag is a commercial elder-care, wellbeing and safety monitoring product for ordinary households.**
 
-The system is intended for continuous 24/7 elder monitoring while powered. Ordinary configuration expiry, network interruptions or session renewal must not repeatedly interrupt legitimate monitoring or CloudSync operation.
+**Objective:** Deliver commercially usable Ghar Sajag functionality with minimum necessary
+complexity, maximum reuse of validated components, and no compromise to essential product
+quality or safety.
 
-Do not introduce temporary workarounds, placeholders, demo-only implementations or unnecessary architectural complexity.
+**Product scope:** meaningful routine/exception, explicit assistance, incident and
+device-health information for authorized family/caregivers. Not a continuous raw sensor
+feed, not an enterprise-grade security platform, not a surveillance system, not a clinical
+monitoring device, not an emergency dispatch service, not a general IoT framework.
 
-For additional governing requirements, follow:
+**Design for:** rugged, reliable, unattended 24×7 operation while powered. Automatic
+recovery from ordinary recoverable network, power, service, storage and session
+interruptions. Local monitoring independent of internet, caregiver app, developer laptop,
+Codex and Engineering Portal.
 
-`docs/product/ENGINEERING_PRINCIPLES.md`
+**Resource and correctness posture:** bounded resources, fair delivery, safe backpressure,
+exact durable ownership, truthful degraded/unknown states. Never infer safety, resident
+identity, wellbeing, occupancy or inactivity from absent or insufficient observations. No
+silent loss of accepted obligations, false acknowledgement, fabricated completion, duplicate
+logical effects, unsafe rollback or misleading qualification claims.
+
+**Architecture:**
+- **C3 Nodes** (ESP32-C3, battery-first): sensor/input, authenticated ESP-NOW, durable
+  event retention, bounded TX windows, exact retirement.
+- **S3 Hub** (ESP32-S3 N16R8): essential/manual rules, coverage, durable processing,
+  incidents, future qualified optional learning/voice.
+- **Backend** (HTTPS CloudSync + PostgreSQL): authorized ownership, exact durable commit,
+  read model, notification, minimal necessary history.
+- **Parivar Saathi APK/PWA:** meaningful current outcomes, device health, authorized
+  actions/settings, reports.
+
+**Processing preference:** S3-first processing and low recurring cloud cost. The selected
+semantic local-completion target (GS-181 #12800) is not yet a production replacement for
+the current v6/32 original-source-COMMITTED contract. Preserve legacy accepted obligations,
+exact authenticated result receipts, migration/reader compatibility and raw TEST_ONLY
+original-event acceptance until a compatible transition is qualified.
+
+**Commercial requirements:**
+- Connected original NodeRuntime-to-installed Android APK latency: **strictly < 10 s**.
+- S3 minimum **48-hour** supported WAN/backend outage retention (including accepted
+  rule/incident liabilities).
+- C3 **30-hour** Hub-unavailable design target.
+- **Six Nodes** first; 8/10 candidates; 12/16 exploratory/deferred.
+- Longer outage retention welcome if naturally achievable without significant
+  cost/complexity; **72 h is not a separate mandatory target**.
+- No age expiry of unresolved accepted work.
+- Initial voice languages: **Hindi and English**; bounded wellness check-ins and medicine
+  reminders before actual qualified internet calls, with physical OK/Help fallback.
+- R1 voice, learner, capacity and future profile features remain subject to their own
+  approved sequence and evidence; do not activate unfinished features.
+- **No medication advice, diagnosis, guaranteed contact or professional response.**
+
+**Security:** proportionate, consumer-appropriate. Preserve all actual authentication,
+integrity/encryption, Home/epoch isolation, consent/privacy, exact
+ACK/COMMITTED, signed FOTA, automatic application rollback, TEST_ONLY isolation and
+applicable operational safeguards. Do not add enterprise-grade security layers, distributed
+services, duplicate frameworks, speculative approval gates, arbitrary hardware upgrades,
+heavyweight ML, generic dynamic plugins or rules engines without verified need. Simplicity
+must not weaken quality, correctness, protection or existing acceptance.
+
+**Scope and authority:** Start with the indexed canonical orientation,
+`docs/product/GHAR_SAJAG_PROJECT_CONTEXT.md`, and the canonical requirements index. If
+`docs/product/GHAR_SAJAG_CODEX_PRODUCT_CONTEXT.md` is present, read it as supplemental
+product orientation and use-case/source navigation; it is not a competing requirements
+master. Do not assume a proposed or uncommitted file exists in a selected revision. If the
+supplement is absent, use the canonical context, domain contracts and original GS-181
+U01–U76 design/traceability sources. Apply the latest explicitly approved supersessions;
+in particular, older 72-hour preferences and TC-001-first sequencing are historical.
+Follow `docs/product/DECISION_LOG.md`, `docs/product/R1_RELEASE_CONTRACT.md`,
+`docs/product/CANONICAL_REQUIREMENTS_INDEX.md`, P0/domain requirements and current
+`docs/product/R1_WORK_STATE.md` according to their defined authority. **GS-176** governs
+execution sequencing; **GS-181** records approved architecture decisions (design closure
+only, not implementation qualification). Verify latest Jira comments, actual branch/HEAD,
+active work and qualification evidence every session. Preserve existing evidence, single-writer
+rules and mandatory gates. A design/host/build PASS is not physical or commercial acceptance.
+Avoid competing implementation or documentation projects.
 
 ---
 
-## Permanent engineering autonomy and process control
+## 2. Engineering Principles
 
-Within approved task scope, routine engineering proceeds autonomously without
-additional administrative approval. This includes technical analysis and design;
-source implementation and debugging; firmware compilation and artifact
-generation; host, component, integration and regression testing; failure
-investigation and correction; documentation; engineering tooling; and validated
-Git delivery.
+**Prioritize working product use cases and functional validation over infrastructure
+expansion, enterprise-scale frameworks, repetitive readiness audits or documentation-only
+progress.**
 
-Do not independently add routine development approval gates, repeated
-confirmations, administrative review workflows, duplicate authorization
-frameworks, manual development activation, unnecessary eligibility conditions
-or stop-work rules for ordinary recoverable problems. Do not introduce these
-requirements through source code, scripts, configuration, documentation, Jira
-comments, tests or handoffs.
+**Implement** commercially appropriate solutions that are reliable, maintainable, extensible
+and usable. Do not introduce temporary workarounds, placeholders, demo-only implementations
+or unnecessary architectural complexity.
 
-Any proposed additional control must identify a specific verified requirement,
-threat or technical risk; the operation it applies to; why existing controls
-are insufficient; its development and product impact; and the simplest viable
-control and alternatives. Speculative concerns and optional infrastructure
-remain advisory.
+**Continuous operation:** ordinary configuration expiry, network interruptions or session
+renewal must not repeatedly interrupt legitimate monitoring or CloudSync operation.
 
-Apply Section 2's blocker classifications. Limit evidenced prerequisites to the
-operation they prevent, report noncritical limitations as advisory, correct and
-validate recoverable failures, and continue independent work. For a mandatory
-prerequisite, state its exact impact, recommended resolution and alternatives.
-Preserve applicable product-security, hardware-safety, data-integrity, recovery,
-operational authorization and commercial acceptance requirements.
+**Reference:** `docs/product/ENGINEERING_PRINCIPLES.md` for additional governing requirements.
 
-Distinguish historical evidence, current approved requirements, proposals,
-advisory warnings and mandatory prerequisites. Do not turn historical
-limitations, individual test conditions or temporary operational decisions
-into permanent repository-wide requirements. This is the
-canonical current process policy; new or updated policy documents should
-reference it and retain historical records as evidence. Prioritize
-implementation, reliability, defect correction and acceptance evidence. Do not
-start authorization redesigns, documentation audits or infrastructure projects
-without a verified requirement and appropriate scope decision.
+### Permanent engineering autonomy
 
-## 2. Mandatory Execution Priority
+Within approved task scope, routine engineering proceeds autonomously without additional
+administrative approval: technical analysis and design, source implementation and debugging,
+firmware compilation and artifact generation, host/component/integration/regression testing,
+failure investigation and correction, documentation, engineering tooling, and validated Git
+delivery.
+
+**Do not add** routine development approval gates, repeated confirmations, administrative
+review workflows, duplicate authorization frameworks, manual development activation,
+unnecessary eligibility conditions or stop-work rules for ordinary recoverable problems —
+whether through source code, scripts, configuration, documentation, Jira comments, tests or
+handoffs.
+
+Any proposed additional control must identify: the specific verified requirement, threat or
+technical risk; the operation it applies to; why existing controls are insufficient; its
+development and product impact; and the simplest viable control and alternatives. Speculative
+concerns and optional infrastructure remain advisory.
+
+### Blocker classifications
+
+Classify engineering issues as:
+
+| Class | Meaning | Action |
+|---|---|---|
+| **ADVISORY** | Warning, not blocking | Report and continue |
+| **RECOVERABLE_DEFECT** | Diagnose and fix | Implement, validate, continue |
+| **DECISION_REQUIRED** | Owner choice needed | Explain issue, consequences, recommendation, alternatives; continue independent work |
+| **MANDATORY_CHECK_FAILED** | Failed prerequisite | Resolve before the affected operation; continue all unaffected work |
+
+A blocker must be supported by specific evidence and limited to the operation it actually
+prevents. Do not repeatedly report an unchanged blocker without attempting an available
+engineering resolution. Limit evidenced prerequisites to the operation they prevent; report
+noncritical limitations as advisory; correct and validate recoverable failures; continue
+independent work. For a mandatory prerequisite, state its exact impact, recommended
+resolution and alternatives.
+
+Preserve applicable product-security, hardware-safety, data-integrity, recovery, operational
+authorization and commercial acceptance requirements.
+
+Distinguish historical evidence, current approved requirements, proposals, advisory warnings
+and mandatory prerequisites. Do not turn historical limitations, individual test conditions
+or temporary operational decisions into permanent repository-wide requirements. This is the
+canonical current process policy; new or updated policy documents should reference it and
+retain historical records as evidence.
+
+### Implementation continuity
+
+**An incomplete implementation, missing integration, failing test or ordinary software defect
+is engineering work to perform, not automatically a reason to stop.**
+
+When encountering such a problem:
+1. Identify the precise failing component.
+2. Inspect existing implementation and prior attempts.
+3. Implement the smallest complete, maintainable correction.
+4. Run relevant affected tests.
+5. Continue the same approved task toward its acceptance criteria.
+
+Do not repeatedly report an already-known implementation gap without attempting the necessary
+code changes. Do not replace implementation with repeated analysis, documentation updates or
+Jira comments. Do not stop merely because an implementation is incomplete, a recoverable
+software defect exists, or legitimate source-review fingerprints require updating after
+validated source changes.
+
+---
+
+## 3. Execution Rules
+
+### 3.1 Mandatory execution priority
 
 1. Finish the highest-priority approved Jira task before beginning another implementation.
 2. Reprioritize only with explicit owner approval or a verified critical blocker.
@@ -70,111 +180,78 @@ without a verified requirement and appropriate scope decision.
 5. Do not silently change approved requirements, scope, priority or acceptance criteria.
 6. Record significant new feature ideas in the backlog without interrupting active work.
 7. Include minor related improvements only when low-risk and non-disruptive.
+8. Continue owner-approved bounded GS-180 engineering maintenance at coordinated safe
+   checkpoints when needed to sustain the active approved work package. This is not a product reprioritization or a
+   second canonical writer. Respect live build/validation locks; retain all affected approved scope and
+   resume the highest-priority implementation after maintenance.
 
-### Implementation continuity — critical
+### 3.2 Single worktree and branch
 
-**An incomplete implementation, missing integration, failing test or ordinary software defect is engineering work to perform, not automatically a reason to stop.**
-
-When encountering such a problem:
-
-1. Identify the precise failing component.
-2. Inspect existing implementation and prior attempts.
-3. Implement the smallest complete, maintainable correction.
-4. Run relevant affected tests.
-5. Continue the same approved task toward its acceptance criteria.
-
-Do not repeatedly report an already-known implementation gap without attempting the necessary code changes.
-
-Do not replace implementation with repeated analysis, documentation updates or Jira comments.
-
-Do not stop merely because an implementation is incomplete, a recoverable software defect exists, or legitimate source-review fingerprints require updating after validated source changes.
-
-Classify engineering issues as follows:
-
-- ADVISORY: Report the warning and continue development.
-- RECOVERABLE_DEFECT: Diagnose, implement the correction, validate and continue.
-- DECISION_REQUIRED: Explain the issue, consequences, recommended solution and available alternatives. Continue independent work.
-- MANDATORY_CHECK_FAILED: Resolve the failed prerequisite before the affected operation and continue all unaffected engineering activities.
-
-A blocker must be supported by specific evidence and limited to the operation it actually prevents.
-
-Do not repeatedly report an unchanged blocker without attempting an available engineering resolution.
-
----
-
-## 3. Permanent Single-Worktree Development Policy
-
-Ghar Sajag has one developer working sequentially.
-
-Canonical repository:
-
-`/home/udaybhan/projects/Ghar_sajag_r1`
-
-Active branch:
-
-`feature/r1-commercial-baseline`
-
-Rules:
+Canonical repository: `/home/udaybhan/projects/Ghar_sajag_r1`
+Active branch: `feature/r1-commercial-baseline`
 
 - Use only this canonical worktree and branch for R1 development.
-- Do not create another branch, worktree, clone or feature-development directory without explicit owner approval.
+- Do not create another branch, worktree, clone or feature-development directory without
+  explicit owner approval.
 - Do not switch worktrees or branches merely because Jira ownership changes.
 - Never assume another branch contains all prior work.
-- Preserve existing uncommitted modifications, untracked files, evidence and unrelated changes.
+- Preserve existing uncommitted modifications, untracked files, evidence and unrelated
+  changes.
 - Before any proposed worktree or branch change, explain the necessity and obtain approval.
 
-### Documentation location
+**Documentation location:** task-specific execution plans, evidence, design notes, decisions
+and pause/resume handoffs under `docs/exec-plans/evidence/`. Maintain existing canonical
+product requirements, architecture and work-state documents in their established locations;
+do not relocate existing canonical documents merely to satisfy the evidence directory
+convention.
 
-Store task-specific execution plans, evidence, design notes, decisions and pause/resume handoffs under:
-
-`docs/exec-plans/evidence/`
-
-Maintain existing canonical product requirements, architecture and work-state documents in their established locations. Do not relocate existing canonical documents merely to satisfy the evidence directory convention.
-
----
-
-## 4. Mandatory Context and Task Startup
+### 3.3 Context and task startup
 
 Before planning, designing, coding, reviewing or resuming substantial work:
 
-1. Verify the current repository, worktree and branch.
-2. Verify local HEAD, remote HEAD and working-tree status.
-   Inspect staged, unstaged and untracked paths individually before starting or resuming; identify task ownership and overlapping edits explicitly. Preserve another task's unfinished changes. Unrelated dirty paths are not blockers and must not be staged with the active task.
-3. Read this `AGENTS.md` and applicable nested repository instructions.
-4. Read relevant canonical requirements, architecture, decisions, release contracts and engineering principles.
+1. Verify current repository, worktree and branch.
+2. Verify local HEAD, remote HEAD and working-tree status. Inspect staged, unstaged and
+   untracked paths individually; identify task ownership and overlapping edits explicitly.
+   Preserve another task's unfinished changes. Unrelated dirty paths are not blockers and
+   must not be staged with the active task.
+3. Read this AGENTS.md and applicable nested repository instructions.
+4. Read relevant canonical requirements, architecture, decisions, release contracts and
+   engineering principles.
 5. Read `docs/product/R1_WORK_STATE.md`.
-6. Read the owning Jira description, latest comments, dependencies and acceptance criteria. If Jira is unreachable, proceed using repository evidence and note the limitation; do not stop."
+6. Read the owning Jira description, latest comments, dependencies and acceptance criteria.
+   If Jira is unreachable, proceed using repository evidence and note the limitation; do
+   not stop.
 7. Read the latest feature pause/resume handoff.
-8. Inspect the actual relevant source code, Git history, tests and existing implementation evidence.
-9. Reconcile any contradictions between Jira, documentation, code and actual validation results.
+8. Inspect actual relevant source code, Git history, tests and existing implementation
+   evidence.
+9. Reconcile contradictions between Jira, documentation, code and actual validation results.
+   Prefer verified source and test evidence over outdated status statements.
 
-Prefer verified source and test evidence over outdated status statements.
+Before substantive implementation, run the maintained
+`tools/context/ghar_sajag_context_preflight.sh` and require PASS for the applicable context.
+Use the indexed `docs/product/CONTEXT_VERSION` governance; reconcile outdated orientation or
+handoffs with explicit approved decisions and exact current source/evidence. Do not invent a
+context revision or overwrite unrelated local changes. Scope a failed prerequisite to the
+affected operation; continue independent approved work.
 
-Run the repository's existing context preflight when applicable.
+**Keep context review focused on the active task.** Do not repeatedly perform the same full
+investigation when existing evidence remains valid.
 
-**Keep context review focused on the active task. Do not repeatedly perform the same full investigation when existing evidence remains valid.**
-
-Register genuine project task-start/resumption activity in the shared project-active-day ledger using `python3 code/scripts/project_activity.py --mark`. This is an explicit workflow action, not background monitoring; unrelated sessions and housekeeping do not count.
+Register genuine project task-start/resumption activity in the shared project-active-day
+ledger using `python3 code/scripts/project_activity.py --mark`. This is an explicit workflow
+action, not background monitoring; unrelated sessions and housekeeping do not count.
 
 Do not restart from an old task prompt without reconciling the current project state.
 
----
+### 3.4 Jira workflow
 
-## 5. Jira Workflow and Ownership
+Identify the owning Jira issue before beginning implementation. Search existing issues before
+creating new ones; avoid duplicates.
 
-Identify the owning Jira issue before beginning implementation.
+New issues must include: scope and objective; requirements and design considerations;
+priority; dependencies; acceptance criteria.
 
-Search existing Jira issues before creating new ones. Avoid duplicates.
-
-New Jira issues must include:
-
-- Scope and objective
-- Requirements and design considerations
-- Priority
-- Dependencies
-- Acceptance criteria
-
-Use Jira statuses consistently:
+Statuses:
 
 | Status | Meaning |
 |---|---|
@@ -184,275 +261,92 @@ Use Jira statuses consistently:
 | Future_Features | Explicitly deferred future work |
 | Done | Full acceptance criteria verified |
 
-Move a ticket to **In Progress** when execution actually starts, not merely when a prompt is submitted.
-
-Do not move a ticket to OnHold merely because code remains unfinished or a recoverable defect requires correction.
-
-Do not move a ticket to Done until its complete Definition of Done is satisfied.
-
-Update Jira with meaningful verified progress, decisions, results and genuine blockers.
-
-Avoid repetitive comments that merely restate the same known implementation gap.
-
-Respect explicit instructions not to update Jira.
-
----
-
-## 6. Mandatory Execution, Validation and Closure
-
-Follow this workflow:
-
-**Check priority → Read Jira/docs/Git/source → Reconcile → Design/document as necessary → Confirm start → Implement → Validate → Update documentation → Commit → Push/verify remote → Update Jira → Close if fully accepted → Report next priority.**
-
-### Implementation rules
-
-- Check what has already been assigned, attempted, implemented and tested.
-- Reuse existing validated components.
-- Do not duplicate or unnecessarily replace working functionality.
-- Prefer straightforward, durable solutions over temporary workarounds.
-- Avoid introducing frameworks, services or infrastructure unrelated to the active product requirement.
-- Preserve every approved requirement, security invariant, acceptance criterion and test obligation.
-- Implement the actual maintained execution path, not isolated helpers that remain disconnected from the product.
-- Do not change product behavior silently.
-
-### Milestone completion
-
-After each implementation milestone, check the relevant Definition of Done.
-
-A milestone is complete only when its functional requirements and relevant tests are verified.
-
-If the milestone is incomplete, identify the exact remaining executable work and continue unless a genuine blocker prevents it.
-
-Do not declare PASS based only on code inspection, mocks, simulations or historical evidence when actual integration or physical acceptance is required.
-
----
-
-## 7. Validation Policy
-
-**Validate affected functionality, not the entire repository by default.**
-
-For code changes:
-
-1. Run relevant new tests.
-2. Run existing tests for directly affected components.
-3. Run relevant integration, regression, security, sanitizer or build checks where the change creates corresponding risk.
-4. Run broad release gates at release milestones or when explicitly required by the release contract.
-5. Execute physical hardware-in-the-loop tests when required for the active acceptance criteria.
-
-Do not rerun unrelated module tests without an identified dependency or impact.
-
-If no source or behavior change occurred, do not repeat previously verified tests unless environmental conditions, test validity or acceptance requirements justify it.
-
-Distinguish clearly between:
-
-- Source review
-- Unit and component tests
-- Simulation
-- Target firmware build
-- Integration testing
-- Physical hardware validation
-- Full product acceptance
-
-Never invent PASS, suppress failures or substitute one validation level for another.
-
-A failed test is a reason to diagnose and correct affected code, not automatically a reason to end the implementation session.
-
----
-
-## 8. Engineering Authorization and Product Security
-
-Ghar Sajag is currently in the Engineering development phase, preparing for Release R1.
-
-
-### Engineering development and standing authorization
-Routine work follows the permanent autonomy and process-control policy in
-Section 1. Reuse existing reviewed standing authorization for registered
-Engineering operations within its valid scope.
-
-### Security expectations
-
-Apply basic, appropriate commercial-product security—not unnecessary enterprise-scale security infrastructure.
-
-Preserve:
-
-- Authenticated device communications
-- Household/Home isolation
-- Device identity and registration
-- Credentials and sensitive configuration
-- Firmware and partition compatibility
-- Event durability and deduplication
-- Reliable recovery from interruption
-- Reasonable protection of caregiver and resident information
-
-Do not weaken authentic security controls merely to obtain a PASS or accelerate deployment.
-
-### Continuous operation
-
-Registered devices should recover automatically from ordinary network interruptions and configuration renewal.
-
-A normal configuration timer must not permanently disable legitimate monitoring or CloudSync.
-
-Design authenticated renewal, retry and recovery behavior to support dependable 24/7 operation.
-
----
-
-## 9. S3 Firmware Build and Deployment Contract
-
-**Always use the canonical S3 outbox build procedure.**
-
-Canonical build script:
-
-`code/firmware/hub/target/esp32s3/idf/build-outbox.sh`
-
-When operating from its directory:
-
-```bash
-./build-outbox.sh
-```
-
-When operating from the repository root, invoke the script using its repository-relative path, ensuring the script's documented working-directory requirements are respected.
-
-### Required partition contract
-
-
-Never build deployable S3 firmware using the default `gs_journal` partition layout.
-
-For Engineering Builds, include the established GS-40 TEST_ONLY and native-USB/UART configuration required for the registered physical Hub.
-
-Keep Engineering and Release build profiles distinct.
-
-Verify the generated partition table and application compatibility before declaring an image deployable.
-
-### Firmware flashing
-
-Use the existing validated official ESP-IDF application-only update procedure.
-
-Never substitute generic full-device flashing for an authorized app-only update.
-
-Preserve:
-
-- Bootloader
-- Partition table
-- NVS
-- Outbox and state partitions
-- Device registration
-- Credentials
-Distinguish normal application-update behaviour, including boot-slot activation, from direct modification of protected OTA selector metadata.
-
-Evaluate each operation against its applicable reviewed update procedure and recovery contract.
-
-If the existing updater conflicts with a documented restriction, identify the exact conflict and propose a compatible resolution rather than repeatedly reporting the same blocker.
-
-Firmware compilation, artifact generation and software compatibility testing must continue independently of unresolved physical deployment prerequisites.
-
-Preserve existing recovery guarantees, device identity, persistent events and protected storage.
-
-If updater integration is incomplete, implement and validate it rather than repeatedly documenting the same missing connection.
-
----
-
-## 10. TC-001 — Immediate Product Priority
-
-The current highest-priority functional objective is a **fresh physical end-to-end motion event**, delivered from the existing portal to the installed caregiver application.
-
-Required real execution path:
-
-1. Existing Web Simulation Portal
-2. Select Motion Scenario → Run
-3. TEST_ONLY USB `INJECT_MOTION` to physical ESP32-C3
-4. Real C3 NodeRuntime creates a fresh original EventKey
-5. Authenticated ESP-NOW transport
-6. Physical ESP32-S3 HubRuntime
-7. Real rules, journal/outbox durability and ACK
-8. Real CloudSync
-9. PostgreSQL durable event commit
-10. Caregiver API retrieves the same original event
-11. Installed Parivar Saathi Android APK visibly displays that event
-
-### Acceptance expectations
-
-Verify original EventKey continuity across every component.
-
-Verify no duplicate durable event is created.
-
-Use actual physical C3 and S3 devices for hardware acceptance.
-
-Do not fabricate backend records or treat simulation as a substitute for real device operation.
-
-When the event fails:
-
-1. Trace fresh event-correlated evidence.
-2. Find the first failing boundary.
-3. Correct the underlying defect in the maintained product implementation.
-4. Run affected tests.
-5. Repeat the physical event.
-6. Confirm complete downstream delivery.
-
-Do not block functional testing on broad environment audits, repeated historical-log investigations or unrelated infrastructure checks.
-
-Perform only the minimum prerequisites necessary for safe, authorized execution.
-
-Preserve outstanding recovery obligations and original failure evidence.
-
-Do not expand an isolated functional defect into an unnecessary system redesign.
-
----
-
-## 11. Commercial Engineering Design Principles
-
-Ghar Sajag is intended to become a commercially deployable elder-care product.
-
-Implementation decisions must consider:
-
-- Real resident and caregiver use cases
-- Continuous monitoring reliability
-- Useful, understandable user interactions
-- Maintainability
-- Appropriate security
-- Power and battery considerations
-- Recovery from normal operational interruptions
-- Compatibility and future extensibility
-- Commercially proven design practices
--24x7 contionus operation with automatic fault recovery.
-
-Prioritize functional product value, not engineering support infrastusture .
-
-Do not introduce enterprise-scale observability, operational frameworks, authorization systems, generalized test harnesses or unrelated infrastructure unless required for actual product acceptance.
-
-Future infrastructure improvements may be planned and recorded separately without interrupting the highest-priority task.
-
-No temporary solutions should be presented as finished commercial implementation.
-
----
-
-## 12. Requirements Conflicts and Decision-Making
-
-Follow the canonical document precedence defined in the repository.
-
-Never invent missing product requirements or backend security contracts.
-
-Do not create competing master requirement documents.
-
-Do not classify these as requirement conflicts:
-
-- An unfinished integration
-- Missing implementation code
-- A failing unit or integration test
-- A known software defect
-- Normal configuration expiry
-- Stale source-review evidence that can legitimately be refreshed
-- Routine implementation uncertainty resolvable through source inspection or testing
-
-Resolve ordinary engineering problems through implementation and validation.
-
-Record significant new requirements, architectural decisions, risks and limitations in dated Jira comments and canonical Markdown.
-
-Distinguish approved decisions from proposals.
-
-
----
-
-## 13. Git, Commit and Delivery Policy
+Move a ticket to **In Progress** when execution actually starts, not merely when a prompt is
+submitted. Do not move to OnHold merely because code remains unfinished or a recoverable
+defect requires correction. Do not move to Done until the complete Definition of Done is
+satisfied.
+
+Update Jira with meaningful verified progress, decisions, results and genuine blockers. Avoid
+repetitive comments that merely restate the same known implementation gap. Respect explicit
+instructions not to update Jira.
+
+### 3.5 Execution, validation and closure workflow
+
+**Check priority → Read Jira/docs/Git/source → Reconcile → Design/document as necessary →
+Confirm start → Implement → Validate → Update documentation → Commit → Push/verify remote →
+Update Jira → Close if fully accepted → Report next priority.**
+
+**Implementation rules:** check what has already been assigned, attempted, implemented and
+tested; reuse existing validated components; do not duplicate or unnecessarily replace working
+functionality; prefer straightforward, durable solutions over temporary workarounds; avoid
+introducing frameworks, services or infrastructure unrelated to the active product
+requirement; preserve every approved requirement, security invariant, acceptance criterion and
+test obligation; implement the actual maintained execution path, not isolated helpers that
+remain disconnected from the product; do not change product behavior silently.
+
+**Milestone completion:** a milestone is complete only when its functional requirements and
+relevant tests are verified. If incomplete, identify the exact remaining executable work and
+continue unless a genuine blocker prevents it. Do not declare PASS based only on code
+inspection, mocks, simulations or historical evidence when actual integration or physical
+acceptance is required.
+
+### 3.6 Validation policy
+
+**Validate affected functionality, not the entire repository by default.** Follow the
+owner-approved GS-116 #12912 and #12919 cadence and the existing release contract.
+
+1. **Implementation first:** define a bounded production-source deliverable and its exit
+   criteria. Test-only changes must address an actual defect, a missing mandatory gate or
+   an explicitly scoped validation task. Do not endlessly expand tests instead of implementing
+   the approved feature.
+2. **Pre-validation review:** inspect the complete affected diff, callers, canonical and legacy
+   codecs/identity APIs, state, authorization, chronology, coverage, limits, fixtures and
+   selectors together. Reuse existing helpers. Run cheap compilation/registry checks and
+   isolated new/failing tests first; correct related issues as a batch. Avoid expensive
+   campaigns on a knowingly incomplete intermediate revision.
+3. **Intermediate edits:** run focused relevant tests and lightweight checks. Immediately run
+   risk-relevant regressions for changes to authentication, persistence, ACK, replay, recovery,
+   migration, security or shared contracts. Preserve actual failures; never weaken assertions.
+4. **Coherent feature/fix/milestone:** before claiming software delivery or committing a
+   validated milestone, run new tests, ALL existing regressions of affected components,
+   affected cross-component/contract suites and applicable sanitizer/build gates; include
+   required capacity, stress, recovery and compatibility/rollback checks. Plan applicable
+   gates and exact inputs once. Run physical/HIL or other dedicated acceptance when the
+   owning task requires it. Do not substitute host/build results for target evidence.
+5. **Build and evidence reuse:** build each required normal/instrumented binary once per
+   exact applicable source/configuration/toolchain/dependency identity. Reuse it for compatible
+   selected cases. Rerun only invalidated or mandatory affected checks; do not rerun passing
+   unchanged campaigns merely because a session starts, Markdown/logs change or an unrelated
+   test fails. Do not rebuild target firmware solely for documentation/test-only edits when
+   relevant target inputs and compatibility are verified unchanged. Build at logical
+   checkpoints when applicable inputs change. Do not start competing managed-cache builds,
+   remove active locks, repeatedly retry a held lock or restart a healthy build. Diagnose
+   malformed objects and failed fixtures at the first failing dependency; repair only the
+   affected managed scope, with evidence preserved.
+6. **Release/full-suite validation:** unconditional full `make validation-fast` or full
+   Node/Hub/backend/PWA/browser campaigns are not ordinary development gates. Execute the
+   complete applicable build-derived product suite and `make release-gate-final` at a genuine
+   frozen release candidate or explicit owner request. Preserve dedicated HIL, physical,
+   security/FOTA, backend, APK and other release/qualification acceptance. Automatic Portal
+   Run All is a capability-aware selection/coverage mechanism, not an instruction to run
+   everything after every edit. Mark unexecuted gates NOT_RUN; only legitimate exclusions
+   can be N/A. Never hide missing mandatory capability or coverage.
+7. **Compact evidence:** register every new feature/regression in GS-130's canonical registry;
+   verify selection/failure propagation with cheap checks. Maintain one concise gate ledger:
+   milestone, changed inputs, command, build identity, exit status, counts, elapsed time,
+   evidence path, first failure and next action. Preserve raw logs once, avoid overwriting
+   failure evidence and inspect relevant excerpts. Do not claim PASS from elapsed time or
+   apply arbitrary time/token quotas that waive required gates.
+
+Distinguish source review, unit/component tests, simulation, target firmware builds,
+integration, actual physical sensor/HIL/installed APK evidence and full product acceptance.
+A failed test requires diagnosis and affected correction, not automatic stop-work or a
+changed expectation merely to pass. Reuse evidence only within its verified applicable scope.
+
+**References:** GS-116 #12912/#12919, GS-176 #12920/#12927, GS-130, GS-180 #12922;
+maintained `MASTER_VALIDATION.md` and canonical registry via the requirements index.
+
+### 3.7 Git, commit and delivery
 
 - Implement sequential Jira tasks in the canonical worktree and branch.
 - Preserve all existing uncommitted and unrelated work.
@@ -461,117 +355,311 @@ Distinguish approved decisions from proposals.
 - Push to the correct remote branch.
 - Verify actual remote HEAD equals local HEAD.
 - Report commit hashes and push verification.
-- Never force-push, reset, rebase, discard changes or destructively clean files without explicit approval.
+- **Never force-push, reset, rebase, discard changes or destructively clean files without
+  explicit approval.**
 - Never overwrite or remove historical evidence without authorization.
 - Do not claim remote delivery merely because a local commit succeeded.
 
-If Git or an external connector fails, preserve the work and report the precise blocker. Avoid repeated futile retries.
+If Git or an external connector fails, preserve the work and report the precise blocker.
+Avoid repeated futile retries. Do not create extra branches or worktrees merely to handle an
+incomplete integration.
 
-Do not create extra branches or worktrees merely to handle an incomplete integration.
+### 3.8 Pause/resume handoff
 
----
+The highest-priority approved task remains active until it is accepted, explicitly
+reprioritized or genuinely blocked. **Do not treat incomplete software implementation as an
+automatic pause condition.**
 
-## 14. Mandatory Execution Continuity and Pause/Resume Handoff
-
-The highest-priority approved task remains active until it is accepted, explicitly reprioritized or genuinely blocked.
-
-**Do not treat incomplete software implementation as an automatic pause condition.**
-
-When an engineering issue is recoverable:
-
-- Diagnose it.
-- Implement the correction.
-- Run focused tests.
-- Continue toward the existing acceptance criteria.
-
-Do not repeatedly end sessions after reporting the same known issue without attempting the implementation.
-
-### When a genuine pause occurs
-
-If a task is actually paused, externally blocked, interrupted or reprioritized:
-
+When a genuine pause occurs:
 1. Update the existing canonical feature handoff Markdown.
 2. Update `docs/product/R1_WORK_STATE.md`.
-3. Record actual completed work, remaining work, genuine blockers, decisions and verified test results.
+3. Record actual completed work, remaining work, genuine blockers, decisions and verified
+   test results.
 4. Record current branch, local/remote HEAD and uncommitted changes.
 5. Identify the exact next executable action and required prerequisites.
 6. Add a dated comment to the owning Jira issue.
 7. Commit and push validated task-owned changes where possible.
 8. Preserve unrelated work and historical evidence.
 
-Do not repeatedly create identical handoff updates when no meaningful progress or new blocker has occurred.
+Do not repeatedly create identical handoff updates when no meaningful progress or new blocker
+has occurred. When resuming, always reconcile the latest handoff, code, requirements, Jira and
+current Git state.
 
-When resuming, always reconcile the latest handoff, code, requirements, Jira and current Git state.
+### 3.9 Documentation and progress reporting
 
----
+Record significant requirements, approved designs, decisions, technical limitations,
+dependencies, corrections and risks in canonical Markdown and dated Jira comments. Synchronize
+meaningful progress, verified test evidence, commits, failures, blockers and next priorities.
+Do not use documentation-only progress as a substitute for required implementation. Keep
+operational logs and reports concise. Avoid repetitive advice and replacement prompts when an
+implementation task has already been assigned.
 
-## 15. Documentation and Progress Reporting
+Every substantial task report must identify: verified implementation progress; actual test
+results and limitations; Jira status and updates; canonical documentation updates; commit and
+push results; remote HEAD verification; genuine unresolved blockers; next highest-priority
+approved work; exact worktree, branch and HEAD.
 
-Record significant requirements, approved designs, decisions, technical limitations, dependencies, corrections and risks in canonical Markdown and dated Jira comments.
+**Never claim unverified completion.**
 
-Synchronize meaningful progress, verified test evidence, commits, failures, blockers and next priorities.
+### 3.10 Codex execution and prompt continuity
 
-Do not use documentation-only progress as a substitute for required implementation.
+For new or resumed Codex sessions: read and reconcile the latest approved task scope, prior
+work and current repository state; continue existing partial implementation rather than
+restarting from scratch; preserve all original requirements, designs, safety invariants,
+relevant tests and acceptance criteria; do not silently narrow the task; do not create
+unnecessary duplicate prompts, code paths or infrastructure; prefer direct changes to the
+actual maintained execution path.
 
-Keep operational logs and reports concise.
+**Avoid repeated no-progress loops.** If a task has already been analyzed and the missing
+implementation is known, proceed to source modification and focused validation. Do not
+repeatedly produce the same explanation as a substitute for implementation. If tools cannot
+edit files or execute commands, or if an external resource genuinely prevents progress,
+identify that precise restriction. Do not claim a generic blocker when no actual blocking
+condition has been established.
 
-Avoid repetitive advice and replacement prompts when an implementation task has already been assigned.
-
-Every substantial task report must identify:
-
-1. Verified implementation progress.
-2. Actual test results and limitations.
-3. Jira status and updates.
-4. Canonical documentation updates.
-5. Commit and push results.
-6. Remote HEAD verification.
-7. Genuine unresolved blockers.
-8. Next highest-priority approved work.
-9. Exact worktree, branch and HEAD.
-
-Never claim unverified completion.
-
----
-
-## 16. Codex Execution and Prompt Continuity
-
-For new or resumed Codex sessions:
-
-- Read and reconcile the latest approved task scope, prior work and current repository state.
-- Continue existing partial implementation rather than restarting from scratch.
-- Preserve all original requirements, designs, safety invariants, relevant tests and acceptance criteria.
-- Do not silently narrow the task.
-- Do not create unnecessary duplicate prompts, code paths or infrastructure.
-- Prefer direct changes to the actual maintained execution path.
-
-### Avoid repeated no-progress loops
-
-If a task has already been analyzed and the missing implementation is known, proceed to source modification and focused validation.
-
-Do not repeatedly produce the same explanation as a substitute for implementation.
-
-If tools cannot edit files or execute commands, or if an external resource genuinely prevents progress, identify that precise restriction.
-
-Do not claim a generic blocker when no actual blocking condition has been established.
-
-### Prompt updates
-
-When revising a previously provided Codex/AI implementation prompt, provide the **entire updated standalone prompt**, retaining all existing approved scope, security requirements, tests and deliverables unless explicitly changed.
-
-Never require the owner to combine partial replacement prompts manually.
+**Prompt updates:** when revising a previously provided Codex/AI implementation prompt,
+provide the **entire updated standalone prompt**, retaining all existing approved scope,
+security requirements, tests and deliverables unless explicitly changed. Never require the
+owner to combine partial replacement prompts manually.
 
 ---
 
-## 17. Governing Principle
+## 4. Current Priority and Qualification Sequence
+
+**GS-176 is the single governing execution roadmap.** Follow its current dated decision
+and latest owning-ticket comments, not a frozen list of session-specific commands. Resolve
+historical priorities against explicit owner-approved supersessions. GS-181 is the approved
+architecture authority; Done means design closure only.
+
+### Current implementation — GS-147 WP2 (2026-12-30 AP-F candidate snapshot)
+
+AP-D host/build composition and AP-E minimum-information diagnostics are delivered at `976996bfa02c00d628238d38681a535020bff9d6` (GS-147 #13044 / GS-176 #13043). AP-F bounded candidate now implements independent inventory/bounded TX with existing payloads; scalable journal remains open; carry time/freshness, cross-source ordering, inactivity/post-door and night-visit boundary gaps as explicit open acceptance. No codec selection/activation or physical PASS. GS-148/178 WP1 software candidate checkpoint remains historical; keep all applicable capacity/compatibility/physical gates. Live Jira/work state govern any subsequent progress.
+
+### HISTORICAL — GS-148 / GS-178 WP1, 2026-12-28 checkpoint
+
+> Earlier next-step/status text below is historical, not an instruction to restart WP1 or undo AP-D/E.
+
+At the verified 2026-12-28 checkpoint (GS-148 #12925, GS-178 #12926, GS-176 #12927),
+GS-148 and GS-178 are Highest / In Progress; WP1 remains open and WP2 has not started.
+Continue the approved S3 semantic local-completion design through M3/M4/M5; do not restart
+validated M1/M2 or unrelated raw-reference campaigns. The bounded M3/M4 checkpoint is pushed
+at `ffe6fd17be19abe1a2e3ccf21af5f2b9eabb2c41`: 1,578 normal and leak-enabled ASan/UBSan
+C++ checks, full bounded HubRuntime capacity/recovery, focused incident/semantic checks and
+canonical S3 Engineering build passed. These are historical host/build facts, not current
+local HEAD or product qualification. Reverify the latest state before resuming.
+
+- Next: persistent exact semantic proof/replay qualification and eligible input retirement,
+  then repeated-outage capacity and whole-system resource qualification. Reconcile the
+  concurrent independent door-episode limitation and all affected historical defects.
+- Preserve exact accepted source and independent result obligations, authority, provenance,
+  chronology/coverage, authenticated result COMMITTED, protected reserve, reader compatibility
+  and rollback. Production v6/32, original-source COMMITTED and no-input-body-retirement
+  behavior remain authoritative until the compatible replacement is implemented and qualified.
+  Never fabricate a source receipt or discard accepted obligations.
+- Before M5 format/layout freeze, qualify the supported six-node NORMAL/HIGH/compound
+  workloads, continuing arrivals/restarts, required 48h/30h retention, compatibility and
+  actual resource budgets for mandatory and optional compiled capabilities. Do not infer
+  a commercial capacity/latency result from synthetic host or build evidence.
+- Carry forward GS-181 U01–U76, the existing 167-row trace, original F01–F15, C3-1, CAP-1,
+  BE-1 and all relevant failed/unknown/uninvestigated findings. Record exact owner, applicability,
+  verified resolution, remaining gate and evidence. F10/F14 gain host evidence but remain
+  open; F01/F09 physical/rollback gates remain. Preserve prior failure evidence; no blanket
+  reopening of proven unaffected work.
+
+Follow subsequent GS-176 work packages in approved order (including minimum profile/manifest/
+validation foundation, C3 journal/retirement, CloudSync/backend, energy and integrated target
+qualification). GS-180 bounded maintenance supports the existing writer; it does not displace
+WP1 or authorize a parallel implementation. Update this orientation at coordinated checkpoints;
+prefer current Jira and canonical handoff over the dated snapshot above.
+
+### TC-001 — mandatory end-to-end acceptance at its designated stage
+
+GS-117 remains Highest / In Progress, not closed or waived by WP1 host evidence. The original
+raw TEST_ONLY vertical and physical TC-001 acceptance remain mandatory under GS-176 and GS-117
+#12868. Execute the specific test at its appropriate stage using the existing approved fixture,
+not as an unconditional instruction to interrupt the active approved work package or automatically flash hardware.
+
+Required original event path for the controlled TC-001 test:
+
+1. Existing Engineering Portal Motion Scenario → Run.
+2. Authorized TEST_ONLY USB `INJECT_MOTION` at the physical ESP32-C3 input boundary.
+3. Real C3 NodeRuntime creates a fresh original EventKey; authenticated ESP-NOW transports it.
+4. Physical S3 HubRuntime executes actual rules, journal/outbox durability and ACK.
+5. Real CloudSync → PostgreSQL durable event commit → caregiver API retrieves that same key.
+6. Installed Parivar Saathi Android APK visibly displays that event.
+
+Verify exact EventKey continuity, durable exactly-once logical outcome, no manual refresh,
+normal retries, supported foreground/background behavior and strict connected original
+NodeRuntime-to-installed APK latency **< 10 s**. Preserve GS-117's applicable baseline and
+final-sample requirements, clock correlation, native notification evidence (distinct from app
+visibility), recovery, Phase2/Phase4 and genuine physical sensor acceptance. A USB synthetic
+input on real boards is not genuine optical sensor evidence; host virtual nodes and a single
+physical C3 emulating multiple logical nodes are not actual multi-board qualification.
+Keep semantic-result acceptance separate from raw original-event TEST_ONLY acceptance.
+Do not seed the backend, fabricate receipts or paint UI success. When a required test fails,
+trace the first failing boundary, preserve evidence, correct affected code, validate and rerun
+only at the authorized appropriate gate. Continue independent software work while a specific
+physical prerequisite remains unresolved.
+
+---
+
+## 5. Engineering Authorization and Security
+
+Ghar Sajag is currently in the Engineering development phase, preparing for Release R1.
+Routine work follows the autonomy and process-control policy in Section 2. Reuse existing
+reviewed standing authorization for registered Engineering operations within its valid scope.
+
+**Security expectations:** apply basic, appropriate commercial-product security — not
+unnecessary enterprise-scale security infrastructure. Preserve authenticated device
+communications; household/Home isolation; device identity and registration; credentials and
+sensitive configuration; firmware and partition compatibility; event durability and
+deduplication; reliable recovery from interruption; reasonable protection of caregiver and
+resident information. Do not weaken authentic security controls merely to obtain a PASS or
+accelerate deployment.
+
+**Continuous operation:** registered devices should recover automatically from ordinary
+network interruptions and configuration renewal. A normal configuration timer must not
+permanently disable legitimate monitoring or CloudSync. Design authenticated renewal, retry
+and recovery behavior to support dependable 24/7 operation.
+
+---
+
+## 6. S3 Firmware Build and Deployment Contract
+
+**Use the existing Engineering Portal Build tab for supported interactive firmware builds.**
+It must resolve immutable source/profile identity and invoke the maintained canonical build
+path. For automated/required software validation, use the maintained build/gate entry points
+and existing managed workspaces, not ad hoc duplicated compilation. The canonical S3 outbox
+build procedure is `code/firmware/hub/target/esp32s3/idf/build-outbox.sh`.
+When operating from its directory: `./build-outbox.sh`. When operating from the repository
+root, invoke the script using its repository-relative path, ensuring the script's documented
+working-directory requirements are respected.
+
+**Required partition contract:** use the qualified canonical outbox layout for the applicable
+profile; never build deployable S3 firmware using the default `gs_journal` partition layout.
+The current engineering layout is not the final WP1 semantic commercial partition decision. For Engineering Builds, include the established GS-40 TEST_ONLY
+and native-USB/UART configuration required for the registered physical Hub. Keep Engineering
+and Release build profiles distinct. Verify the generated partition table and application
+compatibility before declaring an image deployable.
+
+**Firmware flashing:** use the existing validated official ESP-IDF application-only update
+procedure. Never substitute generic full-device flashing for an authorized app-only update.
+Preserve bootloader, partition table, NVS, outbox and state partitions, device registration,
+credentials. Distinguish normal application-update behaviour, including boot-slot activation,
+from direct modification of protected OTA selector metadata. Evaluate each operation against
+its applicable reviewed update procedure and recovery contract. If the existing updater
+conflicts with a documented restriction, identify the exact conflict and propose a compatible
+resolution rather than repeatedly reporting the same blocker. Firmware compilation, artifact
+generation and software compatibility testing must continue independently of unresolved
+physical deployment prerequisites. Preserve existing recovery guarantees, device identity,
+persistent events and protected storage. If updater integration is incomplete, implement and
+validate it rather than repeatedly documenting the same missing connection.
+
+### Managed build storage and retention — GS-180
+
+Follow `docs/architecture/PROJECT_BUILD_RETENTION.md`, GS-180 and approved policy. Reuse
+compatible fixed S3 direct/Portal, paired C3/S3 and host normal/sanitizer workspaces; preserve
+exact source/configuration/toolchain/dependency identities and immutable receipt/manifest paths.
+Avoid redundant packages, large logs and unnecessary builds. Use existing budget inventory
+and maintenance mechanisms; no second cleanup framework.
+
+Current approved defaults are 7 GB managed allocated storage, 80% candidate/low-water
+(5.6 GB) and 90% cleanup-required thresholds, and 14/15 registered active-day expiry as
+specified by artifact class. They are not arbitrary deletion authority. The 25 December
+cutoff applied to the authorized one-time manual cleanup only, not permanent expiry policy.
+Retain essential deployed/rollback images, compatible recent packages, live dependencies,
+protected pins, valid receipts, provenance and irreplaceable evidence; obsolete reproducible
+intermediates are not permanent assets. Classify unknown/unsealed/failed artifacts and
+reference integrity before any removal. Never use a budget target to override protection.
+
+As recorded by GS-180 #12911/#12918 (28 December 2026), the one-time cleanup is complete;
+commit `38a7f54260acf96ea7dee80dad3e55b74bcad405` adds binding/pin and hard-link protections.
+**Automatic retention remains disabled at that checkpoint** (`enabled=false`,
+`auto_expire=false`). Reverify actual local policy before any maintenance. Disabled policy
+must cause zero automatic cleanup mutations. One GS-117 referenced hash mismatch,
+unknown/legacy trees, interrupted-cleanup recovery and insufficient-candidate qualification
+remain unresolved; deduplication/log compression are not qualified for sealed packages or
+immutable receipts. Do not assert activation or silently bypass safeguards. The owner-approved
+objective is bounded qualified automatic reclamation: at a coordinated GS-180 checkpoint,
+complete necessary protection/locking/recovery and budget tests; activate only explicitly
+approved, independently qualified paths using the maintained policy. If reference integrity
+is unreliable, hold the affected cleanup scope; an isolated known artifact failure should
+not stop independent operations whose safety can be established. Report remaining overage
+if no eligible candidates exist. No new broad infrastructure project, parallel writer,
+unscheduled destructive action or priority change. Preserve the active approved implementation and resume it.
+
+---
+
+## 7. Commercial Engineering Design Principles
+
+Implementation decisions must consider: real resident and caregiver use cases; continuous
+monitoring reliability; useful, understandable user interactions; maintainability; appropriate
+security; power and battery considerations; recovery from normal operational interruptions;
+compatibility and future extensibility; commercially proven design practices; 24×7 continuous
+operation with automatic fault recovery.
+
+Prioritize functional product value, not engineering support infrastructure. Do not introduce
+enterprise-scale observability, operational frameworks, authorization systems, generalized test
+harnesses or unrelated infrastructure unless required for actual product acceptance. Future
+infrastructure improvements may be planned and recorded separately without interrupting the
+highest-priority task. No temporary solutions should be presented as finished commercial
+implementation.
+
+---
+
+## 8. Requirements Conflicts and Decision-Making
+
+Follow the exact canonical precedence in `docs/product/CANONICAL_REQUIREMENTS_INDEX.md`.
+Never invent missing product requirements or backend security contracts, and never create
+competing requirement masters. Apply later explicitly approved supersessions only to the
+specified scope; distinguish them from proposals, historical facts and implementation evidence.
+If two current authoritative requirements genuinely conflict without a locked resolution,
+identify the exact conflict and seek an owner decision before the affected product-semantic
+operation; continue unrelated approved/read-only work. Do not resolve by timestamp alone.
+
+Do not classify these as requirement conflicts: an unfinished integration; missing
+implementation code; a failing unit or integration test; a known software defect; normal
+configuration expiry; stale source-review evidence that can legitimately be refreshed; routine
+implementation uncertainty resolvable through source inspection or testing.
+
+Resolve ordinary engineering problems through implementation and validation. Record significant
+new requirements, architectural decisions, risks and limitations in dated Jira comments and
+canonical Markdown. Distinguish approved decisions from proposals.
+
+---
+
+## 9. References
+
+- `docs/product/GHAR_SAJAG_PROJECT_CONTEXT.md` — indexed canonical product orientation
+- `docs/product/GHAR_SAJAG_CODEX_PRODUCT_CONTEXT.md` — supplemental detailed context, if present; not a competing authority
+- `docs/product/DECISION_LOG.md` and `docs/product/CONTEXT_VERSION` — locked decisions and context governance
+- `docs/product/ENGINEERING_PRINCIPLES.md` — additional governing requirements
+- `docs/product/P0_PRODUCT_REQUIREMENTS.md` — locked P0 requirements
+- `docs/product/R1_RELEASE_CONTRACT.md` — release contract
+- `docs/product/CANONICAL_REQUIREMENTS_INDEX.md` — canonical requirements index
+- `docs/product/R1_WORK_STATE.md` — current work state
+- `docs/exec-plans/evidence/` — task-specific evidence, handoffs, design notes
+- GS-176 — master execution roadmap
+- GS-181 — architecture authority
+- GS-116 #12912/#12919 — validation cadence references
+- GS-130 — validation registry
+- GS-180 — managed build policies, #12911/#12918/#12922
+- `docs/architecture/PROJECT_BUILD_RETENTION.md` — managed storage and active-day policy
+- GS-148 #12925 / GS-178 #12926 / GS-176 #12927 — dated WP1 checkpoint
+- GS-117 #12868 — preserved physical and rollback acceptance
+
+---
+
+## 10. Governing Principle
 
 **Finish, validate and close the highest-priority approved task.**
 
-Reuse existing validated components.
+Reuse existing validated components. Preserve product reliability, reasonable security, hardware
+safety and approved requirements. Eliminate unnecessary approval loops and infrastructure
+expansion. Prioritize actual implementation in the approved GS-176 sequence and its required
+software, target and physical acceptance over repeated analysis or status reporting. Do not
+confuse an eventual physical release gate with the immediate implementation priority.
 
-Preserve product reliability, reasonable security, hardware safety and approved requirements.
-
-Eliminate unnecessary approval loops and infrastructure expansion.
-
-Prioritize actual implementation and physical end-to-end acceptance over repeated analysis or status reporting.
-
-**The objective is a commercially reliable Ghar Sajag product that continuously monitors residents and delivers genuine events to caregivers—not a collection of disconnected helpers, readiness frameworks or documentation-only milestones.**
+**The objective is a commercially reliable Ghar Sajag product that continuously monitors
+residents and delivers genuine events to caregivers — not a collection of disconnected helpers,
+readiness frameworks or documentation-only milestones.**
