@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "manifest_schema_version": 1,
+  "result_semantics": "language-neutral-v1",
+  "compatibility_versions": {
+    "capability_catalog_schema": 1,
+    "capability_manifest_schema": 1,
+    "result_semantics": "language-neutral-v1"
+  },
+  "runtime_configuration": {
+    "source": "existing per-feature versioned configuration",
+    "device_desired_applied_receipt_in_image": false,
+    "versioned_configuration_paths": [
+      "code/config/node_health.schema.json",
+      "code/config/service_access.json"
+    ]
+  },
+  "features": {
+    "node.sensing": {
+      "requirement_ids": ["GS-SENSOR-01"],
+      "traceability_feature_ids": ["NODE-SENSE-01"],
+      "dependencies": [],
+      "optional": false
+    },
+    "node.event-identity": {
+      "requirement_ids": ["GS-NODE-01"],
+      "traceability_feature_ids": ["NODE-EVENT-01"],
+      "dependencies": [],
+      "optional": false
+    },
+    "node.durable-retention": {
+      "requirement_ids": ["GS-STORE-01"],
+      "traceability_feature_ids": ["NODE-STORE-01", "NODE-RESTART-02", "NODE-RETIREMENT"],
+      "dependencies": ["node.event-identity"],
+      "optional": false
+    },
+    "node.authenticated-radio": {
+      "requirement_ids": ["GS-NODE-01", "GS-STORE-01"],
+      "traceability_feature_ids": ["NODE-RADIO-01", "NODE-ACK-01"],
+      "dependencies": ["node.event-identity", "node.durable-retention"],
+      "optional": false
+    },
+    "hub.receive-deduplicate": {
+      "requirement_ids": ["GS-SEC-01", "GS-HUB-01", "GS-STORE-01"],
+      "traceability_feature_ids": ["HUB-RX-01", "HUB-DEDUPE-01"],
+      "dependencies": [],
+      "optional": false
+    },
+    "hub.durable-processing": {
+      "requirement_ids": ["GS-SEC-01", "GS-SEC-02", "GS-STORE-01", "GS-STORE-02", "GS-STORE-03"],
+      "traceability_feature_ids": ["HUB-JOURNAL-01", "HUB-OUTBOX", "HUB-OUTBOX-RUNTIME", "HUB-CHECKPOINT", "HUB-IDENTITY", "HUB-COMPLETION", "HUB-BODY-COMPACTION", "HUB-RETIREMENT"],
+      "dependencies": ["hub.receive-deduplicate"],
+      "optional": false
+    },
+    "hub.coverage": {
+      "requirement_ids": ["GS-NODE-01"],
+      "traceability_feature_ids": ["HUB-COVERAGE-01"],
+      "dependencies": ["hub.receive-deduplicate"],
+      "optional": false
+    },
+    "hub.essential-rules": {
+      "requirement_ids": ["GS-SENSOR-02", "GS-P0-01"],
+      "traceability_feature_ids": ["HUB-RULE-DOOR", "HUB-RULE-INACTIVITY", "HUB-RULE-NIGHT", "HUB-RULE-SEQUENCE"],
+      "dependencies": ["hub.durable-processing", "hub.coverage"],
+      "optional": false
+    },
+    "engineering.gs40-test-cloudsync": {
+      "requirement_ids": ["GS-P0-01"],
+      "traceability_feature_ids": ["GS117-TC001-01"],
+      "dependencies": ["hub.durable-processing"],
+      "optional": true,
+      "test_only": true,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "voice.hi-in": {
+      "requirement_ids": ["GS-153"],
+      "use_case_ids": ["UC1", "UC2"],
+      "locale_ids": ["hi-IN"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "voice.en-in": {
+      "requirement_ids": ["GS-153"],
+      "use_case_ids": ["UC1", "UC2"],
+      "locale_ids": ["en-IN"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "wellness.check-in": {
+      "requirement_ids": ["GS-155"],
+      "use_case_ids": ["UC1"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "medication.reminder": {
+      "requirement_ids": ["GS-156"],
+      "use_case_ids": ["UC2"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "calling.foundation": {
+      "requirement_ids": ["GS-157"],
+      "use_case_ids": ["UC3"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    },
+    "learning.compact": {
+      "requirement_ids": ["GS-104"],
+      "use_case_ids": ["UC1", "UC2"],
+      "dependencies": [],
+      "optional": true,
+      "implemented": false,
+      "omission_validation_stage": "product-capability-manifest"
+    }
+  },
+  "resource_qualification": {
+    "status": "HOST_MODELED_AND_TARGET_BUILD_ONLY",
+    "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_FINAL_FEASIBILITY_20261230.md",
+    "s3_outage_hours_required": 48,
+    "c3_retention_hours_required": 30,
+    "six_node_baseline": 6,
+    "measured_host_workload_evidence": {
+      "mixed_5_mib": {
+        "headroom_observations": 6358,
+        "burst_observations": 6550,
+        "status": "INTEGRATED_HOST_NVS_LITTLEFS"
+      },
+      "paired_7_mib_sensitivity": {
+        "observations": 6550,
+        "status": "INTEGRATED_HOST_NVS_LITTLEFS_SENSITIVITY"
+      },
+      "production_partition_qualification": "NOT_ESTABLISHED"
+    },
+    "whole_system_optional_feature_concurrency": "UNQUALIFIED"
+  },
+  "profiles": {
+    "c3-production": {
+      "target": "esp32c3",
+      "firmware_profile": "production",
+      "build_route": "code/scripts/build_validation_targets.py",
+      "compiled_feature_ids": ["node.sensing", "node.event-identity", "node.durable-retention", "node.authenticated-radio"],
+      "required_feature_ids": ["node.sensing", "node.event-identity", "node.durable-retention", "node.authenticated-radio"],
+      "runtime_selectable_feature_ids": [],
+      "effective_options": {
+        "GS_HIL_BUILD": "OFF",
+        "GS_HIL_CONTROL": "OFF",
+        "GS_GS68_NODE_OBSERVER": "OFF",
+        "GS_HIL_FORCE_BOOT_HEALTH_FAIL": "OFF",
+        "GS_BAT_C8_PHYSICAL_WAKE": "OFF",
+        "GS_BAT_C8_ACK_TRACE": "OFF",
+        "GS_BAT_C8_FIXTURE_SECURITY": "OFF"
+      },
+      "compiled_locales": [],
+      "qualification_class": "CORE_TARGET_BUILD_ONLY"
+    },
+    "s3-engineering": {
+      "target": "esp32s3",
+      "firmware_profile": "engineering",
+      "build_route": "code/firmware/hub/target/esp32s3/idf/build-outbox.sh engineering",
+      "compiled_feature_ids": ["hub.receive-deduplicate", "hub.durable-processing", "hub.coverage", "hub.essential-rules", "engineering.gs40-test-cloudsync"],
+      "required_feature_ids": ["hub.receive-deduplicate", "hub.durable-processing", "hub.coverage", "hub.essential-rules", "engineering.gs40-test-cloudsync"],
+      "runtime_selectable_feature_ids": [],
+      "effective_options": {
+        "GS40_TEST_ONLY_CLOUDSYNC": "ON",
+        "GS_S3_DIAGNOSTIC_ONLY": "OFF",
+        "GS_HIL_BUILD": "OFF",
+        "GS_HIL_CONTROL": "OFF",
+        "GS_HIL_COMMISSIONING": "OFF",
+        "GS_HIL_C8_ACK_DROP": "OFF",
+        "GS_HIL_C8_ACK_HOLD": "OFF",
+        "GS_HIL_SIGNED_FOTA": "OFF",
+        "GS_S3_PANIC_FIXTURE": "OFF",
+        "GS68_CLOUDSYNC_DIAGNOSTIC_ONLY": "OFF",
+        "GS117_SIGNED_REQUESTS": "OFF"
+      },
+      "compiled_locales": [],
+      "qualification_class": "ENGINEERING_TEST_ONLY_BUILD"
+    },
+    "s3-release": {
+      "target": "esp32s3",
+      "firmware_profile": "release",
+      "build_route": "code/firmware/hub/target/esp32s3/idf/build-outbox.sh release",
+      "compiled_feature_ids": ["hub.receive-deduplicate", "hub.durable-processing", "hub.coverage", "hub.essential-rules"],
+      "required_feature_ids": ["hub.receive-deduplicate", "hub.durable-processing", "hub.coverage", "hub.essential-rules"],
+      "runtime_selectable_feature_ids": [],
+      "effective_options": {
+        "GS40_TEST_ONLY_CLOUDSYNC": "OFF",
+        "GS_S3_DIAGNOSTIC_ONLY": "OFF",
+        "GS_HIL_BUILD": "OFF",
+        "GS_S3_PANIC_FIXTURE": "OFF",
+        "GS_HIL_CONTROL": "OFF",
+        "GS_HIL_COMMISSIONING": "OFF",
+        "GS_HIL_C8_ACK_DROP": "OFF",
+        "GS_HIL_C8_ACK_HOLD": "OFF",
+        "GS_HIL_SIGNED_FOTA": "OFF",
+        "GS68_CLOUDSYNC_DIAGNOSTIC_ONLY": "OFF",
+        "GS117_SIGNED_REQUESTS": "OFF"
+      },
+      "compiled_locales": [],
+      "qualification_class": "RELEASE_PROFILE_BUILD_ONLY"
+    }
+  }
+}

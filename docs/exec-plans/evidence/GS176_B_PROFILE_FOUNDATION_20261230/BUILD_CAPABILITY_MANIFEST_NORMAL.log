@@ -1,0 +1,15 @@
+test_effective_option_mismatch_fails_closed (test_build_capability_manifest.BuildCapabilityManifestTests.test_effective_option_mismatch_fails_closed) ... ok
+test_effective_paired_asset_must_match_exact_manifest_pair (test_build_capability_manifest.BuildCapabilityManifestTests.test_effective_paired_asset_must_match_exact_manifest_pair) ... ok
+test_manifest_binds_exact_source_image_flags_and_pair (test_build_capability_manifest.BuildCapabilityManifestTests.test_manifest_binds_exact_source_image_flags_and_pair) ... ok
+test_manifest_publication_is_create_once_and_content_checked (test_build_capability_manifest.BuildCapabilityManifestTests.test_manifest_publication_is_create_once_and_content_checked) ... ok
+test_missing_feature_trace_is_blocked (test_build_capability_manifest.BuildCapabilityManifestTests.test_missing_feature_trace_is_blocked) ... ok
+test_optional_capability_and_locale_cannot_be_enabled (test_build_capability_manifest.BuildCapabilityManifestTests.test_optional_capability_and_locale_cannot_be_enabled) ... ok
+test_portal_preview_binds_exact_verified_build_job (test_build_capability_manifest.BuildCapabilityManifestTests.test_portal_preview_binds_exact_verified_build_job) ... ok
+test_release_manifest_records_test_only_and_future_feature_omissions (test_build_capability_manifest.BuildCapabilityManifestTests.test_release_manifest_records_test_only_and_future_feature_omissions) ... ok
+test_release_without_runtime_and_installed_apk_receipts_is_blocked (test_build_capability_manifest.BuildCapabilityManifestTests.test_release_without_runtime_and_installed_apk_receipts_is_blocked) ... ok
+test_traceability_maps_required_and_omitted_features_to_existing_stages (test_build_capability_manifest.BuildCapabilityManifestTests.test_traceability_maps_required_and_omitted_features_to_existing_stages) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.954s
+
+OK

@@ -2896,3 +2896,42 @@ Integrated Linux NVS/LittleFS 5 MiB normal mixed headroom/burst passes 6,358/6,5
 WP1 A applicable software prerequisites verified for the approved candidate at host/build level. GS-148/178/176 and GS-117 remain open for broader acceptance. Next sequential GS-176 B narrow product-profile/build-derived validation foundation, then GS-147 WP2 in roadmap order. GSI14 inactive, production v6/32 and raw COMMITTED authoritative. Signed/physical rollback, C3 30h retention, actual 48h S3 target/endurance, multi-board and strict installed APK <10s remain later gates. WP2 has not started.
 
 Validated WP1 A delivery commit `cd07f6b65910025962255303de050cce3b500696` was pushed and independently matched the remote canonical branch. Jira updates GS-148 #13022, GS-178 #13023, GS-176 #13024 and GS-117 #13025 are confirmed. Each remains Highest / In Progress, GS-147 remains High / To Do. The original 197 dirty entries (17 unstaged tracked, 180 untracked) remain preserved and staging is clean after delivery. No active managed build or test remains.
+
+### 2026-12-30 — GS-176 B product-profile foundation completed
+
+The bounded GS-176 B scope has been implemented and its applicable software
+DoD is satisfied. Keep the prior WP1 M1–M8 evidence intact; WP1 A was not
+reopened. The owner-authorized B scope supersedes the historical broad OnHold
+wording only for this narrow profile/manifest/validation foundation. GS-128
+universal ConfigManager/YAML/fleet scope remains OnHold/deferred. GS-129 was
+already In Progress at implementation start and remains open for its broader
+acceptance.
+
+See `../GS176_B_PROFILE_FOUNDATION_20261230/GS176_B_PROFILE_FOUNDATION_20261230.md`
+for source changes, exact tests, C3/S3 artifacts and current companion
+manifests. In brief, normal focused checks passed 15 manifest, 23 planner, 11
+GS-180 build-manager, 7 GS-116 retention, 55 component-gate and 264 Portal
+tests. C3 production and S3 Release target builds passed. Actual current
+manifest previews selected 7 C3 and 13 S3 Release mandatory stages with zero
+coverage gaps and correctly reported absent applied-configuration/installed
+APK receipts as `MANUAL_REQUIRED`/`BLOCKED`. The M8 S3 Engineering artifact
+was reused; no target source/configuration change required an Engineering
+rebuild. No sanitizer was relevant to these Python-only changes and no hardware
+was accessed.
+
+Preserve limitations: the planner preview does not execute the selected suite;
+actual device-applied policy and installed APK receipts remain later exact
+acceptance evidence. S3 48-hour/C3 30-hour, six-node, strict connected APK
+latency, security, durability and all WP1/historical findings remain binding.
+N16R8 optional-feature concurrency remains unqualified; no production
+partition was selected. Production v6/32 and legacy raw source-event COMMITTED
+remain authoritative; GSI14 remains inactive. WP2 has not started at this
+checkpoint.
+
+Next approved task: GS-147 WP2, beginning with its existing C3 journal and
+sleep-first scope plus AP-01–AP-10, first establishing the ActivityEpisode
+baseline and performing only behavior-preserving portable extraction. Read
+`docs/product/GS147_WP2_PORTABLE_ACTIVITY_PROCESSING_20261230.md`, current GS-147
+and GS-176 comments and applicable GS-181 decisions before source edits. Do not
+implement candidate aggregation or claim storage savings before the approved
+baseline/equivalence work.

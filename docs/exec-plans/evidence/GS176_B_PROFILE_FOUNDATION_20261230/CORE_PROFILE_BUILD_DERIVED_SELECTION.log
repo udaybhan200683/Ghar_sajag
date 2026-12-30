@@ -1,0 +1,49 @@
+{
+  "profiles": [
+    {
+      "acceptance_status": "BLOCKED",
+      "bound_mandatory_stages": [
+        "cpp",
+        "feature-boundaries",
+        "gs177-android-dashboard",
+        "node-persistence",
+        "node-retirement",
+        "product-capability-manifest",
+        "validation-impact-planner"
+      ],
+      "build_sha256": "a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609",
+      "execution_enabled": false,
+      "installed_apk_identity": "MANUAL_REQUIRED",
+      "missing_coverage": [],
+      "physical_status": "NOT_RUN",
+      "profile": "c3-production",
+      "runtime_configuration": "MANUAL_REQUIRED"
+    },
+    {
+      "acceptance_status": "BLOCKED",
+      "bound_mandatory_stages": [
+        "checkpoint",
+        "cpp",
+        "feature-boundaries",
+        "gs177-android-dashboard",
+        "hub-retirement",
+        "identity-compaction",
+        "incremental-completion",
+        "journal",
+        "mixed-compaction",
+        "product-capability-manifest",
+        "s3-outbox",
+        "segmented-runtime",
+        "validation-impact-planner"
+      ],
+      "build_sha256": "25a7d3cfca2d2ff9b8b8a90f2f57dd2d4a934dee3a13a17cef448d9353d037a6",
+      "execution_enabled": false,
+      "installed_apk_identity": "MANUAL_REQUIRED",
+      "missing_coverage": [],
+      "physical_status": "NOT_RUN",
+      "profile": "s3-release",
+      "runtime_configuration": "MANUAL_REQUIRED"
+    }
+  ],
+  "verification": "PASS"
+}

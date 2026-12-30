@@ -1,0 +1,12 @@
+test_changed_archive_refuses_cleanup (test_gs116_build_retention.RetentionTest.test_changed_archive_refuses_cleanup) ... ok
+test_changed_workspace_refuses_cleanup (test_gs116_build_retention.RetentionTest.test_changed_workspace_refuses_cleanup) ... ok
+test_concurrent_run_rejected (test_gs116_build_retention.RetentionTest.test_concurrent_run_rejected) ... ok
+test_failed_run_retained (test_gs116_build_retention.RetentionTest.test_failed_run_retained) ... ok
+test_reuse_one_clean_workspace_and_preserve_receipts (test_gs116_build_retention.RetentionTest.test_reuse_one_clean_workspace_and_preserve_receipts) ... ok
+test_unowned_and_linked_workspace_rejected (test_gs116_build_retention.RetentionTest.test_unowned_and_linked_workspace_rejected) ... ok
+test_wrong_image_never_marks_completed (test_gs116_build_retention.RetentionTest.test_wrong_image_never_marks_completed) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.180s
+
+OK

@@ -1,0 +1,216 @@
+{
+  "build": {
+    "compatibility_versions": {
+      "capability_catalog_schema": 1,
+      "capability_manifest_schema": 1,
+      "result_semantics": "language-neutral-v1"
+    },
+    "effective_configuration": {
+      "cmake_cache_sha256": "f6c1b26ba443d29d90f5c9e0ecf6e681fcf6c81376ce58b78fbf057bc3fced81",
+      "device_desired_applied_state": "NOT_INCLUDED_IN_BUILD_ARTIFACT",
+      "effective_cmake_options": {
+        "GS_BAT_C8_ACK_TRACE": "OFF",
+        "GS_BAT_C8_FIXTURE_SECURITY": "OFF",
+        "GS_BAT_C8_PHYSICAL_WAKE": "OFF",
+        "GS_GS68_NODE_OBSERVER": "OFF",
+        "GS_HIL_BUILD": "OFF",
+        "GS_HIL_CONTROL": "OFF",
+        "GS_HIL_FORCE_BOOT_HEALTH_FAIL": "OFF",
+        "GS_NODE_HEALTH_CONFIG": "/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf/main/../../../../../../config/node_health.json"
+      },
+      "effective_compilation_flags": {
+        "CMAKE_BUILD_TYPE": "",
+        "CMAKE_CXX_FLAGS": "@\"/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3/toolchain/cxxflags\"",
+        "CMAKE_CXX_FLAGS-ADVANCED": "1",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g",
+        "CMAKE_CXX_FLAGS_DEBUG-ADVANCED": "1",
+        "CMAKE_CXX_FLAGS_MINSIZEREL": "-Os -DNDEBUG",
+        "CMAKE_CXX_FLAGS_MINSIZEREL-ADVANCED": "1",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELEASE-ADVANCED": "1",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO-ADVANCED": "1",
+        "CMAKE_C_FLAGS": "@\"/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3/toolchain/cflags\"",
+        "CMAKE_C_FLAGS-ADVANCED": "1",
+        "CMAKE_C_FLAGS_DEBUG": "-g",
+        "CMAKE_C_FLAGS_DEBUG-ADVANCED": "1",
+        "CMAKE_C_FLAGS_MINSIZEREL": "-Os -DNDEBUG",
+        "CMAKE_C_FLAGS_MINSIZEREL-ADVANCED": "1",
+        "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG",
+        "CMAKE_C_FLAGS_RELEASE-ADVANCED": "1",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO-ADVANCED": "1",
+        "CMAKE_EXE_LINKER_FLAGS": "@\"/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3/toolchain/ldflags\"",
+        "CMAKE_EXE_LINKER_FLAGS-ADVANCED": "1",
+        "CMAKE_EXE_LINKER_FLAGS_DEBUG": "",
+        "CMAKE_EXE_LINKER_FLAGS_DEBUG-ADVANCED": "1",
+        "CMAKE_EXE_LINKER_FLAGS_MINSIZEREL": "",
+        "CMAKE_EXE_LINKER_FLAGS_MINSIZEREL-ADVANCED": "1",
+        "CMAKE_EXE_LINKER_FLAGS_RELEASE": "",
+        "CMAKE_EXE_LINKER_FLAGS_RELEASE-ADVANCED": "1",
+        "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO": "",
+        "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED": "1",
+        "CMAKE_SHARED_LINKER_FLAGS": "",
+        "CMAKE_SHARED_LINKER_FLAGS-ADVANCED": "1",
+        "CMAKE_SHARED_LINKER_FLAGS_DEBUG": "",
+        "CMAKE_SHARED_LINKER_FLAGS_DEBUG-ADVANCED": "1",
+        "CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL": "",
+        "CMAKE_SHARED_LINKER_FLAGS_MINSIZEREL-ADVANCED": "1",
+        "CMAKE_SHARED_LINKER_FLAGS_RELEASE": "",
+        "CMAKE_SHARED_LINKER_FLAGS_RELEASE-ADVANCED": "1",
+        "CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO": "",
+        "CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED": "1",
+        "IDF_TARGET": "esp32c3",
+        "PROJECT_VER": "737dc56-gs116-d014f5a6"
+      },
+      "sdkconfig_sha256": "c8a7e0dcaaf7053acb1bc46db5cdb2fe1c567e5a02e9eb391d011b23a9789986",
+      "versioned_configuration_sha256": {
+        "code/config/node_health.schema.json": "36125d77037483c3c601797e115d7471b69d460d6d5442d8d67a7943931349d8",
+        "code/config/service_access.json": "9cf0b80a0cb2cad37e6cc038439f1654b7fd979b01d57a46300a116117cb8388"
+      }
+    },
+    "external_assets_models": [],
+    "firmware_profile": "production",
+    "image": {
+      "bytes": 946544,
+      "sha256": "a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609"
+    },
+    "paired_c3": null,
+    "partition_table": {
+      "binary_bytes": 3072,
+      "binary_sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a",
+      "source_sha256": "141f6a0d01355576cd99e70ef22466e953ca38143bd654d6995f95e843068230"
+    },
+    "profile_id": "c3-production",
+    "runtime_capability_state": {
+      "applied_runtime_configuration": "NOT_INCLUDED_IN_BUILD_ARTIFACT",
+      "authorized_eligibility": "REQUIRES_AUTHENTICATED_DEVICE_AUTHORITY_RECEIPT",
+      "compiled_feature_ids": [
+        "node.sensing",
+        "node.event-identity",
+        "node.durable-retention",
+        "node.authenticated-radio"
+      ],
+      "desired_runtime_configuration": "NOT_INCLUDED_IN_BUILD_ARTIFACT",
+      "feature_dependencies": {
+        "node.authenticated-radio": [
+          "node.event-identity",
+          "node.durable-retention"
+        ],
+        "node.durable-retention": [
+          "node.event-identity"
+        ],
+        "node.event-identity": [],
+        "node.sensing": []
+      },
+      "qualified_profile_scope": "CORE_TARGET_BUILD_ONLY",
+      "qualified_workload_limits": {
+        "c3_retention_hours_required": 30,
+        "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_FINAL_FEASIBILITY_20261230.md",
+        "measured_host_workload_evidence": {
+          "mixed_5_mib": {
+            "burst_observations": 6550,
+            "headroom_observations": 6358,
+            "status": "INTEGRATED_HOST_NVS_LITTLEFS"
+          },
+          "paired_7_mib_sensitivity": {
+            "observations": 6550,
+            "status": "INTEGRATED_HOST_NVS_LITTLEFS_SENSITIVITY"
+          },
+          "production_partition_qualification": "NOT_ESTABLISHED"
+        },
+        "s3_outage_hours_required": 48,
+        "six_node_baseline": 6,
+        "status": "HOST_MODELED_AND_TARGET_BUILD_ONLY",
+        "whole_system_optional_feature_concurrency": "UNQUALIFIED"
+      }
+    },
+    "source": {
+      "commit": "737dc566d3a10b64eb3c499812556a87856ff263",
+      "fingerprint_sha256": "d014f5a6503ef5660fb7f2973f7e7d940bc98e780da336b24466b2edbe607e1d",
+      "tree": "3280158aaaddd31ca7f1f772a09d79a787d4c94d"
+    },
+    "target": "esp32c3",
+    "toolchain": {
+      "cmake_compilers": {},
+      "compiler": null,
+      "idf": "ESP-IDF v6.0.3"
+    }
+  },
+  "capabilities": {
+    "compiled_feature_ids": [
+      "node.sensing",
+      "node.event-identity",
+      "node.durable-retention",
+      "node.authenticated-radio"
+    ],
+    "compiled_locales": [],
+    "feature_dependencies": {
+      "node.authenticated-radio": [
+        "node.event-identity",
+        "node.durable-retention"
+      ],
+      "node.durable-retention": [
+        "node.event-identity"
+      ],
+      "node.event-identity": [],
+      "node.sensing": []
+    },
+    "gsi14_semantic_candidate": {
+      "active_writer": false,
+      "compiled_candidate": true,
+      "production_writer": "v6/32",
+      "source_commit_contract": "legacy raw source-event COMMITTED"
+    },
+    "omitted_optional_feature_ids": [
+      "calling.foundation",
+      "engineering.gs40-test-cloudsync",
+      "learning.compact",
+      "medication.reminder",
+      "voice.en-in",
+      "voice.hi-in",
+      "wellness.check-in"
+    ],
+    "required_feature_ids": [
+      "node.sensing",
+      "node.event-identity",
+      "node.durable-retention",
+      "node.authenticated-radio"
+    ],
+    "runtime_enable_policy": "requested_features_must_be_compiled_authorized_and_qualified",
+    "runtime_selectable_feature_ids": []
+  },
+  "catalog_sha256": "7776ba3c2d1320db8b85abea037d62914dbaa40d10e26975e4cd567a653033c0",
+  "compatibility_versions": {
+    "capability_catalog_schema": 1,
+    "capability_manifest_schema": 1,
+    "result_semantics": "language-neutral-v1"
+  },
+  "manifest_sha256": "ce78486c3298e02db4f934fbd33309b1d1062d6929f8aa96acd3b850522dbb24",
+  "manifest_type": "GS_BUILD_CAPABILITY",
+  "resource_qualification": {
+    "c3_retention_hours_required": 30,
+    "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_FINAL_FEASIBILITY_20261230.md",
+    "measured_host_workload_evidence": {
+      "mixed_5_mib": {
+        "burst_observations": 6550,
+        "headroom_observations": 6358,
+        "status": "INTEGRATED_HOST_NVS_LITTLEFS"
+      },
+      "paired_7_mib_sensitivity": {
+        "observations": 6550,
+        "status": "INTEGRATED_HOST_NVS_LITTLEFS_SENSITIVITY"
+      },
+      "production_partition_qualification": "NOT_ESTABLISHED"
+    },
+    "physical_qualification": "NOT_RUN",
+    "profile_class": "CORE_TARGET_BUILD_ONLY",
+    "s3_outage_hours_required": 48,
+    "six_node_baseline": 6,
+    "status": "HOST_MODELED_AND_TARGET_BUILD_ONLY",
+    "target_runtime_measurements": "NOT_RUN",
+    "whole_system_optional_feature_concurrency": "UNQUALIFIED"
+  },
+  "result_semantics": "language-neutral-v1",
+  "schema_version": 1
+}

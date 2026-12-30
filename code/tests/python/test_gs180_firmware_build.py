@@ -8,17 +8,40 @@ import tempfile
 import threading
 import time
 import unittest
+import json
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/local"))
 from gs180_firmware_build import BRANCH, BuildManager, RETENTION_SCRIPT, SCRIPT, SOURCE_PATHS, UNIT
 
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
 FAKE_BUILD = '''#!/bin/bash
 set -eu
 [ "$1" = engineering ]
 run="$GS_S3_OUTBOX_BUILD_ROOT/portal-jobs/$GS_S3_OUTBOX_JOB_ID/engineering/20261214T120000Z-1234-AbCdEf"
-mkdir -p "$run/build"
+mkdir -p "$run/build/partition_table" "$run/assets" \
+  "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/build" \
+  "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/assets"
 printf synthetic > "$run/build/gs_r1_s3_hub.bin"
+printf partition > "$run/build/partition_table/partition-table.bin"
+printf 'CONFIG_IDF_TARGET="esp32s3"\n' > "$run/sdkconfig"
+printf paired-c3 > "$run/assets/node_firmware.bin"
+printf public-root > "$run/gs40-config-root.der"
+printf paired-c3 > "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/assets/node_firmware.bin"
+python3 - "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/build/CMakeCache.txt" \
+  "$PWD/code/config/build_capability_profiles.json" "$run/gs40-config-root.der" \
+  "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/assets/node_firmware.bin" <<'PY'
+import json, sys
+cache, catalog, root_der, c3_asset = sys.argv[1:]
+profile = json.load(open(catalog))["profiles"]["s3-engineering"]
+with open(cache, "w") as stream:
+    for key, value in profile["effective_options"].items():
+        stream.write(f"{key}:BOOL={value}\\n")
+    stream.write(f"GS40_TEST_ONLY_CONFIG_ROOT_DER:FILEPATH={root_der}\\n")
+    stream.write(f"GS_NODE_FIRMWARE_ASSET:FILEPATH={c3_asset}\\n")
+    stream.write("CMAKE_C_COMPILER:FILEPATH=/usr/bin/cc\\n")
+PY
 echo "S3_BUILD_ROOT=$run"
 echo "[4/10] fake compiler step"
 echo "S3_IMAGE_SHA256=$(sha256sum "$run/build/gs_r1_s3_hub.bin" | cut -d ' ' -f 1)"
@@ -50,6 +73,17 @@ class BuildManagerTests(unittest.TestCase):
                 target = target / "fixture.txt"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("import sys\nsys.exit(0)\n" if name == RETENTION_SCRIPT else "fixture")
+        for relative in (
+            "code/config/build_capability_profiles.json",
+            "code/config/node_health.schema.json",
+            "code/config/service_access.json",
+            "code/scripts/build_capability_manifest.py",
+            "code/firmware/hub/target/esp32s3/idf/partitions.s3-outbox-candidate.csv",
+        ):
+            source = PROJECT_ROOT / relative
+            target = self.root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
         self.git("add", ".")
         self.git("commit", "-m", "fixture")
         self.sha = self.git("rev-parse", "HEAD")
@@ -126,6 +160,12 @@ class BuildManagerTests(unittest.TestCase):
         self.assertTrue((self.manager.build_root / "sources/s3-portal/.gs-portal-source-managed").is_file())
         self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/project_activity.py").is_file())
         self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/build_storage_budget.py").is_file())
+        manifest = self.manager.capability_manifest(done["job_id"])
+        self.assertEqual(manifest["build"]["source"]["commit"], done["revision"])
+        self.assertEqual(manifest["build"]["profile_id"], "s3-engineering")
+        self.assertEqual(manifest["build"]["paired_c3"]["sha256"],
+                         hashlib.sha256(b"paired-c3").hexdigest())
+        self.assertEqual(self.manager.history()[0]["capability_status"], "VERIFIED")
         self.assertEqual(self.manager.artifact_bytes(done["job_id"]), b"synthetic")
         self.assertEqual(done["provenance"]["builder_git_blob"], self.git("rev-parse", self.sha + ":" + SCRIPT))
         self.assertEqual(done["provenance"]["idf_version"], "ESP-IDF v6.0.3")

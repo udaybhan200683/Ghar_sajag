@@ -3190,7 +3190,7 @@ class Handler(BaseHTTPRequestHandler):
         elif urlsplit(self.path).path == "/api/validation/plan":
             from gs180_validation_plan import preview
             try:
-                self.reply(200, preview(ROOT, self.path))
+                self.reply(200, preview(ROOT, self.path, build_manager=BUILD_MANAGER))
             except ValueError as error:
                 self.reply(400, {"error": str(error)})
             except (OSError, KeyError, TypeError, subprocess.SubprocessError):
@@ -3371,6 +3371,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <div><label for="val-mode">Validation mode</label><select id="val-mode"><option value="delta">Automatic Delta</option><option value="component">Component Qualification</option><option value="release">Full Release Qualification</option><option value="manual">Manual Focused Selection</option></select></div>
 <div id="val-component-wrap" hidden><label for="val-components">Components (select one or more)</label><select id="val-components" multiple size="6"><option>node</option><option>hub</option><option>contract</option><option>backend</option><option>pwa</option><option>tooling</option></select></div>
 </div>
+<div class="validation-fields"><div><label for="val-build-job">Exact successful build manifest</label><select id="val-build-job"><option value="">No build bound — planning only</option></select></div></div>
 <details id="val-add-details"><summary>Additional registered stages / manual selection</summary><label for="val-additional">Registered stages</label><select id="val-additional" multiple size="6"></select></details>
 <div class="actions"><button id="val-preview" class="primary">Review Validation Plan</button><button disabled title="Execution integration requires qualification">Start Validation (not enabled)</button><button id="val-export" disabled>Export Plan</button></div>
 <p id="val-status" role="status" class="muted">No validation plan generated.</p>
@@ -3381,20 +3382,21 @@ const el=id=>document.getElementById(id); let latest=null, catalogueLoaded=false
 const picked=id=>Array.from(el(id).selectedOptions, x=>x.value);
 function controls(){el('val-revision').hidden=el('val-source').value!=='pinned';el('val-component-wrap').hidden=el('val-mode').value!=='component';if(el('val-mode').value==='manual')el('val-add-details').open=true;latest=null;el('val-export').disabled=true;el('val-result').hidden=true;el('val-status').textContent='Review the updated selection to refresh the plan.';}
 async function getJSON(path){const r=await fetch(path,{cache:'no-store'});const data=await r.json();if(!r.ok)throw new Error(data.error||'Request failed');return data;}
-async function loadCatalogue(){if(catalogueLoaded)return;try{const data=await getJSON('/api/validation/catalogue');el('val-additional').replaceChildren(...data.stages.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id+' ('+s.components.join(', ')+')';return o;}));catalogueLoaded=true;}catch(e){el('val-status').textContent=e.message;}}
-for(const id of ['val-source','val-mode','val-components','val-additional','val-revision'])el(id).addEventListener('change',controls);
+async function loadCatalogue(){if(catalogueLoaded)return;try{const data=await getJSON('/api/validation/catalogue');el('val-additional').replaceChildren(...data.stages.map(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.id+' ('+s.components.join(', ')+')';return o;}));const builds=await getJSON('/api/build/history');for(const job of builds.jobs||[]){if(job.status==='PASS'&&job.capability_status==='VERIFIED'){const o=document.createElement('option');o.value=job.job_id;o.textContent=job.job_id+' · '+(job.revision||'').slice(0,12)+' · '+(job.capability_manifest_sha256||'').slice(0,12);el('val-build-job').append(o);}}catalogueLoaded=true;}catch(e){el('val-status').textContent=e.message;}}
+for(const id of ['val-source','val-mode','val-components','val-additional','val-revision','val-build-job'])el(id).addEventListener('change',controls);
 el('val-revision').addEventListener('input',controls);
 document.querySelector('[data-tab="validation"]').addEventListener('click',loadCatalogue);
 el('val-preview').addEventListener('click',async()=>{
  const button=el('val-preview');button.disabled=true;el('val-export').disabled=true;el('val-result').hidden=true;latest=null;el('val-status').textContent='Inspecting Git source and validation evidence…';
  const params=new URLSearchParams({source:el('val-source').value,mode:el('val-mode').value});
  if(el('val-source').value==='pinned')params.set('revision',el('val-revision').value.trim());
+ if(el('val-build-job').value)params.set('build_job',el('val-build-job').value);
  if(el('val-mode').value==='component')for(const c of picked('val-components'))params.append('component',c);
  for(const a of picked('val-additional'))params.append('additional',a);
- const inputs=['val-source','val-mode','val-components','val-additional','val-revision'];inputs.forEach(id=>el(id).disabled=true);
+ const inputs=['val-source','val-mode','val-components','val-additional','val-revision','val-build-job'];inputs.forEach(id=>el(id).disabled=true);
  try{const p=await getJSON('/api/validation/plan?'+params.toString());latest=p;
  const summary=el('val-summary');summary.replaceChildren();
- for(const line of ['Source: '+p.source+' · '+p.commit,'Working tree: '+(p.working_identity.clean?'clean':'modified (includes staged/unstaged/untracked)'),'Baseline: '+(p.baseline?p.baseline.commit+' — '+p.baseline.reason:'No verified baseline; conservative selection'),'Affected components: '+p.affected_components.join(', '),'Scope: '+p.scope+' · '+p.stages.length+' stages · Qualification NOT_RUN','Historical registry matches current: '+p.registry_matches_selected_commit,'Physical qualification: NOT_RUN']){const row=document.createElement('p');row.textContent=line;summary.append(row);}
+ const binding=p.build_capability_binding||{};for(const line of ['Source: '+p.source+' · '+p.commit,'Working tree: '+(p.working_identity.clean?'clean':'modified (includes staged/unstaged/untracked)'),'Baseline: '+(p.baseline?p.baseline.commit+' — '+p.baseline.reason:'No verified baseline; conservative selection'),'Affected components: '+p.affected_components.join(', '),'Scope: '+p.scope+' · '+p.stages.length+' stages · Qualification NOT_RUN','Acceptance: '+(p.acceptance_status||'NOT_RUN'),'Build capability: '+(binding.status||'NOT_BOUND')+' · '+(binding.profile_id||'no exact profile')+' · '+(binding.target||'target unknown'),'Effective device configuration: '+((binding.runtime_configuration&&binding.runtime_configuration.status)||'NOT_AVAILABLE'),'Installed APK identity: '+((binding.installed_apk_identity&&binding.installed_apk_identity.status)||'NOT_AVAILABLE'),'Historical registry matches current: '+p.registry_matches_selected_commit,'Physical qualification: NOT_RUN']){const row=document.createElement('p');row.textContent=line;summary.append(row);}
  el('val-changes').textContent=JSON.stringify({baseline:p.baseline,changes:p.changes,unknown:p.unknown_paths,fallback:p.fallback,working_identity:p.working_identity},null,2);
  const body=el('val-stages');body.replaceChildren();for(const stage of p.stages){const row=document.createElement('tr');for(const value of [stage.id,stage.components.join(', '),stage.reasons.join('; '),stage.status]){const td=document.createElement('td');td.textContent=value;row.append(td);}body.append(row);}
  el('val-result').hidden=false;el('val-export').disabled=false;el('val-status').textContent=p.note;

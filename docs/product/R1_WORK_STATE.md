@@ -16740,3 +16740,51 @@ Integrated Linux NVS/LittleFS 5 MiB normal mixed headroom/burst passes 6,358/6,5
 WP1 A applicable software prerequisites verified for the approved candidate at host/build level. GS-148/178/176 and GS-117 remain open for broader acceptance. Next sequential GS-176 B narrow product-profile/build-derived validation foundation, then GS-147 WP2 in roadmap order. GSI14 inactive, production v6/32 and raw COMMITTED authoritative. Signed/physical rollback, C3 30h retention, actual 48h S3 target/endurance, multi-board and strict installed APK <10s remain later gates. WP2 has not started.
 
 Validated WP1 A delivery commit `cd07f6b65910025962255303de050cce3b500696` was pushed and independently matched the remote canonical branch. Jira updates GS-148 #13022, GS-178 #13023, GS-176 #13024 and GS-117 #13025 are confirmed. Each remains Highest / In Progress, GS-147 remains High / To Do. The original 197 dirty entries (17 unstaged tracked, 180 untracked) remain preserved and staging is clean after delivery. No active managed build or test remains.
+
+## 2026-12-30 — GS-176 B narrow product-profile and build-derived validation foundation
+
+Owner reauthorized the bounded GS-176 B scope after the historical broad
+GS-128/GS-129 OnHold decisions. Only the narrow profile/manifest/validation
+foundation is active; universal YAML generation, broad ConfigManager, fleet
+policy services and optional feature implementation remain deferred. WP1 A is
+not reopened. GS-129 was already In Progress when this work began; GS-128
+remains OnHold.
+
+Implemented `code/config/build_capability_profiles.json`, the immutable
+`code/scripts/build_capability_manifest.py` path, GS-180 managed S3 Engineering
+receipt verification, paired C3 production/S3 Release manifest generation,
+manifest-bound test selection through the existing traceability and stage
+registry, and exact successful-build binding in the existing Portal preview.
+The manifest distinguishes compiled capability, authenticated eligibility,
+desired/applied device configuration and qualified scope. Invalid, stale,
+unsupported or unauthenticated runtime feature requests fail closed. Optional
+voice (`hi-IN`, `en-IN`), wellness, medication, calling and learning profiles
+remain unimplemented and are registered for omission/negative validation.
+
+Normal evidence: 15 manifest tests, 23 planner tests, 11 GS-180 build-manager
+tests, 7 GS-116 retention tests, 55 component-gate tests and 264 existing
+GS-117 Portal tests passed. The canonical paired C3 production / S3 Release
+build passed at 946,544 B (SHA-256
+`a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609`) and
+2,280,464 B (SHA-256
+`25a7d3cfca2d2ff9b8b8a90f2f57dd2d4a934dee3a13a17cef448d9353d037a6`),
+respectively. The current exact manifests were regenerated from retained
+image, CMake, sdkconfig, partition and paired-asset outputs after metadata-only
+dependency edges were added; the sealed original build archive was not changed.
+Real planner execution bound 7 C3 and 13 S3 Release mandatory stages with no
+coverage gaps, then truthfully returned BLOCKED/MANUAL_REQUIRED because
+applied-device configuration and installed-APK receipts were not available.
+The existing 2,404,752 B M8 Engineering artifact was reused; no firmware source
+or Engineering build configuration changed. No physical operation, activation,
+partition migration or optional feature work occurred. Test and target-build
+logs are under `docs/exec-plans/evidence/GS176_B_PROFILE_FOUNDATION_20261230/`.
+
+This satisfies GS-176 B's applicable software foundation DoD. It does not
+close GS-129, GS-176, GS-148/178 or GS-117 broader acceptance, qualify device
+runtime configuration/APK behavior, or establish optional-feature resources,
+physical retention, endurance or latency. M8 resource limitations and all
+historical F01–F15, GS-145, C3-1, CAP-1, BE-1 and U01–U76 obligations remain
+under their existing owners. The next approved sequential task is GS-147 WP2:
+read the complete journal/sleep and AP-01–AP-10 contract, then perform the
+behavior-preserving ActivityEpisode extraction before evaluating any
+preprocessing candidates. No algorithm or storage savings are assumed.

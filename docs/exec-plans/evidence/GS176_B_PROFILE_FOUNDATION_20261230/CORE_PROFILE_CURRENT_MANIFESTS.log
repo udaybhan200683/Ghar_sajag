@@ -1,0 +1,77 @@
+{
+  "idf_version": "ESP-IDF v6.0.3",
+  "profiles": [
+    {
+      "catalog": "7776ba3c2d1320db8b85abea037d62914dbaa40d10e26975e4cd567a653033c0",
+      "compiled": [
+        "node.sensing",
+        "node.event-identity",
+        "node.durable-retention",
+        "node.authenticated-radio"
+      ],
+      "file_sha256": "dc5e17f3d8c1c8bd3878c1124f81c8118a62f3267c8f7631dba119899f68bd5e",
+      "image": {
+        "bytes": 946544,
+        "sha256": "a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609"
+      },
+      "manifest": "ce78486c3298e02db4f934fbd33309b1d1062d6929f8aa96acd3b850522dbb24",
+      "omitted": [
+        "calling.foundation",
+        "engineering.gs40-test-cloudsync",
+        "learning.compact",
+        "medication.reminder",
+        "voice.en-in",
+        "voice.hi-in",
+        "wellness.check-in"
+      ],
+      "pair": null,
+      "profile": "c3-production",
+      "required": [
+        "node.sensing",
+        "node.event-identity",
+        "node.durable-retention",
+        "node.authenticated-radio"
+      ]
+    },
+    {
+      "catalog": "7776ba3c2d1320db8b85abea037d62914dbaa40d10e26975e4cd567a653033c0",
+      "compiled": [
+        "hub.receive-deduplicate",
+        "hub.durable-processing",
+        "hub.coverage",
+        "hub.essential-rules"
+      ],
+      "file_sha256": "66b65133dda8b0411c9bbf99507bcd590c58a087226a0648512cfc63478373c3",
+      "image": {
+        "bytes": 2280464,
+        "sha256": "25a7d3cfca2d2ff9b8b8a90f2f57dd2d4a934dee3a13a17cef448d9353d037a6"
+      },
+      "manifest": "0d2a290911166a05b6838245a2c1d1c3bf188f5495fb68fac980267307c9b196",
+      "omitted": [
+        "calling.foundation",
+        "engineering.gs40-test-cloudsync",
+        "learning.compact",
+        "medication.reminder",
+        "voice.en-in",
+        "voice.hi-in",
+        "wellness.check-in"
+      ],
+      "pair": {
+        "bytes": 946544,
+        "compatibility": "EXACT_ASSET_BOUND_IN_S3_BUILD",
+        "sha256": "a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609"
+      },
+      "profile": "s3-release",
+      "required": [
+        "hub.receive-deduplicate",
+        "hub.durable-processing",
+        "hub.coverage",
+        "hub.essential-rules"
+      ]
+    }
+  ],
+  "source_commit": "737dc566d3a10b64eb3c499812556a87856ff263",
+  "source_fingerprint": "d014f5a6503ef5660fb7f2973f7e7d940bc98e780da336b24466b2edbe607e1d",
+  "source_tree": "3280158aaaddd31ca7f1f772a09d79a787d4c94d",
+  "verification": "PASS"
+}

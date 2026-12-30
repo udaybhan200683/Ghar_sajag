@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -141,7 +142,8 @@ def closure(registry, ids):
     return ordered
 
 
-def select_impact(registry, paths, *, mode="delta", components=(), additional=(), fallback=False):
+def select_impact(registry, paths, *, mode="delta", components=(), additional=(),
+                  mandatory_stages=(), fallback=False):
     """Conservative v1 ownership: all fast regressions of affected components.
 
     Path ownership is intentionally broad until the detailed source dependency
@@ -152,6 +154,8 @@ def select_impact(registry, paths, *, mode="delta", components=(), additional=()
     by_id = {s["id"]: s for s in registry["stages"]}
     if not set(additional) <= set(by_id):
         raise ValueError("Unknown additional registered stage")
+    if not set(mandatory_stages) <= set(by_id):
+        raise ValueError("Build-derived capability references an unregistered stage")
     affected, unknown, direct, reasons = set(), [], set(), {}
     for path in sorted(set(paths)):
         if not relevant(path):
@@ -209,6 +213,7 @@ def select_impact(registry, paths, *, mode="delta", components=(), additional=()
             selected.update(key for key in ("browser", "gs179-postgres-e2e", "gs177-connected-lite-api",
                                             "gs177-android-dashboard") if key in by_id)
     selected.update(additional)
+    selected.update(mandatory_stages)
     if not selected:
         raise ValueError("No registered stages selected; no qualification established")
     stages = []
@@ -216,6 +221,8 @@ def select_impact(registry, paths, *, mode="delta", components=(), additional=()
         why = list(reasons.get(s["id"], []))
         if s["id"] in additional:
             why.append("Manual additional selection")
+        if s["id"] in mandatory_stages:
+            why.append("Required by exact build capability manifest")
         if s["id"] not in selected:
             why.append("Mandatory prerequisite")
         elif mode == "release":
@@ -230,6 +237,133 @@ def select_impact(registry, paths, *, mode="delta", components=(), additional=()
             "fallback": fallback if mode == "delta" else False, "stages": stages,
             "scope": "FOCUSED_ONLY" if mode == "manual" else mode.upper(),
             "physical_status": "NOT_RUN", "qualification_status": "NOT_RUN"}
+
+
+def capability_coverage(root, registry, manifest, commit, mode, working_identity):
+    """Map exact built capabilities through the canonical feature/test traceability."""
+    from scripts.build_capability_manifest import file_sha256, load_catalog, verify_manifest
+    root = Path(root)
+    result = {"status": "BOUND", "profile_id": None, "target": None,
+              "required_feature_ids": [], "omitted_optional_feature_ids": [],
+              "mandatory_stage_ids": [], "missing_coverage": [],
+              "acceptance_status": "NOT_RUN"}
+    if not verify_manifest(manifest):
+        result.update(status="INVALID_MANIFEST", acceptance_status="BLOCKED")
+        result["missing_coverage"].append("Build capability manifest digest is invalid")
+        return result
+    catalog_path = root / "code/config/build_capability_profiles.json"
+    catalog = load_catalog(catalog_path)
+    if file_sha256(catalog_path) != manifest.get("catalog_sha256"):
+        result.update(status="STALE_PROFILE_CATALOG", acceptance_status="BLOCKED")
+        result["missing_coverage"].append("Profile catalog differs from the exact build manifest")
+        return result
+    build = manifest["build"]
+    profile_id = build.get("profile_id")
+    profile = catalog["profiles"].get(profile_id)
+    capabilities = manifest.get("capabilities", {})
+    required = capabilities.get("required_feature_ids", [])
+    omitted = capabilities.get("omitted_optional_feature_ids", [])
+    result.update(profile_id=profile_id, target=build.get("target"),
+                  required_feature_ids=required, omitted_optional_feature_ids=omitted)
+    if (profile is None or profile.get("target") != build.get("target") or
+            profile.get("firmware_profile") != build.get("firmware_profile") or
+            profile.get("compiled_feature_ids") != capabilities.get("compiled_feature_ids") or
+            profile.get("required_feature_ids") != required or
+            capabilities.get("feature_dependencies") != {
+                feature_id: catalog["features"][feature_id]["dependencies"]
+                for feature_id in profile.get("compiled_feature_ids", [])
+            }):
+        result.update(status="PROFILE_MISMATCH", acceptance_status="BLOCKED")
+        result["missing_coverage"].append("Manifest profile identity or capabilities disagree with the catalog")
+        return result
+    if build.get("source", {}).get("commit") != commit:
+        result.update(status="SOURCE_MISMATCH", acceptance_status="BLOCKED")
+        result["missing_coverage"].append("Selected validation source differs from the immutable build source commit")
+    if mode == "release" and build.get("firmware_profile") == "engineering":
+        result.update(status="PROFILE_MISMATCH", acceptance_status="BLOCKED")
+        result["missing_coverage"].append("Engineering TEST_ONLY image cannot satisfy Release qualification")
+    if mode == "working":
+        build_inputs = ("code/firmware/", "code/config/", "code/scripts/build_capability_manifest.py",
+                        "code/scripts/build_validation_targets.py")
+        dirty = [path for path in working_identity.get("files", {})
+                 if any(path.startswith(prefix) for prefix in build_inputs)]
+        if dirty:
+            result.update(status="SOURCE_MISMATCH", acceptance_status="BLOCKED")
+            result["missing_coverage"].append("Working-tree build inputs differ from the committed manifest source")
+            result["build_input_changes"] = dirty[:40]
+    rows = {}
+    trace_path = root / "docs/validation/MASTER_TRACEABILITY.csv"
+    if not trace_path.is_file():
+        result["missing_coverage"].append("Canonical feature-to-test traceability file is unavailable")
+    else:
+        with trace_path.open(newline="", encoding="utf-8") as stream:
+            for row in csv.DictReader(stream):
+                feature_id = row.get("FEATURE_ID", "")
+                if feature_id:
+                    if feature_id in rows:
+                        result["missing_coverage"].append("Duplicate traceability feature: " + feature_id)
+                    rows[feature_id] = row
+    stage_ids = {stage["id"] for stage in registry["stages"]}
+    # The registry is the single authority for validation stages required by a
+    # bound manifest; do not duplicate the stage list in planner code.
+    mandatory = {stage["id"] for stage in registry["stages"]
+                 if stage.get("requires_capability_manifest_binding") is True}
+    if not mandatory:
+        result["missing_coverage"].append("Registry has no manifest-bound validation stages")
+    for capability_id in required:
+        feature = catalog["features"].get(capability_id)
+        if not feature:
+            result["missing_coverage"].append("Manifest references unknown capability: " + str(capability_id))
+            continue
+        mapped_requirements, mapped_stages = set(), set()
+        for trace_id in feature.get("traceability_feature_ids", []):
+            row = rows.get(trace_id)
+            if row is None:
+                result["missing_coverage"].append("Missing traceability feature row: " + trace_id)
+                continue
+            mapped_requirements.update(x.strip() for x in row.get("REQUIREMENT_ID", "").split(";") if x.strip())
+            mapped_stages.update(x.strip() for x in row.get("STAGE_IDS", "").split(";") if x.strip())
+        missing_requirements = set(feature.get("requirement_ids", [])) - mapped_requirements
+        if missing_requirements:
+            result["missing_coverage"].append("Capability " + capability_id + " lacks trace rows for requirements: " +
+                                              ", ".join(sorted(missing_requirements)))
+        if not mapped_stages:
+            result["missing_coverage"].append("Capability has no registered validation stage: " + capability_id)
+        for stage_id in mapped_stages:
+            if stage_id not in stage_ids:
+                result["missing_coverage"].append("Traceability references unknown stage: " + stage_id)
+            else:
+                mandatory.add(stage_id)
+    for capability_id in omitted:
+        feature = catalog["features"].get(capability_id)
+        if not feature or not feature.get("optional"):
+            result["missing_coverage"].append("Manifest omission is not an optional catalog capability: " + str(capability_id))
+            continue
+        stage_id = feature.get("omission_validation_stage")
+        if not stage_id or stage_id not in stage_ids:
+            result["missing_coverage"].append("Optional omission has no registered negative test: " + capability_id)
+        else:
+            mandatory.add(stage_id)
+    result["mandatory_stage_ids"] = sorted(mandatory)
+    result["runtime_configuration"] = {"status": "NOT_AVAILABLE",
+        "reason": "An image manifest cannot attest to authenticated device desired/applied configuration."}
+    result["installed_apk_identity"] = {"status": "NOT_AVAILABLE",
+        "reason": "No exact installed-device APK receipt is bound to this preview."}
+    if mode == "release":
+        result["runtime_configuration"] = {"status": "MANUAL_REQUIRED",
+            "reason": "Verified applied runtime configuration receipt is required."}
+        result["installed_apk_identity"] = {"status": "MANUAL_REQUIRED",
+            "reason": "Exact installed APK identity and device receipt are required."}
+        if "gs177-android-dashboard" in stage_ids:
+            mandatory.add("gs177-android-dashboard")
+            result["mandatory_stage_ids"] = sorted(mandatory)
+        result["prerequisites"] = ["authenticated applied configuration", "exact installed APK identity"]
+        result["acceptance_status"] = "BLOCKED"
+    if result["missing_coverage"]:
+        if result["status"] == "BOUND":
+            result["status"] = "COVERAGE_GAP"
+        result["acceptance_status"] = "BLOCKED"
+    return result
 
 
 def clean_commit_inventory(root, commit, source):
@@ -299,7 +433,8 @@ def verified_baseline(root, commit, registry):
     return None
 
 
-def plan(root=ROOT, *, source="working", revision="", mode="delta", components=(), additional=()):
+def plan(root=ROOT, *, source="working", revision="", mode="delta", components=(), additional=(),
+         capability_manifest=None):
     from validation import component_gate as gate
     root = Path(root)
     identity = working_identity(root)
@@ -317,14 +452,24 @@ def plan(root=ROOT, *, source="working", revision="", mode="delta", components=(
         rows += identity["staged"] + identity["unstaged"]
         rows += [{"status": "?", "paths": [p]} for p in identity["untracked"]]
     paths = {p for row in rows for p in row["paths"]}
+    if capability_manifest is None:
+        build_binding = {"status": "NOT_BOUND", "acceptance_status": "BLOCKED" if mode == "release" else "NOT_RUN",
+                         "mandatory_stage_ids": [], "missing_coverage":
+                         (["Select an exact successful build with a verified capability manifest"] if mode == "release" else [])}
+    else:
+        build_binding = capability_coverage(root, registry, capability_manifest, commit, mode, identity)
     result = select_impact(registry, paths, mode=mode, components=components,
-                           additional=additional, fallback=baseline is None)
+                           additional=additional,
+                           mandatory_stages=build_binding.get("mandatory_stage_ids", []),
+                           fallback=baseline is None)
     if (working_identity(root)["fingerprint"] != identity["fingerprint"] or
             resolve(root, source, revision) != commit):
         raise ValueError("Source changed during planning; refresh")
     result.update(source=source, commit=commit, branch=git_text(root, "branch", "--show-current"),
                   working_identity=identity, baseline=baseline, changes=rows,
                   registry_matches_selected_commit=same_registry,
+                  build_capability_binding=build_binding,
+                  acceptance_status=build_binding.get("acceptance_status", "NOT_RUN"),
                   catalogue=[{"id": s["id"], "components": s["components"]} for s in registry["stages"]],
                   execution_enabled=False,
                   note="Preview only. No tests executed; existing CLI and hardware workflows unchanged.")

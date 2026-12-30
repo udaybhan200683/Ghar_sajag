@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Clean software-only C3/S3 production-profile build; never opens a serial port."""
 from pathlib import Path
-import csv, fcntl, hashlib, json, os, shlex, shutil, stat, subprocess, sys, uuid
+import csv, fcntl, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, uuid
 from contextlib import contextmanager
 ROOT=Path(__file__).resolve().parents[1]
 DEFAULT_MANAGED_ROOT=Path.home()/"projects/.ghar_sajag_s3_outbox_lifecycle_build"
 sys.path.insert(0,str(ROOT))
 from validation.component_gate import source_fingerprint
+from scripts.build_capability_manifest import make_manifest, write_new as write_capability_manifest
 from scripts import managed_build_retention as retention
 from scripts.project_activity import register as register_project_activity
 
@@ -171,7 +172,7 @@ def publish_evidence(work,archives,report):
     archive.mkdir(mode=0o700)
     for name in ("c3.log","s3.log","package.log","c3-sdkconfig","s3-sdkconfig"):
         copy_evidence(work/name,archive/name)
-    for directory in ("assets","bundle"):
+    for directory in ("assets","bundle","capability-manifests"):
         for path,info in tree_entries(work/directory):
             if stat.S_ISDIR(info.st_mode):
                 continue
@@ -215,8 +216,11 @@ def main():
 def run_build(export,work,archives,lock_fd):
     fingerprint=source_fingerprint(extra=["validation/suites.json","validation/component_gate.py",
         "scripts/build_validation_targets.py","scripts/managed_build_retention.py",
+        "scripts/build_capability_manifest.py","config/build_capability_profiles.json",
         "tests/python/test_component_gate.py"])
-    head=subprocess.check_output(["git","rev-parse","--short=7","HEAD"],cwd=ROOT,text=True).strip()
+    source_commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    source_tree=subprocess.check_output(["git","rev-parse","HEAD^{tree}"],cwd=ROOT,text=True).strip()
+    head=source_commit[:7]
     version=head+"-gs116-"+fingerprint[:8]
     records={}
     projects=[("c3","esp32c3",ROOT/"firmware/node/target/esp32c3/idf","gs_hw_m1_node"),
@@ -229,7 +233,8 @@ def run_build(export,work,archives,lock_fd):
               "-D","GS_HIL_BUILD=OFF","-D","GS_HIL_CONTROL=OFF"]
         if name=="s3":
             args += ["-D","GS40_TEST_ONLY_CLOUDSYNC=OFF",
-                     "-D","GS_HIL_COMMISSIONING=OFF"]
+                     "-D","GS_HIL_COMMISSIONING=OFF",
+                     "-D","GS117_SIGNED_REQUESTS=OFF"]
         if name=="s3": args+=["-D","GS_NODE_FIRMWARE_ASSET="+str(asset)]
         args+=["build","size"]
         shell="source "+shlex.quote(str(export))+" >/dev/null 2>&1 && idf.py --version && "+shlex.join(args)
@@ -255,13 +260,32 @@ def run_build(export,work,archives,lock_fd):
         records[name]={"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data),
                        "slot_bytes":capacity,"build":str(build),"version":version,"command":args}
         if name=="c3": asset.write_bytes(data)
+        partition_name=re.search(r'^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="([^"]+)"',
+                                 (work/(name+"-sdkconfig")).read_text(),re.M)
+        if not partition_name: raise ValueError(name+" partition table source is not recorded")
+        partition_csv=project/partition_name.group(1)
+        manifest_dir=work/"capability-manifests"
+        manifest_dir.mkdir(mode=0o700,exist_ok=True)
+        profile_id="c3-production" if name=="c3" else "s3-release"
+        manifest=make_manifest(catalog_path=ROOT/"config/build_capability_profiles.json",
+            profile_id=profile_id,source_commit=source_commit,source_tree=source_tree,
+            source_fingerprint=fingerprint,image_path=image,
+            partition_binary=build/"partition_table/partition-table.bin",
+            partition_csv=partition_csv,sdkconfig=work/(name+"-sdkconfig"),
+            cmake_cache=build/"CMakeCache.txt",idf_version="ESP-IDF v6.0.3",
+            paired_c3=asset if name=="s3" else None)
+        manifest_path=manifest_dir/(name+".json")
+        write_capability_manifest(manifest_path,manifest)
+        records[name]["capability_manifest"]={"path":"capability-manifests/"+name+".json",
+                                                "sha256":manifest["manifest_sha256"],
+                                                "profile_id":profile_id}
         print(name,"BUILD PASS",len(data),"bytes",flush=True)
     bundle=work/"bundle"
     with (work/"package.log").open("w") as log:
         subprocess.run([sys.executable,"scripts/package_node_health_firmware.py","--c3-build",str(work/"c3"),
             "--s3-build",str(work/"s3"),"--output",str(bundle)],cwd=ROOT,check=True,
             stdout=log,pass_fds=(lock_fd,))
-    report={"source_head":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+    report={"source_head":source_commit,
         "source_fingerprint":fingerprint,
         "profile":"production GS40_TEST_ONLY_CLOUDSYNC=OFF GS_HIL_BUILD=OFF GS_HIL_CONTROL=OFF GS_HIL_COMMISSIONING=OFF",
         "test_only_pathways":"VERIFIED_DISABLED",

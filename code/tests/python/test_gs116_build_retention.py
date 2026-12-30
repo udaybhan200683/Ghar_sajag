@@ -17,9 +17,11 @@ class RetentionTest(unittest.TestCase):
     def populate(self,work):
         for name in ('c3.log','s3.log','package.log','c3-sdkconfig','s3-sdkconfig'):
             (work/name).write_text(name)
-        for name in ('assets','bundle'):
+        for name in ('assets','bundle','capability-manifests'):
             (work/name).mkdir()
             (work/name/'file.bin').write_bytes(b'asset')
+        (work/'capability-manifests'/'c3.json').write_text('{"profile_id":"c3-production"}\n')
+        (work/'capability-manifests'/'s3.json').write_text('{"profile_id":"s3-release"}\n')
         report={'images':{}}
         for name,binary in (('c3','gs_hw_m1_node'),('s3','gs_r1_s3_hub')):
             out=work/name

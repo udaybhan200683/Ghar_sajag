@@ -2252,6 +2252,11 @@ class TC001Test(unittest.TestCase):
         self.assertIn("Optional rooms", tc.HTML)
         self.assertIn('id="stimulus-interval"', tc.HTML)
 
+    def test_validation_preview_can_bind_only_verified_build_manifest(self):
+        self.assertIn('id="val-build-job"', tc.HTML)
+        self.assertIn("job.status==='PASS'&&job.capability_status==='VERIFIED'", tc.HTML)
+        self.assertIn("params.set('build_job'", tc.HTML)
+
     def test_morning_routine_web_route_uses_existing_origin_and_csrf_guards(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), tc.Handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)

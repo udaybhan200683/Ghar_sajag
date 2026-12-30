@@ -205,7 +205,36 @@
       "count_kind": "tests",
       "fast": true,
       "release": true,
-      "qualification_scope": "READ_ONLY_PLANNER_SOFTWARE_ONLY"
+      "qualification_scope": "READ_ONLY_PLANNER_SOFTWARE_ONLY",
+      "requires_capability_manifest_binding": true
+    },
+    {
+      "id": "product-capability-manifest",
+      "components": ["tooling", "contract"],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_build_capability_manifest.py",
+        "-v"
+      ],
+      "inputs": [
+        "scripts/build_capability_manifest.py",
+        "config/build_capability_profiles.json",
+        "tests/python/test_build_capability_manifest.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": ["^OK$"],
+      "timeout": 120,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "BUILD_DERIVED_CAPABILITY_AND_OMISSION_VALIDATION",
+      "requires_capability_manifest_binding": true
     },
     {
       "id": "gs117-recovery-contract-model",

@@ -22,7 +22,8 @@ SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
 SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
                 "code/backend/ghar_sajag", RETENTION_SCRIPT,
-                "code/scripts/project_activity.py", "code/scripts/build_storage_budget.py")
+                "code/scripts/project_activity.py", "code/scripts/build_storage_budget.py",
+                "code/scripts/build_capability_manifest.py")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 UNIT = "gs180-firmware-build.service"
 JOB = re.compile(r"job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z")
@@ -231,8 +232,48 @@ class BuildManager:
                 if report.get("status") == "PASS":
                     # Historical PASS does not imply that an expired binary is available now.
                     row["artifact_available"] = bool(report.get("image") and Path(report["image"]).is_file())
+                    try:
+                        self.capability_manifest(report.get("job_id", ""))
+                    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                        row["capability_status"] = "MISSING_OR_INVALID"
+                    else:
+                        row["capability_status"] = "VERIFIED"
+                        row["capability_manifest_sha256"] = report["capability_manifest"]["sha256"]
                 rows.append(row)
             return rows
+
+    def capability_manifest(self, job_id):
+        """Return only a receipt bound to this exact successful managed build."""
+        if not isinstance(job_id, str) or not JOB.fullmatch(job_id):
+            raise ValueError("Invalid build job identity")
+        directory = self.state / job_id
+        if directory.is_symlink() or not directory.is_dir():
+            raise ValueError("Build job is unavailable")
+        report = self._report(directory)
+        receipt = report.get("capability_manifest")
+        if (report.get("status") != "PASS" or report.get("job_id") != job_id or
+                not isinstance(receipt, dict) or receipt.get("path") != "capability_manifest.json"):
+            raise ValueError("Build has no successful capability manifest")
+        path = directory / "capability_manifest.json"
+        if (path.is_symlink() or not path.is_file() or path.stat().st_size > 256 * 1024 or
+                digest(path) != receipt.get("file_sha256")):
+            raise ValueError("Capability manifest content or path is invalid")
+        manifest = json.loads(path.read_text())
+        from scripts.build_capability_manifest import verify_manifest
+        if (not verify_manifest(manifest) or manifest["build"]["source"]["commit"] != report.get("revision") or
+                manifest["build"]["target"] != "esp32s3" or
+                manifest["build"]["firmware_profile"] != "engineering" or
+                manifest["manifest_sha256"] != receipt.get("sha256") or
+                manifest["build"]["image"]["sha256"] != report.get("sha256") or
+                manifest["build"]["image"]["bytes"] != report.get("bytes")):
+            raise ValueError("Capability manifest does not match the build receipt")
+        catalog = subprocess.check_output(
+            ["git", "-C", str(self.root), "show",
+             report["revision"] + ":code/config/build_capability_profiles.json"],
+            stderr=subprocess.DEVNULL, timeout=15)
+        if hashlib.sha256(catalog).hexdigest() != manifest.get("catalog_sha256"):
+            raise ValueError("Capability manifest catalog differs from its source revision")
+        return manifest
 
     def artifacts(self, legacy):
         """Publish verified completed jobs; label unrelated historical CLI files.
@@ -477,10 +518,38 @@ class BuildManager:
         for name, path in (("sdkconfig_sha256", run / "sdkconfig"),
                            ("partition_table_sha256", run / "build/partition_table/partition-table.bin")):
             provenance[name] = digest(path) if path.is_file() else None
+        snapshot_catalog = snapshot / "code/config/build_capability_profiles.json"
+        manifest_path = directory / "capability_manifest.json"
+        if (snapshot_catalog.is_symlink() or not snapshot_catalog.is_file() or
+                not (run / "sdkconfig").is_file() or
+                not (run / "build/partition_table/partition-table.bin").is_file() or
+                not (run / "assets/node_firmware.bin").is_file()):
+            raise ValueError("Canonical build is missing capability-manifest inputs.")
+        source_tree = self.git("rev-parse", revision + "^{tree}")
+        source_fingerprint = hashlib.sha256((revision + "\0" + source_tree + "\0" +
+                                             digest(snapshot_catalog) + "\0" +
+                                             provenance["builder_git_blob"]).encode()).hexdigest()
+        manifest_script = snapshot / "code/scripts/build_capability_manifest.py"
+        if manifest_script.is_symlink() or not manifest_script.is_file():
+            raise ValueError("Canonical capability-manifest builder missing from source snapshot.")
+        subprocess.run([sys.executable, str(manifest_script),
+            "--catalog", str(snapshot_catalog), "--output", str(manifest_path),
+            "--profile-id", "s3-engineering", "--source-commit", revision,
+            "--source-tree", source_tree, "--source-fingerprint", source_fingerprint,
+            "--image", str(image), "--partition-binary", str(run / "build/partition_table/partition-table.bin"),
+            "--partition-csv", str(snapshot / "code/firmware/hub/target/esp32s3/idf/partitions.s3-outbox-candidate.csv"),
+            "--sdkconfig", str(run / "sdkconfig"), "--cmake-cache", str(self.build_root / "workspaces/s3-engineering-portal/build/CMakeCache.txt"),
+            "--idf-version", markers["S3_IDF_VERSION"], "--paired-c3", str(run / "assets/node_firmware.bin")],
+            cwd=snapshot, check=True, timeout=30, stdout=subprocess.DEVNULL)
+        manifest_record = json.loads(manifest_path.read_text())
         return {"image": str(image), "sha256": markers["S3_IMAGE_SHA256"],
                 "bytes": image.stat().st_size, "build_root": str(run),
                 "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE",
-                "provenance": provenance}
+                "provenance": provenance,
+                "capability_manifest": {"path": "capability_manifest.json",
+                                         "sha256": manifest_record["manifest_sha256"],
+                                         "file_sha256": digest(manifest_path),
+                                         "profile_id": manifest_record["build"]["profile_id"]}}
 
 
 if __name__ == "__main__":

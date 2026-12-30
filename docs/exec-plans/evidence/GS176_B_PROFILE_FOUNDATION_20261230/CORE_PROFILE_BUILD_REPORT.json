@@ -1,0 +1,85 @@
+{
+  "archive_run_id": "fdfa467b6aca4fd9a8d01fd5c37d73d0",
+  "hardware_actions": "NONE",
+  "idf_version": "6.0.3",
+  "images": {
+    "c3": {
+      "build": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/evidence/validation_receipts/fdfa467b6aca4fd9a8d01fd5c37d73d0/c3",
+      "bytes": 946544,
+      "capability_manifest": {
+        "path": "capability-manifests/c3.json",
+        "profile_id": "c3-production",
+        "sha256": "48761509785b8902dea240eacb51abe3397b1b3c4a02aad2f8d04b9dac3d413b"
+      },
+      "command": [
+        "idf.py",
+        "-C",
+        "/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf",
+        "-B",
+        "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3",
+        "-D",
+        "SDKCONFIG=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3-sdkconfig",
+        "-D",
+        "IDF_TARGET=esp32c3",
+        "-D",
+        "PROJECT_VER=737dc56-gs116-d014f5a6",
+        "-D",
+        "GS_HIL_BUILD=OFF",
+        "-D",
+        "GS_HIL_CONTROL=OFF",
+        "build",
+        "size"
+      ],
+      "original_build_workspace": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3",
+      "sha256": "a638be607789547ee8e25eadbc1e6965c9aa40cbed22553068446000e8cf5609",
+      "slot_bytes": 1966080,
+      "version": "737dc56-gs116-d014f5a6"
+    },
+    "s3": {
+      "build": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/evidence/validation_receipts/fdfa467b6aca4fd9a8d01fd5c37d73d0/s3",
+      "bytes": 2280464,
+      "capability_manifest": {
+        "path": "capability-manifests/s3.json",
+        "profile_id": "s3-release",
+        "sha256": "98350cdc0d8f412124c88e804637be719735810ae053a36d78d7f4f7e070dc1f"
+      },
+      "command": [
+        "idf.py",
+        "-C",
+        "/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf",
+        "-B",
+        "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3",
+        "-D",
+        "SDKCONFIG=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3-sdkconfig",
+        "-D",
+        "IDF_TARGET=esp32s3",
+        "-D",
+        "PROJECT_VER=737dc56-gs116-d014f5a6",
+        "-D",
+        "GS_HIL_BUILD=OFF",
+        "-D",
+        "GS_HIL_CONTROL=OFF",
+        "-D",
+        "GS40_TEST_ONLY_CLOUDSYNC=OFF",
+        "-D",
+        "GS_HIL_COMMISSIONING=OFF",
+        "-D",
+        "GS117_SIGNED_REQUESTS=OFF",
+        "-D",
+        "GS_NODE_FIRMWARE_ASSET=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/assets/node_firmware.bin",
+        "build",
+        "size"
+      ],
+      "original_build_workspace": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3",
+      "sha256": "25a7d3cfca2d2ff9b8b8a90f2f57dd2d4a934dee3a13a17cef448d9353d037a6",
+      "slot_bytes": 4194304,
+      "version": "737dc56-gs116-d014f5a6"
+    }
+  },
+  "physical_status": "NOT_RUN",
+  "profile": "production GS40_TEST_ONLY_CLOUDSYNC=OFF GS_HIL_BUILD=OFF GS_HIL_CONTROL=OFF GS_HIL_COMMISSIONING=OFF",
+  "qualification": "TARGET_COMPILED_ONLY",
+  "source_fingerprint": "d014f5a6503ef5660fb7f2973f7e7d940bc98e780da336b24466b2edbe607e1d",
+  "source_head": "737dc566d3a10b64eb3c499812556a87856ff263",
+  "test_only_pathways": "VERIFIED_DISABLED"
+}
