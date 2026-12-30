@@ -16846,3 +16846,33 @@ baseline, then AP-D Linux/C3/S3 same-trace and mixed raw/preprocessed routing
 qualification. AP-E remains the evidence gate for any changed representation
 or timing policy. Physical battery, retention, BLE, voice and learning work
 remain in their existing owning milestones.
+
+### 2026-12-30 — GS-147 WP2 AP-A baseline measurement
+
+AP-A source/history audit and deterministic connected component-rate baseline
+are recorded in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_A_ACTIVITY_BASELINE_20261230.md`.
+GS-113 requires a bounded maximum so continuous PIR cannot hold an unbounded
+episode; commit `976188a5d1f42f00c01c38b43e098eafdb9e9c60` changed 45s/300s to
+30s/120s, and the current power design records the values as owner-approved on
+2026-12-10. No new timing choice was made.
+
+Six-node uniform 24-hour component fixture results: 100 observations per
+node/day produced 600 first-event frames / 44,400 codec bytes; 2,000/day
+produced 12,000 / 888,000 B; 10,000/day produced 4,290 first + 4,290 summary
+frames, coalesced 55,710 repeats, and encoded 720,720 B. Normal and
+leak-enabled ASan/UBSan runs each passed 158,959 C++ assertions. This is host
+component evidence under immediate-MAC-success/durable-ACK assumptions, not
+physical PIR, RF, NVS allocation or outage qualification.
+
+Current C3 NodeRuntime still couples its 32-entry in-memory retained store and
+32-entry retry queue; four radio entries are reserved from ordinary motion.
+Its encrypted NVS recovery snapshot serializes retry entries plus retained
+flags (8,192 B/32-row bounds), so this is not an independently refillable
+durable journal. AP-A cannot claim journal/TX independent sizing from current
+source. Existing AP-F scope must implement that journal boundary; no capacity
+reserve was weakened. AP-D Linux/C3/S3 same-trace, multi-instance and
+raw/preprocessed routing equivalence is next. WP2 remains open; no preprocessing
+representation or savings claim is selected. AP-A source evidence and the rate
+fixture passed the affected normal and sanitizer checks; journal/TX separation
+remains an implementation requirement.

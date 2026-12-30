@@ -1758,6 +1758,141 @@ void test_activity_episode_and_compaction() {
           "current episode implementation refuses an unqualified preprocessed profile");
 }
 
+void test_activity_ap_a_rate_baseline() {
+    constexpr std::uint64_t kDayMs = 24ULL * 60ULL * 60ULL * 1000ULL;
+    constexpr std::size_t kNodes = 6;
+    struct Metric {
+        std::uint64_t inputs{0};
+        std::uint64_t first_records{0};
+        std::uint64_t summary_records{0};
+        std::uint64_t encoded_tx_bytes{0};
+        std::uint64_t frames{0};
+        std::uint64_t coalesced{0};
+        std::size_t peak_retained_per_node{0};
+    };
+
+    const auto run = [](std::uint32_t observations_per_node_day) {
+        Metric total;
+        for (std::size_t source_index = 0; source_index < kNodes; ++source_index) {
+            const std::string source = "ap-a-node-" + std::to_string(source_index);
+            gs::activity::ActivityCapabilities capabilities;
+            capabilities.source_id = source;
+            capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+            capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+            capabilities.timestamp_semantics =
+                gs::activity::TimestampSemantics::MonotonicMilliseconds;
+            capabilities.timestamp_resolution_ms = 1;
+            capabilities.coverage = gs::activity::CoverageCapability::Unavailable;
+            capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+            gs::activity::ActivityEpisode episode;
+            check(episode.initialize(capabilities), "AP-A baseline binds a qualified source");
+            gs::node::NodeRuntime node(source, 100 + source_index, 32, 32);
+
+            const auto transmit_and_ack = [&](const gs::EventKey& key,
+                                              gs::Milliseconds at) {
+                const auto message = node.next_message(at);
+                check(message && message->node_id == key.source_id &&
+                      message->session_id == key.session_id &&
+                      message->sequence_number == key.sequence,
+                      "AP-A baseline transmits the exact admitted EventKey");
+                const auto encoded = gs::transport::encode_node_message(*message);
+                check(static_cast<bool>(encoded),
+                      "AP-A baseline message encodes through the maintained codec");
+                total.encoded_tx_bytes += encoded.frame.size;
+                ++total.frames;
+                node.transport_result(key, true, at);
+                check(node.acknowledge(key, gs::AckClass::Durable),
+                      "AP-A ideal connected fixture applies the exact durable ACK");
+            };
+            gs::Milliseconds last_at = 0;
+            for (std::uint32_t index = 0;
+                 index < observations_per_node_day; ++index) {
+                const auto at = static_cast<gs::Milliseconds>(
+                    (static_cast<std::uint64_t>(index) * kDayMs) /
+                    observations_per_node_day);
+                last_at = at;
+                const gs::activity::ActivityObservation observation{
+                    source, "living-room", gs::activity::ObservationKind::QualifiedMotion,
+                    gs::activity::ObservationMode::QualifiedRaw, at, at,
+                    std::nullopt, gs::CoverageState::Unknown};
+                const auto disposition = episode.observe(observation, false);
+                ++total.inputs;
+                std::vector<gs::EventKey> new_keys;
+                if (disposition == gs::activity::ObservationDisposition::FirstEventRequired) {
+                    const auto key = node.record(gs::EventKind::Motion, "living-room", at,
+                                                 0, 0, 0, false, gs::SensorType::Pir);
+                    check(key.has_value(), "AP-A first activity is independently admitted");
+                    if (node.persisted() > total.peak_retained_per_node)
+                        total.peak_retained_per_node = node.persisted();
+                    check(episode.confirm_first_after_durable_admission(observation, false),
+                          "AP-A episode confirms only after first-event admission");
+                    ++total.first_records;
+                    new_keys.push_back(*key);
+                } else {
+                    check(disposition ==
+                              gs::activity::ObservationDisposition::RepeatAggregated,
+                          "AP-A qualified trace is either a first or an aggregated repeat");
+                    ++total.coalesced;
+                }
+                if (episode.pending()) {
+                    const auto summary = *episode.pending();
+                    const auto key = node.record(gs::EventKind::MotionSummary, summary.room,
+                        summary.aggregate.last_ms, 0, 0, 0, false, gs::SensorType::Pir,
+                        0, summary.aggregate);
+                    check(key.has_value(), "AP-A closed episode summary is independently admitted");
+                    if (node.persisted() > total.peak_retained_per_node)
+                        total.peak_retained_per_node = node.persisted();
+                    episode.summary_committed();
+                    ++total.summary_records;
+                    new_keys.push_back(*key);
+                }
+                for (const auto& key : new_keys) transmit_and_ack(key, at);
+            }
+            episode.poll(last_at + gs::activity::ActivityEpisode::quiet_ms, false);
+            if (episode.pending()) {
+                const auto summary = *episode.pending();
+                const auto key = node.record(gs::EventKind::MotionSummary, summary.room,
+                    summary.aggregate.last_ms, 0, 0, 0, false, gs::SensorType::Pir,
+                    0, summary.aggregate);
+                check(key.has_value(), "AP-A final closed summary remains independently admitted");
+                if (node.persisted() > total.peak_retained_per_node)
+                    total.peak_retained_per_node = node.persisted();
+                episode.summary_committed();
+                ++total.summary_records;
+                transmit_and_ack(*key, last_at + gs::activity::ActivityEpisode::quiet_ms);
+            }
+            check(node.persisted() == 0 && node.pending() == 0,
+                  "AP-A immediate-drain fixture leaves no retained or pending event");
+        }
+        check(total.inputs == static_cast<std::uint64_t>(observations_per_node_day) * kNodes &&
+              total.frames == total.first_records + total.summary_records,
+              "AP-A population reconciles inputs and independently transmitted outputs");
+        std::cout << "AP_A_RATE nodes=" << kNodes
+                  << " observations_per_node_day=" << observations_per_node_day
+                  << " inputs=" << total.inputs
+                  << " first_records=" << total.first_records
+                  << " summary_records=" << total.summary_records
+                  << " coalesced_repeats=" << total.coalesced
+                  << " ideal_connected_tx_frames=" << total.frames
+                  << " encoded_data_plane_bytes=" << total.encoded_tx_bytes
+                  << " peak_retained_per_node=" << total.peak_retained_per_node
+                  << " profile=uniform_24h_all_messages_immediate_MAC_success_and_durable_ACK"
+                  << " physical_RF_and_flash_bytes=NOT_MEASURED\n";
+        return total;
+    };
+
+    const auto sparse = run(100);
+    const auto moderate = run(2000);
+    const auto dense = run(10000);
+    check(sparse.summary_records == 0 && sparse.first_records == sparse.inputs,
+          "AP-A sparse trace preserves independent events beyond the quiet window");
+    check(moderate.summary_records == 0 && moderate.first_records == moderate.inputs,
+          "AP-A 2,000/day trace remains separated by the quiet window");
+    check(dense.summary_records > 0 && dense.first_records < dense.inputs &&
+          dense.first_records + dense.summary_records < dense.inputs,
+          "AP-A 10,000/day trace uses bounded episode summaries");
+}
+
 void test_security_seams() {
     gs::security::CredentialRegistry registry;
     check(registry.install({"node-1", "nvs:key:1", 1}), "credential reference installs");
@@ -1994,6 +2129,7 @@ int main() {
         test_node_outage_profile();
         test_data_plane_codec_and_ack_policy();
         test_activity_episode_and_compaction();
+        test_activity_ap_a_rate_baseline();
         test_security_seams();
         test_logging_policy();
         test_feature_flag_defaults();

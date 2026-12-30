@@ -2982,3 +2982,30 @@ delayed inputs for aggregation, so adapters must preserve those as independent
 events until AP-D defines ordered cross-platform replay. Preprocessed input is
 not double-aggregated. No new timing policy, representation, persistent format,
 storage savings, physical qualification or production activation is claimed.
+
+### 2026-12-30 — GS-147 WP2 AP-A baseline checkpoint
+
+AP-A source/history audit and deterministic connected six-node rates are
+recorded in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_A_ACTIVITY_BASELINE_20261230.md`.
+The source preserves immediate first Motion, RAM-only repeats, separate typed
+MotionSummary, the owner-approved 30s quiet / 120s max and 30m outage-idle
+policy, and independent important events. No timing change was made. The
+current NodeStore is a 32-entry RAM deque and NodeRadio a 32-entry retry deque
+with four entries reserved from ordinary motion. The encrypted NVS recovery
+record holds at most 32 pending rows / 8,192 bytes and serializes retained
+flags within those rows; durable retained inventory and TX capacity are still
+coupled.
+
+The uniform 24h component traces at 100/2,000/10,000 observations per node per
+day produced respectively 600/12,000/60,000 accepted inputs and
+600/12,000/8,580 encoded outputs across six independent instances. Codec bytes
+were 44,400 / 888,000 / 720,720. The dense trace coalesced 55,710 repeats.
+Normal and leak-enabled ASan/UBSan each passed 158,959 C++ checks. The fixture
+assumes immediate successful MAC and durable ACK; it does not measure physical
+RF, NVS allocator cost, battery, delayed/lost ACKs, outages or actual PIR rate.
+AP-A independent journal sizing cannot be qualified from the current coupled
+implementation; durable journal/TX separation remains existing AP-F work. AP-D
+Linux/C3/S3 same-trace, independent-instance and raw/preprocessed routing is
+next. No representation, savings, physical acceptance or WP2 completion is
+claimed.
