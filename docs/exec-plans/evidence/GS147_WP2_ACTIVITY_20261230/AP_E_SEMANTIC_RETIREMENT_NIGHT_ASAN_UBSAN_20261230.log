@@ -1,0 +1,9 @@
+WP1_SEMANTIC_RETIREMENT reclaimed=483 manifest=369 workspace=20480 classification_reads=12 host_us=14784
+WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes=615
+WP1_INDEPENDENT_DOORS sources=2 obligations=6 maximum_sources=10 row_bytes=248
+WP1_SEMANTIC_PROOF_DIAGNOSTIC created=1 valid=1 ordinal=1 owner=1 authority=1 root=1 boundary=1
+WP1_TIMER_ONLY_PROOF_RECOVERY outbox=1 state=1
+WP1_SEMANTIC_IDENTITY_RECLAIM source_bytes=364 retained_bytes=183 reclaimed_bytes=181 selected_rows=1 replay_fences=1 root_bytes=316 root_growth=243 transaction_reads=29 transaction_host_us=4158 required_workspace=18615
+WP1_RETIRED_MULTI_OUTPUT outputs=2 raw_receipt=UNSET reclaimed=164
+WP1_SEMANTIC_LOCAL_COMPLETION_PROOF version=1 ordinal=1 boundary=1 output_count=1 authenticated_owner=1 semantic_host_result_receipt=EXACT raw_input_receipt=UNSET production_retirement=NOT_AUTHORIZED restart_digest=EXACT
+PASS: GS148 bounded admission and recovery correctness

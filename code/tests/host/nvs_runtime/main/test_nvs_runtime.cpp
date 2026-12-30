@@ -1,3 +1,4 @@
+#include "firmware/node/target/esp32c3/node_journal_partition.hpp"
 #include "firmware/common/security/nvs_association_blob_store.hpp"
 #include "firmware/common/transport/node_retirement_protocol.hpp"
 #include "firmware/hub/commissioning/registry/registry_persistence.hpp"
@@ -1453,4 +1454,71 @@ TEST_CASE("HubRuntime recovers semantic results across actual LittleFS and S3 NV
                   << accepted_results << " selected_report_generation=7 PASS\n";
     }
     REQUIRE(nvs_flash_deinit_partition("gs_state") == ESP_OK);
+}
+
+TEST_CASE("C3 journal recovers exact inventory with actual NVS selected root",
+          "[gs147][nvs][journal]") {
+    REQUIRE(nvs_flash_erase()==ESP_OK);
+    REQUIRE(nvs_flash_init()==ESP_OK);
+    const auto* partition=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+        ESP_PARTITION_SUBTYPE_ANY,"gs_node_journal");
+    REQUIRE(partition!=nullptr);
+    REQUIRE(partition->size==384U*1024U);
+    REQUIRE(esp_partition_erase_range(partition,0,partition->size)==ESP_OK);
+    gs::node::target::NodeJournalPartition banks;
+    REQUIRE(banks.mount());
+    OpenSslCommissioningCrypto crypto;
+    gs::security::Key32 key{}; key.fill(0x39);
+    gs::security::NvsBoundedSecurityBlobStore roots("gs_node","journal_root",256);
+    const auto input=[](std::uint64_t sequence) {
+        gs::DomainEvent event;
+        event.key={"node",7,sequence}; event.kind=gs::EventKind::Motion;
+        event.location="hall"; event.monotonic_ms=sequence*1000;
+        event.occurred_at=1800000000+sequence;
+        return event;
+    };
+    {
+        gs::node::NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        REQUIRE(journal.initialize_empty());
+        for (std::uint64_t sequence=1;sequence<=40;++sequence)
+            REQUIRE(journal.append(input(sequence)));
+        for (std::uint64_t sequence=1;sequence<=20;++sequence)
+            REQUIRE(journal.retire(input(sequence).key,gs::AckClass::Durable));
+        REQUIRE(journal.size()==20);
+    }
+    REQUIRE(nvs_flash_deinit()==ESP_OK);
+    REQUIRE(nvs_flash_init()==ESP_OK);
+    {
+        gs::node::NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        REQUIRE(journal.recover());
+        REQUIRE(journal.size()==20);
+        for (std::size_t index=0;index<20;++index) {
+            gs::DomainEvent recovered;
+            REQUIRE(journal.read_at(index,recovered));
+            const auto expected=input(index+21);
+            REQUIRE(recovered.key.source_id==expected.key.source_id);
+            REQUIRE(recovered.key.session_id==expected.key.session_id);
+            REQUIRE(recovered.key.sequence==expected.key.sequence);
+            REQUIRE(recovered.key.physical_device_id==expected.key.physical_device_id);
+            REQUIRE(recovered.occurred_at==expected.occurred_at);
+        }
+        REQUIRE(journal.compact());
+        REQUIRE_FALSE(journal.append(input(1)));
+        for (std::uint64_t sequence=41;sequence<=80;++sequence)
+            REQUIRE(journal.append(input(sequence)));
+    }
+    REQUIRE(nvs_flash_deinit()==ESP_OK);
+    REQUIRE(nvs_flash_init()==ESP_OK);
+    gs::node::NodeFlashJournal recovered(crypto,banks,roots,key,"home","hub","node");
+    REQUIRE(recovered.recover());
+    REQUIRE(recovered.size()==60);
+    Bytes before,after; bool found=false;
+    REQUIRE(roots.read(before,found)); REQUIRE(found);
+    gs::node::NodeFlashJournal wrong_owner(crypto,banks,roots,key,"other","hub","node");
+    REQUIRE_FALSE(wrong_owner.recover());
+    REQUIRE(roots.read(after,found)); REQUIRE(before==after);
+    std::cout<<"WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2"
+             <<" partition_bytes="<<partition->size
+             <<" selected_bytes="<<recovered.selected_bytes()<<"\n";
+    REQUIRE(nvs_flash_deinit()==ESP_OK);
 }

@@ -5,6 +5,8 @@ set(LITTLEFS_DIR
 idf_component_register(
     SRCS
         "test_nvs_runtime.cpp"
+        "${REPOSITORY_ROOT}/code/firmware/node/storage/node_flash_journal.cpp"
+        "${REPOSITORY_ROOT}/code/firmware/node/storage/node_recovery_persistence.cpp"
         "nvs_durable_blob_store_s3.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/target/esp32/nvs_durable_key_codec.cpp"
         "${REPOSITORY_ROOT}/code/firmware/hub/storage/durable_event_outbox.cpp"

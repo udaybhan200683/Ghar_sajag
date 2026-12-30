@@ -487,7 +487,11 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         state.night_bathroom_alerted = false;
         state.night_common_alerted = false;
     }
-    if (trusted_occurrence && in_night) state.night_window_active = true;
+    // A bounded interval wholly inside the night window is enough to make
+    // the persisted visit counters belong to this night. Requiring a
+    // zero-uncertainty point here let a qualified positive visit increment a
+    // counter without arming its day-boundary reset.
+    if (in_night) state.night_window_active = true;
 
     if (is_activity(event.kind)) {
         const bool anchor_eligible=is_motion ? bounded_occurrence : trusted_occurrence;
@@ -727,6 +731,23 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
     GS_TRACE(gs::log::Category::Rules, "S00", "evaluate_activity_timers.enter", "-");
     std::vector<RuleSignalDecision> result;
     result.reserve(maximum_decisions_per_call);
+
+    // A trusted current local time can close the prior night even when no
+    // sensor event happened at the boundary. Do not use an untrusted clock or
+    // an invalid local-minute sentinel to clear durable visit state.
+    const bool valid_local_time = context.clock_trusted && local_minute < 1440;
+    const bool currently_in_night = valid_local_time && config.night_activity_enabled &&
+        minute_in_window(local_minute, config.night_start_minute,
+                         config.night_end_minute);
+    if (state.night_window_active && valid_local_time && !currently_in_night) {
+        state.night_window_active = false;
+        state.night_bathroom_visits = 0;
+        state.night_common_visits = 0;
+        state.last_night_bathroom_at.reset();
+        state.last_night_common_at.reset();
+        state.night_bathroom_alerted = false;
+        state.night_common_alerted = false;
+    }
 
     const bool rules_eligible = context.mode == HomeMode::Home &&
         context.coverage == CoverageState::Covered && context.clock_trusted;

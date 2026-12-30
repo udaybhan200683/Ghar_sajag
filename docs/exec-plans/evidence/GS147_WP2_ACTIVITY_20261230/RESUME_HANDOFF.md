@@ -339,6 +339,76 @@ Resume the complete WP2 task; do not stop after one corrected test. Use focused
 regressions, consolidated final target builds and value-based artifact retention.
 WP2 is incomplete. Keep broader tickets open and update verified milestones.
 
+## Latest owner pause — 2026-12-30 — NVS journal and AP-E night-boundary checkpoint
+
+This section and
+`WP2_OWNER_PAUSE_CHECKPOINT_20261230.md` supersede the earlier immediate NVS
+compile-fix instructions above. The corrected fixture has now passed normally
+and under leak-enabled ASan/UBSan; the night-boundary RuleCore correction and
+affected door/retirement selectors also passed both modes.
+
+At pause start, local and origin HEAD were both
+`0558222f9c0350c622f0fb6a05d9918faa1529b1`, branch
+`feature/r1-commercial-baseline`. Staging was clean. No task-owned process or
+managed build lock was active. The selective documentation stash
+`173cdc838156b7f2abc41e23beee86cade580693` remains intact. Preserve all owner
+changes and build artifacts. At the status check there were 12 modified
+tracked paths, 7 deleted tracked paths and 205 untracked paths. Five modified
+tracked paths and the listed focused logs belong to this WP2 continuation; the
+remaining status entries are unrelated owner changes or preexisting evidence.
+
+### Verified since the earlier pause
+
+- Actual Linux ESP-IDF NVS selected-root fixture: 244 assertions PASS normally
+  and 244 PASS with leak-enabled ASan/UBSan. It performs 40 appends, 20 exact
+  retirements, restart, compaction, retired-key replay rejection, 40 more
+  appends, another restart, exact recovery of 60 retained rows and wrong-owner
+  rejection. Host-only 384 KiB partition; selected root 5,280 bytes. Logs:
+  `AP_F_JOURNAL_NVS_{BUILD_RESUME_NORMAL,CASE_RESUME_NORMAL,BUILD_RESUME_SANITIZED,CASE_RESUME_ASAN_UBSAN}_20261230.log`.
+- `activity-rules`: 21 checks PASS normally and under leak-enabled ASan/UBSan.
+- `door-episode` and `semantic-retirement`: PASS normally and under
+  leak-enabled ASan/UBSan on the current common-rules change.
+- The corrected five-minute night visit behavior arms persisted night state for
+  a bounded positive interval inside the window and resets it on a valid,
+  trusted daytime timer even without a boundary sensor event. An untrusted
+  clock does not clear the persisted visit state.
+- The original NVS compile failure (`EventKey` has no `operator==`) remains in
+  its original failure log. It was corrected by comparing source, session,
+  sequence and physical-device identity explicitly. Later ESP-IDF host output
+  contains nonfatal gcov profile checksum-overwrite warnings; both test
+  processes returned PASS.
+
+### Exact next work
+
+1. Reconcile actual C3 source-clock mapping, uncertainty propagation and
+   freshness before adjusting remaining AP-E behavior. Preserve original
+   occurrence time; never substitute Hub receive time or treat monotonic time
+   as epoch time. Continue post-door, morning/inactivity, coverage and
+   five-minute visit-boundary-through-outage-summary correctness in existing
+   owners.
+2. Continue the existing GSNJ1 path through byte-level append/root/erase cuts,
+   transient-I/O recovery, repeated real storage reuse, complete 30-hour
+   six-node software workloads and protected pressure/backpressure. Keep the
+   NVS fixture evidence scoped as host evidence; it is not physical power-loss
+   or commercial capacity qualification.
+3. Complete sleep-first/rejoin and FOTA-compatible recovery behavior, then
+   current/pinned reader, complete-population retirement and supported
+   state-compatible software rollback qualification. Keep WP3 reader-first
+   activation dependencies intact.
+4. At the coherent completion checkpoint, run only affected normal, sanitizer,
+   capacity, recovery, security and compatibility cases, followed by the
+   consolidated required C3/S3 profile builds and exact manifests. Do not
+   rebuild firmware for documentation-only changes.
+
+WP2 remains incomplete and GS-147 remains open. GSNJ1 stays inactive; production
+GSN-R v3, bounded v4 default-off, S3 v6/32 and legacy raw source-event COMMITTED
+remain authoritative. No physical, partition, migration, activation or WP3
+acceptance is claimed. Preserve AP-01–AP-10, F01–F15, GS-145, C3-1, CAP-1,
+BE-1, U01–U76, six nodes, 48-hour S3, 30-hour C3 and strict connected APK
+latency below 10 seconds. Later physical retention, battery/endurance, signed
+rollback, multi-board, target concurrency and installed-APK gates remain in
+their assigned work packages.
+
 
 ### Pause delivery verification
 

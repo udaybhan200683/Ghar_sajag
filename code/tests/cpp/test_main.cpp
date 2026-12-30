@@ -1096,6 +1096,48 @@ void test_ap_e_activity_time_provenance() {
           inside_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
           "bounded nonzero door uncertainty preserves a proven quiet-hours concern");
 
+    gs::ActivityRuleConfig night_rules;
+    night_rules.daytime_inactivity_enabled=false;
+    night_rules.post_door_inactivity_enabled=false;
+    night_rules.night_bathroom_visit_threshold=8;
+    night_rules.night_visit_merge_seconds=300;
+    gs::ActivityRuleState night_boundaries;
+    const auto night_base=23*60*60;
+    auto bounded_night_visit=event(121,gs::EventKind::Motion,night_base,
+                                   "bathroom","bathroom");
+    bounded_night_visit.uncertainty_s=2;
+    gs::RulesCore::apply_activity_event(night_boundaries,night_rules,
+        bounded_night_visit,23*60,trusted_hub_context);
+    auto near_merge_boundary=event(122,gs::EventKind::Motion,night_base+303,
+                                   "bathroom","bathroom");
+    near_merge_boundary.uncertainty_s=2;
+    gs::RulesCore::apply_activity_event(night_boundaries,night_rules,
+        near_merge_boundary,23*60+5,trusted_hub_context);
+    check(night_boundaries.night_window_active &&
+          night_boundaries.night_bathroom_visits==1,
+          "bounded positive night activity arms the persisted night and merges when its time intervals remain within five minutes");
+    auto separated_visit=event(123,gs::EventKind::Motion,night_base+304,
+                              "bathroom","bathroom");
+    separated_visit.uncertainty_s=2;
+    gs::RulesCore::apply_activity_event(night_boundaries,night_rules,
+        separated_visit,23*60+5,trusted_hub_context);
+    check(night_boundaries.night_bathroom_visits==2,
+          "night visits remain distinct when their uncertainty intervals reach the five-minute boundary");
+    const gs::RuleEvaluationContext untrusted_clock{
+        gs::HomeMode::Home,gs::CoverageState::Covered,false};
+    gs::RulesCore::evaluate_activity_timers(night_boundaries,night_rules,
+        night_base+10*60*60,9*60,untrusted_clock);
+    check(night_boundaries.night_window_active &&
+          night_boundaries.night_bathroom_visits==2,
+          "untrusted daytime clock cannot clear persisted night visit state");
+    gs::RulesCore::evaluate_activity_timers(night_boundaries,night_rules,
+        night_base+10*60*60,9*60,trusted_hub_context);
+    check(!night_boundaries.night_window_active &&
+          night_boundaries.night_bathroom_visits==0 &&
+          !night_boundaries.last_night_bathroom_at &&
+          !night_boundaries.night_bathroom_alerted,
+          "trusted daytime timer clears the completed night without requiring a boundary sensor event");
+
     gs::hub::HubRuntime summary_hub(4,8);
     check(summary_hub.configure_home_activity(summary_rules,gs::HomeMode::Home),
           "Hub accepts the existing activity rule profile for summary provenance fixture");
