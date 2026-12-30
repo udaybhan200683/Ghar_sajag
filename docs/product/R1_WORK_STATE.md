@@ -16946,3 +16946,16 @@ compatible reader are not implemented, and the current C3 storage boundary
 does not qualify 30-hour retention. AP-E time/freshness and outage visit
 boundaries remain acceptance inputs. No battery, physical power-loss or
 commercial retention PASS is claimed.
+
+### 2026-12-30 — canonical documentation stash reconciliation
+
+After PR #5 merged at `4a363a7453c06970983cca4d1bca5e8f7053cfd9`, the
+preserved local documentation stash `173cdc838156b7f2abc41e23beee86cade580693`
+was compared with the merged AGENTS/index/decision/release/design/roadmap set.
+The stash contains stale WP1-first status and 48-hour-only/older 72-hour
+retention wording; no unique approved requirement was found missing. The stash
+was left intact and not applied. GS-176 #13050 and GS-147 #13052 remain the
+latest status comments; no status or priority changed. This was a documentation
+checkpoint only: AP-F/AP-E implementation was not resumed and no WP2 work began.
+The comparison and its non-exhaustive audit limits are recorded in
+`docs/exec-plans/evidence/GS176_DOCS_STASH_RECONCILIATION_20261230.md`.
