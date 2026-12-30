@@ -20,6 +20,7 @@ idf_component_register(
         "${GS_ROOT}/firmware/common/transport/fota_secure_wire.cpp"
         "${GS_ROOT}/firmware/node/lifecycle/fota/boot_health_gate.cpp"
         "${GS_ROOT}/firmware/common/shared/src/logging.cpp"
+        "${GS_ROOT}/firmware/common/shared/src/activity_episode.cpp"
         "${GS_ROOT}/firmware/common/transport/data_plane_codec.cpp"
         "${GS_ROOT}/firmware/common/transport/node_retirement_protocol.cpp"
         "${GS_ROOT}/firmware/common/transport/session_id.cpp"

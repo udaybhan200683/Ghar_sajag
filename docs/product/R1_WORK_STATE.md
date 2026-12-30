@@ -16788,3 +16788,31 @@ under their existing owners. The next approved sequential task is GS-147 WP2:
 read the complete journal/sleep and AP-01–AP-10 contract, then perform the
 behavior-preserving ActivityEpisode extraction before evaluating any
 preprocessing candidates. No algorithm or storage savings are assumed.
+
+### 2026-12-30 — GS-147 WP2 AP-B portable ActivityEpisode extraction
+
+GS-147 began actual implementation and moved to In Progress after GS-176 B's
+applicable software foundation DoD passed. The current first WP2 source
+checkpoint moved the unchanged bounded C3 ActivityEpisode algorithm into
+code/firmware/common/shared and preserved the existing
+gs::node::ActivityEpisode caller name as an alias. The existing C3 owner
+still controls sensor qualification, first-event durable admission, summary
+commit/retry, sleep deadlines, transport and ACK. No policy, persistent or
+wire format changed, and no aggregation candidate or storage savings were
+selected.
+
+The pre/post battery-c8-host-test each passed 72 C3 checks and 11 Python
+power invariants. The post-extraction 1,578-check C++ suite and leak-enabled
+ASan/UBSan C3-focused suite passed. Exact episode method bodies compare
+byte-for-byte with the base source. ESP-IDF 6.0.3 C3 target build passed at
+946,544 B; it is compile evidence only. See
+docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_B_ACTIVITY_EPISODE_EXTRACTION_20261230.md.
+
+AP-B is validated; WP2 is not complete. The fuller AP-A rule/workload/resource
+baseline remains open. Next is AP-C's bounded normalized observation,
+capability and configuration interface, then Linux/C3/S3 same-trace AP-D
+portability, AP-E representation comparison and only then any justified AP-F
+implementation. Preserve sleep-first, independent exact important events,
+coverage and uncertainty, EventKey/ACK/retirement, 30-hour C3 and 48-hour S3
+requirements. No physical testing, production BLE, voice/learner implementation
+or production activation occurred.

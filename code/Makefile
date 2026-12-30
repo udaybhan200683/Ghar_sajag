@@ -35,6 +35,7 @@ INCLUDES := -I$(BUILD_DIR)/gs40_generated -I. -Ifirmware/common/shared/include -
 
 CPP_SOURCES := \
 	firmware/common/shared/src/rules.cpp \
+	firmware/common/shared/src/activity_episode.cpp \
 	firmware/common/shared/src/logging.cpp \
 	tests/support/host/logging/file_log_sink.cpp \
 	firmware/common/transport/data_plane_codec.cpp \
@@ -104,7 +105,7 @@ $(CPP_OBJECT_DIR)/%.o: %.cpp
 .PHONY: gs114-c3-s3-c8-p9-build
 .PHONY: gs114-ack-wait-host-test
 
-BATTERY_C8_SOURCES := firmware/common/shared/src/logging.cpp firmware/node/sensing/sensing.cpp firmware/node/power/power.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp
+BATTERY_C8_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/activity_episode.cpp firmware/node/sensing/sensing.cpp firmware/node/power/power.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp
 BATTERY_C8_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(BATTERY_C8_SOURCES))
 
 all: verify

@@ -4,6 +4,7 @@
 
 #include "gs/domain.hpp"
 #include "gs/protocol.hpp"
+#include "gs/activity_episode.hpp"
 #include "power/session_recovery_policy.hpp"
 
 #include <cstdint>
@@ -714,41 +715,9 @@ void observe_retained_delivery(LightSleepObservation& observation,
                                const AckListeningWindow& listening,
                                bool pending, bool retained);
 
-// Owner-local PIR episode state. The first event is admitted by NodeRuntime
-// before note_first() is called. Repeats remain in RAM until emitted as a
-// separate, immutable MotionSummary event; no observation writes flash.
-class ActivityEpisode {
-public:
-    static constexpr Milliseconds quiet_ms = 30000;
-    static constexpr Milliseconds max_ms = 120000;
-    static constexpr Milliseconds offline_idle_ms = 1800000;
-    struct Summary {
-        std::string room;
-        DomainEvent::MotionAggregate aggregate;
-    };
-    bool needs_first(const std::string& room, Milliseconds now_ms, bool outage);
-    void note_first(const std::string& room, Milliseconds now_ms, bool outage);
-    void note_repeat(Milliseconds now_ms);
-    void poll(Milliseconds now_ms, bool outage);
-    const std::optional<Summary>& pending() const { return pending_; }
-    Milliseconds next_deadline_ms() const;
-    void summary_committed() { pending_.reset(); ++summaries_; }
-    std::uint64_t coalesced() const { return coalesced_; }
-    std::uint64_t omitted() const { return omitted_; }
-    std::uint64_t summaries() const { return summaries_; }
-private:
-    void close();
-    std::string room_;
-    Milliseconds started_ms_{-1};
-    Milliseconds first_repeat_ms_{-1};
-    Milliseconds last_ms_{-1};
-    std::uint32_t repeats_{0};
-    bool outage_{false};
-    std::optional<Summary> pending_;
-    std::uint64_t coalesced_{0};
-    std::uint64_t omitted_{0};
-    std::uint64_t summaries_{0};
-};
+// Compatibility name for the existing Node owner. The portable core remains
+// driven by that owner; sensing, sleep, persistence, and ACK behavior stay here.
+using ActivityEpisode = ::gs::activity::ActivityEpisode;
 
 enum class PowerRuntimeState : std::uint8_t {
     BootAuth, ReadyIdle, ActivityEpisode, Outage, Maintenance

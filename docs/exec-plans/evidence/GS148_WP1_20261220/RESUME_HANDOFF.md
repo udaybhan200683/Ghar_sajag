@@ -2935,3 +2935,26 @@ baseline and performing only behavior-preserving portable extraction. Read
 and GS-176 comments and applicable GS-181 decisions before source edits. Do not
 implement candidate aggregation or claim storage savings before the approved
 baseline/equivalence work.
+
+### 2026-12-30 — WP2 AP-B extraction checkpoint
+
+GS-147 is now In Progress. AP-B moved the existing deterministic
+ActivityEpisode core into code/firmware/common/shared; its old
+gs::node::ActivityEpisode name remains an alias. The implementation method
+bodies are byte-identical to the base, and no timing, persistence or wire
+contract changed. Normal C3-focused validation passed 72 checks plus 11 Python
+power invariants; the full C++ suite passed 1,578 checks; the focused
+leak-enabled ASan/UBSan C3 suite passed the same 72 + 11. ESP-IDF 6.0.3 C3
+target build passed (946,544 B, SHA-256
+3a9dfc575297d7c78fcaaddeb779a8c00fbee4025205a97d95eeb4e7865dd33c).
+Evidence and logs are under
+docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/.
+
+Next: complete remaining AP-A baseline information/metrics, then implement AP-C
+bounded normalized observation, capability and configuration interfaces.
+AP-D must prove identical trace semantics on Linux/C3/S3; the current S3
+composition does not yet include the shared ActivityEpisode source. AP-E must
+compare representation candidates against real rules, chronology, coverage,
+recovery and resource evidence before any AP-F policy or format change. WP2
+remains open. Production C3/S3 activation, physical retention/battery evidence,
+BLE, voice/learning implementation and WP3 work have not started.
