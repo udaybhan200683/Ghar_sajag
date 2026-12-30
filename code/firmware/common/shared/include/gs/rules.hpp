@@ -39,6 +39,10 @@ struct DoorEpisode {
     std::string anchor_event_id;
     std::string last_event_id;
     EpochSeconds anchor_at{0};
+    // Timer eligibility is separate from the selected incident: an open/close
+    // observation with unknown source time remains recoverable without letting
+    // an epoch-zero anchor fire a continued-open or post-door deadline.
+    bool timer_anchor_trusted{false};
     EpochSeconds observed_at{0};
     std::uint64_t last_origin_session{0};
     std::uint64_t last_sequence{0};
@@ -48,6 +52,8 @@ struct DoorEpisode {
     std::array<std::uint8_t,32> owner_binding_digest{};
     bool open{false};
     bool alerted{false};
+    // True for activity proved after the close, or while positive activity
+    // exists whose source-time order cannot safely establish absence.
     bool activity_seen{false};
 };
 
@@ -85,6 +91,8 @@ struct ActivityRuleState {
     bool night_window_active{false};
 
     std::optional<EpochSeconds> door_closed_at;
+    // A positive motion observation after close, or an observation with
+    // unresolved order, makes a post-door no-activity conclusion ineligible.
     bool post_door_activity_seen{false};
     bool post_door_inactivity_alerted{false};
 

@@ -54,7 +54,9 @@ struct Codec {
 // Candidate extension is bounded and carries each exact source and timer anchor.
 constexpr std::uint32_t kLegacyIndependentDoorVersion = 0x100;
 constexpr std::uint32_t kIndependentDoorLifecycleVersion = 0x200;
-void independent_door_fields(Codec& c, ActivityRuleState& state, bool lifecycle_v2) {
+constexpr std::uint32_t kTrustedDoorTimeVersion = 0x400;
+void independent_door_fields(Codec& c, ActivityRuleState& state, bool lifecycle_v2,
+                             bool trusted_door_time_v3) {
     c.scalar(state.last_indoor_motion_at);
     std::uint32_t count=state.door_episodes.size();
     c.scalar(count);
@@ -65,6 +67,8 @@ void independent_door_fields(Codec& c, ActivityRuleState& state, bool lifecycle_
         c.scalar(door.source_id); c.scalar(door.physical_device_id);
         c.scalar(door.anchor_event_id); c.scalar(door.anchor_at); c.scalar(door.observed_at);
         c.scalar(door.open); c.scalar(door.alerted); c.scalar(door.activity_seen);
+        if (trusted_door_time_v3) c.scalar(door.timer_anchor_trusted);
+        else if (c.reading) door.timer_anchor_trusted=door.anchor_at>0;
         if (lifecycle_v2) {
             c.scalar(door.opening_event_id); c.scalar(door.last_event_id);
             c.scalar(door.last_origin_session); c.scalar(door.last_sequence);
@@ -83,7 +87,9 @@ void independent_door_fields(Codec& c, ActivityRuleState& state, bool lifecycle_
         }
         if (door.source_id.empty() || door.source_id.size()>64 ||
             door.physical_device_id.size()>64 || door.anchor_event_id.empty() ||
-            door.anchor_event_id.size()>256 || door.anchor_at<=0 || door.observed_at<door.anchor_at ||
+            door.anchor_event_id.size()>256 ||
+            (door.timer_anchor_trusted ? door.anchor_at<=0 : door.anchor_at<0) ||
+            door.observed_at<door.anchor_at ||
             door.opening_event_id.size()>256 || door.last_event_id.size()>256 ||
             (lifecycle_v2 && door.enrollment_slot!=0xff &&
              (door.enrollment_slot>=10 || door.enrollment_generation==0 ||
@@ -251,7 +257,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         version = 3;
     if (r.applied_morning_schedule_) version = 7;
     auto wire_version=version | (r.activity_state_.independent_doors
-        ? kIndependentDoorLifecycleVersion : 0U);
+        ? (kIndependentDoorLifecycleVersion|kTrustedDoorTimeVersion) : 0U);
     c.scalar(wire_version);
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
@@ -397,7 +403,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
                       r.policy_reset_next_utc_, r.morning_next_utc_);
     }
     if (r.activity_state_.independent_doors)
-        independent_door_fields(c,r.activity_state_,true);
+        independent_door_fields(c,r.activity_state_,true,true);
     return c.ok && bytes.size()<=64U*1024U;
 }
 bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& input) {
@@ -405,10 +411,13 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
     security::Bytes bytes=input; HubRuntime r(0,0); Codec c{bytes,true};
     std::uint32_t version=0; c.scalar(version);
     const bool lifecycle_v2=(version & kIndependentDoorLifecycleVersion)!=0;
+    const bool trusted_door_time_v3=(version & kTrustedDoorTimeVersion)!=0;
     const bool legacy_doors=(version & kLegacyIndependentDoorVersion)!=0;
-    if (lifecycle_v2 && legacy_doors) return false;
+    if ((lifecycle_v2 && legacy_doors) ||
+        (trusted_door_time_v3 && !lifecycle_v2)) return false;
     r.activity_state_.independent_doors=lifecycle_v2 || legacy_doors;
-    version &= ~(kIndependentDoorLifecycleVersion|kLegacyIndependentDoorVersion);
+    version &= ~(kTrustedDoorTimeVersion|kIndependentDoorLifecycleVersion|
+                 kLegacyIndependentDoorVersion);
     if (!c.ok || version<1 || version>7) return false;
     if (r.activity_state_.independent_doors && (!target.runtime_state_ ||
         !target.runtime_state_->semantic_selection_active())) return false;
@@ -590,7 +599,7 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
                       r.policy_reset_next_utc_, r.morning_next_utc_);
     }
     if (r.activity_state_.independent_doors)
-        independent_door_fields(c,r.activity_state_,lifecycle_v2);
+        independent_door_fields(c,r.activity_state_,lifecycle_v2,trusted_door_time_v3);
     if(!c.ok || c.at!=bytes.size() || r.routine_.config_.window_id!=r.routine_.state_.window_id ||
        static_cast<unsigned>(r.routine_.state_.mode)>static_cast<unsigned>(HomeMode::Privacy)||
        static_cast<unsigned>(r.routine_.state_.coverage)>static_cast<unsigned>(CoverageState::Fault)||

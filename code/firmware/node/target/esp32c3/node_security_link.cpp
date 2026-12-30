@@ -548,11 +548,19 @@ bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
 #endif
 }
 
-bool NodeSecurityLink::persist_recovery(const node::NodeRuntime& runtime) {
+bool NodeSecurityLink::persist_recovery(node::NodeRuntime& runtime) {
 #if GS_C3_FLASH_JOURNAL_CANDIDATE
-    if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) || !flash_journal_ ||
-        !flash_journal_->save_metadata(runtime.recovery_metadata())) {
+    if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) || !flash_journal_) {
         phase_=Phase::Fault; return false;
+    }
+    if (!flash_journal_->save_metadata(runtime.recovery_metadata())) {
+        // A flash/NVS write or selected-root readback may fail transiently.
+        // Re-select the authenticated journal root, reconcile the bounded TX
+        // window, then retry this exact owner metadata publication once.
+        if (!runtime.recover_flash_inventory(0) ||
+            !flash_journal_->save_metadata(runtime.recovery_metadata())) {
+            phase_=Phase::Fault; return false;
+        }
     }
     return true;
 #else

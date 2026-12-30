@@ -1,0 +1,215 @@
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+Executing "ninja all"...
+[0/1] Re-running CMake...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target linux
+NOTE: Processing 2 dependencies:
+NOTE: [1/2] espressif/catch2 (3.16.0)
+NOTE: [2/2] idf (6.0.3)
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/CMakeLists.txt:23 (message):
+  Missing LIBBSD library.  Install libbsd-dev package and/or check linker
+  directories.
+
+
+-- building FREERTOS MOCKS (only task, event-groups and queue)
+-- Efuse virtual mode is enabled. If Secure boot or Flash encryption is on it does not provide any security. FOR TESTING ONLY!
+CMake Warning at /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:122 (message):
+  Private include directory
+  '/home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support/include'
+  belongs to component bootloader_support but is being used by component
+  esp_partition.  It is recommended to define the component dependency for
+  esp_partition on the component bootloader_support, i.e.
+  'idf_component_register(...  PRIV_REQUIRES bootloader_support)' in the
+  CMakeLists.txt of esp_partition, and specify the included directory as
+  idf_component_register(...  PRIV_INCLUDE_DIRS <dir relative to component>)
+  in the CMakeLists.txt of component bootloader_support.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/component_validation.cmake:147 (__component_validation_check_include_dirs)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/CMakeLists.txt:349 (__component_validation_run_checks)
+
+
+-- Component idf::main will be linked with -Wl,--whole-archive
+-- Components: cmock efuse esp_blockdev esp_common esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_mspi esp_hal_security esp_hw_support esp_partition esp_rom esp_stdio esp_system espressif__catch2 freertos hal heap linux log main nvs_flash partition_table soc spi_flash unity
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2 /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/mocks/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity
+-- Configuring done (15.5s)
+-- Generating done (0.3s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8
+[1/38] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/31] Generating ../../partition_table/partition-table.bin
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+gs_node_journal,data,64,0x4f000,384K,
+*******************************************************************************
+[3/31] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+gs_node_journal,data,64,0x4f000,384K,
+*******************************************************************************
+[4/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/outbox_journal_backend.cpp.o
+[5/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/nvs_durable_blob_store_s3.cpp.o
+[6/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_flash_journal.cpp.o
+[7/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_recovery_persistence.cpp.o
+[8/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/data_plane_codec.cpp.o
+[9/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/rules.cpp.o
+[10/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/event_processing/ingest/ingest.cpp.o
+[11/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/node_retirement_protocol.cpp.o
+[12/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+FAILED: esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o 
+/usr/bin/c++ -DCONFIG_GS_IDENTITY_COMPACTION_ENABLED=1 -DESP_PLATFORM -DGS148_REAL_LITTLEFS -DIDF_VER=\"v6.0.3\" -DSOC_MMU_PAGE_SIZE=CONFIG_MMU_PAGE_SIZE -DSOC_XTAL_FREQ_MHZ=CONFIG_XTAL_FREQ -DUNITY_INCLUDE_CONFIG_H -D_GLIBCXX_HAVE_POSIX_SEMAPHORE -D_GLIBCXX_USE_POSIX_SEMAPHORE -D_GNU_SOURCE -DprojCOVERAGE_TEST=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/config -I/home/udaybhan/projects/Ghar_sajag_r1 -I/home/udaybhan/projects/Ghar_sajag_r1/code -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32 -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support -I/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/config/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/esp_additions/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/portable/linux/include/freertos -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos/FreeRTOS-Kernel/include/freertos -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/freertos/mocks -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support/etm/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/log/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/platform_port/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux/include/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/linux -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/linux/linux_include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock/CMock/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity/unity/src -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi/linux/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi/include -I/home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/include -I/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/.. -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/generated-includes -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -fdiagnostics-color=always -ffunction-sections -fdata-sections -Wall -Werror -Wno-error=unused-function -Wno-error=unused-variable -Wno-error=unused-but-set-variable -Wno-error=deprecated-declarations -Wextra -Wno-error=extra -Wno-unused-parameter -Wno-sign-compare -Wno-enum-conversion -gdwarf-4 -ggdb -Og -fmacro-prefix-map=/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime=. -fmacro-prefix-map=/home/udaybhan/.espressif/v6.0.3/esp-idf=/IDF -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu++26 -fexceptions -fno-rtti -fuse-cxa-atexit -DLINUX_TARGET --coverage -MD -MT esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -MF esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o.d -o esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o -c /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+In file included from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/catch_tostring.hpp:17,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:11,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_assertion_handler.hpp:12,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:12,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/catch_test_macros.hpp:11,
+                 from /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:14:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp: In function ‘void CATCH2_INTERNAL_TEST_24()’:
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:34: error: no match for ‘operator==’ (operand types are ‘gs::EventKey’ and ‘gs::EventKey’)
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                     ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~
+      |                               |                    |
+      |                               gs::EventKey         gs::EventKey
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_compiler_capabilities.hpp:404:37: note: in definition of macro ‘CATCH_INTERNAL_IGNORE_BUT_WARN’
+  404 |         (void)__builtin_constant_p( __VA_ARGS__ ) /* NOLINT(cppcoreguidelines-pro-type-vararg, \
+      |                                     ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/catch_test_macros.hpp:134:26: note: in expansion of macro ‘INTERNAL_CATCH_TEST’
+  134 |   #define REQUIRE( ... ) INTERNAL_CATCH_TEST( "REQUIRE", Catch::ResultDisposition::Normal, __VA_ARGS__  )
+      |                          ^~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:34: error: no match for ‘operator==’ (operand types are ‘Catch::ExprLhs<gs::EventKey&>’ and ‘gs::EventKey’)
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                                  ^~~~~~~~~~~~~~~~~~~~~
+      |                                                    |
+      |                                                    gs::EventKey
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:34: note: there are 4 candidates
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:328:27: note: candidate 1: ‘template<class RhsT> constexpr std::enable_if_t<((bool)std::conjunction<std::negation<Catch::Detail::is_eq_comparable<gs::EventKey&, RhsT, void> >, Catch::Detail::is_eq_0_comparable<LhsT, void>, std::disjunction<std::is_same<gs::EventKey&, int>, std::is_same<gs::EventKey&, long int> > >::value), Catch::BinaryExpr<gs::EventKey&, RhsT> > Catch::operator==(ExprLhs<gs::EventKey&>&&, RhsT)’ (reversed)
+  328 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:328:27: note: template argument deduction/substitution failed:
+  328 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:52: note:   cannot convert ‘input.CATCH2_INTERNAL_TEST_24()::<lambda(uint64_t)>((index + 21)).gs::DomainEvent::key’ (type ‘gs::EventKey’) to type ‘Catch::ExprLhs<gs::EventKey&>&&’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                                    ~~~~~~~~~~~~~~~~^~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:314:27: note: candidate 2: ‘template<class RhsT> constexpr std::enable_if_t<((bool)std::conjunction<std::negation<Catch::Detail::is_eq_comparable<gs::EventKey&, RhsT, void> >, Catch::Detail::is_eq_0_comparable<gs::EventKey&, void>, std::disjunction<std::is_same<LhsT, int>, std::is_same<LhsT, long int> > >::value), Catch::BinaryExpr<gs::EventKey&, RhsT> > Catch::operator==(ExprLhs<gs::EventKey&>&&, RhsT)’ (reversed)
+  314 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:314:27: note: template argument deduction/substitution failed:
+  314 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:52: note:   cannot convert ‘input.CATCH2_INTERNAL_TEST_24()::<lambda(uint64_t)>((index + 21)).gs::DomainEvent::key’ (type ‘gs::EventKey’) to type ‘Catch::ExprLhs<gs::EventKey&>&&’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                                    ~~~~~~~~~~~~~~~~^~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:305:27: note: candidate 3: ‘template<class RhsT> constexpr std::enable_if_t<((bool)std::conjunction<Catch::Detail::is_eq_comparable<gs::EventKey&, RhsT, void>, Catch::capture_by_value<T> >::value), Catch::BinaryExpr<gs::EventKey&, RhsT> > Catch::operator==(ExprLhs<gs::EventKey&>&&, RhsT)’ (reversed)
+  305 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:305:27: note: template argument deduction/substitution failed:
+  305 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT rhs )               \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:52: note:   cannot convert ‘input.CATCH2_INTERNAL_TEST_24()::<lambda(uint64_t)>((index + 21)).gs::DomainEvent::key’ (type ‘gs::EventKey’) to type ‘Catch::ExprLhs<gs::EventKey&>&&’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                                    ~~~~~~~~~~~~~~~~^~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:295:27: note: candidate 4: ‘template<class RhsT> constexpr std::enable_if_t<((bool)std::conjunction<Catch::Detail::is_eq_comparable<gs::EventKey&, RhsT, void>, std::negation<Catch::capture_by_value<typename std::remove_cv<typename std::remove_reference<_Tp>::type>::type> > >::value), Catch::BinaryExpr<gs::EventKey&, const RhsT&> > Catch::operator==(ExprLhs<gs::EventKey&>&&, RhsT&&)’ (reversed)
+  295 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT&& rhs )             \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:295:27: note: template argument deduction/substitution failed:
+  295 |     constexpr friend auto operator op( ExprLhs&& lhs, RhsT&& rhs )             \
+      |                           ^~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_decomposer.hpp:341:9: note: in expansion of macro ‘CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR’
+  341 |         CATCH_INTERNAL_DEFINE_EXPRESSION_EQUALITY_OPERATOR( eq, == )
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:52: note:   cannot convert ‘input.CATCH2_INTERNAL_TEST_24()::<lambda(uint64_t)>((index + 21)).gs::DomainEvent::key’ (type ‘gs::EventKey’) to type ‘Catch::ExprLhs<gs::EventKey&>&&’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                                    ~~~~~~~~~~~~~~~~^~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:56:70: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   56 |             catchAssertionHandler.handleExpr( Catch::Decomposer() <= __VA_ARGS__ ); /* NOLINT(bugprone-chained-comparison) */ \
+      |                                                                      ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:34: error: no match for ‘operator==’ (operand types are ‘gs::EventKey’ and ‘gs::EventKey’)
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |                     ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~
+      |                               |                    |
+      |                               gs::EventKey         gs::EventKey
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/managed_components/espressif__catch2/Catch2/src/catch2/../catch2/internal/catch_test_macro_impl.hpp:60:63: note: in definition of macro ‘INTERNAL_CATCH_TEST’
+   60 |     } while( (void)0, (false) && static_cast<const bool&>( !!(__VA_ARGS__) ) ) // the expression here is never evaluated at runtime but it forces the compiler to give it a look
+      |                                                               ^~~~~~~~~~~
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1498:13: note: in expansion of macro ‘REQUIRE’
+ 1498 |             REQUIRE(recovered.key==input(index+21).key);
+      |             ^~~~~~~
+[13/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_event_outbox.cpp.o
+[14/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/time/clock.cpp.o
+[15/31] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/journal.cpp.o
+ninja: build stopped: interrupted by user.
+ninja failed with exit code 2, output of the command is in the /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/log/idf_py_stderr_output_6308 and /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/log/idf_py_stdout_output_6308

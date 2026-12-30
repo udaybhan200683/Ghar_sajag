@@ -17006,3 +17006,21 @@ Owner handoff direction: after preserving source checkpoint
 controller PID 263601 as the sole continuation writer. This session stops
 implementation. The complete standalone continuation is
 `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md`.
+
+
+### 2026-12-30 — owner pause: AP-E interval checks pass; NVS journal fixture pending
+
+Normal and leak-enabled ASan/UBSan activity-rules (17 checks), door-episode and
+semantic-retirement pass for the corrected interval source/fixture. Positive
+bounded uncertainty now preserves eligible activity/quiet/night evidence;
+unknown-time door state retains exact provenance without unsupported timers.
+A sanitizer fixture use-after-free was corrected; original failures retained.
+No final target build or full AP-E/WP2 acceptance. The existing ESP-IDF Linux
+fixture now has an unvalidated C3 journal/NVS composition case. Its build failed
+at EventKey operator== in test_nvs_runtime.cpp:1498; Ninja was interrupted for
+the owner pause (exit 2), test NOT_RUN. Preserve the three host fixture files
+and managed cache. Full source hashes, tests, exact continuation commands and
+remaining approved scope are in GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md
+and AP_E_AP_F_OWNER_PAUSE_MANIFEST_20261230.json. GS-147 pauses on owner
+instruction; production contracts/candidate inactivity and all acceptance gates
+remain unchanged.

@@ -120,9 +120,10 @@ $(BUILD_DIR): $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 
 GS116_CPP_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES))
+CPP_CASE ?= all
 cpp-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) tests/cpp/test_main.cpp -lcrypto -o $(BUILD_DIR)/cpp_tests
-	$(BUILD_DIR)/cpp_tests
+	$(BUILD_DIR)/cpp_tests $(CPP_CASE)
 
 GS116_MASTER_VALIDATION_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES))

@@ -84,6 +84,10 @@ public:
     // transmission becomes due in the new clock domain; retry attempt count
     // and event identity are preserved.
     bool restore_pending(const std::vector<PendingTx>& pending, Milliseconds now_ms);
+    // Atomically replace a candidate queue after the durable inventory has
+    // been reselected. Cumulative radio counters and outage mode are retained.
+    bool replace_pending_after_storage_recovery(
+        const std::vector<PendingTx>& pending, Milliseconds now_ms);
     const NodeRadioStats& stats() const { return stats_; }
 
 private:

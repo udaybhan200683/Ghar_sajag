@@ -16,6 +16,8 @@ struct Banks : NodeJournalBanks {
     std::vector<std::uint8_t> data[2];
     std::uint32_t capacity;
     bool fail_append=false,fail_sync=false;
+    bool partial_erase_once=false;
+    std::size_t partial_append_once=0;
     explicit Banks(std::uint32_t bytes):capacity(bytes) {}
     std::uint32_t bank_capacity() const override {return capacity;}
     bool read(std::uint8_t bank,std::uint32_t offset,std::uint8_t* out,std::size_t bytes) override {
@@ -23,17 +25,42 @@ struct Banks : NodeJournalBanks {
         std::copy_n(data[bank].begin()+offset,bytes,out);return true;
     }
     bool append(std::uint8_t bank,std::uint32_t offset,const Bytes& bytes) override {
-        if(fail_append || bank>1 || offset!=data[bank].size() || bytes.size()>capacity-offset)return false;
+        if(bank>1 || offset!=data[bank].size() || bytes.size()>capacity-offset)return false;
+        if(partial_append_once!=0) {
+            const auto count=std::min(partial_append_once,bytes.size());
+            data[bank].insert(data[bank].end(),bytes.begin(),bytes.begin()+count);
+            partial_append_once=0;
+            return false;
+        }
+        if(fail_append)return false;
         data[bank].insert(data[bank].end(),bytes.begin(),bytes.end());return true;
     }
     bool sync(std::uint8_t) override {return !fail_sync;}
-    bool erase(std::uint8_t bank) override {data[bank].clear();return true;}
+    bool erase(std::uint8_t bank) override {
+        if(partial_erase_once) {
+            partial_erase_once=false;
+            const auto count=data[bank].size()/2;
+            data[bank].erase(data[bank].begin(),data[bank].begin()+count);
+            return false;
+        }
+        data[bank].clear();return true;
+    }
     bool empty(std::uint8_t bank,bool& result) override {result=data[bank].empty();return true;}
 };
 struct RootStore : security::SecurityBlobStore {
-    Bytes data; bool fail=false,late=false;
-    bool read(Bytes& out,bool& found) override {out=data;found=!data.empty();return true;}
-    bool write(const Bytes& value) override {if(fail)return false;data=value;return !late;}
+    Bytes data; bool fail=false,late=false,fail_next_read=false,fail_read_after_write=false;
+    bool fail_next_write=false;
+    bool read(Bytes& out,bool& found) override {
+        if(fail_next_read) {fail_next_read=false;out.clear();found=false;return false;}
+        out=data;found=!data.empty();return true;
+    }
+    bool write(const Bytes& value) override {
+        if(fail)return false;
+        if(fail_next_write) {fail_next_write=false;return false;}
+        data=value;
+        if(fail_read_after_write) {fail_read_after_write=false;fail_next_read=true;}
+        return !late;
+    }
 };
 DomainEvent event(std::uint64_t seq,EventKind kind=EventKind::Motion) {
     return {{"node",7,seq},kind,"room",static_cast<Milliseconds>(seq*1000),
@@ -199,6 +226,91 @@ void retirement_and_copy_cuts(host::security::OpenSslCommissioningCrypto& crypto
     require(!missing.recover() && !missing.initialize_empty() && orphaned.data[0]==Bytes({1,2,3}),
             "missing root never permits erasing nonempty extents");
 }
+void transient_storage_recovery(host::security::OpenSslCommissioningCrypto& crypto,
+                                const security::Key32& key) {
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(),"transient ACK initialize");
+        NodeRuntime runtime("node",7,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+        auto id=runtime.record(EventKind::Motion,"room",100,100);
+        require(id.has_value() && runtime.pending()==1,"transient ACK retained input");
+        roots.fail_next_read=true;
+        require(runtime.acknowledge(*id,AckClass::Durable,200),
+                "selected-root read fault recovers and retries exact Durable ACK");
+        require(journal.healthy() && journal.size()==0 && runtime.pending()==0 &&
+                runtime.stats().durable_acks==1,"ACK recovery releases only selected result");
+    }
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(),"retryable ACK publication initialize");
+        NodeRuntime runtime("node",8,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+        auto id=runtime.record(EventKind::Motion,"room",250,250);
+        require(id.has_value(),"retryable ACK publication input retained");
+        roots.fail_next_write=true;
+        require(runtime.acknowledge(*id,AckClass::Durable,275),
+                "one failed retirement publication is selected again and retried");
+        require(journal.healthy() && journal.size()==0 && runtime.pending()==0 &&
+                runtime.stats().durable_acks==1,"retryable ACK publication retires exactly once");
+    }
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(),"lost ACK response initialize");
+        NodeRuntime runtime("node",10,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+        auto id=runtime.record(EventKind::DoorOpen,"hall",350,350);
+        require(id.has_value(),"lost ACK response input retained");
+        roots.late=true;
+        require(runtime.acknowledge(*id,AckClass::Durable,375),
+                "root-committed ACK with lost API reply recovers exact retirement");
+        require(journal.healthy() && journal.size()==0 && runtime.pending()==0 &&
+                runtime.stats().durable_acks==1,"lost ACK response does not replay or double count");
+    }
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(),"partial append initialize");
+        NodeRuntime runtime("node",9,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+        banks.partial_append_once=19;
+        auto id=runtime.record(EventKind::Motion,"room",300,300);
+        require(id.has_value() && id->sequence==1,
+                "partial frame program recovers and retries the same identity");
+        require(journal.healthy() && journal.size()==1 && runtime.pending()==1 &&
+                runtime.next_sequence()==2,"partial frame leaves one accepted obligation");
+        DomainEvent selected;
+        require(journal.read_at(0,selected) && selected.key.str()==id->str() &&
+                selected.monotonic_ms==300,"partial append retry preserves exact payload");
+    }
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(),"lost publication initialize");
+        NodeRuntime runtime("node",11,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+        roots.fail_read_after_write=true;
+        auto id=runtime.record(EventKind::DoorOpen,"hall",400,400);
+        require(id.has_value() && id->sequence==1,
+                "lost root readback recovers exact committed admission");
+        require(journal.size()==1 && runtime.persisted()==1 && runtime.pending()==1 &&
+                runtime.next_sequence()==2,"lost response has one logical queue entry");
+    }
+    {
+        Banks banks(64*1024);RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty() && journal.append(event(1)),
+                "partial erase fixture selected root");
+        banks.data[1]={0,0,0,0,0,0,0,0};
+        const auto selected_root=roots.data;
+        banks.partial_erase_once=true;
+        require(!journal.compact() && roots.data==selected_root,
+                "partial inactive-bank erase leaves selected root intact");
+        NodeFlashJournal remount(crypto,banks,roots,key,"home","hub","node");
+        require(remount.recover() && remount.size()==1 && remount.compact() &&
+                remount.size()==1,"recovery retries erase before publishing replacement");
+    }
+    std::cout<<"transient storage recovery=PASS ack_retry=PASS lost_ack_reply=PASS "
+             <<"partial_append=PASS lost_root_readback=PASS partial_erase=PASS\n";
+}
 void cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
     Banks banks(128*1024);RootStore roots;
     NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
@@ -230,6 +342,6 @@ void cuts(host::security::OpenSslCommissioningCrypto& crypto,const security::Key
 }
 int main(){try{
     host::security::OpenSslCommissioningCrypto crypto;security::Key32 key{};key.fill(7);
-    campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);cuts(crypto,key);
+    campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);
     std::cout<<"NODE FLASH JOURNAL PASS\n";return 0;
 }catch(const std::exception& e){std::cerr<<"NODE FLASH JOURNAL FAIL "<<e.what()<<'\n';return 1;}}

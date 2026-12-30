@@ -1196,12 +1196,28 @@ std::vector<RuleSignalDecision> HubRuntime::apply_committed_event(
     // Preserve the source occurrence for chronology, but mark it unsuitable
     // as an inactivity anchor until an authenticated-time event re-establishes
     // the timer context.
-    if (is_activity(event.kind) && (!activity_state_.last_activity_at ||
-            event.occurred_at >= *activity_state_.last_activity_at)) {
-        activity_state_.last_activity_at = event.occurred_at;
+    const bool positive_motion = event.kind == EventKind::Motion ||
+        event.kind == EventKind::MotionSummary;
+    const bool source_time_trusted = event.occurred_at > 0 && event.uncertainty_s == 0;
+    if (positive_motion || is_activity(event.kind)) {
+        if (!activity_state_.last_activity_at ||
+            (source_time_trusted && event.occurred_at >= *activity_state_.last_activity_at)) {
+            activity_state_.last_activity_at = event.occurred_at;
+            activity_state_.last_activity_event_id = event.key.str();
+        }
+        // Without a selected trusted Home-time context this event cannot
+        // refresh a timer anchor, even if the source timestamp is present.
+        // An uncertain positive observation also makes a no-activity result
+        // unsupported until trusted time is re-established.
         activity_state_.last_activity_time_trusted = false;
-        activity_state_.last_activity_event_id = event.key.str();
-        activity_state_.inactivity_alerted = false;
+        if (positive_motion) {
+            for (auto& door : activity_state_.door_episodes)
+                if (!door.open && (!source_time_trusted ||
+                    event.occurred_at >= door.anchor_at)) door.activity_seen = true;
+            if (activity_state_.door_closed_at && (!source_time_trusted ||
+                event.occurred_at >= *activity_state_.door_closed_at))
+                activity_state_.post_door_activity_seen = true;
+        }
     }
     return {};
 }

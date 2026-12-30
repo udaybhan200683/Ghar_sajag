@@ -4824,6 +4824,7 @@ void door_episode_intent_correlation_test() {
         open.event_type=gs::EventKind::DoorOpen;
         open.sensor_type=gs::SensorType::Reed;
         open.location="entry";
+        open.time_uncertainty_ms=0;
         require(runtime.authenticated_radio_message_callback(open,"room1",
                     "device-room1",42,1800001000,1000,0,9,owner_digest),
                 "first door opening enters through authenticated Node admission");
@@ -4846,6 +4847,7 @@ void door_episode_intent_correlation_test() {
         repeated.event_type=gs::EventKind::DoorOpen;
         repeated.sensor_type=gs::SensorType::Reed;
         repeated.location="entry";
+        repeated.time_uncertainty_ms=0;
         require(recovered.authenticated_radio_message_callback(repeated,"room1",
                     "device-room1",42,1800001010,2000,0,9,owner_digest),
                 "repeated open observation enters after restart");
@@ -4862,6 +4864,7 @@ void door_episode_intent_correlation_test() {
         close.event_type=gs::EventKind::DoorClosed;
         close.sensor_type=gs::SensorType::Reed;
         close.location="entry";
+        close.time_uncertainty_ms=0;
         require(recovered.authenticated_radio_message_callback(close,"room1",
                     "device-room1",42,1800001040,3000,0,9,owner_digest),
                 "close observation enters through authenticated Node admission");
@@ -4889,6 +4892,7 @@ void door_episode_intent_correlation_test() {
         independent.event_type=gs::EventKind::DoorOpen;
         independent.sensor_type=gs::SensorType::Reed;
         independent.location="side-entry";
+        independent.time_uncertainty_ms=0;
         require(recovered.authenticated_radio_message_callback(independent,"side-door",
                     "device-side-door",42,1800001050,4000,0,9,owner_digest),
                 "independent door source enters through its enrollment");
@@ -5018,6 +5022,7 @@ void bounded_door_source_lifecycle_test() {
         door.opening_event_id=door.anchor_event_id;
         door.last_event_id=door.anchor_event_id;
         door.anchor_at=1800030000;
+        door.timer_anchor_trusted=true;
         door.observed_at=door.anchor_at;
         door.open=true;
         open_timers.door_episodes.push_back(door);
@@ -5051,6 +5056,7 @@ void bounded_door_source_lifecycle_test() {
         door.anchor_event_id="post-key-"+std::to_string(slot);
         door.last_event_id=door.anchor_event_id;
         door.anchor_at=1800030000;
+        door.timer_anchor_trusted=true;
         door.observed_at=door.anchor_at;
         post_timers.door_episodes.push_back(door);
     }
@@ -5142,6 +5148,7 @@ void door_source_owner_reuse_runtime_test() {
             ? gs::SensorType::Pir : gs::SensorType::Reed;
         message.location="entry";
         message.occurred_at=at;
+        message.time_uncertainty_ms=0;
         target.authorize_node(source,session,true);
         require(target.authenticated_radio_message_callback(message,source,device,session,
                     at,sequence*1000U,0,generation,digest),
@@ -5226,13 +5233,15 @@ void independent_door_candidate_test(bool retire=false) {
     rules.night_activity_enabled=false; rules.post_door_inactivity_enabled=true;
     rules.post_door_inactivity_seconds=20;
     auto admit=[&](gs::hub::HubRuntime& runtime,const std::string& source,unsigned seq,
-                   gs::EventKind kind,gs::EpochSeconds at) {
+                   gs::EventKind kind,gs::EpochSeconds at,
+                   std::uint32_t uncertainty_s=0) {
         auto message=make_message(seq); message.node_id=source;
         message.event_type=kind; message.sensor_type=gs::SensorType::Reed; message.location="entry";
         message.occurred_at=at;
+        message.time_uncertainty_ms=uncertainty_s*1000U;
         runtime.authorize_node(source,42,false);
         auto source_owner=owner;
-        const std::uint8_t slot=source=="room1" ? 0 : 1;
+        const std::uint8_t slot=source=="room1" ? 0 : source=="room3" ? 2 : 1;
         source_owner[0]=static_cast<std::uint8_t>(0x39+slot);
         require(runtime.authenticated_radio_message_callback(message,source,"device-"+source,
             42,at,seq*1000,slot,9,source_owner),"candidate door authenticated admission");
@@ -5357,6 +5366,56 @@ void independent_door_candidate_test(bool retire=false) {
                 timer_checkpoint_recovered.activity_state().next_open_timer_slot==0 &&
                 timer_checkpoint_recovered.activity_state().next_post_door_timer_slot==1,
                 "independent open and post-door cursors survive checkpoint reconstruction");
+
+        if (retire) {
+            snapshot.generation=3; snapshot.occupancy_mask|=4;
+            snapshot.nodes[2]=snapshot.nodes[1];
+            snapshot.nodes[2].binding_digest=owner;
+            snapshot.nodes[2].binding_digest[0]=0x3b;
+            snapshot.nodes[2].durable_admission_highwater=0;
+            reference.bank=0; reference.generation=3; reference.digest.fill(0x54);
+            require(outbox.publish_replay_fence(7,reference,5) &&
+                    runtime.bind_replay_fence(snapshot,7,reference,outbox),
+                    "third source has an independent authenticated retirement slot");
+        }
+        const auto unknown_signals=admit(runtime,"room3",1,gs::EventKind::DoorOpen,0,86400);
+        const auto unknown_row=std::find_if(runtime.activity_state().door_episodes.begin(),
+            runtime.activity_state().door_episodes.end(),[](const auto& door) {
+                return door.source_id=="room3";
+            });
+        require(unknown_signals.empty() && unknown_row!=runtime.activity_state().door_episodes.end() &&
+                unknown_row->open && unknown_row->anchor_at==0 && !unknown_row->timer_anchor_trusted,
+                "unknown-time door is durably selected without an eligible timer anchor");
+        const auto unknown_anchor=unknown_row->anchor_event_id;
+        const auto unknown_timers=runtime.activity_timers(1800005000,120,true,&authority);
+        require(std::none_of(unknown_timers.begin(),unknown_timers.end(),[&](const auto& decision) {
+                    return decision.stable_key=="door-left-open:"+unknown_anchor ||
+                           decision.stable_key=="unexpected-door:"+unknown_anchor;
+                }),"unknown-time door cannot create a timer or quiet-hours concern");
+        gs::hub::HubRuntime unknown_recovered(32,backend);
+        unknown_recovered.bind_runtime_state(state);
+        unknown_recovered.configure_activity_rules(rules);
+        if (retire)
+            require(unknown_recovered.bind_replay_fence(snapshot,7,reference,outbox),
+                    "unknown-time door restart binds selected Node retirement report");
+        require(unknown_recovered.restore_from_journal(),
+                "unknown-time door authenticated checkpoint restores after restart");
+        const auto recovered_unknown_timers=
+            unknown_recovered.activity_timers(1800005000,120,true,&authority);
+        const auto recovered_unknown=std::find_if(
+            unknown_recovered.activity_state().door_episodes.begin(),
+            unknown_recovered.activity_state().door_episodes.end(),[](const auto& door) {
+                return door.source_id=="room3";
+            });
+        require(recovered_unknown!=unknown_recovered.activity_state().door_episodes.end() &&
+                recovered_unknown->open && recovered_unknown->anchor_at==0 &&
+                !recovered_unknown->timer_anchor_trusted &&
+                std::none_of(recovered_unknown_timers.begin(),recovered_unknown_timers.end(),
+                    [](const auto& decision) {
+                        return decision.kind==gs::RuleSignalKind::DoorLeftOpen ||
+                               decision.kind==gs::RuleSignalKind::UnexpectedDoorOpen ||
+                               decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+                    }),"unknown-time anchor trust and no-timer semantics survive restart");
         std::size_t extension_bytes=15;
         for(const auto& row:runtime.activity_state().door_episodes)
             extension_bytes+=96+row.source_id.size()+row.physical_device_id.size()+

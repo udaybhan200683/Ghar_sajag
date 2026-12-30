@@ -60,6 +60,18 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
                                             std::optional<DomainEvent::MotionAggregate> motion_aggregate) {
     GS_TRACE(gs::log::Category::Node, "N00", "record.enter", "-");
     ++stats_.record_calls;
+    if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
+        !store_.healthy()) {
+        if (!recover_flash_inventory(monotonic_ms)) return std::nullopt;
+        std::uint64_t highwater = 0;
+        if (!store_.admission_highwater(session_id_, highwater)) return std::nullopt;
+        if (highwater >= next_sequence_) {
+            if (highwater == std::numeric_limits<std::uint64_t>::max())
+                return std::nullopt;
+            next_sequence_ = highwater + 1;
+            durable_admission_highwater_ = highwater;
+        }
+    }
     if ((kind == EventKind::MotionSummary) != motion_aggregate.has_value() ||
         (motion_aggregate && !valid_motion_aggregate(*motion_aggregate)) ||
         session_id_ == 0 || session_id_ == std::numeric_limits<std::uint64_t>::max() ||
@@ -96,7 +108,28 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
         GS_ERROR(gs::log::Category::Radio, "N00", "record.failed", "tx_queue_full");
         return std::nullopt;
     }
-    if (!store_.append(event)) {
+    bool stored = store_.append(event);
+    if (!stored && inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
+        !store_.healthy() && recover_flash_inventory(monotonic_ms)) {
+        // A lost root-publication reply can leave this exact identity selected
+        // even though append returned false. Treat only a byte-for-byte
+        // canonical match as accepted; otherwise retry the same identity.
+        bool identity_found = false;
+        bool exact_match = false;
+        for (std::size_t i = 0; i < store_.size(); ++i) {
+            DomainEvent selected;
+            if (!store_.read_at(i, selected)) break;
+            if (selected.key.source_id == key.source_id &&
+                selected.key.session_id == key.session_id &&
+                selected.key.sequence == key.sequence) {
+                identity_found = true;
+                exact_match = same_event(selected, event);
+                break;
+            }
+        }
+        if (store_.healthy()) stored = identity_found ? exact_match : store_.append(event);
+    }
+    if (!stored) {
         ++stats_.store_full;
         if (is_ordinary_motion(kind)) ++stats_.dropped_motion;
         else ++stats_.priority_rejected;
@@ -129,6 +162,8 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
 // separate concepts.
 bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds now_ms) {
     GS_TRACE(gs::log::Category::Node, "N00", "acknowledge.enter", "-");
+    if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
+        !store_.healthy() && !recover_flash_inventory(now_ms)) return false;
     const bool is_pending = radio_.contains(key);
     // Durable/policy ACKs remove any kind. A volatile ACK can remove only a
     // nonbusiness message. Refuse the operation before queue mutation if the
@@ -149,7 +184,22 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds no
                         pending_generation_ == std::numeric_limits<std::uint64_t>::max()))
         return false;
     // Persistent inventory retirement must finish before releasing its TX copy.
-    if (business_removal && !store_.acknowledge(key, ack)) return false;
+    bool retired_by_recovery = false;
+    if (business_removal && !store_.acknowledge(key, ack)) {
+        if (inventory_mode_ != NodeInventoryMode::FlashJournalCandidate ||
+            store_.healthy() || !recover_flash_inventory(now_ms)) return false;
+        if (ack == AckClass::Durable && !store_.contains(key)) {
+            // The authenticated selected root proves that an earlier response-
+            // lost retirement was committed. Recovery already removed its TX
+            // copy, so report the exact ACK as completed without a second row.
+            retired_by_recovery = true;
+        } else if (!store_.acknowledge(key, ack)) return false;
+    }
+    if (retired_by_recovery) {
+        if (stats_.durable_acks != std::numeric_limits<std::uint32_t>::max())
+            ++stats_.durable_acks;
+        return !store_.contains(key) && !radio_.contains(key);
+    }
     const bool radio_removed = radio_.apply_ack(key, ack);
     if (radio_removed) {
         ++report_generation_;
@@ -171,6 +221,8 @@ bool NodeRuntime::acknowledge(const EventKey& key, AckClass ack, Milliseconds no
 
 std::optional<DomainEvent> NodeRuntime::next_transmission(Milliseconds now_ms) {
     GS_TRACE(gs::log::Category::Node, "N00", "next_transmission.enter", "-");
+    if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
+        !store_.healthy() && !recover_flash_inventory(now_ms)) return std::nullopt;
     if (!store_.healthy()) return std::nullopt;
     return radio_.next_due(now_ms);
 }
@@ -214,6 +266,62 @@ bool NodeRuntime::restore_flash_inventory(const NodeRuntimeRecoveryState& state,
     store_.restore_gap_marker(state.gap_marker_required);
     refill_transmit_window(now_ms);
     return store_.healthy();
+}
+
+bool NodeRuntime::recover_flash_inventory(Milliseconds now_ms) {
+    if (inventory_mode_ != NodeInventoryMode::FlashJournalCandidate || now_ms < 0)
+        return false;
+    const auto previous = radio_.pending_snapshot();
+    if (!store_.recover_inventory()) return false;
+
+    std::vector<PendingTx> recovered;
+    recovered.reserve(radio_.capacity());
+    const auto can_add = [&](EventKind kind) {
+        if (recovered.size() >= radio_.capacity()) return false;
+        const auto priority_reserve = std::min<std::size_t>(4U, radio_.capacity() / 4U);
+        return !is_ordinary_motion(kind) ||
+            recovered.size() < radio_.capacity() - priority_reserve;
+    };
+
+    // Nonbusiness messages are volatile by contract; retain their exact
+    // pending identity and retry metadata while business work is rebuilt from
+    // the authenticated inventory below.
+    for (const auto& pending : previous) {
+        if (is_business_event(pending.event.kind) || !can_add(pending.event.kind)) continue;
+        recovered.push_back(pending);
+    }
+
+    for (std::size_t i = 0; i < store_.size(); ++i) {
+        EventKey key;
+        EventKind kind;
+        if (!store_.key_at(i, key, kind)) return false;
+        if (!can_add(kind)) continue;
+        DomainEvent selected;
+        if (!store_.read_at(i, selected)) return false;
+        auto prior = std::find_if(previous.begin(), previous.end(), [&key](const PendingTx& item) {
+            return is_business_event(item.event.kind) &&
+                item.event.key.source_id == key.source_id &&
+                item.event.key.session_id == key.session_id &&
+                item.event.key.sequence == key.sequence &&
+                item.event.key.physical_device_id == key.physical_device_id;
+        });
+        PendingTx item{selected, 0, now_ms, false};
+        if (prior != previous.end() && same_event(prior->event, selected)) item = *prior;
+        recovered.push_back(std::move(item));
+        if (recovered.size() == radio_.capacity()) break;
+    }
+
+    const bool changed = previous.size() != recovered.size() ||
+        !std::equal(previous.begin(), previous.end(), recovered.begin(), recovered.end(),
+            [](const PendingTx& before, const PendingTx& after) {
+                return same_event(before.event, after.event);
+            });
+    if (changed && (report_generation_ == std::numeric_limits<std::uint64_t>::max() ||
+                    pending_generation_ == std::numeric_limits<std::uint64_t>::max()))
+        return false;
+    if (!radio_.replace_pending_after_storage_recovery(recovered, now_ms)) return false;
+    if (changed) { ++report_generation_; ++pending_generation_; }
+    return true;
 }
 
 void NodeRuntime::refill_transmit_window(Milliseconds now_ms) {

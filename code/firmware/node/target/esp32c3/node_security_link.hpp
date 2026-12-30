@@ -76,7 +76,7 @@ public:
     NodeInventory* flash_inventory() { return flash_journal_.get(); }
 #endif
     bool restore_recovery(node::NodeRuntime& runtime, Milliseconds now_ms);
-    bool persist_recovery(const node::NodeRuntime& runtime);
+    bool persist_recovery(node::NodeRuntime& runtime);
     bool retirement_report_key(security::Key32& out);
     bool fragment_retirement_report(
         const transport::NodeRetirementReportV1& report,

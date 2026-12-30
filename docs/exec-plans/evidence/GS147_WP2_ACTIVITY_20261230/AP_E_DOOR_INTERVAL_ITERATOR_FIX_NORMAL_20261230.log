@@ -1,0 +1,6 @@
+WP1_DOOR_EPISODE_DURABLE_OUTPUTS repeated_open_added=0 same_episode_obligations=3 independent_source_total=4 restart=EXACT
+WP1_DOOR_SOURCE_LIFETIME rows=10 replacements=11 chronology=retained open_timer_fairness=10 post_timer_fairness=10 bounded_object_bytes=2480 observed_vector_capacity=16 host_us_11_replacements_20_timer_passes=240
+WP1_DOOR_SOURCE_RUNTIME reuse=1 owner_generation=1->2 restart=EXACT superseded_owner=REJECTED
+WP1_INDEPENDENT_DOOR_CHECKPOINT_EXTENSION bytes=615
+WP1_INDEPENDENT_DOORS sources=2 obligations=6 maximum_sources=10 row_bytes=248
+PASS: GS148 bounded admission and recovery correctness

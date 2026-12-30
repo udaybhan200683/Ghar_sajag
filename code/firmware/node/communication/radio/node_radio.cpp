@@ -210,6 +210,20 @@ bool NodeRadio::restore_pending(const std::vector<PendingTx>& pending,
     return true;
 }
 
+bool NodeRadio::replace_pending_after_storage_recovery(
+    const std::vector<PendingTx>& pending, Milliseconds now_ms) {
+    if (now_ms < 0) return false;
+    NodeRadio candidate(capacity_);
+    if (!candidate.restore_pending(pending, now_ms)) return false;
+    queue_.swap(candidate.queue_);
+    round_robin_cursor_ = 0;
+    next_radio_opportunity_ms_ = 0;
+    if (outage_profile_) next_new_motion_opportunity_ms_ = now_ms;
+    else next_new_motion_opportunity_ms_.reset();
+    refresh_earliest_due();
+    return true;
+}
+
 // @requirements E01, E02, NFR-04
 // Retire pending work only under the explicit application ACK policy; volatile receipt preserves
 // business evidence.

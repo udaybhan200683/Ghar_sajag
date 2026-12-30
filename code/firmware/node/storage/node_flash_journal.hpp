@@ -35,7 +35,7 @@ public:
     // Missing root is never implicitly initialized; caller must independently
     // establish that both extents are new before explicit initialization.
     bool initialize_empty();
-    bool recover();
+    bool recover() override;
     bool compact();
     bool load_metadata(NodeRuntimeRecoveryState&) const;
     bool save_metadata(const NodeRuntimeRecoveryState&);
@@ -45,6 +45,8 @@ public:
     bool contains(const EventKey&) const override;
     bool read_at(std::size_t, DomainEvent&) const override;
     bool key_at(std::size_t, EventKey&, EventKind&) const override;
+    bool admission_highwater(std::uint64_t session,
+                             std::uint64_t& sequence) const override;
     std::size_t size() const override { return index_.size(); }
     std::size_t capacity() const override { return capacity_; }
     bool healthy() const override { return healthy_; }

@@ -34,6 +34,7 @@
 
 #include <iostream>
 #include <cstdlib>
+#include <algorithm>
 #include <array>
 #include <map>
 #include <stdexcept>
@@ -900,6 +901,220 @@ void test_protocol_and_generic_rules() {
     const auto post_bad=gs::RulesCore::evaluate_activity_timers(post_door,routines,9210,14*60);
     check(!post_bad.empty() && post_bad.back().kind==gs::RuleSignalKind::PostDoorInactivity,
           "post-door inactivity uses configured threshold");
+
+}
+
+void test_ap_e_activity_time_provenance() {
+    gs::ActivityRuleConfig summary_rules;
+    summary_rules.daytime_inactivity_enabled=true;
+    summary_rules.daytime_start_minute=0;
+    summary_rules.daytime_end_minute=0;
+    summary_rules.daytime_inactivity_seconds=300;
+    summary_rules.post_door_inactivity_enabled=true;
+    summary_rules.post_door_inactivity_seconds=300;
+    gs::ActivityRuleState summary_state;
+    gs::RulesCore::start_activity_monitor(summary_state,1000);
+    gs::RulesCore::apply_activity_event(summary_state,summary_rules,
+        event(101,gs::EventKind::Motion,1000),10*60);
+    auto trusted_summary=event(102,gs::EventKind::MotionSummary,1199);
+    trusted_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        4,1100000,1199000};
+    gs::RulesCore::apply_activity_event(summary_state,summary_rules,trusted_summary,10*60);
+    const auto summary_timer=gs::RulesCore::evaluate_activity_timers(
+        summary_state,summary_rules,1498,10*60);
+    check(summary_state.last_activity_at==1199 && summary_state.last_activity_time_trusted &&
+          std::none_of(summary_timer.begin(),summary_timer.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
+          }),"trusted MotionSummary advances the exact inactivity anchor");
+
+    gs::ActivityRuleState bounded_time;
+    gs::RulesCore::start_activity_monitor(bounded_time,1000);
+    auto bounded_motion=event(116,gs::EventKind::Motion,1199);
+    bounded_motion.uncertainty_s=2;
+    gs::RulesCore::apply_activity_event(bounded_time,summary_rules,bounded_motion,10*60);
+    const auto before_bound=gs::RulesCore::evaluate_activity_timers(
+        bounded_time,summary_rules,1500,10*60);
+    check(bounded_time.last_activity_at==1201 && bounded_time.last_activity_time_trusted &&
+          before_bound.empty(),"bounded uncertainty preserves positive activity and delays absence to latest occurrence");
+    const auto at_bound=gs::RulesCore::evaluate_activity_timers(
+        bounded_time,summary_rules,1501,10*60);
+    check(std::any_of(at_bound.begin(),at_bound.end(),[](const auto& signal) {
+        return signal.kind==gs::RuleSignalKind::DaytimeInactivity;
+    }),"bounded inactivity deadline fires only after the complete uncertainty interval");
+
+    gs::ActivityRuleState zero_epoch;
+    gs::RulesCore::start_activity_monitor(zero_epoch,1000);
+    auto uncertain_motion=event(103,gs::EventKind::Motion,0);
+    uncertain_motion.uncertainty_s=86400;
+    gs::RulesCore::apply_activity_event(zero_epoch,summary_rules,uncertain_motion,10*60);
+    const auto zero_epoch_timer=gs::RulesCore::evaluate_activity_timers(
+        zero_epoch,summary_rules,2000,10*60);
+    check(!zero_epoch.last_activity_time_trusted &&
+          std::none_of(zero_epoch_timer.begin(),zero_epoch_timer.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
+          }),"epoch-zero activity with wide uncertainty cannot anchor inactivity");
+
+    gs::ActivityRuleState delayed_summary;
+    gs::RulesCore::apply_activity_event(delayed_summary,summary_rules,
+        event(104,gs::EventKind::DoorOpen,2000,"entry","entry"),10*60);
+    gs::RulesCore::apply_activity_event(delayed_summary,summary_rules,
+        event(105,gs::EventKind::DoorClosed,2020,"entry","entry"),10*60);
+    auto pre_close_summary=event(106,gs::EventKind::MotionSummary,2010);
+    pre_close_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        3,2005000,2010000};
+    gs::RulesCore::apply_activity_event(delayed_summary,summary_rules,pre_close_summary,10*60);
+    const auto delayed_post_door=gs::RulesCore::evaluate_activity_timers(
+        delayed_summary,summary_rules,2320,10*60);
+    check(!delayed_summary.post_door_activity_seen &&
+          std::any_of(delayed_post_door.begin(),delayed_post_door.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"delayed summary before close cannot satisfy post-door activity");
+
+    gs::ActivityRuleState positive_post_door;
+    gs::RulesCore::apply_activity_event(positive_post_door,summary_rules,
+        event(110,gs::EventKind::DoorOpen,2000,"entry","entry"),10*60);
+    gs::RulesCore::apply_activity_event(positive_post_door,summary_rules,
+        event(111,gs::EventKind::DoorClosed,2020,"entry","entry"),10*60);
+    auto post_close_summary=event(112,gs::EventKind::MotionSummary,2030);
+    post_close_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        2,2025000,2030000};
+    gs::RulesCore::apply_activity_event(positive_post_door,summary_rules,post_close_summary,10*60);
+    const auto positive_post_timer=gs::RulesCore::evaluate_activity_timers(
+        positive_post_door,summary_rules,2320,10*60);
+    check(positive_post_door.post_door_activity_seen &&
+          std::none_of(positive_post_timer.begin(),positive_post_timer.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"trusted positive summary after close suppresses post-door inactivity");
+
+    gs::ActivityRuleState uncertain_post_door;
+    gs::RulesCore::apply_activity_event(uncertain_post_door,summary_rules,
+        event(107,gs::EventKind::DoorOpen,2000,"entry","entry"),10*60);
+    gs::RulesCore::apply_activity_event(uncertain_post_door,summary_rules,
+        event(108,gs::EventKind::DoorClosed,2020,"entry","entry"),10*60);
+    auto unknown_summary=event(109,gs::EventKind::MotionSummary,0);
+    unknown_summary.uncertainty_s=86400;
+    unknown_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        5,2030000,2040000};
+    gs::RulesCore::apply_activity_event(uncertain_post_door,summary_rules,unknown_summary,10*60);
+    const auto uncertain_post_timer=gs::RulesCore::evaluate_activity_timers(
+        uncertain_post_door,summary_rules,2320,10*60);
+    check(uncertain_post_door.post_door_activity_seen &&
+          std::none_of(uncertain_post_timer.begin(),uncertain_post_timer.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"unknown summary order blocks an unsupported post-door inactivity conclusion");
+
+    auto unknown_clock_config=summary_rules;
+    unknown_clock_config.quiet_hours_enabled=true;
+    unknown_clock_config.quiet_start_minute=0;
+    unknown_clock_config.quiet_end_minute=0;
+    gs::ActivityRuleState unknown_legacy_door;
+    auto unknown_open=event(114,gs::EventKind::DoorOpen,0,"entry","entry");
+    unknown_open.uncertainty_s=86400;
+    const auto unknown_open_signals=gs::RulesCore::apply_activity_event(
+        unknown_legacy_door,unknown_clock_config,unknown_open,10*60);
+    const auto unknown_open_timers=gs::RulesCore::evaluate_activity_timers(
+        unknown_legacy_door,unknown_clock_config,2000,10*60);
+    check(!unknown_legacy_door.door_opened_at &&
+          unknown_legacy_door.door_open_event_id==unknown_open.key.str() &&
+          unknown_open_signals.empty() &&
+          std::none_of(unknown_open_timers.begin(),unknown_open_timers.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DoorLeftOpen ||
+                     decision.kind==gs::RuleSignalKind::UnexpectedDoorOpen;
+          }),"unknown door occurrence preserves its identity without firing a clocked timer");
+    auto unknown_close=event(115,gs::EventKind::DoorClosed,0,"entry","entry");
+    unknown_close.uncertainty_s=86400;
+    gs::RulesCore::apply_activity_event(unknown_legacy_door,unknown_clock_config,
+        unknown_close,10*60);
+    const auto unknown_close_timers=gs::RulesCore::evaluate_activity_timers(
+        unknown_legacy_door,unknown_clock_config,5000,10*60);
+    check(unknown_legacy_door.door_open_event_id.empty() &&
+          !unknown_legacy_door.door_closed_at &&
+          std::none_of(unknown_close_timers.begin(),unknown_close_timers.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DoorLeftOpen ||
+                     decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"unknown close resolves the retained door identity without inventing duration");
+
+    gs::ActivityRuleState unknown_independent_door;
+    unknown_independent_door.independent_doors=true;
+    const gs::RuleEvaluationContext trusted_hub_context{
+        gs::HomeMode::Home,gs::CoverageState::Covered,true};
+    const auto independent_unknown_signals=gs::RulesCore::apply_activity_event(
+        unknown_independent_door,unknown_clock_config,unknown_open,10*60,
+        trusted_hub_context);
+    const auto independent_unknown_timers=gs::RulesCore::evaluate_activity_timers(
+        unknown_independent_door,unknown_clock_config,2000,10*60,
+        trusted_hub_context);
+    check(unknown_independent_door.door_episodes.size()==1 &&
+          unknown_independent_door.door_episodes[0].open &&
+          !unknown_independent_door.door_episodes[0].timer_anchor_trusted &&
+          independent_unknown_signals.empty() &&
+          std::none_of(independent_unknown_timers.begin(),independent_unknown_timers.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DoorLeftOpen ||
+                     decision.kind==gs::RuleSignalKind::UnexpectedDoorOpen;
+          }),"independent unknown-time door remains selected but its timer is ineligible");
+    gs::RulesCore::apply_activity_event(unknown_independent_door,unknown_clock_config,
+        unknown_close,10*60,trusted_hub_context);
+    const auto independent_close_timers=gs::RulesCore::evaluate_activity_timers(
+        unknown_independent_door,unknown_clock_config,5000,10*60,
+        trusted_hub_context);
+    check(!unknown_independent_door.door_episodes[0].open &&
+          !unknown_independent_door.door_episodes[0].timer_anchor_trusted &&
+          std::none_of(independent_close_timers.begin(),independent_close_timers.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DoorLeftOpen ||
+                     decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"independent unknown-time close retains no false post-door deadline");
+
+    gs::ActivityRuleState known_open_unknown_close;
+    known_open_unknown_close.independent_doors=true;
+    auto known_open=event(117,gs::EventKind::DoorOpen,2000,"entry","entry");
+    gs::RulesCore::apply_activity_event(known_open_unknown_close,unknown_clock_config,
+        known_open,10*60,trusted_hub_context);
+    auto later_unknown_close=event(118,gs::EventKind::DoorClosed,0,"entry","entry");
+    later_unknown_close.uncertainty_s=86400;
+    gs::RulesCore::apply_activity_event(known_open_unknown_close,unknown_clock_config,
+        later_unknown_close,10*60,trusted_hub_context);
+    check(!known_open_unknown_close.door_episodes[0].open &&
+          !known_open_unknown_close.door_episodes[0].timer_anchor_trusted &&
+          known_open_unknown_close.door_episodes[0].observed_at==2000,
+          "newer unknown-time close resolves open state while retaining chronology watermark");
+
+    auto bounded_quiet_config=unknown_clock_config;
+    bounded_quiet_config.quiet_start_minute=120;
+    bounded_quiet_config.quiet_end_minute=180;
+    auto boundary_door=event(119,gs::EventKind::DoorOpen,7205,"entry","entry");
+    boundary_door.uncertainty_s=10;
+    gs::ActivityRuleState boundary_state;
+    check(gs::RulesCore::apply_activity_event(boundary_state,bounded_quiet_config,
+        boundary_door,120,trusted_hub_context).empty(),
+        "uncertain door interval crossing quiet-window start cannot establish membership");
+    auto inside_door=event(120,gs::EventKind::DoorOpen,7250,"entry","entry");
+    inside_door.uncertainty_s=10;
+    gs::ActivityRuleState inside_state;
+    const auto inside_signals=gs::RulesCore::apply_activity_event(inside_state,
+        bounded_quiet_config,inside_door,120,trusted_hub_context);
+    check(inside_signals.size()==1 &&
+          inside_signals.front().kind==gs::RuleSignalKind::UnexpectedDoorOpen,
+          "bounded nonzero door uncertainty preserves a proven quiet-hours concern");
+
+    gs::hub::HubRuntime summary_hub(4,8);
+    check(summary_hub.configure_home_activity(summary_rules,gs::HomeMode::Home),
+          "Hub accepts the existing activity rule profile for summary provenance fixture");
+    summary_hub.start_activity_monitor(1000);
+    summary_hub.authorize_node("summary-node",7,true);
+    auto hub_summary=event(113,gs::EventKind::MotionSummary,0,"summary-node","hall");
+    hub_summary.received_at=1500;
+    hub_summary.uncertainty_s=86400;
+    hub_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        8,1400000,1490000};
+    check(summary_hub.radio_callback(hub_summary),
+          "uncertain positive summary enters the maintained Hub runtime");
+    const auto hub_summary_result=summary_hub.run_state_once(std::nullopt,nullptr);
+    const auto hub_summary_timers=summary_hub.activity_timers(2000,10*60,true);
+    check(hub_summary_result && hub_summary_result->ack==gs::AckClass::Durable &&
+          !summary_hub.activity_state().last_activity_time_trusted &&
+          std::none_of(hub_summary_timers.begin(),hub_summary_timers.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
+          }),"Hub preserves uncertain summary without converting receive time into occurrence time");
 }
 
 void test_authenticated_hub_event_log() {
@@ -2327,15 +2542,30 @@ void test_cloudsync_node_health_publication() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     const char* configured = std::getenv("GS_LOG_FILE");
     gs::host::FileLogSink sink(configured ? configured : "logs/cpp_validation.txt", 65536, 2);
     gs::log::set_sink(&sink);
     try {
+        if (argc > 2) {
+            std::cerr << "usage: cpp_tests [all|activity-rules]\n";
+            return 2;
+        }
+        const std::string selected = argc == 2 ? argv[1] : "all";
+        if (selected == "activity-rules") {
+            test_ap_e_activity_time_provenance();
+            std::cout << "cpp activity-rules: " << checks << " checks passed\n";
+            return 0;
+        }
+        if (selected != "all") {
+            std::cerr << "unknown C++ test case: " << selected << "\n";
+            return 2;
+        }
         test_node_modules();
         test_hub_modules();
         test_bat_c5_health_and_lease();
         test_protocol_and_generic_rules();
+        test_ap_e_activity_time_provenance();
         test_authenticated_hub_event_log();
         test_node_offline_resilience();
         test_node_power_diagnostics();

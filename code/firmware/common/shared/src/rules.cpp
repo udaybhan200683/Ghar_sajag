@@ -12,6 +12,25 @@ namespace gs {
 
 namespace {
 
+bool trusted_activity_occurrence(const DomainEvent& event,
+                                 const RuleEvaluationContext& context) {
+    // A trusted Hub clock does not establish Node occurrence time. Until the
+    // source-to-Hub uncertainty interval is represented in reducer state, use
+    // only positive, zero-uncertainty event timestamps as timer anchors.
+    return context.clock_trusted && event.occurred_at > 0 && event.uncertainty_s == 0;
+}
+
+// A bounded positive observation remains evidence even when its exact second
+// is uncertain. Use the latest possible occurrence for absence deadlines so
+// uncertainty cannot make an inactivity concern fire early. Calendar/visit
+// decisions still require their own exact-time eligibility below.
+bool bounded_activity_occurrence(const DomainEvent& event,
+                                 const RuleEvaluationContext& context) {
+    const auto uncertainty=static_cast<EpochSeconds>(event.uncertainty_s);
+    return context.clock_trusted && event.occurred_at>uncertainty &&
+        event.occurred_at<=std::numeric_limits<EpochSeconds>::max()-uncertainty;
+}
+
 bool event_key_has_source(const std::string& key, const std::string& source_id) {
     if (key.empty() || source_id.empty()) return false;
     const auto legacy_prefix=source_id+":";
@@ -225,18 +244,78 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             (event.key.session_id>door->last_origin_session ||
              (event.key.session_id==door->last_origin_session &&
               event.key.sequence>door->last_sequence))) {
-            door->observed_at=event.occurred_at;
+            door->observed_at=std::max(door->observed_at,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
         }
     }
-    if (event.kind==EventKind::MotionSummary) return result;
+    const bool trusted_occurrence = trusted_activity_occurrence(event, context);
+    const bool bounded_occurrence = bounded_activity_occurrence(event, context);
+    const auto latest_occurrence = bounded_occurrence
+        ? event.occurred_at+static_cast<EpochSeconds>(event.uncertainty_s) : event.occurred_at;
+    // Quiet-hours membership is safe for bounded uncertainty when every
+    // possible occurrence belongs to the configured window. No tolerance
+    // threshold is invented; crossing either boundary makes it ineligible.
+    const auto occurrence_interval_inside=[&](std::uint16_t start,std::uint16_t end) {
+        if (!bounded_occurrence || local_minute>=1440 || start>=1440 || end>=1440) return false;
+        if (start==end) return true;
+        if (event.uncertainty_s>=12U*60U*60U) return false;
+        const auto second=event.occurred_at%60;
+        const auto lower_offset=(second-static_cast<EpochSeconds>(event.uncertainty_s)-59)/60;
+        const auto upper_offset=(second+static_cast<EpochSeconds>(event.uncertainty_s))/60;
+        for (auto offset=lower_offset;offset<=upper_offset;++offset) {
+            const auto minute=(static_cast<EpochSeconds>(local_minute)+offset+2880)%1440;
+            if (!minute_in_window(static_cast<std::uint16_t>(minute),
+                    start,end)) return false;
+        }
+        return true;
+    };
+    if (event.kind == EventKind::MotionSummary) {
+        if (!event.motion_aggregate || !valid_motion_aggregate(*event.motion_aggregate))
+            return result;
+        if (!bounded_occurrence) {
+            // Positive activity with unresolved source-time order cannot
+            // refresh inactivity or prove that no post-door activity occurred.
+            state.last_activity_time_trusted = false;
+            if (!state.last_activity_at || latest_occurrence >= *state.last_activity_at) {
+                state.last_activity_at = latest_occurrence;
+                state.last_activity_event_id = event.key.str();
+            }
+            for (auto& door : state.door_episodes)
+                if (!door.open) door.activity_seen = true;
+            if (state.door_closed_at) state.post_door_activity_seen = true;
+            return result;
+        }
+        if (state.last_activity_at && latest_occurrence < *state.last_activity_at)
+            return result; // delayed backlog never moves the activity anchor forward
+        if (!state.monitoring_started_at) state.monitoring_started_at = latest_occurrence;
+        state.last_activity_at = latest_occurrence;
+        state.last_activity_time_trusted = true;
+        state.last_activity_event_id = event.key.str();
+        state.inactivity_alerted = false;
+        if (state.independent_doors) {
+            if (!state.last_indoor_motion_at || latest_occurrence > *state.last_indoor_motion_at)
+                state.last_indoor_motion_at = latest_occurrence;
+            for (auto& door : state.door_episodes)
+                if (!door.open && latest_occurrence >= door.anchor_at) door.activity_seen = true;
+        }
+        if (state.door_closed_at && latest_occurrence >= *state.door_closed_at)
+            state.post_door_activity_seen = true;
+        return result;
+    }
     if (state.independent_doors && event.kind == EventKind::Motion) {
-        if (!state.last_indoor_motion_at || event.occurred_at > *state.last_indoor_motion_at)
-            state.last_indoor_motion_at = event.occurred_at;
-        for (auto& door:state.door_episodes)
-            if (!door.open && event.occurred_at >= door.anchor_at) door.activity_seen = true;
+        if (bounded_occurrence) {
+            if (!state.last_indoor_motion_at || latest_occurrence > *state.last_indoor_motion_at)
+                state.last_indoor_motion_at = latest_occurrence;
+            for (auto& door:state.door_episodes)
+                if (!door.open && latest_occurrence >= door.anchor_at) door.activity_seen = true;
+        } else {
+            // Do not infer absence while a positive activity timestamp has
+            // unresolved order against a closed door episode.
+            for (auto& door:state.door_episodes)
+                if (!door.open) door.activity_seen = true;
+        }
     }
     const bool independent_door = state.independent_doors &&
         (event.kind == EventKind::DoorOpen || event.kind == EventKind::DoorClosed);
@@ -264,9 +343,9 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             static_cast<std::int8_t>(door_index) &&
             (!same_source_before_reuse || (owner_known && !owner_matches_before_reuse));
         if (door!=state.door_episodes.end() && same_source_before_reuse &&
-            event.occurred_at<door->observed_at) return result;
+            trusted_occurrence && event.occurred_at<door->observed_at) return result;
         if (door!=state.door_episodes.end() && !authorized_replacement &&
-            (event.occurred_at<door->observed_at ||
+            ((trusted_occurrence && event.occurred_at<door->observed_at) ||
              event.key.session_id<door->last_origin_session ||
              (event.key.session_id==door->last_origin_session &&
               event.key.sequence<=door->last_sequence))) return result;
@@ -298,13 +377,14 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             door->source_id=event.key.source_id;
             door->physical_device_id=event.key.physical_device_id;
             door->anchor_event_id=event.key.str();
-            door->anchor_at=event.occurred_at;
-            door->observed_at=event.occurred_at;
+            door->anchor_at=trusted_occurrence?event.occurred_at:0;
+            door->timer_anchor_trusted=trusted_occurrence;
+            door->observed_at=std::max<EpochSeconds>(0,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
-            door->activity_seen=state.last_indoor_motion_at &&
-                *state.last_indoor_motion_at>=event.occurred_at;
+            door->activity_seen=!trusted_occurrence || !state.last_activity_time_trusted ||
+                (state.last_indoor_motion_at && *state.last_indoor_motion_at>=event.occurred_at);
             if (owner_known) {
                 door->enrollment_slot=context.enrollment_slot;
                 door->enrollment_generation=context.enrollment_generation;
@@ -314,9 +394,10 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             door->source_id=event.key.source_id;
             door->physical_device_id=event.key.physical_device_id;
             door->anchor_event_id=event.key.str();
-            door->anchor_at=event.occurred_at;
-            door->activity_seen=state.last_indoor_motion_at &&
-                *state.last_indoor_motion_at>=event.occurred_at;
+            door->anchor_at=trusted_occurrence?event.occurred_at:0;
+            door->timer_anchor_trusted=trusted_occurrence;
+            door->activity_seen=!trusted_occurrence || !state.last_activity_time_trusted ||
+                (state.last_indoor_motion_at && *state.last_indoor_motion_at>=event.occurred_at);
             if (owner_known) {
                 door->enrollment_slot=context.enrollment_slot;
                 door->enrollment_generation=context.enrollment_generation;
@@ -333,7 +414,7 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             }
         }
         if (event.kind==EventKind::DoorOpen && door->open) {
-            door->observed_at=event.occurred_at;
+            door->observed_at=std::max(door->observed_at,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
@@ -341,39 +422,42 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             if (context.reusable_door_slot!=static_cast<std::int8_t>(door_index) &&
                 !replacing && !door->opening_event_id.empty()) return result;
             door->open=true;
-            door->anchor_at=event.occurred_at;
+            door->anchor_at=trusted_occurrence?event.occurred_at:0;
+            door->timer_anchor_trusted=trusted_occurrence;
             door->anchor_event_id=event.key.str();
             door->opening_event_id=event.key.str();
-            door->observed_at=event.occurred_at;
+            door->observed_at=std::max(door->observed_at,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
             door->alerted=false;
             door->activity_seen=false;
-            if (context.mode==HomeMode::Home && context.clock_trusted &&
-                config.quiet_hours_enabled &&
-                minute_in_window(local_minute,config.quiet_start_minute,config.quiet_end_minute))
+            if (context.mode==HomeMode::Home && config.quiet_hours_enabled &&
+                occurrence_interval_inside(config.quiet_start_minute,config.quiet_end_minute))
                 result.push_back({RuleSignalKind::UnexpectedDoorOpen,RuleTone::Concern,
                     "unexpected-door:"+event.key.str(),"quiet_hours",0,true,false});
         } else if (door->open) {
-            const auto duration=std::max<EpochSeconds>(0,event.occurred_at-door->anchor_at);
-            if (door->alerted || duration>=config.door_open_timeout_seconds)
+            const auto duration=door->timer_anchor_trusted && trusted_occurrence
+                ? std::max<EpochSeconds>(0,event.occurred_at-door->anchor_at) : 0;
+            if (door->alerted || (door->timer_anchor_trusted && trusted_occurrence &&
+                                  duration>=config.door_open_timeout_seconds))
                 result.push_back({RuleSignalKind::DoorClosedAfterLongOpen,RuleTone::Expected,
                     "door-left-open:"+door->opening_event_id,"door_closed",duration,true,true});
             door->open=false;
-            door->anchor_at=event.occurred_at;
+            door->anchor_at=trusted_occurrence?event.occurred_at:0;
+            door->timer_anchor_trusted=trusted_occurrence;
             door->anchor_event_id=event.key.str();
-            door->observed_at=event.occurred_at;
+            door->observed_at=std::max(door->observed_at,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
             door->alerted=false;
-            door->activity_seen=state.last_indoor_motion_at &&
-                *state.last_indoor_motion_at>=event.occurred_at;
+            door->activity_seen=!trusted_occurrence || !state.last_activity_time_trusted ||
+                (state.last_indoor_motion_at && *state.last_indoor_motion_at>=event.occurred_at);
         } else {
             // A later close observation advances source chronology but does
             // not reset or duplicate the existing post-door timer anchor.
-            door->observed_at=event.occurred_at;
+            door->observed_at=std::max(door->observed_at,event.occurred_at);
             door->last_event_id=event.key.str();
             door->last_origin_session=event.key.session_id;
             door->last_sequence=event.key.sequence;
@@ -381,19 +465,20 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
     }
     // Backlog remains chronological evidence in the journal/cloud, but must
     // not move live activity, morning or night state backwards.
-    if (is_activity(event.kind) && state.last_activity_at &&
+    if (is_activity(event.kind) && trusted_occurrence && state.last_activity_at &&
         event.occurred_at < *state.last_activity_at) return result;
 
-    if (!state.monitoring_started_at.has_value()) state.monitoring_started_at = event.occurred_at;
+    if (trusted_occurrence && !state.monitoring_started_at.has_value())
+        state.monitoring_started_at = event.occurred_at;
 
     const bool is_motion = event.kind == EventKind::Motion;
-    const bool in_morning = config.morning_sequence_enabled &&
+    const bool in_morning = trusted_occurrence && config.morning_sequence_enabled &&
         minute_in_window(local_minute, config.morning_start_minute, config.morning_end_minute);
     const bool in_night = config.night_activity_enabled &&
-        minute_in_window(local_minute, config.night_start_minute, config.night_end_minute);
+        occurrence_interval_inside(config.night_start_minute,config.night_end_minute);
 
     // Reset night counters when a daytime event proves the night window has ended.
-    if (!in_night && state.night_window_active) {
+    if (trusted_occurrence && !in_night && state.night_window_active) {
         state.night_window_active = false;
         state.night_bathroom_visits = 0;
         state.night_common_visits = 0;
@@ -402,14 +487,23 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         state.night_bathroom_alerted = false;
         state.night_common_alerted = false;
     }
-    if (in_night) state.night_window_active = true;
+    if (trusted_occurrence && in_night) state.night_window_active = true;
 
     if (is_activity(event.kind)) {
-        state.last_activity_at = event.occurred_at;
-        state.last_activity_time_trusted = true;
-        state.last_activity_event_id = event.key.str();
-        state.inactivity_alerted = false;
-        if (is_motion && state.door_closed_at.has_value()) state.post_door_activity_seen = true;
+        const bool anchor_eligible=is_motion ? bounded_occurrence : trusted_occurrence;
+        const auto anchor=is_motion ? latest_occurrence : event.occurred_at;
+        // Historical backlog cannot replace a newer positive anchor.
+        if (anchor_eligible && state.last_activity_at && anchor<*state.last_activity_at)
+            return result;
+        state.last_activity_time_trusted = anchor_eligible;
+        if (!state.last_activity_at || anchor >= *state.last_activity_at) {
+            state.last_activity_at = anchor;
+            state.last_activity_event_id = event.key.str();
+        }
+        if (anchor_eligible) state.inactivity_alerted = false;
+        if (is_motion && state.door_closed_at.has_value() &&
+            (!bounded_occurrence || latest_occurrence >= *state.door_closed_at))
+            state.post_door_activity_seen = true;
     }
     if (independent_door) return result;
 
@@ -554,9 +648,10 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
                                RuleSignalKind signal_kind, const char* stable_prefix) {
             if (event.location != location) return;
             const bool distinct = !last_at.has_value() ||
-                event.occurred_at - *last_at >= config.night_visit_merge_seconds;
+                (event.occurred_at-static_cast<EpochSeconds>(event.uncertainty_s)) -
+                    *last_at >= config.night_visit_merge_seconds;
             if (!distinct) return;
-            last_at = event.occurred_at;
+            last_at = latest_occurrence;
             if (count < 65535) ++count;
             if (!alerted && count > threshold) {
                 alerted = true;
@@ -581,28 +676,31 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         // identity so duplicate observations neither restart the timeout nor
         // create another durable concern obligation. A close clears this
         // anchor, allowing the next opening to start a distinct episode.
-        if (state.door_opened_at.has_value()) {
+        if (!state.door_open_event_id.empty()) {
             if (event_key_has_source(state.door_open_event_id, event.key.source_id))
                 return result;
         }
         state.door_closed_at.reset();
         state.post_door_activity_seen = false;
         state.post_door_inactivity_alerted = false;
-        state.door_opened_at = event.occurred_at;
+        state.door_opened_at = trusted_occurrence
+            ? std::optional<EpochSeconds>{event.occurred_at} : std::nullopt;
         state.door_open_event_id = event.key.str();
         state.door_left_open_alerted = false;
-        if (context.mode == HomeMode::Home && context.clock_trusted &&
-            config.quiet_hours_enabled &&
-            minute_in_window(local_minute, config.quiet_start_minute, config.quiet_end_minute)) {
+        if (context.mode == HomeMode::Home && config.quiet_hours_enabled &&
+            occurrence_interval_inside(config.quiet_start_minute,config.quiet_end_minute)) {
             result.push_back({RuleSignalKind::UnexpectedDoorOpen, RuleTone::Concern,
                               "unexpected-door:" + event.key.str(), "quiet_hours", 0, true, false});
         }
         return result;
     }
 
-    if (event.kind == EventKind::DoorClosed && state.door_opened_at.has_value()) {
-        const auto duration = std::max<EpochSeconds>(0, event.occurred_at - *state.door_opened_at);
-        if (state.door_left_open_alerted || duration >= config.door_open_timeout_seconds) {
+    if (event.kind == EventKind::DoorClosed && !state.door_open_event_id.empty()) {
+        const auto duration = state.door_opened_at && trusted_occurrence
+            ? std::max<EpochSeconds>(0, event.occurred_at - *state.door_opened_at) : 0;
+        if (state.door_left_open_alerted ||
+            (state.door_opened_at && trusted_occurrence &&
+             duration >= config.door_open_timeout_seconds)) {
             result.push_back({RuleSignalKind::DoorClosedAfterLongOpen, RuleTone::Expected,
                               "door-left-open:" + state.door_open_event_id, "door_closed", duration,
                               true, true});
@@ -610,8 +708,11 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         state.door_opened_at.reset();
         state.door_open_event_id.clear();
         state.door_left_open_alerted = false;
-        state.door_closed_at = event.occurred_at;
-        state.post_door_activity_seen = false;
+        state.door_closed_at = trusted_occurrence
+            ? std::optional<EpochSeconds>{event.occurred_at} : std::nullopt;
+        state.post_door_activity_seen = !trusted_occurrence ||
+            !state.last_activity_time_trusted ||
+            (state.last_indoor_motion_at && *state.last_indoor_motion_at >= event.occurred_at);
         state.post_door_inactivity_alerted = false;
     }
     return result;
@@ -641,6 +742,7 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
             for (std::size_t offset=0;offset<count;++offset) {
                 const auto index=(start+offset)%count;
                 auto& door=state.door_episodes[index];
+                if (!door.timer_anchor_trusted) continue;
                 const auto duration=std::max<EpochSeconds>(0,now-door.anchor_at);
                 const bool due=open_timer
                     ? door.open && !door.alerted && duration>=config.door_open_timeout_seconds

@@ -190,6 +190,12 @@ bool NodeFlashJournal::key_at(std::size_t i,EventKey& key,EventKind& kind) const
     if (!healthy_ || i>=index_.size()) return false;
     key={node_,index_[i].session,index_[i].sequence}; kind=index_[i].kind; return true;
 }
+bool NodeFlashJournal::admission_highwater(std::uint64_t session,
+                                            std::uint64_t& sequence) const {
+    if (!healthy_ || session==0 || root_.session>session) return false;
+    sequence=root_.session==session ? root_.sequence : 0;
+    return true;
+}
 bool NodeFlashJournal::commit(std::uint8_t op,const Bytes& data,Root& next) {
     Bytes frame;
     if (!selected() || root_.generation==UINT64_MAX || !seal(op,data,frame)) return false;

@@ -132,6 +132,9 @@ public:
     NodeRuntimeRecoveryState recovery_snapshot() const;
     NodeRuntimeRecoveryState recovery_metadata() const;
     bool restore_flash_inventory(const NodeRuntimeRecoveryState&, Milliseconds now_ms);
+    // Re-select durable state after a transient flash/NVS operation failure,
+    // reconcile the bounded TX window, and preserve any coverage-gap marker.
+    bool recover_flash_inventory(Milliseconds now_ms);
     // Set only from an authenticated Hub epoch offer. Persist the following
     // recovery_snapshot before creating or sending a retirement report.
     bool set_retirement_epoch(std::uint32_t epoch);

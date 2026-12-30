@@ -24,12 +24,17 @@ namespace gs::node {
 class NodeInventory {
 public:
     virtual ~NodeInventory() = default;
+    // Re-read the authenticated selected root after a transient storage error.
+    // Recovery must publish a complete inventory or leave the owner unhealthy.
+    virtual bool recover() = 0;
     virtual bool can_append(EventKind) const = 0;
     virtual bool append(const DomainEvent&) = 0;
     virtual bool retire(const EventKey&, AckClass) = 0;
     virtual bool contains(const EventKey&) const = 0;
     virtual bool read_at(std::size_t, DomainEvent&) const = 0;
     virtual bool key_at(std::size_t, EventKey&, EventKind&) const = 0;
+    virtual bool admission_highwater(std::uint64_t session,
+                                     std::uint64_t& sequence) const = 0;
     virtual std::size_t size() const = 0;
     virtual std::size_t capacity() const = 0;
     virtual bool healthy() const = 0;
@@ -43,6 +48,8 @@ public:
     // dropping evidence.
     bool append(const DomainEvent& event);
     bool can_append(EventKind kind) const;
+    bool recover_inventory();
+    bool admission_highwater(std::uint64_t session, std::uint64_t& sequence) const;
     // @requirements E02, E05, NFR-03
     // Apply the explicit acknowledgement policy; resident check-in and caregiver acknowledgement remain
     // separate concepts.

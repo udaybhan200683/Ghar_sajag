@@ -32,6 +32,15 @@ bool NodeStore::can_append(EventKind kind) const {
     return ordinary_count < ordinary_limit;
 }
 
+bool NodeStore::recover_inventory() {
+    return inventory_ != nullptr && inventory_->recover();
+}
+
+bool NodeStore::admission_highwater(std::uint64_t session,
+                                    std::uint64_t& sequence) const {
+    return inventory_ != nullptr && inventory_->admission_highwater(session, sequence);
+}
+
 // @requirements E02, E05, NFR-03
 // Retain business events independently from radio retry slots and preserve
 // protected inventory capacity for non-motion obligations.

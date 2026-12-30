@@ -225,3 +225,116 @@ This is a paused, incomplete WP2 software checkpoint. Keep the GSNJ1 candidate
 inactive, production GSN-R v3 and existing ACK/retirement contracts
 authoritative, and GS-147 open. No physical qualification, reader/rollback
 acceptance, WP2 completion or WP3 start is claimed.
+
+
+## Current pause — 2026-12-30 — interval rules validated; NVS journal test unvalidated
+
+This section supersedes the earlier zero-uncertainty-only continuation above.
+Owner explicitly requested pause. Base local/remote HEAD was
+054964f9fb458f3f77c311092ba99540a885c73d on feature/r1-commercial-baseline.
+Keep all owner files, selective documentation stash
+173cdc838156b7f2abc41e23beee86cade580693 and managed build caches intact.
+PID 263601 was absent at resume; do not signal a reused PID. No task process
+is intended to remain running. Context preflight passed; activity was marked.
+
+### Implemented and verified scoped behavior
+
+- Recovered the pre-existing journal transient-I/O correction (NodeStore,
+  NodeRuntime, radio and security metadata) from the preserved working files.
+  Focused normal/sanitizer evidence is in AP_F_FLASH_JOURNAL_RUNTIME_RECOVERY_*
+  and AP_F_FLASH_JOURNAL_AFFECTED_NORMAL_20261230.log. No new format was added
+  by that correction; previous target artifact does not qualify later AP-E edits.
+- Motion/MotionSummary retain positive activity with bounded nonzero uncertainty.
+  Inactivity uses the latest possible occurrence; delayed history cannot regress
+  an anchor. Unknown/epoch-zero time cannot establish absence.
+- Quiet/night eligibility requires the complete source occurrence interval in
+  the configured window. Distinct night visits compare the new earliest time
+  with the previous latest time using the configured merge interval. No new
+  timing tolerance, cadence or payload representation was selected.
+- Unknown-time independent door state retains source identity with ineligible
+  timer anchors. A newer authenticated unknown-time close preserves the previous
+  chronology watermark without inventing duration. Candidate checkpoint marker
+  0x400 carries timer_anchor_trusted alongside 0x200; earlier candidate decoding
+  remains in source, but historical-reader qualification is still open.
+- The activity test selector is maintained under CPP_CASE=activity-rules. Its
+  all-day fixture now uses valid 0→0 rather than invalid minute 1440.
+- ASan exposed a fixture iterator retained across activity_timers(), which
+  replaces the reducer vector. The corrected fixture copies the anchor before
+  the call and acquires state iterators afterward. Original failure is retained.
+
+### Exact validation results
+
+Normal activity-rules: 17 checks PASS,
+AP_E_INTERVAL_BOUNDARIES_NORMAL_20261230.log.
+Leak-enabled activity-rules: 17 checks PASS,
+AP_E_INTERVAL_BOUNDARIES_ASAN_UBSAN_20261230.log.
+Corrected normal integration PASS:
+AP_E_RETIREMENT_INTERVAL_ITERATOR_FIX_NORMAL_20261230.log and
+AP_E_DOOR_INTERVAL_ITERATOR_FIX_NORMAL_20261230.log.
+Corrected leak-enabled ASan/UBSan integration PASS:
+AP_E_RETIREMENT_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log and
+AP_E_DOOR_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log.
+Original failures, including AP_E_RETIREMENT_INTERVAL_ASAN_UBSAN_20261230.log
+(heap-use-after-free in the fixture), remain preserved.
+These are scoped host results, not complete WP2/physical acceptance. Final
+C3/S3 builds after AP-E edits and remaining compatibility gates are NOT_RUN.
+
+### Unfinished Linux NVS journal composition
+
+Three unvalidated files remain in the worktree:
+code/tests/host/nvs_runtime/main/CMakeLists.txt,
+code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp,
+code/tests/host/nvs_runtime/partitions.csv.
+They extend the existing SDK fixture, reusing NodeFlashJournal,
+NodeJournalPartition and NvsBoundedSecurityBlobStore with target namespace/key
+(gs_node/journal_root). The test adds isolated host-only 384 KiB journal
+geometry; no production layout is selected or changed. It intends to exercise
+40 appends, 20 exact retirements, NVS deinit/reinit, compaction, replay rejection,
+40 further appends, another restart and wrong-owner rejection.
+
+Build log AP_F_JOURNAL_NVS_BUILD_20261230.log shows EventKey has no operator==
+at test_nvs_runtime.cpp:1498. The owner pause stopped verified Ninja PID 6308
+with SIGINT after this failure surfaced; overall command exit 2. No fixture
+execution occurred. Preserve partial cache at managed host/nvs_m8. Fix the
+comparison by checking exact key fields (source, session, sequence, physical
+identity), retaining the expected immutable identity. Do not claim this NVS
+composition PASS from prior S3 fixture results.
+
+### First commands and continuation
+
+First reread AGENTS, this full handoff, canonical requirements/work state and
+owning GS-147/176/181 comments; verify branch/local/remote/index/status/processes
+and exact source hashes in AP_E_AP_F_OWNER_PAUSE_MANIFEST_20261230.json. Preserve
+any newer differences. Mark actual resumption and return GS-147 to In Progress.
+
+Fix the EventKey assertion, then reuse the existing environment/workspace:
+
+```bash
+source /home/udaybhan/.espressif/v6.0.3/esp-idf/export.sh
+export PATH=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/ruby_shim:$PATH
+export LD_LIBRARY_PATH=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/ruby_local/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}
+idf.py --preview -C code/tests/host/nvs_runtime -B /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8 build
+(cd "$IDF_PATH" && /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/gs148_nvs_runtime_host_test.elf '[gs147][nvs][journal]')
+```
+
+Preserve new output without overwriting original failures. Diagnose ordinary
+errors and continue. Then qualify corresponding sanitizer and interruption
+boundaries using the same maintained fixture. No physical flash operation.
+
+Remaining approved scope is unchanged: source-time mapping/uncertainty/freshness,
+coverage qualification, morning/door interval behavior, outage five-minute visit
+boundaries within the 30-minute aggregation baseline, durable pending activity
+information; same-trace representation comparison; complete 30h skew/burst/
+carry-in/reserve journal capacity, byte cuts/NVS/reclaim/automatic fault recovery;
+sleep-first/rejoin/PIR/debounce/ACK/security/FOTA deadlines; supported readers,
+state-compatible rollback and complete-population WP3 interfaces. Do not claim
+these complete from the scoped tests. Preserve AP-01–10, F01–F15, GS-145,
+C3-1/CAP-1/BE-1, U01–U76, six Nodes, 48h S3/30h C3 and strict installed APK
+latency below 10s. Keep physical retention/battery/endurance/signed rollback/
+multi-board/installed-APK gates in their approved packages. Production v3,
+v6/32/raw COMMITTED remain authoritative; v4/GSNJ1/GSI14 remain inactive.
+No activation, hardware, migration, production partition decision or WP3 start.
+
+Resume the complete WP2 task; do not stop after one corrected test. Use focused
+regressions, consolidated final target builds and value-based artifact retention.
+WP2 is incomplete. Keep broader tickets open and update verified milestones.
