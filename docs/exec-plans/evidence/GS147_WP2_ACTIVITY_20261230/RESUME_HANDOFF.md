@@ -338,3 +338,22 @@ No activation, hardware, migration, production partition decision or WP3 start.
 Resume the complete WP2 task; do not stop after one corrected test. Use focused
 regressions, consolidated final target builds and value-based artifact retention.
 WP2 is incomplete. Keep broader tickets open and update verified milestones.
+
+
+### Pause delivery verification
+
+Source/evidence checkpoint c8cf2f5eddd64b78f5099211ab09c8edf94c5f36 was pushed
+and independently matched by git ls-remote. It contains the 18 scoped source/test
+paths, passing normal/sanitizer evidence, original ASan failure and current
+handoff/manifest. Final target builds and full WP2 software acceptance remain
+pending, so this is a scoped source checkpoint only. The three Linux NVS fixture
+files remain uncommitted and unvalidated; their hashes are in the manifest.
+R1_WORK_STATE received only the new task-owned append in the commit; unrelated
+working-file edits remain preserved. At source delivery, status was 212 grouped
+entries / 513 expanded paths, index clean, no task build/test process. Stash
+173cdc838156b7f2abc41e23beee86cade580693 remains intact. Final docs delivery may
+advance HEAD; always verify current local and direct remote branch equality.
+GS-147 is OnHold for owner pause (High); GS-176 priority/status unchanged.
+Jira pause comments: GS-147 #13063 and GS-176 #13064. Do not resume until the
+owner explicitly directs continuation. Follow the entire scope and immediate
+NVS compile correction above on resumption.

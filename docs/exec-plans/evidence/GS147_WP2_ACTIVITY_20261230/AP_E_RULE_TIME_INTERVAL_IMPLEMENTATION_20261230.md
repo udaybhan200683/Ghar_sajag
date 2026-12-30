@@ -45,8 +45,9 @@ preserves the original heap-use-after-free: the fixture retained an iterator
 across activity_timers(), which replaces reducer state. The fixed fixture copies
 the anchor before the call and acquires iterators afterward. Passing logs:
 AP_E_RETIREMENT_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log and
-AP_E_DOOR_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log. Normal rerun of
-the corrected fixture is running. Target builds are deferred to
+AP_E_DOOR_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log. Corrected normal retirement and door reruns PASS in
+AP_E_RETIREMENT_INTERVAL_ITERATOR_FIX_NORMAL_20261230.log and
+AP_E_DOOR_INTERVAL_ITERATOR_FIX_NORMAL_20261230.log. Target builds are deferred to
 consolidated feature completion. Source-to-Hub mapping, coverage freshness,
 summary visit boundaries, pending information persistence, full journal/NVS/cut
 qualification, sleep/FOTA/compatibility and approved capacity gates remain open.
