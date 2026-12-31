@@ -1,0 +1,24 @@
+{
+  "checkpoint": "GS-147 WP2 owner-requested pause",
+  "date": "2026-12-31",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "head_at_capture": "7a7c4e61a9b08ffe8b660f3f9f5ac1d88af29ce3",
+  "state": "UNVALIDATED_INCOMPLETE",
+  "note": "Preserve these exact working files. This is a partial source-time transport draft; no successful compile or test is claimed.",
+  "files": [
+    {
+      "path": "code/firmware/common/transport/data_plane_codec.cpp",
+      "sha256": "20d1e95be85aa18e5096e2bf47594add7a6043960d2509f23c1998fb59ea433b"
+    },
+    {
+      "path": "code/firmware/common/transport/data_plane_codec.hpp",
+      "sha256": "c55f081e20ebd8fbd490b65d6bd565a68ab6a50ffc84cd13f6346c159329fc22"
+    },
+    {
+      "path": "code/firmware/node/runtime/node_runtime.hpp",
+      "sha256": "6594fa08bf6085d9adc86eed4e46ac7f0fc75d1b0945a731a9fc5db7286871e9"
+    }
+  ],
+  "next_action": "On owner resumption, trace the actual authenticated C3/S3 NodeHealth exchange and complete or revise this draft against GS-D035 before any target build or protocol claim."
+}
