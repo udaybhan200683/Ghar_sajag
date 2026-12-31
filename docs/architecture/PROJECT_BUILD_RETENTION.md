@@ -355,3 +355,84 @@ The allocated common-root inventory was 13,184,634,880 bytes immediately before 
 The 2026-12-28 fixture qualification added regression coverage for disabled-policy zero mutation, exact GS-117 indirect artifact protection, malformed binding HOLD, host-cache owner-pin mapping, and cross-category hard-link accounting. Focused active-day, host-cache, managed-package, budget, and clean-validation suites pass. A read-only managed-root preview found zero eligible sealed-package actions. The binding inventory returned 70 references resolving to 37 managed S3 package paths (some referenced repeatedly); one referenced artifact's present bytes differ from its recorded SHA-256, and its package remains protected by exact path. A fresh budget inventory during an active WP1 host validation measured 7,101,706,240 allocated bytes (101.5% of the 7 GB budget). This differs from the coordinated one-time-cleanup checkpoint's 6,842,966,016 bytes; the live scan overlaps current workspace activity and is not attributed as cleanup or stable growth. No actual managed-root deletion was attempted. The owner-local policy remains disabled.
 
 Remaining qualification includes proving real budget-triggered reclamation toward 80% with insufficient-space handling under a fully reviewed policy; interrupted cleanup recovery; immutable content-addressed deduplication; compatible lossless log compression/rotation; reusable dependency environments; a reference-aware abandoned scratch lifecycle beyond the existing GS-116 clean-validation scratch; and complete GS-117 protection/pin review. Log rewriting is not enabled because build logs are included in sealed package identity and exact Portal/receipt paths; compression needs an atomic, lossless reader-compatible format first. Hard-link deduplication is not enabled because managed package snapshots deliberately reject linked files and have independent immutable receipt paths. The read-only Storage Manager continues to classify candidates but has no deletion control. Automatic retention stays disabled until these paths are qualified. No blanket scan, backup, `git clean`, history rewrite, WSL shutdown or VHDX compaction is part of this mechanism.
+
+### GS-180 verified external-root and pre-build generation checkpoint — 2026-12-31 IST
+
+This checkpoint supersedes earlier statements in this document that the managed-root
+migration, target-wide pre-build generation hook, or owner-local automatic retention
+activation were still absent. It does not waive any protected-artifact, source identity,
+active-day, compatibility, recovery, budget, physical, or commercial acceptance requirement.
+
+At source commit `a7a73f74423eab15d5f852cf0b2c5123450ae5e7`, all current maintained build
+entry points resolve to the one external root
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build` (owner-private mode 0700). The previous
+`.ghar_sajag_s3_outbox_lifecycle_build` name remains a compatibility symlink to that root;
+it is not a second workspace. Root creation is lazy and private. Migration and interrupted
+alias recovery preserve the root and existing absolute CMake paths; moved CMake response
+files are repaired only after validating the root and tool output permissions. The actual
+systemd Portal worker reported the new canonical root, and the direct S3 entry point built
+from its fixed reusable workspace. The repository-local legacy `code/build` remains
+separately inventoried and was not removed.
+
+Signed C3, HW pair, HIL pair, GS-114 fixture pair, secure FOTA Hub, validation-target,
+host-Make, canonical direct S3, and Portal worker paths now call the shared build-root and
+retention owners with their existing resource locks. Reusable compatible object/dependency
+workspaces remain distinct by target, ABI/toolchain, source/configuration, security and
+normal/sanitizer profile. Host Make retains stable cache identities and conservative
+dependency-content guards. No independent scheduled cleanup service was added.
+
+The owner-local `build-retention.json` was verified with `enabled=true`, `auto_expire=true`,
+and `host_keep_profiles=2`. The existing 14/15 active-day and evidence/reference checks
+remain in force. Pre-build target accounting treats C3 and S3 separately, spans direct and
+Portal S3 namespaces, preserves required paired C3/S3 receipts and all known pins/references,
+and removes only verified older eligible package outputs before a new binary attempt. The
+failure/interruption tests demonstrate that an unsealed attempt cannot displace the last
+verified success. A C3-only model case leaves S3/paired assets intact; an S3-only case leaves
+C3 history intact; a paired attempt may retire an older pair only when both target slots
+permit it. A software fixture suite also covers disabled-policy zero mutation, malformed or
+missing references, wrong/contended locks, root creation and interrupted migration recovery.
+
+Observed output rotations on the actual canonical root reclaimed two verified older S3
+packages: 53,428,224 allocated bytes before the direct S3 attempt and 53,415,936 bytes before
+the actual systemd Portal S3 attempt, totaling **106,844,160 bytes**. Both paths were checked
+absent afterward. Each attempt preserved its last known-good S3 output; two paired C3/S3
+validation receipts remained intact. Direct S3 output was 2,410,832 bytes, SHA-256
+`a3d9a201e959c415b17b4ed6161e7db74d7ea18df74415eb4af36309273fafdd`. The real systemd
+Portal S3 job passed at the same source revision, producing 2,410,864 bytes, SHA-256
+`b4b9fd22ee1d9f8625f38d8b45770c72cc328a3f0698df531692cf26d57be095`; its capability
+manifest SHA-256 was `92f4754060b35f50457e07ac9e14a2161b22e819ab589ee416b894c177e28119`. The
+paired production-profile receipts used ESP-IDF 6.0.3 and recorded C3/S3 output sizes of
+966,528/2,305,120 bytes. These are target compile/build results; no physical device was
+flashed or qualified.
+
+The final complete allocated-byte inventory measured **12,592,918,528 bytes** in the
+external root and **16,653,565,952 bytes** including the separately measured 4,060,647,424
+byte repository-local legacy build tree. Against this task's independently measured local
+starting point of 11,794,530,304 managed and 15,855,177,728 combined bytes, the totals grew
+by 798,388,224 bytes because current build outputs and evidence were produced. Against the
+owner-supplied earlier baseline (11,909,844,992 managed; 15,970,492,416 combined), the final
+combined inventory is 683,073,536 bytes higher. The two package retirements above are exact
+positive cleanup, not net whole-root savings.
+
+Final managed categories: host cache 6,381,273,088 bytes; verified packages
+2,705,825,792; unclassified 1,808,429,056; C3/validation 822,247,424; S3 workspaces
+608,751,616; routine evidence 190,889,984; temporary/Portal data 75,501,568. Host-cache
+preview reported no currently eligible profiles under existing protections. The inventory
+remains `CLEANUP_REQUIRED`, the unchanged 7 GB budget is exceeded, and the 2–3 GiB working
+storage aim is not met. No age gate was shortened and no unclassified, legacy, failed,
+unsealed, pinned, signed/release/deployed/rollback, paired, GS-117-bound, active-dependency,
+or unresolved-evidence storage was removed. Remaining excess is reported and retained until
+the existing references, compatible-candidate and recovery checks positively qualify it.
+
+Focused current-source validation: GS-116 build retention 8; managed retention 44; signed
+FOTA fixture 27; HW pair 9; GS-114 P9 artifact 7; GS-180 Portal build 12; host-cache
+retention 28; Python bytecode compilation and shell syntax checks passed. Actual direct S3
+and systemd Portal S3 builds passed; two paired C3/S3 target receipts were verified and
+preserved. The C3-only generation behavior is covered by the retained target-generation
+software fixture; a standalone signed C3 image was not built in this checkpoint because the
+available local signing materials were not identified as the firmware image signer. No
+hardware, Portal-browser, installed-APK, physical rollback, or firmware deployment test ran.
+Exact manifests, source identities, commands/results and output inventories are recorded in
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/FINAL_CHECKPOINT_20261231.json`
+and the sibling logs/byte manifests. GS-180 remains In Progress; no ticket closure or change
+to the GS-176 product sequence is claimed.

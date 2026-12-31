@@ -1,0 +1,63 @@
+{
+  "allocation_method": "sum of st_blocks*512 for the verified sealed package root, all sealed entries, and the seal marker; hardlinks/symlinks/special files are refused by snapshot()",
+  "expected_compaction": {
+    "allocated_bytes": 0,
+    "eligible_object_entries": 0,
+    "note": "pre-build compact removes only verified .o/.obj/.a/.d files under ESP-IDF generated object directories; manifests, images, map/ELF, sdkconfig, assets, logs and provenance stay",
+    "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T162316Z-101269-xfZvTj"
+  },
+  "expected_prebuild_retirement": {
+    "allocated_bytes": 53428224,
+    "compact": true,
+    "completed_ns": 1798734177923376095,
+    "kind": "s3",
+    "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/portal-jobs/job-20261231T162145791584Z-4b02501b07a6/engineering/20261231T162147Z-100436-2Wh0Df",
+    "pinned": false,
+    "target_images": {
+      "s3": "b4b9fd22ee1d9f8625f38d8b45770c72cc328a3f0698df531692cf26d57be095"
+    }
+  },
+  "incoming_attempt": "s3 direct Engineering",
+  "last_success_before_attempt": {
+    "allocated_bytes": 53415936,
+    "compact": false,
+    "completed_ns": 1798734269247337809,
+    "kind": "s3",
+    "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T162316Z-101269-xfZvTj",
+    "pinned": false,
+    "target_images": {
+      "s3": "a3d9a201e959c415b17b4ed6161e7db74d7ea18df74415eb4af36309273fafdd"
+    }
+  },
+  "measured_at_utc": "2026-12-31T16:30:12.276558+00:00",
+  "policy": {
+    "auto_expire": true,
+    "enabled": true
+  },
+  "protected_paired_records": [
+    {
+      "allocated_bytes": 95301632,
+      "compact": false,
+      "completed_ns": 1798731680119752273,
+      "kind": "target-receipt",
+      "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/fda8aee58e3849e28df3198cc2f0d8b4",
+      "pinned": false,
+      "target_images": {
+        "c3": "46ec2eb13a78530b87c49e0b452176f32fdc090878949742d2e5d4daa8374ec2",
+        "s3": "cfc6fb74c53c2fcff6e3748ad32e170ef35b89e5665efc44d18a397f349df34b"
+      }
+    },
+    {
+      "allocated_bytes": 95580160,
+      "compact": false,
+      "completed_ns": 1798731483643466851,
+      "kind": "target-receipt",
+      "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/c7d77f7b52594303a6d8be697849c3a0",
+      "pinned": false,
+      "target_images": {
+        "c3": "1ef4d2e84385e8f3f97b1544c9b232377a435c5967ccc37b984a2e0e688fe0e6",
+        "s3": "b0fc269df1ddb9d41e24e409454f703a1bce0a63621718c25e50d2f7e0a2f0d9"
+      }
+    }
+  ]
+}

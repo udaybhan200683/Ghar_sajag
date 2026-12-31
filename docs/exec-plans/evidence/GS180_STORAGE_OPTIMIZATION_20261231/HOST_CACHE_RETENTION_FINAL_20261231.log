@@ -1,0 +1,22 @@
+$ PYTHONPATH=code python3 code/tests/python/test_host_cache_retention.py
+...true
+.touch build-started
+false
+make: *** [Makefile:3: cpp-test] Error 1
+.........HOST CACHE PRE-BUILD HOLD: unverified reference
+true
+...........touch build-started
+....
+----------------------------------------------------------------------
+Ran 28 tests in 0.705s
+
+OK
+HOST CACHE: automatic retention disabled; no cache removed
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+BUILD STORAGE PRE-BUILD NORMAL 0 / 1 bytes
+EXIT_STATUS=0

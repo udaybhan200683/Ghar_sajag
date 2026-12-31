@@ -17289,3 +17289,31 @@ WP2 remains incomplete. Next execute default-format open/pending summary durabil
 across restart without per-observation flash writes, then continue AP-F
 interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/rollback gates.
 No ticket is closed and no production format/partition is activated.
+
+### 2026-12-31 — GS-180 external build root and qualified pre-build rotation
+
+GS-180 maintenance proceeded without changing the GS-176 product sequence or
+the GS-147 owner pause. Source checkpoint `a7a73f74423eab15d5f852cf0b2c5123450ae5e7`
+uses the single external build root `/home/udaybhan/projects/Ghar_sajag_artifacts/build`
+with mode 0700; the prior root name is a compatibility symlink. Maintained C3,
+S3, pair, validation, host Make, direct and Portal builders use existing shared
+root, workspace, lock and retention mechanisms. The owner-local retention policy
+is enabled with the existing 14/15 active-day and exact-reference safeguards.
+
+Verified two older S3 output retirements reclaimed 106,844,160 allocated bytes
+before two subsequent builds. Direct S3 and the real systemd Portal S3 worker
+passed; retained paired C3/S3 target receipts remain intact. Focused GS-116,
+managed-retention, signed-FOTA, pair, GS-114 artifact, Portal build and host-cache
+regressions passed (8, 44, 27, 9, 7, 12 and 28 tests respectively). The C3-only
+generation policy is covered by software fixtures; a standalone signed C3 image
+was not built because the local firmware signing identity was not clearly
+identified. No physical or installed-APK acceptance is claimed.
+
+The final complete inventory measures 12,592,918,528 bytes in the managed root
+and 16,653,565,952 bytes including the repository-local legacy build tree. The
+unchanged 7 GB budget is exceeded and the 2–3 GiB working-storage goal is unmet.
+Host-cache candidates were not eligible under current protections; unclassified,
+legacy, paired, and referenced evidence was retained. Exact before/after values,
+test/build identities and limits are in
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/FINAL_CHECKPOINT_20261231.json`.
+GS-180 remains In Progress; no closure or full WP2 completion is claimed.

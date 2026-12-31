@@ -1,0 +1,146 @@
+{
+  "checkpoint_date": "2026-12-31",
+  "source_head": "a7a73f74423eab15d5f852cf0b2c5123450ae5e7",
+  "branch": "feature/r1-commercial-baseline",
+  "build_root": "/home/udaybhan/projects/Ghar_sajag_artifacts/build",
+  "build_root_mode": "0700",
+  "legacy_root_alias": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build",
+  "legacy_root_is_symlink": true,
+  "owner_local_policy": {
+    "enabled": true,
+    "auto_expire": true,
+    "host_keep_profiles": 2
+  },
+  "portal_systemd": {
+    "job_id": "job-20261231T163353766380Z-83ab7df0a43e",
+    "status": "PASS",
+    "target": "s3",
+    "profile": "engineering",
+    "source_revision": "a7a73f74423eab15d5f852cf0b2c5123450ae5e7",
+    "image_bytes": 2410864,
+    "image_sha256": "b4b9fd22ee1d9f8625f38d8b45770c72cc328a3f0698df531692cf26d57be095",
+    "idf_version": "ESP-IDF v6.0.3",
+    "compiler_identity": "xtensa-esp-elf-gcc (crosstool-NG esp-15.2.0_20251204) 15.2.0",
+    "partition_profile": "partitions.s3-outbox-candidate.csv",
+    "partition_verification": "PASS entries=7 ota_0=0x20000/0x400000 ota_1=0x420000/0x400000 gs_outbox=0x820000/0x400000 gs_state=0xC20000/0x40000",
+    "paired_c3_sha256": "589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7",
+    "capability_manifest_sha256": "92f4754060b35f50457e07ac9e14a2161b22e819ab589ee416b894c177e28119",
+    "capability_manifest_file_sha256": "f79aa74a7bce909c9f73515285d0e5c076803c9cd0b19c00ffaadb3633038925",
+    "hardware_access": "NONE",
+    "retention_marker": {
+      "compact": false,
+      "compatibility": "485ee53cc62eb4afcfa561c3437150b4c29872e75d5968fe1723a849e491084e",
+      "completed_ns": 1798734904816199293,
+      "image_hashes": [
+        "b4b9fd22ee1d9f8625f38d8b45770c72cc328a3f0698df531692cf26d57be095"
+      ],
+      "kind": "portal-state",
+      "stamp": "316c4f7534b5e15c7244729148ec19252432668a818513aba1dfc071b4386b51",
+      "version": 1
+    }
+  },
+  "direct_s3": {
+    "image_bytes": 2410832,
+    "image_sha256": "a3d9a201e959c415b17b4ed6161e7db74d7ea18df74415eb4af36309273fafdd",
+    "log": "DIRECT_S3_FINAL_20261231.log"
+  },
+  "paired_target_receipts": [
+    {
+      "receipt": "c7d77f7b52594303a6d8be697849c3a0",
+      "source_head": "423cbbf401efcc32963d86547be23d4292cbf685",
+      "physical_status": "NOT_RUN",
+      "images": {
+        "c3": {
+          "bytes": 966528,
+          "sha256": "1ef4d2e84385e8f3f97b1544c9b232377a435c5967ccc37b984a2e0e688fe0e6"
+        },
+        "s3": {
+          "bytes": 2305120,
+          "sha256": "b0fc269df1ddb9d41e24e409454f703a1bce0a63621718c25e50d2f7e0a2f0d9"
+        }
+      }
+    },
+    {
+      "receipt": "fda8aee58e3849e28df3198cc2f0d8b4",
+      "source_head": "70a4eb12bf8f2e605dc549f88ee5b6c47b7137cd",
+      "physical_status": "NOT_RUN",
+      "images": {
+        "c3": {
+          "bytes": 966528,
+          "sha256": "46ec2eb13a78530b87c49e0b452176f32fdc090878949742d2e5d4daa8374ec2"
+        },
+        "s3": {
+          "bytes": 2305120,
+          "sha256": "cfc6fb74c53c2fcff6e3748ad32e170ef35b89e5665efc44d18a397f349df34b"
+        }
+      }
+    }
+  ],
+  "prebuild_retirements": [
+    {
+      "producer": "direct S3 Engineering",
+      "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/portal-jobs/job-20261231T162145791584Z-4b02501b07a6/engineering/20261231T162147Z-100436-2Wh0Df",
+      "allocated_bytes": 53428224,
+      "verified_missing_after_build": true
+    },
+    {
+      "producer": "systemd Portal S3",
+      "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T162316Z-101269-xfZvTj",
+      "allocated_bytes": 53415936,
+      "verified_missing_after_build": true
+    }
+  ],
+  "reclaimed_allocated_bytes": 106844160,
+  "storage": {
+    "measured_initial_managed_bytes": 11794530304,
+    "measured_final_managed_bytes": 12592918528,
+    "measured_initial_combined_including_legacy_bytes": 15855177728,
+    "measured_final_combined_including_legacy_bytes": 16653565952,
+    "final_budget_bytes": 7000000000,
+    "final_state": "CLEANUP_REQUIRED",
+    "inventory_complete": true,
+    "final_areas": {
+      "c3_validation": 822247424,
+      "host_cache": 6381273088,
+      "routine_evidence": 190889984,
+      "s3_workspace": 608751616,
+      "temporary_portal": 75501568,
+      "unclassified": 1808429056,
+      "verified_packages": 2705825792
+    },
+    "owner_supplied_baseline_root_bytes": 11909844992,
+    "owner_supplied_baseline_combined_bytes": 15970492416
+  },
+  "validation": {
+    "gs116_build_retention_python": 8,
+    "managed_build_retention_python": 44,
+    "secure_signed_fota_fixture_python": 27,
+    "hw_pair_build_python": 9,
+    "gs114_p9_artifacts_python": 7,
+    "gs180_firmware_build_python": 12,
+    "host_cache_retention_python": 28,
+    "py_compile_and_bash_n_syntax": "PASS",
+    "generation_model_coverage": [
+      "C3-only",
+      "S3-only",
+      "paired",
+      "normal/sanitizer generation profiles",
+      "direct/Portal namespaces",
+      "disabled policy",
+      "failure/interruption",
+      "protection/locks/root recovery"
+    ],
+    "software_fixture_only": [
+      "C3-only generation semantics",
+      "failure/interruption protection",
+      "protected references and concurrency"
+    ]
+  },
+  "limitations": [
+    "2-3 GiB working-storage aim not achieved",
+    "7 GB managed budget remains exceeded",
+    "no physical hardware, flash or installed application validation",
+    "no current-source standalone signed C3-only target build in this checkpoint",
+    "stable/incompatible host profiles and unclassified protected/unverified workspaces remain"
+  ]
+}

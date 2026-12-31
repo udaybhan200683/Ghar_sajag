@@ -1,0 +1,37 @@
+
+### PYTHONPATH=code python3 code/tests/python/test_gs116_build_retention.py
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.187s
+
+OK
+
+### PYTHONPATH=code python3 code/tests/python/test_managed_build_retention.py
+....................................EE.....RETENTION HOLD: incomplete/changed current validation workspace
+.
+======================================================================
+ERROR: test_root_migration_moves_root_through_empty_first_use_scaffold (__main__.ManagedRetentionTests.test_root_migration_moves_root_through_empty_first_use_scaffold)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/tests/python/test_managed_build_retention.py", line 662, in test_root_migration_moves_root_through_empty_first_use_scaffold
+    self.assertEqual(build_paths.ensure_build_root(),new)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/scripts/build_paths.py", line 58, in ensure_build_root
+    raise ValueError("managed build root is not a private owner directory")
+ValueError: managed build root is not a private owner directory
+
+======================================================================
+ERROR: test_root_migration_preserves_absolute_cmake_paths_and_recovers_alias (__main__.ManagedRetentionTests.test_root_migration_preserves_absolute_cmake_paths_and_recovers_alias)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/tests/python/test_managed_build_retention.py", line 689, in test_root_migration_preserves_absolute_cmake_paths_and_recovers_alias
+    self.assertEqual(build_paths.ensure_build_root(),new)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/home/udaybhan/projects/Ghar_sajag_r1/code/scripts/build_paths.py", line 58, in ensure_build_root
+    raise ValueError("managed build root is not a private owner directory")
+ValueError: managed build root is not a private owner directory
+
+----------------------------------------------------------------------
+Ran 44 tests in 3.686s
+
+FAILED (errors=2)

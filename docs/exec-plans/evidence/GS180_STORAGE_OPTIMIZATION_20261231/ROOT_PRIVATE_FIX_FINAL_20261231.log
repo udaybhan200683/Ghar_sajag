@@ -1,0 +1,17 @@
+
+### PYTHONPATH=code python3 code/tests/python/test_managed_build_retention.py
+...........................................RETENTION HOLD: incomplete/changed current validation workspace
+.
+----------------------------------------------------------------------
+Ran 44 tests in 4.293s
+
+OK
+
+### PYTHONPATH=code python3 code/tests/python/test_secure_signed_fota_fixture.py
+...........................
+----------------------------------------------------------------------
+Ran 27 tests in 0.198s
+
+OK
+
+PY_COMPILE=PASS
