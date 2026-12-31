@@ -316,6 +316,52 @@
       ]
     },
     {
+      "id": "feature-boundary-clock",
+      "components": [
+        "hub"
+      ],
+      "command": [
+        "make",
+        "feature-boundary-host-test",
+        "FEATURE_BOUNDARY_CASE=clock"
+      ],
+      "inputs": [
+        "firmware/hub/runtime/time/clock.hpp",
+        "firmware/hub/runtime/time/clock.cpp",
+        "tests/cpp/feature_boundary_validation.cpp"
+      ],
+      "success": "^HUB-TC-130-002 PASS checks=(\\d+)$",
+      "timeout": 600,
+      "count_kind": "checks",
+      "required_success": [
+        "^HUB-TC-130-002 PASS checks=(\\d+)$"
+      ]
+    },
+    {
+      "id": "hub-runtime-checkpoint-sensor-coverage",
+      "components": [
+        "hub"
+      ],
+      "command": [
+        "make",
+        "hub-runtime-checkpoint-host-test",
+        "HUB_CHECKPOINT_TEST_ARGS=--sensor-coverage"
+      ],
+      "inputs": [
+        "firmware/hub/event_processing/coverage/coverage.hpp",
+        "firmware/hub/event_processing/coverage/coverage.cpp",
+        "firmware/hub/runtime/hub_runtime.hpp",
+        "firmware/hub/runtime/hub_runtime.cpp",
+        "firmware/hub/runtime/hub_checkpoint_codec.cpp",
+        "tests/cpp/hub_runtime_checkpoint_validation.cpp"
+      ],
+      "success": "^GS-D035-COVERAGE-CHECKPOINT PASS$",
+      "timeout": 600,
+      "required_success": [
+        "^GS-D035-COVERAGE-CHECKPOINT PASS$"
+      ]
+    },
+    {
       "id": "feature-boundaries",
       "components": [
         "node",
@@ -526,6 +572,15 @@
         "tests/cpp/gs150_offline_sleep_validation.cpp"
       ],
       "success": "^GS-150 PASS checks=(\\d+)$",
+      "timeout": 600,
+      "count_kind": "checks"
+    },
+    {
+      "id": "gs147-source-time",
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time"],
+      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/runtime/node_runtime.cpp", "firmware/common/transport/data_plane_codec.cpp"],
+      "success": "^GS-D035-SOURCE-TIME PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"
     },
@@ -1418,6 +1473,7 @@
         "firmware/hub/target/esp32s3/https_backend_channel.cpp",
         "firmware/hub/target/esp32s3/https_backend_channel.hpp",
         "firmware/hub/cloud_sync/http_backend_transport.hpp",
+        "firmware/hub/cloud_sync/cloud_sync.hpp",
         "backend/ghar_sajag/cloud_client_identity.py",
         "backend/ghar_sajag/node_health_status.py",
         "tests/python/test_node_health_status.py",
@@ -1454,6 +1510,8 @@
         "GS68-D12-CREDENTIAL-PROVIDER PASS",
         "GS68-D06-TIME-STATE-MACHINE PASS",
         "GS68-D06-EXCHANGE-VALIDITY-001 PASS",
+        "GS-D035-TIME-INTERVAL-001 PASS",
+        "GS-D035-INTEGRATED-SOURCE-TIME-001 PASS physical=NOT_RUN",
         "GS68-D06-SIGNED-PROOF-CRYPTO PASS",
         "GS40-PROVIDER-CLOUDSYNC-INTEGRATION PASS",
         "^GS-CLOUD-MTLS-UT-008 PASS$",

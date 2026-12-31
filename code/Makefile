@@ -186,7 +186,7 @@ GS116_GS40_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.c
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES))
 gs40-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES)) tests/cpp/gs40_node_health_validation.cpp -lcrypto -o $(BUILD_DIR)/gs40_node_health_validation
-	$(BUILD_DIR)/gs40_node_health_validation
+	$(BUILD_DIR)/gs40_node_health_validation $(GS40_TEST_ARGS)
 
 gs40-test-only-bootstrap-test: build
 	$(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) \
@@ -689,8 +689,8 @@ CLOUDSYNC_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/cloudsync_mtls_adapter_validation
 GS40_TESTONLY_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/gs40_testonly_mtls_adapter_validation
 .PHONY: cloud-trust-provider-test
 CLOUD_TRUST_PROVIDER_BINARY ?= $(BUILD_DIR)/cloud_trust_provider_validation
-$(CLOUD_TRUST_PROVIDER_BINARY): $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp firmware/hub/target/esp32s3/cloud_trust_provider.hpp firmware/hub/target/esp32s3/https_backend_channel.hpp firmware/hub/cloud_sync/cloud_sync.hpp tests/cpp/cloud_trust_provider_validation.cpp | build
-	$(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o $@
+$(CLOUD_TRUST_PROVIDER_BINARY): $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp firmware/hub/target/esp32s3/cloud_trust_provider.hpp firmware/hub/target/esp32s3/https_backend_channel.hpp firmware/hub/cloud_sync/cloud_sync.hpp tests/cpp/cloud_trust_provider_validation.cpp | build
+	$(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o $@
 
 cloud-trust-provider-test: $(CLOUD_TRUST_PROVIDER_BINARY)
 	$(CLOUD_TRUST_PROVIDER_BINARY)
@@ -731,10 +731,11 @@ p2d-https-channel-host-test: build $(CPP_OBJECTS)
 # GS-130 permanent production boundary and portable PSA regressions.
 .PHONY: feature-boundary-host-test factory-node-reset-host-test
 FEATURE_BOUNDARY_OBJECTS := $(call host_objects,firmware/hub/storage/durable_event_outbox.cpp)
+FEATURE_BOUNDARY_BINARY ?= $(BUILD_DIR)/feature_boundary_validation
 HOST_TEST_OBJECTS += $(FEATURE_BOUNDARY_OBJECTS)
 feature-boundary-host-test: build $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) tests/cpp/feature_boundary_validation.cpp -o $(BUILD_DIR)/feature_boundary_validation
-	$(BUILD_DIR)/feature_boundary_validation $(FEATURE_BOUNDARY_CASE)
+	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) tests/cpp/feature_boundary_validation.cpp -o $(FEATURE_BOUNDARY_BINARY)
+	$(FEATURE_BOUNDARY_BINARY) $(FEATURE_BOUNDARY_CASE)
 
 factory-node-reset-host-test:
 	python3 scripts/build_portable_psa_reset.py

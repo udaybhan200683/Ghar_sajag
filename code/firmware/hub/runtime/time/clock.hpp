@@ -26,7 +26,12 @@ struct TimeEstimate {
 
 class TrustedClock {
 public:
-    void anchor(EpochSeconds server_time, Milliseconds monotonic_ms, std::uint32_t uncertainty_s);
+    // Bounds are supplied by the owner that characterized this clock mapping.
+    // Without a drift bound, only the anchor instant has a usable interval.
+    void anchor(EpochSeconds server_time, Milliseconds monotonic_ms,
+                std::uint32_t uncertainty_s,
+                std::optional<std::uint32_t> drift_bound_ppm = std::nullopt,
+                std::optional<Milliseconds> maximum_anchor_age_ms = std::nullopt);
     // @requirements F04, F08, E03, E06
     // Advance a trusted anchor using elapsed time and uncertainty; do not treat a missing anchor as a
     // valid date.
@@ -34,14 +39,18 @@ public:
     // @requirements F04, F08, E03, E06
     // Gate absence inference on time trust and maximum uncertainty, rather than the existence of any wall-
     // clock value.
-    bool valid_for_absence(Milliseconds monotonic_ms, std::uint32_t max_uncertainty_s = 60) const;
+    // A caller must supply its applicable rule's limit. There is no global
+    // product tolerance for absence decisions.
+    bool valid_for_absence(Milliseconds monotonic_ms,
+                           std::uint32_t max_uncertainty_s) const;
 
 private:
     bool anchored_{false};
     EpochSeconds anchor_time_{0};
     Milliseconds anchor_monotonic_ms_{0};
     std::uint32_t anchor_uncertainty_s_{0};
-    static constexpr EpochSeconds kMaxAnchorAgeSeconds = 72 * 60 * 60;
+    std::optional<std::uint32_t> drift_bound_ppm_;
+    std::optional<Milliseconds> maximum_anchor_age_ms_;
 };
 
 }  // namespace gs::hub

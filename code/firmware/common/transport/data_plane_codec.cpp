@@ -200,6 +200,7 @@ CodecError validate_header(const std::uint8_t* data, std::size_t size,
         type != static_cast<std::uint8_t>(FrameType::NodeRetirementFragment) &&
         type != static_cast<std::uint8_t>(FrameType::NodeRetirementAck) &&
         type != static_cast<std::uint8_t>(FrameType::HubStorageEpoch) &&
+        type != static_cast<std::uint8_t>(FrameType::NodeTimeAnchor) &&
         type != static_cast<std::uint8_t>(FrameType::ControlFota)) {
         return CodecError::UnknownFrameType;
     }
@@ -340,6 +341,9 @@ FrameClass classify_frame(const std::uint8_t* data, std::size_t size) {
     }
     if (data[5] == static_cast<std::uint8_t>(FrameType::HubStorageEpoch)) {
         return FrameClass::HubStorageEpoch;
+    }
+    if (data[5] == static_cast<std::uint8_t>(FrameType::NodeTimeAnchor)) {
+        return FrameClass::NodeTimeAnchor;
     }
     if (data[5] == static_cast<std::uint8_t>(FrameType::ControlFota)) {
         return FrameClass::ControlFota;
@@ -857,6 +861,56 @@ DecodeResult<std::uint64_t> decode_node_health_ack(const std::uint8_t* data,
     else if (!reader.at_end()) result.error = CodecError::LengthMismatch;
     else if (sequence == 0) result.error = CodecError::InvalidValue;
     else result.value = sequence;
+    return result;
+}
+
+EncodeResult encode_node_time_anchor(const NodeTimeAnchor& anchor) {
+    EncodeResult result;
+    if (anchor.node_session_id == 0 || anchor.health_sequence == 0 ||
+        anchor.hub_boot_generation == 0 || anchor.hub_utc_sample <= 0 ||
+        anchor.remaining_validity_ms == 0) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    Writer writer(result.frame);
+    if (!writer.reserve_header() || !writer.u64(anchor.node_session_id) ||
+        !writer.u64(anchor.health_sequence) ||
+        !writer.u64(anchor.hub_boot_generation) ||
+        !writer.i64(anchor.hub_utc_sample) ||
+        !writer.u64(anchor.hub_uncertainty_ms) ||
+        !writer.u64(anchor.remaining_validity_ms) ||
+        !writer.finish(FrameType::NodeTimeAnchor))
+        result.error = CodecError::BufferTooSmall;
+    return result;
+}
+
+DecodeResult<NodeTimeAnchor> decode_node_time_anchor(const std::uint8_t* data,
+                                                     std::size_t size) {
+    DecodeResult<NodeTimeAnchor> result;
+    result.error = validate_header(data, size, FrameType::NodeTimeAnchor);
+    if (result.error != CodecError::None) return result;
+    Reader reader(data, size);
+    NodeTimeAnchor anchor;
+    if (!reader.u64(anchor.node_session_id) ||
+        !reader.u64(anchor.health_sequence) ||
+        !reader.u64(anchor.hub_boot_generation) ||
+        !reader.i64(anchor.hub_utc_sample) ||
+        !reader.u64(anchor.hub_uncertainty_ms) ||
+        !reader.u64(anchor.remaining_validity_ms)) {
+        result.error = CodecError::Truncated;
+        return result;
+    }
+    if (!reader.at_end()) {
+        result.error = CodecError::LengthMismatch;
+        return result;
+    }
+    if (anchor.node_session_id == 0 || anchor.health_sequence == 0 ||
+        anchor.hub_boot_generation == 0 || anchor.hub_utc_sample <= 0 ||
+        anchor.remaining_validity_ms == 0) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    result.value = anchor;
     return result;
 }
 

@@ -323,16 +323,27 @@ void test_hub_modules() {
     check(journal.commit(event(1, gs::EventKind::Motion, 100)) == gs::hub::CommitResult::Duplicate, "journal deduplicates event");
 
     gs::hub::TrustedClock clock;
-    check(!clock.valid_for_absence(0), "unanchored clock blocks absence");
-    clock.anchor(1000, 0, 2);
-    check(clock.valid_for_absence(10000), "trusted bounded clock permits absence evaluation");
+    check(!clock.valid_for_absence(0, 2), "unanchored clock blocks absence");
+    clock.anchor(1000, 0, 2, 0, 20000);
+    check(clock.valid_for_absence(10000, 2), "trusted bounded clock permits absence evaluation");
 
     gs::hub::CoverageTracker coverage;
     coverage.require_node("node-1");
     check(coverage.current(100) == gs::CoverageState::Unknown, "unseen node means unknown coverage");
     coverage.observe("node-1", 100, 3800);
-    check(coverage.current(200) == gs::CoverageState::Covered, "fresh required node covers window");
-    check(coverage.current(291) == gs::CoverageState::Unknown, "expired lease becomes unknown");
+    check(coverage.current(200) == gs::CoverageState::Unknown,
+          "fresh contact cannot substitute for sensing coverage");
+    gs::hub::SensorCoverageEvidence sensor_coverage;
+    sensor_coverage.state = gs::hub::SensorCoverageEvidenceState::Covered;
+    sensor_coverage.reason = gs::hub::SensorCoverageReason::QualifiedSensing;
+    sensor_coverage.source_generation = 1;
+    sensor_coverage.report_sequence = 1;
+    sensor_coverage.confirmed_at = 100;
+    sensor_coverage.valid_until = 290;
+    check(coverage.observe_sensor_evidence("node-1", sensor_coverage) &&
+          coverage.current(200) == gs::CoverageState::Covered,
+          "explicit current sensing evidence covers its bounded interval");
+    check(coverage.current(291) == gs::CoverageState::Unknown, "expired evidence becomes unknown");
     coverage.forget_node("node-1");
     check(coverage.reasons(291).empty(), "removed Node still affected coverage");
 

@@ -9,6 +9,7 @@
 // not directly from concurrent radio callbacks.
 
 #include "node_runtime.hpp"
+#include "firmware/common/transport/data_plane_codec.hpp"
 #include "gs/logging.hpp"
 #include "gs/protocol.hpp"
 
@@ -50,6 +51,86 @@ NodeRuntime::NodeRuntime(std::string node_id, std::uint64_t session_id,
       radio_(tx_capacity) {
     GS_TRACE(gs::log::Category::Node, "N00", "NodeRuntime.enter", "-");}
 
+void NodeRuntime::configure_source_clock(NodeSourceClockPolicy policy) {
+    source_clock_policy_ = policy;
+    source_clock_anchor_valid_ = false;
+    time_request_sequence_.reset();
+}
+
+void NodeRuntime::begin_authenticated_time_session(std::uint64_t session) {
+    if (session == authenticated_time_session_id_) return;
+    authenticated_time_session_id_ = session;
+    source_clock_anchor_valid_ = false;
+    source_clock_anchor_health_sequence_ = 0;
+    source_clock_anchor_hub_generation_ = 0;
+    time_request_sequence_.reset();
+}
+
+void NodeRuntime::begin_health_time_exchange(std::uint64_t sequence, Milliseconds sent_ms) {
+    time_request_sequence_.reset();
+    if (sent_ms < source_clock_highest_ms_) source_clock_anchor_valid_ = false;
+    source_clock_highest_ms_ = std::max(source_clock_highest_ms_, sent_ms);
+    if (authenticated_time_session_id_ && sequence && sent_ms >= 0 &&
+        sequence > source_clock_anchor_health_sequence_) {
+        time_request_sequence_ = sequence;
+        time_request_sent_ms_ = sent_ms;
+    }
+}
+
+bool NodeRuntime::observe_hub_time_anchor(const transport::NodeTimeAnchor& anchor,
+        std::uint64_t session, Milliseconds sent_ms, Milliseconds received_ms) {
+    if (!source_clock_configured() || !session ||
+        session != authenticated_time_session_id_ || anchor.node_session_id != session ||
+        !time_request_sequence_ || anchor.health_sequence != *time_request_sequence_ ||
+        sent_ms != time_request_sent_ms_ || sent_ms < 0 || received_ms < sent_ms ||
+        !anchor.hub_boot_generation || anchor.hub_utc_sample <= 0 ||
+        anchor.hub_boot_generation < source_clock_anchor_hub_generation_ ||
+        received_ms < source_clock_highest_ms_) return false;
+    // Consume this exact response even when its bounds are unusable.
+    time_request_sequence_.reset();
+    source_clock_highest_ms_ = received_ms;
+    const auto rtt = static_cast<std::uint64_t>(received_ms - sent_ms);
+    const auto limit = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (anchor.remaining_validity_ms <= rtt ||
+        anchor.hub_utc_sample > std::numeric_limits<std::int64_t>::max() / 1000 ||
+        rtt > limit - 1000 || anchor.hub_uncertainty_ms > limit - rtt - 1000)
+        return false;
+    const auto lifetime = std::min<std::uint64_t>(anchor.remaining_validity_ms - rtt,
+        static_cast<std::uint64_t>(*source_clock_policy_.maximum_anchor_age_ms));
+    if (lifetime > static_cast<std::uint64_t>(std::numeric_limits<Milliseconds>::max() - received_ms))
+        return false;
+    // At receipt the authority sample lies somewhere within the entire RTT.
+    // Include whole-second sample quantization; no symmetric-delay assumption.
+    source_clock_anchor_node_ms_ = received_ms;
+    source_clock_anchor_utc_ms_ = anchor.hub_utc_sample * 1000;
+    source_clock_anchor_uncertainty_ms_ = anchor.hub_uncertainty_ms + rtt + 1000;
+    source_clock_valid_until_ms_ = received_ms + static_cast<Milliseconds>(lifetime);
+    source_clock_anchor_health_sequence_ = anchor.health_sequence;
+    source_clock_anchor_hub_generation_ = anchor.hub_boot_generation;
+    source_clock_anchor_valid_ = true;
+    return true;
+}
+
+std::optional<MappedNodeOccurrence> NodeRuntime::map_occurrence_time(Milliseconds at) {
+    if (!source_clock_anchor_valid_ || !source_clock_configured() ||
+        at < source_clock_anchor_node_ms_ || at >= source_clock_valid_until_ms_)
+        return std::nullopt;
+    const auto elapsed = static_cast<std::uint64_t>(at - source_clock_anchor_node_ms_);
+    const auto ppm = static_cast<std::uint64_t>(*source_clock_policy_.drift_bound_ppm);
+    const auto limit = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (ppm && elapsed > (limit - 999999) / ppm) return std::nullopt;
+    const auto drift = (elapsed * ppm + 999999) / 1000000;
+    if (elapsed > limit - static_cast<std::uint64_t>(source_clock_anchor_utc_ms_) ||
+        drift > limit - source_clock_anchor_uncertainty_ms_) return std::nullopt;
+    const auto utc = source_clock_anchor_utc_ms_ + static_cast<std::int64_t>(elapsed);
+    const auto uncertainty = source_clock_anchor_uncertainty_ms_ + drift;
+    // Domain timestamps are integral seconds; round uncertainty outward.
+    const auto seconds = uncertainty / 1000 + (uncertainty % 1000 != 0) + 1;
+    if (seconds > 24U * 60U * 60U ||
+        static_cast<std::uint64_t>(utc) <= uncertainty) return std::nullopt;
+    return MappedNodeOccurrence{utc / 1000, static_cast<std::uint32_t>(seconds)};
+}
+
 // @requirements E01, E02, NFR-04
 // Create one identity and retain before enqueue; failed enqueue can strand the stored event until a
 // refill adapter is added (G05).
@@ -83,6 +164,13 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     // admission must not consume a sequence and create an unreported gap.
     EventKey key{node_id_, session_id_, next_sequence_};
     const auto resolved_sensor = sensor_type == SensorType::Unknown ? sensor_type_for(kind) : sensor_type;
+    if (occurred_at == 0 && !motion_aggregate) {
+        const auto mapped = map_occurrence_time(monotonic_ms);
+        if (mapped) {
+            occurred_at = mapped->occurred_at;
+            uncertainty_s = mapped->uncertainty_s;
+        }
+    }
     DomainEvent event{key, kind, location, monotonic_ms, occurred_at, occurred_at,
                       uncertainty_s, battery_mv, is_test, resolved_sensor, rssi_dbm,
                       motion_aggregate};

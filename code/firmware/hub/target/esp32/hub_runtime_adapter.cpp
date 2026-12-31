@@ -2588,6 +2588,29 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
                                  static_cast<unsigned long>(trace.sleep_reason_masks[i]));
                     }
                 }
+                // Keep the legacy health ACK unchanged. Optional timing evidence
+                // is independently protected and carries no event-retirement meaning.
+                // Default production policy has no characterized uncertainty, so
+                // no timing response is emitted until bounded authority is available.
+                const auto time_send_ms = static_cast<Milliseconds>(esp_timer_get_time() / 1000);
+                TrustedHubTimeSnapshot time_anchor;
+                if (security_link.health_ack_supported(frame.source_mac) &&
+                    cloud_trust.trusted_hub_time(time_send_ms, time_anchor) &&
+                    time_anchor.trusted && time_anchor.monotonic_ms == time_send_ms &&
+                    time_anchor.uncertainty_ms && time_anchor.valid_until_monotonic_ms &&
+                    *time_anchor.valid_until_monotonic_ms > time_send_ms) {
+                    const transport::NodeTimeAnchor anchor{
+                        node->last_session, health.value->health_sequence,
+                        time_anchor.boot_generation, time_anchor.utc_now,
+                        *time_anchor.uncertainty_ms,
+                        static_cast<std::uint64_t>(*time_anchor.valid_until_monotonic_ms - time_send_ms)};
+                    const auto encoded_time = transport::encode_node_time_anchor(anchor);
+                    security::SecureFrame protected_time;
+                    if (encoded_time && frames->seal(security::RuntimeDirection::Downlink,
+                                                    encoded_time.frame, protected_time))
+                        (void)esp_now_send(frame.source_mac.data(),
+                            protected_time.bytes.data(), protected_time.size);
+                }
                 if (security_link.health_ack_supported(frame.source_mac)) {
                     const auto encoded_ack = transport::encode_node_health_ack(
                         health.value->health_sequence);

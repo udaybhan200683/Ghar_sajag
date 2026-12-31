@@ -612,6 +612,10 @@ bool AuthenticatedHubTimeProvider::accept_authenticated_time(
     const auto validity_ms = validity_seconds * 1000;
     if (exchange_age_ms >= validity_ms) return false;
     const auto expires_ms = now_ms + (validity_ms - exchange_age_ms);
+    constexpr std::uint64_t timestamp_quantization_ms = 1000;
+    const auto authority_uncertainty_ms = policy_.authority_uncertainty_ms.value_or(0U);
+    const auto initial_uncertainty = static_cast<std::uint64_t>(authority_uncertainty_ms) +
+        static_cast<std::uint64_t>(exchange_age_ms) + timestamp_quantization_ms;
     const auto new_floor = std::max(utc_floor_, statement.issued_at_utc);
     if (!store_.commit_floor(new_floor)) {
         ready_ = false;
@@ -621,6 +625,7 @@ bool AuthenticatedHubTimeProvider::accept_authenticated_time(
     utc_floor_ = new_floor;
     accepted_monotonic_ms_ = now_ms;
     accepted_utc_ = statement.issued_at_utc;
+    accepted_initial_uncertainty_ms_ = initial_uncertainty;
     last_floor_checkpoint_monotonic_ms_ = now_ms;
     expires_monotonic_ms_ = expires_ms;
     ready_ = true;
@@ -676,6 +681,24 @@ bool AuthenticatedHubTimeProvider::trusted_hub_time(
     candidate.monotonic_ms = monotonic_ms;
     candidate.utc_now = utc_now;
     candidate.boot_generation = boot_generation_;
+    candidate.valid_until_monotonic_ms = expires_monotonic_ms_;
+    if (policy_.authority_uncertainty_ms && policy_.monotonic_drift_bound_ppm) {
+        const auto elapsed_ms = static_cast<std::uint64_t>(
+            monotonic_ms - accepted_monotonic_ms_);
+        const auto ppm = static_cast<std::uint64_t>(
+            *policy_.monotonic_drift_bound_ppm);
+        const auto drift_limit = (std::numeric_limits<std::uint64_t>::max() -
+            999999U) / std::max<std::uint64_t>(ppm, 1U);
+        if (elapsed_ms <= drift_limit) {
+            const auto drift_numerator = elapsed_ms * ppm;
+            const auto drift_ms = ppm == 0 ? 0 :
+                drift_numerator / 1000000U +
+                (drift_numerator % 1000000U != 0 ? 1U : 0U);
+            if (accepted_initial_uncertainty_ms_ <=
+                    std::numeric_limits<std::uint64_t>::max() - drift_ms)
+                candidate.uncertainty_ms = accepted_initial_uncertainty_ms_ + drift_ms;
+        }
+    }
     time = candidate;
     return true;
 }

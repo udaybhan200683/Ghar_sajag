@@ -144,6 +144,7 @@ HubRuntime::HubRuntime(std::size_t ingest_capacity, JournalEventBackend& backend
 
 void HubRuntime::authorize_node(const std::string& node_id, std::uint64_t session_id, bool required_for_routine) {
     GS_TRACE(gs::log::Category::Hub, "H00", "authorize_node.enter", "-");
+    coverage_.source_generation_started(node_id, session_id);
     node_health_.erase(node_id);
     last_authenticated_contact_ms_.erase(node_id);
     cloud_contacts_.erase(node_id);
@@ -194,6 +195,9 @@ bool HubRuntime::observe_authenticated_contact(const std::string& node_id,
                                                 std::uint64_t transport_session,
                                                 std::uint64_t now_monotonic_ms, EpochSeconds trusted_contact_at,
                                                 std::optional<CloudContactKind> cloud_contact_kind) {
+    // The optional UTC value timestamps verified contact only. It is never a
+    // sensing-coverage confirmation and cannot make absence eligible.
+    (void)trusted_contact_at;
     if (now_monotonic_ms == 0 ||
         !peers_.accepts_health(node_id, transport_session)) return false;
     const auto found = last_authenticated_contact_ms_.find(node_id);
@@ -216,8 +220,16 @@ bool HubRuntime::observe_authenticated_contact(const std::string& node_id,
             cloud_contacts_.erase(node_id);
         }
     }
-    if (trusted_contact_at > 0) coverage_.observe(node_id, trusted_contact_at);
     return true;
+}
+
+bool HubRuntime::observe_authenticated_sensor_evidence(
+    const std::string& node_id, std::uint64_t transport_session,
+    const SensorCoverageEvidence& evidence) {
+    if (node_id.empty() || transport_session == 0 ||
+        evidence.source_generation != transport_session ||
+        !peers_.accepts_health(node_id, transport_session)) return false;
+    return coverage_.observe_sensor_evidence(node_id, evidence);
 }
 
 std::optional<AuthenticatedNodeHealth> HubRuntime::node_health(
@@ -250,7 +262,6 @@ bool HubRuntime::cloud_contact_online(const std::string& node_id,
 
 void HubRuntime::set_node_offline_timeout(const std::string& node_id, std::optional<std::uint32_t> seconds) {
     node_offline_timeouts_[node_id] = seconds;
-    coverage_.set_node_lease(node_id, seconds ? *seconds : 0);
 }
 bool HubRuntime::node_profile_known(const std::string& node_id) const {
     const auto profile = node_offline_timeouts_.find(node_id);
@@ -1184,7 +1195,6 @@ bool HubRuntime::restore_from_journal() {
 std::vector<RuleSignalDecision> HubRuntime::apply_committed_event(
     const DomainEvent& event, std::optional<std::uint16_t> local_minute,
     const storage::IdentityOwnerEvidence* owner) {
-    coverage_.observe(event.key.source_id, event.received_at, event.battery_mv);
     routine_.set_coverage(coverage_.current(event.received_at));
     routine_.apply(event);
     state_applied_ = true;

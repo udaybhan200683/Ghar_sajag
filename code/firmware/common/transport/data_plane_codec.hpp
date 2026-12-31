@@ -30,6 +30,7 @@ enum class FrameType : std::uint8_t {
     NodeRetirementFragment = 5U,
     NodeRetirementAck = 6U,
     HubStorageEpoch = 7U,
+    NodeTimeAnchor = 8U,
     ControlFota = 0x80U
 };
 
@@ -42,6 +43,7 @@ enum class FrameClass {
     NodeRetirementFragment,
     NodeRetirementAck,
     HubStorageEpoch,
+    NodeTimeAnchor,
     ControlFota
 };
 
@@ -83,6 +85,19 @@ struct DecodeResult {
     }
 };
 
+// Optional timing evidence sent only in response to an authenticated NodeHealth
+// exchange. The Node still requires the matching outstanding health sequence,
+// current authenticated transport session and an explicitly configured source
+// clock policy before using it for future event occurrence mapping.
+struct NodeTimeAnchor {
+    std::uint64_t node_session_id{0};
+    std::uint64_t health_sequence{0};
+    std::uint64_t hub_boot_generation{0};
+    EpochSeconds hub_utc_sample{0};
+    std::uint64_t hub_uncertainty_ms{0};
+    std::uint64_t remaining_validity_ms{0};
+};
+
 FrameClass classify_frame(const std::uint8_t* data, std::size_t size);
 
 EncodeResult encode_node_message(const NodeMessage& message);
@@ -100,6 +115,10 @@ DecodeResult<NodeHealthSnapshot> decode_node_health(const std::uint8_t* data,
 EncodeResult encode_node_health_ack(std::uint64_t health_sequence);
 DecodeResult<std::uint64_t> decode_node_health_ack(const std::uint8_t* data,
                                                   std::size_t size);
+
+EncodeResult encode_node_time_anchor(const NodeTimeAnchor& anchor);
+DecodeResult<NodeTimeAnchor> decode_node_time_anchor(const std::uint8_t* data,
+                                                     std::size_t size);
 
 EncodeResult encode_hub_storage_epoch(std::uint32_t epoch);
 DecodeResult<std::uint32_t> decode_hub_storage_epoch(const std::uint8_t* data,

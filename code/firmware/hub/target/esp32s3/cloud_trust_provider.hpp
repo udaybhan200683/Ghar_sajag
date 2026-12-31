@@ -236,6 +236,10 @@ struct AuthenticatedTimeBootstrapPolicy {
     // Test fixture value in software validation. Product value remains an
     // explicit D06 approval and zero keeps the provider disabled.
     std::uint64_t max_statement_validity_seconds{0};
+    // Required to publish a bounded local-time interval. Values come from
+    // approved authority characterization and measured Hub oscillator bounds.
+    std::optional<std::uint32_t> authority_uncertainty_ms{std::nullopt};
+    std::optional<std::uint32_t> monotonic_drift_bound_ppm{std::nullopt};
 };
 
 // Startup and recovery state machine for D06. A persisted floor alone never
@@ -289,6 +293,7 @@ private:
     mutable bool monotonic_faulted_{false};
     Milliseconds accepted_monotonic_ms_{0};
     EpochSeconds accepted_utc_{0};
+    std::uint64_t accepted_initial_uncertainty_ms_{0};
     Milliseconds expires_monotonic_ms_{0};
     AuthenticatedTimeChallenge pending_challenge_{};
     bool challenge_pending_{false};

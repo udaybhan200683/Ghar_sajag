@@ -140,6 +140,22 @@ public:
                                        std::uint64_t transport_session,
                                        std::uint64_t now_monotonic_ms, EpochSeconds trusted_contact_at = 0,
                                        std::optional<CloudContactKind> cloud_contact_kind = std::nullopt);
+    // Called only after an authenticated, current-source status report has
+    // supplied explicit sensing coverage evidence. Contact/health receipt and
+    // positive event receipt do not establish no-motion coverage.
+    bool observe_authenticated_sensor_evidence(
+        const std::string& node_id, std::uint64_t transport_session,
+        const SensorCoverageEvidence& evidence);
+    CoverageState sensor_coverage(EpochSeconds now) const {
+        return coverage_.current(now);
+    }
+    std::vector<std::string> sensor_coverage_reasons(EpochSeconds now) const {
+        return coverage_.reasons(now);
+    }
+    std::optional<SensorCoverageEvidence> sensor_coverage_evidence(
+        const std::string& node_id) const {
+        return coverage_.sensor_evidence(node_id);
+    }
     std::optional<AuthenticatedNodeHealth> node_health(const std::string& node_id) const;
     // Only authenticated NodeHealth and admitted application events are exported
     // to CloudSync. Authenticated control traffic can still renew local liveness.

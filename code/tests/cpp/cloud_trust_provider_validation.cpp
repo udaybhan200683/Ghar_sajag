@@ -1,5 +1,8 @@
 #include "firmware/hub/target/esp32s3/cloud_trust_provider.hpp"
 #include "firmware/hub/runtime/hub_runtime.hpp"
+#include "firmware/node/runtime/node_runtime.hpp"
+#include "firmware/common/security/runtime_frame_security.hpp"
+#include "tests/support/host/security/openssl_commissioning_crypto.hpp"
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
 #include "firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp"
 #endif
@@ -35,7 +38,7 @@ using gs::Milliseconds;
 
 namespace {
 
-constexpr AuthenticatedTimeBootstrapPolicy kTestTimePolicy{5000, 2000, 300};
+constexpr AuthenticatedTimeBootstrapPolicy kTestTimePolicy{5000, 2000, 300, 100, 500};
 
 void check(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
@@ -599,7 +602,8 @@ void test_signed_time_proof_cryptography_and_replay() {
     auto proof = authority.sign(challenge, statement);
     check(proof.size() == 456 && time.accept_authenticated_time(proof) &&
           time.trusted_hub_time(clock.now_ms(), snapshot) &&
-          snapshot.utc_now == statement.issued_at_utc && store.floor == snapshot.utc_now,
+          snapshot.utc_now == statement.issued_at_utc && store.floor == snapshot.utc_now &&
+          snapshot.uncertainty_ms.has_value() && *snapshot.uncertainty_ms >= 1100,
           "RSA-3072/SHA-256 signed proof commits floor before trusted readiness");
     check(!time.accept_authenticated_time(proof),
           "accepted nonce cannot be replayed without a new provider challenge");
@@ -913,6 +917,47 @@ void test_signed_time_exchange_consumes_validity() {
     check(time.accept_authenticated_time(proof),
           "fresh delayed signed response is accepted within remaining validity");
     TrustedHubTimeSnapshot snapshot;
+    clock.now = started + 1500;
+    check(time.trusted_hub_time(clock.now_ms(), snapshot) &&
+          snapshot.uncertainty_ms && *snapshot.uncertainty_ms == 2101,
+          "time snapshot propagates exchange, authority, quantization, and rounded drift uncertainty");
+    check(snapshot.valid_until_monotonic_ms &&
+          *snapshot.valid_until_monotonic_ms == started + 2000,
+          "signed snapshot carries exclusive remaining validity");
+    gs::host::security::OpenSslCommissioningCrypto crypto;
+    gs::security::CommissioningBinding binding;
+    binding.device_id = "source-device"; binding.logical_id = "source";
+    binding.home_id = "home"; binding.hub_id = "hub";
+    binding.installation_key.fill(9);
+    gs::security::Key32 salt{}; salt.fill(7);
+    gs::security::RuntimeFrameSecurity hub_frames(crypto, binding), node_frames(crypto, binding);
+    check(hub_frames.start(77, salt) && node_frames.start(77, salt),
+          "source-time fixture installs authenticated session");
+    gs::node::NodeRuntime node("source", 77);
+    node.configure_source_clock({20U, 60000}); // Bounded software fixture only.
+    node.begin_authenticated_time_session(77);
+    node.begin_health_time_exchange(1, 10);
+    const gs::transport::NodeTimeAnchor anchor{77, 1, snapshot.boot_generation,
+        snapshot.utc_now, *snapshot.uncertainty_ms,
+        static_cast<std::uint64_t>(*snapshot.valid_until_monotonic_ms - snapshot.monotonic_ms)};
+    const auto encoded_anchor = gs::transport::encode_node_time_anchor(anchor);
+    gs::security::SecureFrame protected_anchor;
+    gs::transport::EncodedFrame opened_anchor;
+    check(encoded_anchor && hub_frames.seal(gs::security::RuntimeDirection::Downlink,
+          encoded_anchor.frame, protected_anchor) &&
+          node_frames.open(gs::security::RuntimeDirection::Downlink, protected_anchor, opened_anchor),
+          "signed backend authority reaches Node over authenticated local frame");
+    const auto decoded_anchor = gs::transport::decode_node_time_anchor(
+        opened_anchor.bytes.data(), opened_anchor.size);
+    check(decoded_anchor && node.observe_hub_time_anchor(*decoded_anchor.value, 77, 10, 110),
+          "Node binds authority to outstanding source-clock exchange");
+    check(node.record(gs::EventKind::Motion, "room", 210, 0, 86400).has_value(),
+          "original source occurrence admitted through bounded clock map");
+    const auto message = node.next_message(210);
+    check(message && message->occurred_at == snapshot.utc_now &&
+          message->time_uncertainty_ms >= 3000,
+          "source event preserves original time with authority and transport uncertainty");
+    std::cout << "GS-D035-INTEGRATED-SOURCE-TIME-001 PASS physical=NOT_RUN\n";
     clock.now = started + 1999;
     check(time.trusted_hub_time(clock.now_ms(), snapshot),
           "remaining signed lifetime is usable before its boundary");
@@ -930,6 +975,21 @@ void test_signed_time_exchange_consumes_validity() {
     check(!expired.accept_authenticated_time(expired_proof) &&
           expired_store.floor == 0,
           "exchange consuming whole validity is rejected before floor mutation");
+
+    MemoryTimeStore unbounded_store;
+    auto unbounded_policy = kTestTimePolicy;
+    unbounded_policy.monotonic_drift_bound_ppm.reset();
+    AuthenticatedHubTimeProvider unbounded(unbounded_store, authority.verifier(),
+                                            random, clock, unbounded_policy);
+    check(unbounded.start() && unbounded.create_challenge(challenge),
+          "unbounded drift fixture starts");
+    const auto unbounded_proof = authority.sign(challenge, statement);
+    check(unbounded.accept_authenticated_time(unbounded_proof),
+          "authenticated UTC remains available without a drift bound");
+    clock.now += 1;
+    check(unbounded.trusted_hub_time(clock.now_ms(), snapshot) &&
+          !snapshot.uncertainty_ms,
+          "missing measured drift bound leaves interval confidence explicitly unknown");
 }
 
 void test_provider_to_nodehealth_cloudsync_path() {
@@ -1073,6 +1133,7 @@ int main() {
         std::cout << "GS68-D06-SIGNED-PROOF-CRYPTO PASS\n";
         test_signed_time_exchange_consumes_validity();
         std::cout << "GS68-D06-EXCHANGE-VALIDITY-001 PASS\n";
+        std::cout << "GS-D035-TIME-INTERVAL-001 PASS\n";
         test_provider_to_nodehealth_cloudsync_path();
         std::cout << "GS40-PROVIDER-CLOUDSYNC-INTEGRATION PASS\n";
         std::cout << "GS-CLOUD-TRUST-PROVIDER PASS suites=5 physical=NOT_RUN\n";

@@ -1,0 +1,102 @@
+{
+  "base": "09f1fc343320de026bf21355f899334d0dc45e40",
+  "qualification": "INTERMEDIATE_HOST_SOFTWARE_CHECKPOINT_NOT_WP2_ACCEPTANCE",
+  "files": [
+    {
+      "path": "code/Makefile",
+      "sha256": "d292491d4bc9919e01ac92693099028ec881b42498d93a551e4b2ada594c6318"
+    },
+    {
+      "path": "code/firmware/common/transport/data_plane_codec.cpp",
+      "sha256": "ec9b44d806d17fc71c7716b73dc3c9901baa9271573cebd9a8ac60374a8d4844"
+    },
+    {
+      "path": "code/firmware/common/transport/data_plane_codec.hpp",
+      "sha256": "95d222ad2048ff471ec8728d6b15b2163b9012c74bc243816d8684f0ba3c450e"
+    },
+    {
+      "path": "code/firmware/hub/cloud_sync/cloud_sync.hpp",
+      "sha256": "b47113bbabf11ba8ba8093ac15a45a4ba95c33ef8148b359692bd30807920ebb"
+    },
+    {
+      "path": "code/firmware/hub/event_processing/coverage/coverage.cpp",
+      "sha256": "4030a9f518f5c135a404f1aa9da427ec6c43e98375c4a628417e68486f2629a9"
+    },
+    {
+      "path": "code/firmware/hub/event_processing/coverage/coverage.hpp",
+      "sha256": "9f93966b5e0d7b0090fd8a82e483d8ef4c944aec396e251fc7aa69c7a9be1470"
+    },
+    {
+      "path": "code/firmware/hub/runtime/hub_checkpoint_codec.cpp",
+      "sha256": "75f5b1ad24968fee484ef9cd42bf2a71c50c01bce1c085a90e71e5b06a7e5eb2"
+    },
+    {
+      "path": "code/firmware/hub/runtime/hub_runtime.cpp",
+      "sha256": "fff9a4538cd4015769e552bc19e53f6a55f249f2d2c1023814e0fcf374c418ab"
+    },
+    {
+      "path": "code/firmware/hub/runtime/hub_runtime.hpp",
+      "sha256": "9bb3eaf593c5e182e575f6656a52f3be75d43787310e449fa5195d3a1a80e735"
+    },
+    {
+      "path": "code/firmware/hub/runtime/time/clock.cpp",
+      "sha256": "83dd5d253f2bc8476511489a73a712ea3762382e5f67b1eba13fc1fedad7fe43"
+    },
+    {
+      "path": "code/firmware/hub/runtime/time/clock.hpp",
+      "sha256": "aac2c184b7b10fdc25ce9d4149e8bbd7f5de09ab5f92afd9cc117c7bc9bd1166"
+    },
+    {
+      "path": "code/firmware/hub/target/esp32s3/cloud_trust_provider.cpp",
+      "sha256": "4487e0ae307eb27f7714cdd74a5c3fa7a99050138f016115ca036764fed3de1a"
+    },
+    {
+      "path": "code/firmware/hub/target/esp32s3/cloud_trust_provider.hpp",
+      "sha256": "6e8b60d21b71b547db0e8bdd9798bb1baa8cdac8cf25fa15aade92cf4f1c6867"
+    },
+    {
+      "path": "code/firmware/hub/target/esp32/hub_runtime_adapter.cpp",
+      "sha256": "46d0fdb2a4225abc63e6946a85ba92991dee3c7b0710dfba97cd3d4fd0e879b0"
+    },
+    {
+      "path": "code/firmware/node/runtime/node_runtime.cpp",
+      "sha256": "5b87dcd1e1088cff958bd2ebc13dc49a45d8ebc8981e5c51e8c16b06f7f2703c"
+    },
+    {
+      "path": "code/firmware/node/runtime/node_runtime.hpp",
+      "sha256": "8358a324372f2a1dcde18eb8a8a45733e82471173b619f96177bb5da79d31124"
+    },
+    {
+      "path": "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp",
+      "sha256": "62a27f1a2e5023622c5aeeba50c393cb4ab6ef3c3b7a0dd40529cfcdacb179f7"
+    },
+    {
+      "path": "code/tests/cpp/cloud_trust_provider_validation.cpp",
+      "sha256": "14088b8c7c19d069a4cafa7500e1ab9b3a788a8305085309630d089f8d5baa8b"
+    },
+    {
+      "path": "code/tests/cpp/feature_boundary_validation.cpp",
+      "sha256": "44543119aa5934bb0218c5c16426eab2fd8e9b40228dbdbfa61bf178b46561fd"
+    },
+    {
+      "path": "code/tests/cpp/gs40_node_health_validation.cpp",
+      "sha256": "35c25e8398738d46cb9596b2364910f2ea68df2c9d36de653cd14467784a2012"
+    },
+    {
+      "path": "code/tests/cpp/hub_runtime_checkpoint_validation.cpp",
+      "sha256": "63e85261d1badb3062163996b2c97db4f60d26f78247b881ffea2c2162114e42"
+    },
+    {
+      "path": "code/tests/cpp/test_main.cpp",
+      "sha256": "7d9de51ec0156e09eb5fd24a41599f9257b9056a4b2e7503645c74767e839207"
+    },
+    {
+      "path": "code/validation/suites.json",
+      "sha256": "0d6f98be32932c14a44aa753cff60b1826667f424969c1028d6492439ac402f6"
+    },
+    {
+      "path": "docs/validation/MASTER_TRACEABILITY.csv",
+      "sha256": "04014607e8447fd0f60bfc1d26f18a16051d64e04e0272ae19dc6552ffe4dfb3"
+    }
+  ]
+}

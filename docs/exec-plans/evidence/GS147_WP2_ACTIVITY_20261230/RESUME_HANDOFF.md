@@ -563,3 +563,34 @@ production contracts. GS-147 is OnHold only for this owner-requested pause;
 priority remains High, GS-176 remains In Progress/Highest, and no requirements
 or acceptance gates changed. No hardware operation, candidate activation,
 production partition change or WP3 implementation occurred.
+
+
+### 2026-12-31 — Owner-authorized WP2 resumption and source-time software checkpoint
+
+Resumed from 09f1fc343320de026bf21355f899334d0dc45e40 after matching local/direct
+remote HEAD, clean index and all three draft hashes; context preflight PASS
+2026-12-31.001, activity marked, no prior writer found. GS-147 returned to In
+Progress/High (#13079); GS-176 sequence unchanged. Original draft bytes are
+preserved as evidence. The maintained authenticated health path now connects
+optional bounded D06/S3 timing evidence to one-use source request/session
+binding and NodeRuntime occurrence admission, with conservative RTT/drift/
+quantization/lifetime arithmetic. New session invalidates mapping; accepted
+rows keep original timestamps, missing bounds do not prevent valid admission.
+Production Node policy is unconfigured; no activation or numeric policy selected.
+
+Consolidated normal and leak-enabled ASan/UBSan: GS-40 PASS 1,571 checks each;
+provider suite PASS including signed-backend → authenticated local frame →
+NodeRuntime occurrence. Focused selector PASS 24 each; unsupported selector
+exit 2. Exact source hashes, commands, limits, retained failures and remaining
+work: docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SOURCE_TIME_INTEGRATION_20261231.md.
+The inherited bounded-time/explicit coverage changes are preserved; their
+unchanged pause evidence is scoped, not full GS-D035 acceptance. Target adapter
+compilation/final builds NOT_RUN at this intermediate source checkpoint.
+
+WP2 remains active and incomplete: complete correction/sleep/wrap/continuity
+and reader qualification, qualified C3 sensing-evidence production/delivery,
+AP-E durable open/pending activity and visits/comparison, journal capacity/
+recovery/security/reuse, sleep/FOTA/usable rollback and final C3/S3 builds.
+No new general blocker or owner pause; keep implementing the same approved WP2.
+Production v3/v6/32/raw COMMITTED and inactive candidates preserved; no hardware,
+partition decision, WP3 start or physical/product acceptance.

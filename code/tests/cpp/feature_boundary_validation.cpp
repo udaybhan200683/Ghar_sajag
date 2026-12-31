@@ -4,6 +4,7 @@
 #include "lifecycle/lifecycle.hpp"
 #include "firmware/hub/lifecycle/configuration/config_service.hpp"
 #include "firmware/hub/runtime/time/clock.hpp"
+#include "firmware/hub/runtime/hub_runtime.hpp"
 #include "firmware/hub/event_processing/ingest/ingest.hpp"
 #include "power/session_recovery_policy.hpp"
 #include "event_processing/coverage/coverage.hpp"
@@ -75,14 +76,19 @@ void hub_config_boundaries(){
  c.version=3;c.activity_rules.door_open_timeout_seconds=86400;c.activity_rules.daytime_inactivity_seconds=86400;require(owner.apply(c).applied&&!owner.apply(c).applied,"maximum bounds and stale version rejected");
 }
 void clock_boundaries(){
- hub::TrustedClock clock;require(!clock.valid_for_absence(0),"missing time cannot infer inactivity");
- clock.anchor(1700000000,1000,2);
+ hub::TrustedClock clock;require(!clock.valid_for_absence(0,2),"missing time cannot infer inactivity");
+ clock.anchor(1700000000,1000,2,0,10000);
  require(clock.estimate(999).trust==hub::TimeTrust::Untrusted,"monotonic discontinuity cannot borrow another epoch");
  require(clock.valid_for_absence(1000,2)&&clock.estimate(1999).earliest==1699999998,"anchor and subsecond boundary");
  require(clock.estimate(2000).earliest==1699999999,"whole second progression");
- require(clock.valid_for_absence(1000+9999*1000,2)&&!clock.valid_for_absence(1000+10000*1000,2),"uncertainty drift blocks absence at exact boundary");
- require(clock.estimate(1000+72LL*3600*1000).trust==hub::TimeTrust::Trusted&&clock.estimate(1000+(72LL*3600+1)*1000).trust==hub::TimeTrust::Expired,"72 hour trust expiry boundary");
- clock.anchor(1800000000,400000000,1);require(clock.valid_for_absence(400000000)&&clock.estimate(400000000).earliest==1799999999,"new trusted anchor restores valid current epoch");
+ require(clock.estimate(11000).trust==hub::TimeTrust::Trusted&&clock.estimate(11001).trust==hub::TimeTrust::Expired,"injected mapping lifetime is exclusive at its exact boundary");
+ hub::TrustedClock characterized;characterized.anchor(1700000000,1000,1,100000,10000);
+ require(characterized.estimate(1000).earliest==1699999999&&characterized.estimate(2000).earliest==1699999999,"explicit drift bound expands the source interval with conservative rounding");
+ require(!characterized.valid_for_absence(2000,1),"rule-specific interval width can withhold absence eligibility");
+ hub::TrustedClock no_drift;no_drift.anchor(1800000000,400000000,1);
+ require(no_drift.estimate(400000000).earliest==1799999999&&no_drift.estimate(400000001).trust==hub::TimeTrust::Untrusted,"missing drift characterization permits only the anchor instant");
+ hub::TrustedClock no_freshness;no_freshness.anchor(1800000000,400000000,1,100);
+ require(no_freshness.estimate(400000000).trust==hub::TimeTrust::Trusted&&no_freshness.estimate(400000001).trust==hub::TimeTrust::Untrusted,"missing freshness horizon permits only the authenticated anchor instant");
 }
 void ingest_boundaries(){
  hub::PeerRegistry peers;peers.authorize("node",5);hub::IngestQueue queue(2);auto a=event(1),b=event(2);
@@ -96,31 +102,101 @@ void ingest_boundaries(){
  queue.discard_source("node");require(queue.size()==0,"source removal clears queued processing");
 }
 void coverage_boundaries(){
- hub::CoverageTracker fault;fault.require_node("a-unknown");fault.require_node("z-failed");
- fault.set_sensor_fault("z-failed",true);
- require(fault.current(100)==CoverageState::Fault,"explicit fault without UTC/contact supersedes unknown connectivity");
- const auto reasons=fault.reasons(100);
- require(std::find(reasons.begin(),reasons.end(),"z-failed:sensor_fault")!=reasons.end(),"fault reason survives absent contact");
- fault.observe("z-failed",100);fault.observe("z-failed",1);
- fault.set_sensor_fault("z-failed",false);fault.forget_node("a-unknown");
- require(fault.current(291)==CoverageState::Unknown,"stale contact cannot refresh or extend evidence");
- fault.observe("z-failed",300);fault.observe("z-failed",1);
- require(fault.current(300)==CoverageState::Covered,"delayed contact cannot regress newer confirmation");
- fault.set_sensor_fault("z-failed",true);
- require(fault.current(10000)==CoverageState::Fault,"expired contact cannot erase an unresolved sensing fault");
-
- hub::CoverageTracker coverage;coverage.require_node("old");coverage.require_node("new");
- coverage.set_node_lease("old",190);coverage.set_node_lease("new",910);
- require(coverage.current(100)==CoverageState::Unknown,"unknown identity/contact cannot establish coverage");
- coverage.observe("old",100);coverage.observe("new",100);
- require(coverage.current(290)==CoverageState::Covered&&coverage.current(291)==CoverageState::Unknown,"each mixed profile expires independently");
- coverage.observe("old",291);coverage.set_sensor_fault("new",true);
- require(coverage.current(291)==CoverageState::Fault,"authenticated health cannot hide explicit sensor fault");
- coverage.observe("new",292);require(coverage.current(292)==CoverageState::Fault,"health does not clear fault");
- coverage.set_sensor_fault("new",false);require(coverage.current(292)==CoverageState::Covered,"explicit recovery restores coverage");
- require(coverage.current(99)==CoverageState::Unknown,"backwards time cannot prove coverage");
- coverage.set_node_lease("new",0);require(coverage.current(292)==CoverageState::Unknown,"unknown policy lease fails closed");
- coverage.forget_node("new");require(coverage.current(292)==CoverageState::Covered,"removed Node cannot poison unrelated required coverage");
+ hub::CoverageTracker coverage;coverage.require_node("room");
+ coverage.observe("room",100,3800);
+ require(coverage.current(100)==CoverageState::Unknown,
+         "authenticated contact and battery telemetry cannot establish sensing coverage");
+ hub::SensorCoverageEvidence evidence;
+ evidence.state=hub::SensorCoverageEvidenceState::Covered;
+ evidence.reason=hub::SensorCoverageReason::QualifiedSensing;
+ evidence.source_generation=4;evidence.report_sequence=8;
+ evidence.confirmed_at=100;evidence.valid_until=190;
+ require(coverage.observe_sensor_evidence("room",evidence)&&
+         coverage.current(100)==CoverageState::Covered&&
+         coverage.current(190)==CoverageState::Covered&&
+         coverage.current(191)==CoverageState::Unknown,
+         "explicit sensing evidence alone grants coverage through its own expiry");
+ coverage.observe("room",500,3900);
+ require(coverage.current(191)==CoverageState::Unknown,
+         "newer contact cannot refresh expired sensing evidence");
+ evidence.state=hub::SensorCoverageEvidenceState::Fault;
+ evidence.reason=hub::SensorCoverageReason::SensorFault;
+ evidence.report_sequence=9;evidence.confirmed_at=200;evidence.valid_until=0;
+ require(coverage.observe_sensor_evidence("room",evidence)&&
+         coverage.current(200)==CoverageState::Fault&&
+         coverage.current(10000)==CoverageState::Fault,
+         "new sensor fault supersedes earlier good coverage and remains known until recovery");
+ auto stale_recovery=evidence;stale_recovery.state=hub::SensorCoverageEvidenceState::Covered;
+ stale_recovery.reason=hub::SensorCoverageReason::QualifiedSensing;
+ stale_recovery.report_sequence=8;stale_recovery.confirmed_at=201;
+ stale_recovery.valid_until=300;
+ require(!coverage.observe_sensor_evidence("room",stale_recovery)&&
+         coverage.current(250)==CoverageState::Fault,
+         "delayed recovery cannot clear a newer authoritative fault");
+ auto recovery=stale_recovery;recovery.report_sequence=10;
+ require(coverage.observe_sensor_evidence("room",recovery)&&
+         coverage.current(250)==CoverageState::Covered&&
+         coverage.current(301)==CoverageState::Unknown,
+         "new ordered recovery restores only its explicitly bounded interval");
+ const auto last_good=coverage.sensor_evidence("room");
+ require(last_good&&last_good->last_good_at==201&&
+         last_good->last_good_valid_until==300,
+         "fault supersession and recovery preserve exact last-good history");
+ coverage.source_generation_started("room",5);
+ const auto restarted=coverage.sensor_evidence("room");
+ require(restarted&&restarted->state==hub::SensorCoverageEvidenceState::Unknown&&
+         restarted->reason==hub::SensorCoverageReason::SourceRestart&&
+         restarted->source_generation==5&&restarted->report_sequence==0&&
+         restarted->last_good_at==201&&coverage.current(250)==CoverageState::Unknown,
+         "new source generation invalidates current coverage but retains last-good history");
+ auto first_new_report=recovery;first_new_report.source_generation=5;
+ first_new_report.report_sequence=1;first_new_report.confirmed_at=251;
+ first_new_report.valid_until=350;
+ require(coverage.observe_sensor_evidence("room",first_new_report)&&
+         coverage.current(300)==CoverageState::Covered,
+         "replacement source generation accepts its new report sequence");
+ auto older_generation=recovery;older_generation.source_generation=3;
+ older_generation.report_sequence=999;
+ require(!coverage.observe_sensor_evidence("room",older_generation),
+         "high sequence from an older source generation cannot replace current evidence");
+ hub::CoverageTracker mixed; mixed.require_node("old");mixed.require_node("new");
+ auto old=evidence;old.state=hub::SensorCoverageEvidenceState::Covered;
+ old.reason=hub::SensorCoverageReason::QualifiedSensing;
+ old.source_generation=1;old.report_sequence=1;old.confirmed_at=100;old.valid_until=290;
+ auto newer=old;newer.source_generation=7;newer.report_sequence=2;newer.valid_until=910;
+ require(mixed.observe_sensor_evidence("old",old)&&
+         mixed.observe_sensor_evidence("new",newer)&&
+         mixed.current(290)==CoverageState::Covered&&
+         mixed.current(291)==CoverageState::Unknown,
+         "required nodes use independent source evidence expiry");
+ mixed.forget_node("new");
+ require(mixed.current(290)==CoverageState::Covered,
+         "removed Node no longer blocks unrelated verified coverage");
+ hub::HubRuntime runtime;runtime.authorize_node("node",77,true);
+ evidence.source_generation=76;evidence.report_sequence=1;
+ evidence.state=hub::SensorCoverageEvidenceState::Covered;
+ evidence.reason=hub::SensorCoverageReason::QualifiedSensing;
+ evidence.confirmed_at=400;evidence.valid_until=500;
+ require(!runtime.observe_authenticated_sensor_evidence("node",77,evidence),
+         "evidence generation must match its authenticated transport session");
+ evidence.source_generation=77;
+ require(runtime.observe_authenticated_sensor_evidence("node",77,evidence)&&
+         runtime.sensor_coverage(450)==CoverageState::Covered,
+         "runtime accepts explicit coverage only from the current authenticated Node session");
+ runtime.authorize_node("node",78,true);
+ require(runtime.sensor_coverage(450)==CoverageState::Unknown,
+         "session replacement invalidates prior-session coverage before new evidence arrives");
+ evidence.source_generation=78;evidence.report_sequence=1;
+ evidence.confirmed_at=600;evidence.valid_until=700;
+ require(runtime.observe_authenticated_sensor_evidence("node",78,evidence)&&
+         runtime.sensor_coverage(650)==CoverageState::Covered,
+         "a durably allocated replacement session may restart its report sequence");
+ auto delayed_old_session=evidence;
+ delayed_old_session.source_generation=77;
+ delayed_old_session.report_sequence=999999;
+ require(!runtime.observe_authenticated_sensor_evidence("node",77,delayed_old_session)&&
+         runtime.sensor_coverage(650)==CoverageState::Covered,
+         "a delayed older session cannot roll back replacement-session coverage");
 }
 void routine_boundaries(){
  RoutineConfig config;config.enabled=true;config.window_id="morning";config.start_at=100;config.end_at=200;config.grace_end_at=230;
@@ -231,8 +307,14 @@ void recovery_boundaries(){
 int main(int argc,char** argv){try{
  if(argc>2)return 2;
  if(argc==2){
-  if(std::string(argv[1])!="coverage")return 2;
-  coverage_boundaries();std::cout<<"HUB-TC-130-003 PASS checks="<<checks<<"\n";return 0;
+  const std::string selected=argv[1];
+  if(selected=="coverage"){
+   coverage_boundaries();std::cout<<"HUB-TC-130-003 PASS checks="<<checks<<"\n";return 0;
+  }
+  if(selected=="clock"){
+   clock_boundaries();std::cout<<"HUB-TC-130-002 PASS checks="<<checks<<"\n";return 0;
+  }
+  return 2;
  }
 
  sensing_boundaries();std::cout<<"NODE-TC-130-001 PASS\n";

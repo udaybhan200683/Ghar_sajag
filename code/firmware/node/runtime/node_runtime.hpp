@@ -21,6 +21,10 @@
 #include <string>
 #include <vector>
 
+namespace gs::transport {
+struct NodeTimeAnchor;
+}
+
 namespace gs::node {
 
 struct NodeRuntimeStats {
@@ -45,6 +49,18 @@ struct NodeRuntimeRecoveryState {
     std::uint64_t report_generation{0};
 };
 
+struct NodeSourceClockPolicy {
+    // Both values require product/clock characterization. Missing either one
+    // keeps absolute event occurrence unknown beyond an exact anchor instant.
+    std::optional<std::uint32_t> drift_bound_ppm;
+    std::optional<Milliseconds> maximum_anchor_age_ms;
+};
+
+struct MappedNodeOccurrence {
+    EpochSeconds occurred_at{0};
+    std::uint32_t uncertainty_s{0};
+};
+
 enum class NodeInventoryMode : std::uint8_t {
     LegacyCoupled,
     IndependentTxWindowCandidate,
@@ -67,6 +83,20 @@ public:
                                    bool is_test = false, SensorType sensor_type = SensorType::Unknown,
                                    std::int16_t rssi_dbm = 0,
                                    std::optional<DomainEvent::MotionAggregate> motion_aggregate = std::nullopt);
+    // A source-clock policy is usable only when supplied with measured/approved
+    // drift and freshness bounds. The default deliberately leaves time unknown.
+    void configure_source_clock(NodeSourceClockPolicy policy);
+    bool observe_hub_time_anchor(const transport::NodeTimeAnchor& anchor,
+                                 std::uint64_t authenticated_transport_session,
+                                 Milliseconds health_request_sent_ms,
+                                 Milliseconds anchor_received_ms);
+    void begin_authenticated_time_session(std::uint64_t transport_session);
+    void begin_health_time_exchange(std::uint64_t sequence, Milliseconds sent_ms);
+    bool source_clock_configured() const {
+        return source_clock_policy_.drift_bound_ppm.has_value() &&
+            source_clock_policy_.maximum_anchor_age_ms.has_value() &&
+            *source_clock_policy_.maximum_anchor_age_ms > 0;
+    }
     // @requirements E01, E02, NFR-04
     // Apply the explicit acknowledgement policy; resident check-in and caregiver acknowledgement remain
     // separate concepts.
@@ -146,9 +176,23 @@ public:
 private:
     void refill_transmit_window(Milliseconds now_ms);
     std::size_t retirement_population_size() const;
+    std::optional<MappedNodeOccurrence> map_occurrence_time(
+        Milliseconds source_monotonic_ms);
 
     std::string node_id_;
     std::uint64_t session_id_;
+    std::uint64_t authenticated_time_session_id_{0};
+    NodeSourceClockPolicy source_clock_policy_;
+    std::optional<std::uint64_t> time_request_sequence_;
+    Milliseconds time_request_sent_ms_{0};
+    Milliseconds source_clock_valid_until_ms_{0};
+    Milliseconds source_clock_highest_ms_{-1};
+    bool source_clock_anchor_valid_{false};
+    std::uint64_t source_clock_anchor_health_sequence_{0};
+    std::uint64_t source_clock_anchor_hub_generation_{0};
+    Milliseconds source_clock_anchor_node_ms_{0};
+    std::int64_t source_clock_anchor_utc_ms_{0};
+    std::uint64_t source_clock_anchor_uncertainty_ms_{0};
     NodeInventoryMode inventory_mode_;
     std::size_t retirement_capacity_;
     std::uint64_t next_sequence_{1};

@@ -50,13 +50,30 @@ void health_matrix() {
     require(h.observe_authenticated_contact("unknown",1,1000) && !h.node_profile_known("unknown") &&
             !h.node_online("unknown",1000),"unlisted authenticated identity retains unknown profile");
     hub::CoverageTracker coverage;
-    coverage.require_node("new");coverage.set_node_lease("new",910);coverage.observe("new",1000);
-    require(coverage.current(1910)==CoverageState::Covered && coverage.current(1911)==CoverageState::Unknown,
-            "quiet reachable Node remains observed until derived profile lease");
-    coverage.set_sensor_fault("new",true);coverage.observe("new",1100);
-    require(coverage.current(1100)==CoverageState::Fault,"health does not hide sensor failure");
-    coverage.set_node_lease("new",0);
-    require(coverage.current(1100)==CoverageState::Unknown,"unknown deployment cannot prove coverage");
+    coverage.require_node("new");coverage.observe("new",1000);
+    require(coverage.current(1000)==CoverageState::Unknown,
+            "reachable Node contact alone does not claim sensor coverage");
+    hub::SensorCoverageEvidence sensor;
+    sensor.state=hub::SensorCoverageEvidenceState::Covered;
+    sensor.reason=hub::SensorCoverageReason::QualifiedSensing;
+    sensor.source_generation=1;sensor.report_sequence=1;
+    sensor.confirmed_at=1000;sensor.valid_until=1910;
+    require(coverage.observe_sensor_evidence("new",sensor) &&
+            coverage.current(1910)==CoverageState::Covered &&
+            coverage.current(1911)==CoverageState::Unknown,
+            "qualified sensing evidence has its own inclusive expiry");
+    sensor.state=hub::SensorCoverageEvidenceState::Fault;
+    sensor.reason=hub::SensorCoverageReason::SensorFault;
+    sensor.report_sequence=2;sensor.confirmed_at=1100;sensor.valid_until=0;
+    require(coverage.observe_sensor_evidence("new",sensor) &&
+            coverage.current(1100)==CoverageState::Fault,
+            "new authenticated sensing fault supersedes prior coverage");
+    sensor.state=hub::SensorCoverageEvidenceState::Unknown;
+    sensor.reason=hub::SensorCoverageReason::ObservationGap;
+    sensor.report_sequence=3;sensor.confirmed_at=1200;
+    require(coverage.observe_sensor_evidence("new",sensor) &&
+            coverage.current(1200)==CoverageState::Unknown,
+            "explicit observation gap is unknown rather than continued coverage");
 
     EnergyCounters energy;energy.awake_ms=1000;energy.sensor_active_ms=500;energy.radio_tx_packets=2;
     NodeRuntime n("room",1);
@@ -78,9 +95,67 @@ void health_matrix() {
     (void)first_ack;
 }
 
-int main() {
+void source_time_matrix() {
+    Pair p;
+    p.node->configure_source_clock({20U, 60000}); // Explicit host-only bounds.
+    p.node->begin_authenticated_time_session(p.session);
+    p.node->begin_health_time_exchange(7, 1000);
+    transport::NodeTimeAnchor anchor{p.session, 7, 1, 1700000000, 100, 60000};
+    const auto encoded = transport::encode_node_time_anchor(anchor);
+    SecureFrame wire;
+    transport::EncodedFrame plain;
+    require(encoded && p.hf->seal(RuntimeDirection::Downlink, encoded.frame, wire) &&
+        p.nf->open(RuntimeDirection::Downlink, wire, plain), "source time authenticated transport");
+    const auto decoded = transport::decode_node_time_anchor(plain.bytes.data(), plain.size);
+    require(decoded && decoded.value->remaining_validity_ms == 60000,
+        "source time versioned codec preserves validity");
+    require(!p.node->observe_hub_time_anchor(*decoded.value, p.session + 1, 1000, 1100),
+        "wrong authenticated time session rejected");
+    require(p.node->observe_hub_time_anchor(*decoded.value, p.session, 1000, 1100),
+        "exact outstanding request establishes bounded anchor");
+    require(!p.node->observe_hub_time_anchor(*decoded.value, p.session, 1000, 1100),
+        "consumed request cannot be replayed");
+    require(!p.nf->open(RuntimeDirection::Downlink, wire, plain),
+        "runtime transport rejects replay before clock owner");
+    require(p.node->record(EventKind::Motion, "room", 2100, 0, 86400).has_value(),
+        "mapped observation admitted");
+    const auto mapped = p.node->next_message(2100);
+    require(mapped && mapped->occurred_at == 1700000001 && mapped->time_uncertainty_ms >= 3000,
+        "occurrence uses source monotonic elapsed with outward uncertainty");
+    require(p.repository->save(p.node->recovery_snapshot()), "mapped event durably saved");
+    p.node->begin_authenticated_time_session(p.session + 1);
+    require(p.node->record(EventKind::CallFamily, "room", 2200, 0, 86400).has_value(),
+        "Help remains admissible without trusted time");
+    const auto rows = p.node->recovery_snapshot();
+    require(rows.retained.size() >= 2 && rows.retained.front().occurred_at == 1700000001 &&
+        rows.retained.back().occurred_at == 0, "rejoin preserves original accepted time and unknown Help");
+    NodeRuntime restarted("room", p.session + 2);
+    require(restarted.restore_recovery(rows, 0), "mapped event inventory survives restart");
+    require(restarted.record(EventKind::Motion, "room", 1, 0, 86400).has_value(),
+        "restart accepts observation without restoring clock continuity");
+    NodeRuntime expired("room", 1);
+    expired.configure_source_clock({0U, 1000});
+    expired.begin_authenticated_time_session(10);
+    expired.begin_health_time_exchange(1, 100);
+    anchor = {10, 1, 1, 1700000000, 0, 1000};
+    require(!expired.observe_hub_time_anchor(anchor, 10, 100, 1100),
+        "exhausted response lifetime rejected");
+    expired.begin_health_time_exchange(2, 1200); anchor.health_sequence = 2;
+    require(expired.observe_hub_time_anchor(anchor, 10, 1200, 1300), "fresh bounded response");
+    require(expired.record(EventKind::CallFamily, "room", 2200, 0, 86400).has_value(),
+        "exclusive expiry still admits Help");
+    require(!expired.next_message(2200)->occurred_at.has_value(), "expired mapping remains unknown");
+}
+
+int main(int argc, char** argv) {
     try {
-        health_matrix(); policy_matrix(); authenticated_matrix();
+        if (argc == 2 && std::string(argv[1]) == "--source-time") {
+            source_time_matrix();
+            std::cout << "GS-D035-SOURCE-TIME PASS checks=" << checks << '\n';
+            return 0;
+        }
+        if (argc != 1) return 2;
+        health_matrix(); policy_matrix(); authenticated_matrix(); source_time_matrix();
         std::ofstream csv("build/gs40_metrics.csv");
         csv<<"scenario,interval_s,loops,sleeps,timer_wakes,gpio_wakes,awake_ms,listen_ms,event_tx,retries,ack,missed_ack,rejoin,admitted,retired,durable_writes,logical_effects,standalone_health,event_contacts,first_tx_latency_ms,first_ack_latency_ms,hub_return_contact_ms,drain_ms,false_offline_samples\n";
         std::vector<Scenario> cases;

@@ -407,6 +407,63 @@ static_assert(sizeof(gs::hub::CloudWorkerResult) <= 1536U,
 static_assert(sizeof(gs::hub::CloudWorkerSideChannelResult) <= 64U,
               "NodeHealth and rule decision results must stay compact");
 #endif
+void sensor_coverage_checkpoint_test() {
+    gs::hub::HubRuntime runtime;
+    runtime.authorize_node("room", 9, true);
+    gs::hub::SensorCoverageEvidence evidence;
+    evidence.state = gs::hub::SensorCoverageEvidenceState::Covered;
+    evidence.reason = gs::hub::SensorCoverageReason::QualifiedSensing;
+    evidence.source_generation = 9;
+    evidence.report_sequence = 4;
+    evidence.confirmed_at = 100;
+    evidence.valid_until = 300;
+    require(runtime.observe_authenticated_sensor_evidence("room", 9, evidence),
+            "current authorized Node evidence accepted");
+    evidence.state = gs::hub::SensorCoverageEvidenceState::Fault;
+    evidence.reason = gs::hub::SensorCoverageReason::SensorFault;
+    evidence.report_sequence = 5;
+    evidence.confirmed_at = 200;
+    evidence.valid_until = 0;
+    require(runtime.observe_authenticated_sensor_evidence("room", 9, evidence),
+            "new fault supersedes prior good evidence");
+    Bytes checkpoint;
+    require(gs::hub::HubCheckpointCodec::encode(runtime, checkpoint) &&
+            checkpoint.size() >= 4 &&
+            (static_cast<std::uint32_t>(checkpoint[0]) |
+             (static_cast<std::uint32_t>(checkpoint[1]) << 8U) |
+             (static_cast<std::uint32_t>(checkpoint[2]) << 16U) |
+             (static_cast<std::uint32_t>(checkpoint[3]) << 24U)) & 0x800U,
+            "sensor evidence uses its independent checkpoint extension bit");
+
+    gs::hub::HubRuntime recovered;
+    require(gs::hub::HubCheckpointCodec::restore(recovered, checkpoint) &&
+            recovered.sensor_coverage(200) == gs::CoverageState::Fault &&
+            recovered.sensor_coverage(1000) == gs::CoverageState::Fault,
+            "selected restart state preserves an unresolved fault");
+    const auto retained = recovered.sensor_coverage_evidence("room");
+    require(retained && retained->source_generation == 9 &&
+            retained->report_sequence == 5 && retained->last_good_at == 100 &&
+            retained->last_good_valid_until == 300,
+            "restart retains source ordering and exact last-good history");
+    require(!recovered.observe_authenticated_sensor_evidence("room", 9,
+                gs::hub::SensorCoverageEvidence{}),
+            "unregistered post-restart transport cannot mutate sensing evidence");
+    runtime.authorize_node("room", 10, true);
+    const auto fenced_fault = runtime.sensor_coverage_evidence("room");
+    require(runtime.sensor_coverage(1000) == gs::CoverageState::Fault && fenced_fault &&
+            fenced_fault->source_generation == 10 && fenced_fault->report_sequence == 0,
+            "new session cannot clear a fault before its first qualified recovery report");
+    Bytes fault_checkpoint;
+    gs::hub::HubRuntime fault_recovered;
+    const bool fault_restored = gs::hub::HubCheckpointCodec::encode(runtime, fault_checkpoint) &&
+        gs::hub::HubCheckpointCodec::restore(fault_recovered, fault_checkpoint);
+    const auto restored_fault = fault_recovered.sensor_coverage_evidence("room");
+    require(fault_restored && fault_recovered.sensor_coverage(1000) == gs::CoverageState::Fault &&
+            restored_fault && restored_fault->source_generation == 10 &&
+            restored_fault->report_sequence == 0,
+            "selected checkpoint preserves a fault fenced into the replacement generation");
+}
+
 void checkpoint_tests() {
     gs::host::security::OpenSslCommissioningCrypto crypto;
     const auto key=storage_key();
@@ -5184,6 +5241,11 @@ int checkpoint_fixture_main(int argc, char** argv) {
 int main(int argc, char** argv) {
 #endif
     try {
+        if (argc == 2 && std::string(argv[1]) == "--sensor-coverage") {
+            sensor_coverage_checkpoint_test();
+            std::cout << "GS-D035-COVERAGE-CHECKPOINT PASS\n";
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--identity-generation") {
             identity_generation_compaction_test();
             runtime_identity_compaction_and_replay_test();

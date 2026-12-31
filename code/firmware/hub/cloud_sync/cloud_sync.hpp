@@ -191,6 +191,9 @@ struct TrustedHubTimeSnapshot {
     Milliseconds monotonic_ms{0};
     EpochSeconds utc_now{0};
     std::uint64_t boot_generation{0};
+    // Present only when authority and monotonic drift bounds are configured.
+    std::optional<std::uint64_t> uncertainty_ms{std::nullopt};
+    std::optional<Milliseconds> valid_until_monotonic_ms{std::nullopt};
 };
 
 // Implemented by the approved GS-109/GS-68 authority and Hub registry

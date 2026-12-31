@@ -1020,6 +1020,7 @@ void owner_task(void*) {
     Milliseconds first_event_attempt_ms = -1;
     unsigned completed_event_attempts = 0;
     std::optional<std::uint64_t> outstanding_health_sequence;
+    Milliseconds time_request_sent_ms = 0;
     std::optional<NodeSecurityLink::Outbound> rejoin_outbound;
     Milliseconds rejoin_candidate_started_ms = -1;
     Milliseconds rejoin_final_started_ms = -1;
@@ -1302,6 +1303,9 @@ void owner_task(void*) {
         if (fota_timeouts != 0U) {
             last_error = NodeHealthError::FotaTimeout;
         }
+#if !GS_HIL_BUILD
+        runtime.begin_authenticated_time_session(security_link.session());
+#endif
         ReceivedFrame ack_frame;
         while (xQueueReceive(g_ack_queue, &ack_frame, 0) == pdTRUE) {
 #if !GS_HIL_BUILD
@@ -1336,6 +1340,17 @@ void owner_task(void*) {
                     g_control_queue_drops.fetch_add(1U, std::memory_order_relaxed);
                 else {
                     last_authenticated_contact_ms = now;
+                }
+                continue;
+            }
+            if (transport::classify_frame(verified_ack.bytes.data(), verified_ack.size) ==
+                    transport::FrameClass::NodeTimeAnchor) {
+                const auto anchor = transport::decode_node_time_anchor(
+                    verified_ack.bytes.data(), verified_ack.size);
+                if (anchor) {
+                    (void)runtime.observe_hub_time_anchor(*anchor.value,
+                        security_link.frames()->session(), time_request_sent_ms,
+                        static_cast<Milliseconds>(esp_timer_get_time() / 1000));
                 }
                 continue;
             }
@@ -2074,6 +2089,9 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
                     if (security_link.health_ack_supported())
                         outstanding_health_sequence = health.health_sequence;
+                    runtime.begin_authenticated_time_session(security_link.session());
+                    runtime.begin_health_time_exchange(health.health_sequence, now);
+                    time_request_sent_ms = now;
 #endif
                 }
             }

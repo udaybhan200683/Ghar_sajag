@@ -55,6 +55,43 @@ struct Codec {
 constexpr std::uint32_t kLegacyIndependentDoorVersion = 0x100;
 constexpr std::uint32_t kIndependentDoorLifecycleVersion = 0x200;
 constexpr std::uint32_t kTrustedDoorTimeVersion = 0x400;
+// Independent optional extension so persisted sensing evidence does not force
+// unrelated daily-policy fields into otherwise legacy checkpoint layouts.
+constexpr std::uint32_t kSensorCoverageEvidenceVersion = 0x800;
+bool valid_sensor_evidence(const SensorCoverageEvidence& evidence,
+                           bool sensor_fault) {
+    const bool valid_restart_marker =
+        evidence.state == SensorCoverageEvidenceState::Unknown &&
+        evidence.reason == SensorCoverageReason::SourceRestart &&
+        evidence.report_sequence == 0 && evidence.confirmed_at == 0 &&
+        evidence.valid_until == 0;
+    const bool valid_fenced_fault =
+        evidence.state == SensorCoverageEvidenceState::Fault &&
+        evidence.reason == SensorCoverageReason::SensorFault &&
+        evidence.report_sequence == 0 && evidence.confirmed_at > 0 &&
+        evidence.valid_until == 0;
+    if (static_cast<unsigned>(evidence.state) >
+            static_cast<unsigned>(SensorCoverageEvidenceState::Fault) ||
+        static_cast<unsigned>(evidence.reason) >
+            static_cast<unsigned>(SensorCoverageReason::SourceRestart) ||
+        evidence.source_generation == 0 || evidence.reason == SensorCoverageReason::None ||
+        (evidence.report_sequence == 0 && !valid_restart_marker &&
+         !valid_fenced_fault) ||
+        (evidence.report_sequence != 0 && evidence.confirmed_at <= 0) ||
+        (evidence.state == SensorCoverageEvidenceState::Covered &&
+         (evidence.reason != SensorCoverageReason::QualifiedSensing ||
+          evidence.valid_until < evidence.confirmed_at)) ||
+        (evidence.state == SensorCoverageEvidenceState::Fault &&
+         evidence.reason != SensorCoverageReason::SensorFault) ||
+        evidence.last_good_at < 0 || evidence.last_good_valid_until < 0 ||
+        ((evidence.last_good_at == 0) !=
+         (evidence.last_good_valid_until == 0)) ||
+        (evidence.last_good_at > 0 &&
+         evidence.last_good_valid_until < evidence.last_good_at) ||
+        sensor_fault !=
+            (evidence.state == SensorCoverageEvidenceState::Fault)) return false;
+    return true;
+}
 void independent_door_fields(Codec& c, ActivityRuleState& state, bool lifecycle_v2,
                              bool trusted_door_time_v3) {
     c.scalar(state.last_indoor_motion_at);
@@ -243,6 +280,9 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
     const bool extended_rule_state = r.activity_rules_configured_ ||
         !r.pending_rule_decisions_.empty() ||
         r.activity_authority_binding_.has_value();
+    const bool sensor_evidence_present = std::any_of(
+        r.coverage_.health_.begin(), r.coverage_.health_.end(),
+        [](const auto& item) { return item.second.sensor_evidence.has_value(); });
     // Keep the legacy v1 byte layout for Hub states that do not use the new
     // authority-bound deterministic rules. This preserves existing reader
     // compatibility for ordinary journal/checkpoint updates. Once a signed
@@ -258,6 +298,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
     if (r.applied_morning_schedule_) version = 7;
     auto wire_version=version | (r.activity_state_.independent_doors
         ? (kIndependentDoorLifecycleVersion|kTrustedDoorTimeVersion) : 0U);
+    if (sensor_evidence_present) wire_version |= kSensorCoverageEvidenceVersion;
     c.scalar(wire_version);
     c.scalar(r.routine_.config_.start_at);
     c.scalar(r.routine_.config_.end_at);
@@ -330,6 +371,29 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
         std::string node; NodeHealth h;
         if(!c.reading){node=health_it->first;h=health_it->second;++health_it;}
         c.scalar(node); c.scalar(h.last_contact);c.scalar(h.battery_mv);c.scalar(h.sensor_fault);
+        if (sensor_evidence_present) {
+            bool has_evidence = h.sensor_evidence.has_value();
+            c.scalar(has_evidence);
+            if (has_evidence) {
+                auto evidence = h.sensor_evidence.value_or(SensorCoverageEvidence{});
+                auto state = static_cast<std::uint32_t>(evidence.state);
+                auto reason = static_cast<std::uint32_t>(evidence.reason);
+                c.scalar(state);c.scalar(reason);
+                c.scalar(evidence.source_generation);c.scalar(evidence.report_sequence);
+                c.scalar(evidence.confirmed_at);c.scalar(evidence.valid_until);
+                c.scalar(evidence.last_good_at);c.scalar(evidence.last_good_valid_until);
+                if (c.reading) {
+                    if (state > static_cast<std::uint32_t>(SensorCoverageEvidenceState::Fault) ||
+                        reason > static_cast<std::uint32_t>(SensorCoverageReason::SourceRestart)) c.ok=false;
+                    if (c.ok) {
+                        evidence.state = static_cast<SensorCoverageEvidenceState>(state);
+                        evidence.reason = static_cast<SensorCoverageReason>(reason);
+                        if (!valid_sensor_evidence(evidence, h.sensor_fault)) c.ok=false;
+                        else h.sensor_evidence = evidence;
+                    }
+                }
+            }
+        }
         if(c.reading && !r.coverage_.health_.emplace(node,h).second)c.ok=false;
     }
     std::uint32_t power_count=r.power_telemetry_.size(); c.scalar(power_count);
@@ -413,11 +477,12 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
     const bool lifecycle_v2=(version & kIndependentDoorLifecycleVersion)!=0;
     const bool trusted_door_time_v3=(version & kTrustedDoorTimeVersion)!=0;
     const bool legacy_doors=(version & kLegacyIndependentDoorVersion)!=0;
+    const bool sensor_coverage_evidence=(version & kSensorCoverageEvidenceVersion)!=0;
     if ((lifecycle_v2 && legacy_doors) ||
         (trusted_door_time_v3 && !lifecycle_v2)) return false;
     r.activity_state_.independent_doors=lifecycle_v2 || legacy_doors;
     version &= ~(kTrustedDoorTimeVersion|kIndependentDoorLifecycleVersion|
-                 kLegacyIndependentDoorVersion);
+                 kLegacyIndependentDoorVersion|kSensorCoverageEvidenceVersion);
     if (!c.ok || version<1 || version>7) return false;
     if (r.activity_state_.independent_doors && (!target.runtime_state_ ||
         !target.runtime_state_->semantic_selection_active())) return false;
@@ -492,6 +557,26 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
         std::string node; NodeHealth h;
         if(!c.reading){node=health_it->first;h=health_it->second;++health_it;}
         c.scalar(node); c.scalar(h.last_contact);c.scalar(h.battery_mv);c.scalar(h.sensor_fault);
+        if (sensor_coverage_evidence) {
+            bool has_evidence = false;
+            c.scalar(has_evidence);
+            if (has_evidence) {
+                SensorCoverageEvidence evidence;
+                std::uint32_t state=0,reason=0;
+                c.scalar(state);c.scalar(reason);
+                c.scalar(evidence.source_generation);c.scalar(evidence.report_sequence);
+                c.scalar(evidence.confirmed_at);c.scalar(evidence.valid_until);
+                c.scalar(evidence.last_good_at);c.scalar(evidence.last_good_valid_until);
+                if (state > static_cast<std::uint32_t>(SensorCoverageEvidenceState::Fault) ||
+                    reason > static_cast<std::uint32_t>(SensorCoverageReason::SourceRestart)) c.ok=false;
+                if (c.ok) {
+                    evidence.state = static_cast<SensorCoverageEvidenceState>(state);
+                    evidence.reason = static_cast<SensorCoverageReason>(reason);
+                    if (!valid_sensor_evidence(evidence, h.sensor_fault)) c.ok=false;
+                    else h.sensor_evidence = evidence;
+                }
+            }
+        }
         if(c.reading && !r.coverage_.health_.emplace(node,h).second)c.ok=false;
     }
     std::uint32_t power_count=r.power_telemetry_.size(); c.scalar(power_count);
