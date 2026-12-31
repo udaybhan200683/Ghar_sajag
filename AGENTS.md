@@ -82,9 +82,9 @@ Follow `docs/product/DECISION_LOG.md`, `docs/product/R1_RELEASE_CONTRACT.md`,
 `docs/product/R1_WORK_STATE.md` according to their defined authority. **GS-176** governs
 execution sequencing; **GS-181** records approved architecture decisions (design closure
 only, not implementation qualification). Verify latest Jira comments, actual branch/HEAD,
-active work and qualification evidence every session. Preserve existing evidence, single-writer
-rules and mandatory gates. A design/host/build PASS is not physical or commercial acceptance.
-Avoid competing implementation or documentation projects.
+active work and qualification evidence every session. Preserve existing evidence, resource-scoped
+single-writer rules (Section 3.1) and mandatory gates. A design/host/build PASS is not physical
+or commercial acceptance. Avoid conflicting or duplicate work; independent sessions are permitted.
 
 ---
 
@@ -175,15 +175,47 @@ validated source changes.
 
 1. Finish the highest-priority approved Jira task before beginning another implementation.
 2. Reprioritize only with explicit owner approval or a verified critical blocker.
-3. Implement sequentially in the existing canonical worktree and branch.
-4. Maintain only one active Codex implementation unless explicitly authorized otherwise.
+3. Follow the approved sequential product implementation roadmap in the existing canonical worktree and branch.
+4. Multiple independent WSL/Ubuntu/Codex sessions are permitted as defined below; serialize conflicting writes, not sessions.
 5. Do not silently change approved requirements, scope, priority or acceptance criteria.
 6. Record significant new feature ideas in the backlog without interrupting active work.
 7. Include minor related improvements only when low-risk and non-disruptive.
 8. Continue owner-approved bounded GS-180 engineering maintenance at coordinated safe
    checkpoints when needed to sustain the active approved work package. This is not a product reprioritization or a
-   second canonical writer. Respect live build/validation locks; retain all affected approved scope and
-   resume the highest-priority implementation after maintenance.
+   conflicting canonical writer. Respect live build/validation locks; retain all affected approved scope.
+   Independent maintenance need not pause the highest-priority implementation if resources and scope do not overlap.
+
+#### 3.1.1 Independent sessions and shared-resource ownership — owner-approved 2026-12-31 IST
+
+Multiple independent WSL/Ubuntu terminals and Codex sessions may operate simultaneously for
+read-only analysis/review, task-owned documentation, diagnostics, bounded maintenance and
+non-conflicting validation. These activities do not require separate owner authorization merely
+because another session exists. Earlier single-session or single-writer wording means exclusive
+ownership of overlapping mutations/resources, not a machine-wide ban on concurrent sessions.
+This clarification supersedes any broader interpretation in older Jira comments, handoffs or
+Markdown. It does not authorize a second competing product implementation, reprioritization,
+new worktree/branch, destructive operation, or waiver of existing acceptance or safety rules.
+
+- Before mutating anything, identify task ownership, files, Git state, build inputs/outputs,
+  caches, logs/evidence, services and hardware that may be shared. Check current processes,
+  locks, staged changes and relevant work state for an actual conflict. The mere presence of
+  another session, unrelated dirty files or a different active task is not a blocker.
+- Independent read-only operations can proceed concurrently. Independent documentation edits
+  may proceed on disjoint task-owned files; serialize edits to the same file (including common
+  canonical documents and work state), and reconcile the latest content before writing.
+- No concurrent mutations of the same source or document file, Git index/ref or shared Git
+  state, cache/build workspace/output, validation fixture or receipt, service state, serial
+  port or hardware resource. Use the existing resource locks and coordination mechanisms;
+  do not remove/bypass locks, terminate another session or overwrite its work. Independent
+  validation may run concurrently only when its inputs remain stable and its outputs, caches,
+  fixtures, ports and hardware do not conflict. Record the exact tested source/configuration.
+- Serialize staging, commit, push and other shared Git mutations. Recheck staged ownership,
+  local and remote HEAD immediately before delivery; preserve other sessions' changes and
+  use non-destructive reconciliation. Never stage another task's files or force an update.
+- If a real conflict exists, defer only the affected operation until it can safely proceed;
+  continue independent approved work. Report the specific resource and owner/lock evidence.
+  Do not demand that all other WSL/Codex sessions be closed, repeatedly retry held locks, or
+  invent a global session lock. Preserve the existing approved product implementation sequence.
 
 ### 3.2 Single worktree and branch
 
@@ -399,7 +431,8 @@ maintained `MASTER_VALIDATION.md` and canonical registry via the requirements in
 
 ### 3.7 Git, commit and delivery
 
-- Implement sequential Jira tasks in the canonical worktree and branch.
+- Follow the approved sequential Jira implementation roadmap in the canonical worktree and branch.
+- Independent sessions follow Section 3.1.1; serialize shared Git mutations and reconcile HEAD before delivery.
 - Preserve all existing uncommitted and unrelated work.
 - Review staged files before committing.
 - Commit validated task-owned code, tests and documentation.
@@ -519,8 +552,9 @@ local HEAD or product qualification. Reverify the latest state before resuming.
 
 Follow subsequent GS-176 work packages in approved order (including minimum profile/manifest/
 validation foundation, C3 journal/retirement, CloudSync/backend, energy and integrated target
-qualification). GS-180 bounded maintenance supports the existing writer; it does not displace
-WP1 or authorize a parallel implementation. Update this orientation at coordinated checkpoints;
+qualification). GS-180 bounded maintenance supports the approved implementation; independent
+sessions are allowed under Section 3.1.1 without changing priorities or authorizing competing
+product implementation. Update this orientation at coordinated checkpoints;
 prefer current Jira and canonical handoff over the dated snapshot above.
 
 ### TC-001 — mandatory end-to-end acceptance at its designated stage
@@ -670,8 +704,9 @@ complete necessary protection/locking/recovery and budget tests; activate only e
 approved, independently qualified paths using the maintained policy. If reference integrity
 is unreliable, hold the affected cleanup scope; an isolated known artifact failure should
 not stop independent operations whose safety can be established. Report remaining overage
-if no eligible candidates exist. No new broad infrastructure project, parallel writer,
-unscheduled destructive action or priority change. Preserve the active approved implementation and resume it.
+if no eligible candidates exist. No new broad infrastructure project, conflicting writer,
+unscheduled destructive action or priority change. Independent non-conflicting maintenance may
+proceed under Section 3.1.1. Preserve the active approved implementation.
 
 ---
 
