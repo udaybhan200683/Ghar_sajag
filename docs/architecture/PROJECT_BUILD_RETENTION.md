@@ -92,9 +92,15 @@ as protected legacy storage, not an additional active compilation root. Validate
 producers and Portal artifact picker/download behavior before switching defaults.
 
 Owner clarification, 2026-12-31 IST: two generations means two routine output slots, not
-two historical successful packages plus a third active build. Per compatible target/profile
-and maintained source-isolation namespace, reserve one slot for the last verified successful
-build and one for the current build attempt (including an attempt about to start). Before a
+two historical successful packages plus a third active build. The limit applies separately
+to the physical C3 and S3 targets, across routine Codex/direct and Portal producers: one slot
+for each target's last verified successful build and one for its current build attempt
+(including an attempt about to start). A C3-only build leaves the S3 slots unchanged, and
+vice versa. A paired build may update both, preserving exact required pairing and embedded
+assets. Routine final generation counts must not multiply by compiler profile, producer,
+source-isolation namespace, Jira or revision. Incompatible compilation caches remain
+separate; retain extra immutable final artifacts only for identified protected release,
+deployment, rollback, recovery, compatibility or qualification needs. Before a
 new build, identify the older completed generation for qualified reclamation while preserving
 the last known-good build. On success, publish/verify the current output; the previous latest
 may occupy the other slot until the next attempt. On failure/interruption, never displace the
@@ -154,9 +160,13 @@ without activating maintenance. Unsealed or changed outputs are not adopted. The
 does not create maintenance locks, claim housekeeping, mark packages, compact, expire,
 or bypass existing age gates. It is a live advisory snapshot, not a complete reference
 inventory or deletion approval; quiescence and exact dependencies remain to be reconciled.
-The owner clarification above requires a future pre-build check reserving one slot for the
-incoming attempt and one for the last verified success. This existing advisory retains two
-completed successes, so it does not yet implement the clarified pre-build two-slot limit.
+The owner clarification above requires a future pre-build check reserving one slot for each
+physical target's incoming attempt and one for its last verified success across routine
+producers/profiles. This existing advisory retains two completed successes per compatibility
+group and separate producer namespace, so it does not yet implement the clarified two-slot
+limit. Test C3-only, S3-only, paired, alternating profile and alternating direct/Portal builds;
+verify unaffected target preservation, exact required pairing, and no extra routine generation
+from a profile or producer switch.
 
 Software: bb40eb8233c1e62be3b75b750eab1dadf176e83f; regression fixture additions:
 85aad65a34d1385d326789c2cddffcc56aadfe63. Five isolated Python tests of the exact
