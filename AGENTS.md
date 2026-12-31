@@ -672,6 +672,19 @@ remaining legacy build roots reported separately until retired. Budget gaps are 
 not a reason to interrupt the approved product sequence. No automatic cleanup activation,
 unqualified deletion or acceptance waiver is authorized by this policy clarification.
 
+**Host and platform compilation reuse — 2026-12-31 IST.** Keep host object directories stable
+for the actual compiler/toolchain, flags and compatible product profile, not for a commit or
+feature name. Verify compiler-reported dependency contents, including headers, before reuse;
+replace stale object/dependency pairs in place under the existing lock. Preserve conservative
+invalidation when header/configuration/input membership changes and reject interrupted or
+mismatched publication. Use stable logical output names for superseding host test binaries;
+retain a separate immutable artifact only when needed for qualification, rollback or evidence.
+Do not share mutable files using hard links, or reuse C3/S3, normal/sanitizer, incompatible
+ABI/configuration or security-profile objects merely because filenames or sources match.
+Reuse the fixed managed workspace instead; required clean/compatibility gates still apply.
+Legacy source-keyed caches and nonconforming producer outputs are migration/reclamation work
+under GS-180, not permission to discard protected artifacts or activate unqualified deletion.
+
 **Retain by engineering value, not simply by age or historical existence:**
 
 - Keep the exact compatible active incremental workspaces and useful object/dependency caches

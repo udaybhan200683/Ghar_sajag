@@ -12,7 +12,7 @@ Examples: five vacation dates with no project work add zero inactivity days. Wor
 
 ## Workspace integration status
 
-The ledger and expiry calculations are implemented and covered by focused tests. The default managed root is `~/projects/.ghar_sajag_s3_outbox_lifecycle_build`; `GS_PROJECT_BUILD_ROOT` selects another owner-local root. Fixed compatible subdirectories are `workspaces/s3-engineering-direct`, `workspaces/s3-engineering-portal`, `c3/validation_targets/gs116-current`, `host/obj/<product>/<compiler-source-flags-fingerprint>`, `engineering`, `portal-jobs`, and `evidence/validation_receipts`. The Portal build manager, canonical S3 build script, paired C3/S3 validation builder, and direct `make -C code <target>` route use this root. Host cache cleanup and direct Make execution share the exclusive Git-directory lock. C3/S3 validation reuses one managed clean scratch location and publishes immutable, hash-manifested receipts separately.
+The ledger and expiry calculations are implemented and covered by focused tests. The default managed root is `~/projects/.ghar_sajag_s3_outbox_lifecycle_build`; `GS_PROJECT_BUILD_ROOT` selects another owner-local root. Fixed compatible subdirectories are `workspaces/s3-engineering-direct`, `workspaces/s3-engineering-portal`, `c3/validation_targets/gs116-current`, `host/obj/<product>/<compiler-flags-toolchain-profile> (legacy source-keyed profiles remain on disk pending qualified retirement)`, `engineering`, `portal-jobs`, and `evidence/validation_receipts`. The Portal build manager, canonical S3 build script, paired C3/S3 validation builder, and direct `make -C code <target>` route use this root. Host cache cleanup and direct Make execution share the exclusive Git-directory lock. C3/S3 validation reuses one managed clean scratch location and publishes immutable, hash-manifested receipts separately.
 
 When the owner-local retention policy is enabled, successful S3 output packages are compacted by removing only known generated object/dependency/static-library paths after a sealed successful build; BIN, ELF, MAP, bootloader, partition table, SDK configuration, trust input, paired C3 asset, logs and provenance remain. The two latest compatible Engineering packages and two latest compatible Portal packages retain stable image paths and verified hashes. Failed, interrupted, unsealed and changed outputs are held. With policy disabled, producers do not seal or sweep packages. S3 workspace identities include profile, source class, ESP-IDF identity, SDK defaults, partition table, trust-root and paired-image identities. CMake/Ninja dependency tracking handles source changes within a compatible workspace; identity changes perform `fullclean` under the profile lock.
 
@@ -73,6 +73,59 @@ GS-180 acceptance for this requirement:
   GS-117 #13061) remains historical and scoped; it does not authorize new automatic deletion.
   Preserve the GS-147 owner pause and GS-176 priority sequence; execute only at coordinated
   approved GS-180 maintenance checkpoints, without competing product implementation.
+
+### GS-180 stable host cache and whole-root accounting checkpoint — 2026-12-31 IST
+
+The previous Makefile hashed the complete source tree into the cache directory identity, so
+ordinary source edits selected new object trees. Its dependency recipe also derived the
+dependency target from the temporary output filename. The maintained host Make route now
+selects a salted stable compiler/toolchain/flags/product-compatible profile. The first use
+of the new scheme creates a stable profile; legacy profiles are not adopted or removed.
+Conservative header/configuration/input-membership guard plus content hashes of actual
+compiler-reported prerequisites (including system headers) determine reuse. An ordinary
+single translation-unit edit recompiles that affected unit in the same profile; header or
+configuration changes may conservatively invalidate the full profile. The compile prepass
+and generated dependency list must agree; the dependency target names the final object,
+and inode/size/mtime publication markers reject interrupted object/dependency pairs.
+Three cached linked host outputs (GS148 fixed reader, P2D cloud contract, cloud trust
+provider) additionally require matching source/profile and binary-publication identity.
+No blind cross-profile object or library sharing; no change to production firmware code,
+target profiles, signing, partition or release gates.
+
+The read-only budget now measures all managed host outputs, Release packages, root files and
+unclassified subtrees, directory/symlink allocation and unique inodes across categories.
+The legacy repository code/build is reported as additional allocated bytes without
+double-counting shared inodes; combined usage is separately reported. The existing 7 GB
+managed target, per-category caps and 80%/90% thresholds are unchanged. Unclassified bytes
+are included without granting extra budget; unreadable/vanished paths are reported as
+incomplete and symlink targets are not traversed. It does not delete any data.
+
+Scoped validation in an isolated Linux repository/real g++/GNU Make fixture: 5 host-cache
+regressions PASS (unchanged repeat, preserved-mtime source change with one affected object
+and one reused object in a single profile, header invalidation, missing dependency,
+failed compilation and dry run, flag isolation, link publication mismatch); the reuse
+case repeated with the late link guard PASS. A generated-header preserved-mtime change
+also invalidates the full link guard. Eight budget regressions PASS, including full-root
+accounting, legacy hard-link uniqueness, symlink-root refusal, and no over-budget deletion.
+Tests: code/tests/python/test_host_build_profile_reuse.py and
+code/tests/python/test_build_storage_budget_retention.py. The fixture exercised the
+maintained recipe/guard shape, not a complete project Make/ESP-IDF build. Local WSL
+integration, actual profile/compiler performance, full retention regression suite and
+real before/after disk reclamation remain NOT_RUN.
+
+Source review also found existing nonconforming producers: build_signed_c3.py accepts
+project-relative build directories; build_hw_pair.py and build_hil_pair.py use fresh
+project-local build directories for their respective qualification flows;
+build_gs114_fixture_pair.py creates per-run scratch; build_secure_fota_hub.py uses
+repository-local label-specific output. Preserve their exact signed-image and clean
+qualification/rollback contracts while migrating compatible builds into bounded managed
+workspaces. These paths and historic target/host/Engineering/legacy trees are OPEN
+GS-180 migration and cleanup work, not a claim of complete single-root enforcement.
+The maintained canonical S3 outbox path already uses a fixed workspace per compatible
+source class/profile and compact per-run evidence; do not replace that with blind
+cross-profile deduplication. No automatic cleanup activation, local deletion, new
+product implementation or priority change. No target firmware rebuild required by
+this scoped host/tooling change until affected target inputs actually change.
 
 ### Proposed milestone lifecycle improvement — not enabled
 

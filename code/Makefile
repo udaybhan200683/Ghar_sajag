@@ -71,7 +71,14 @@ CPP_SOURCES := \
 # validation modes cannot silently reuse objects built with different defines.
 # An equals sign in a dependency target is parsed as a make assignment.
 # Keep generated .d target paths usable when a checkpoint header changes.
-HOST_BUILD_PROFILE := $(shell GS_HOST_BUILD_DIR="$(BUILD_DIR)" python3 scripts/host_build_profile.py "$(HOST_CXX)" "$(CXXFLAGS)" "$(TRACE_FLAGS)" "$(INCLUDES)")
+HOST_BUILD_PROFILE := $(shell python3 scripts/host_build_profile.py --stable-profile "$(HOST_CXX)" "$(CXXFLAGS)" "$(TRACE_FLAGS)" "$(INCLUDES)")
+HOST_BUILD_SOURCE_GUARD := $(shell python3 scripts/host_build_profile.py --source-guard)
+ifeq ($(strip $(HOST_BUILD_PROFILE)),)
+$(error Cannot determine host compiler profile)
+endif
+ifeq ($(strip $(HOST_BUILD_SOURCE_GUARD)),)
+$(error Cannot determine host source guard)
+endif
 CPP_OBJECT_DIR := $(BUILD_DIR)/obj/$(PRODUCT)/$(HOST_BUILD_PROFILE)
 CPP_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(CPP_SOURCES))
 CPP_EXTRA_SOURCES := firmware/common/transport/fota_secure_wire.cpp firmware/node/lifecycle/fota/boot_health_gate.cpp
@@ -82,20 +89,20 @@ CPP_DEPENDENCIES := $(CPP_OBJECTS:.o=.d) $(CPP_EXTRA_OBJECTS:.o=.d)
 -include $(CPP_DEPENDENCIES)
 
 $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
-# A host compiler interrupted while writing directly to its target can leave a
-# zero-byte object that make considers newer than its sources. Force only such
-# incomplete artifacts through the normal compile rule; keep valid cached
-# objects reusable.
-.PHONY: force-empty-host-objects
-$(foreach object,$(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS),$(if $(shell test -s "$(object)" && echo present),,$(eval $(object): force-empty-host-objects)))
+# Validate exact compiler dependency content before reusing a cached object.
+# The preflight and compiled dependency rules must agree before publication.
 $(CPP_OBJECT_DIR)/%.o: %.cpp
 	@set -eu; \
 	  mkdir -p $(dir $@); \
-	  object_tmp="$@.tmp"; dependency_tmp="$(@:.o=.d).tmp"; \
-	  trap 'rm -f "$$object_tmp" "$$dependency_tmp"' EXIT; \
-	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -MMD -MP -MF "$$dependency_tmp" -c $< -o "$$object_tmp"; \
-	  mv "$$dependency_tmp" "$(@:.o=.d)"; \
+	  object_tmp="$@.tmp"; dependency_tmp="$(@:.o=.d).tmp"; dependency_before="$(@:.o=.d).before.tmp"; \
+	  trap 'rm -f "$$object_tmp" "$$dependency_tmp" "$$dependency_before"' EXIT; \
+	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -M -MP -MQ "$@" -MF "$$dependency_before" $<; \
+	  before="$$(python3 scripts/host_build_profile.py --dependency-signature "$$dependency_before" "$@" "$(HOST_BUILD_SOURCE_GUARD)")"; \
+	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -MD -MP -MQ "$@" -MF "$$dependency_tmp" -c $< -o "$$object_tmp"; \
+	  python3 scripts/host_build_profile.py --seal-object "$$dependency_tmp" "$$object_tmp" "$@" "$(HOST_BUILD_SOURCE_GUARD)" "$$before"; \
 	  mv "$$object_tmp" "$@"; \
+	  mv "$$dependency_tmp" "$(@:.o=.d)"; \
+	  rm -f "$$dependency_before"; \
 	  trap - EXIT
 
 .PHONY: all verify cpp-test hub-recovery-scheduling-host-test hub-fresh-install-host-test hub-durable-storage-host-test hub-durable-provider-host-test hub-journal-migration-host-test hub-retirement-snapshot-host-test battery-c8-host-test master-validation master-validation-self-test fota-host-test hub-fota-guard-host-test secure-fota-adapter-host-test multinode-host-test registry-host-test registry-persistence-host-test hub-journal-persistence-host-test hub-backend-commit-host-test commissioning-crypto-host-test rejoin-host-test association-host-test node-recovery-host-test node-recovery-persistence-host-test node-retirement-protocol-host-test simulator simulate-matrix python-test app-test contracts clean validation-fast release-gate release-gate-browser manual-test-plan functional-test dummy-sensor-test coverage-test performance-profile performance-test stress-test concurrency-test endurance-test hw-validation-fast hw-pair-build hw-release-gate validation-nightly validation-coverage hil-setup hil-preflight hil-smoke hil-regression hil-qualify hil-checkpoint-smoke hil-checkpoint-fota hil-secure-signed-fota hil-checkpoint-secure-signed-fota hil-fota hil-supervisor-test hil-tooling-test hil-host-check hil-target-build-check s3-fixture-commissioning-test gs114-s3-rpf-diagnostic-build gs114-s3-c8-p8-build gs114-s3-c8-p9-build physical-hil-catalogue-test validation-p0-e2e validation-board-hil validation-motion-hil gs130-hil-runner-test gs68-cloudsync-diagnostic-build validation-cloudsync-hil
@@ -643,7 +650,11 @@ hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS
 # Historical source snapshots are build inputs, never a development worktree.
 .PHONY: hub-first-event-reader-host-test hub-first-event-projection-host-test
 $(BUILD_DIR)/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp firmware/hub/storage/legacy_transition.hpp
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o $@
+	@set -eu; \
+	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
+	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o "$@.tmp"; \
+	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
+	  trap - EXIT
 hub-first-event-reader-host-test: $(BUILD_DIR)/gs148_fixed_reader
 	python3 scripts/gs148_reader_compatibility.py
 hub-first-event-projection-host-test: $(BUILD_DIR)/gs148_fixed_reader
@@ -693,14 +704,22 @@ p2d-cloud-contract-host-test: $(P2D_TEST_BINARY)
 	$(P2D_TEST_BINARY)
 
 $(P2D_TEST_BINARY): $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp | build
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp -lcrypto -o $(P2D_TEST_BINARY)
+	@set -eu; \
+	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
+	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp -lcrypto -o "$@.tmp"; \
+	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
+	  trap - EXIT
 
 CLOUDSYNC_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/cloudsync_mtls_adapter_validation
 GS40_TESTONLY_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/gs40_testonly_mtls_adapter_validation
 .PHONY: cloud-trust-provider-test
 CLOUD_TRUST_PROVIDER_BINARY ?= $(BUILD_DIR)/cloud_trust_provider_validation
 $(CLOUD_TRUST_PROVIDER_BINARY): $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp firmware/hub/target/esp32s3/cloud_trust_provider.hpp firmware/hub/target/esp32s3/https_backend_channel.hpp firmware/hub/cloud_sync/cloud_sync.hpp tests/cpp/cloud_trust_provider_validation.cpp | build
-	$(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o $@
+	@set -eu; \
+	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
+	  $(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o "$@.tmp"; \
+	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
+	  trap - EXIT
 
 cloud-trust-provider-test: $(CLOUD_TRUST_PROVIDER_BINARY)
 	$(CLOUD_TRUST_PROVIDER_BINARY)
@@ -861,6 +880,25 @@ gs114-c3-s3-c8-p9-build:
 # All cached production objects retain generated-header and source/header dependencies.
 $(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 -include $(HOST_TEST_OBJECTS:.o=.d)
+
+HOST_STALE_OBJECTS := $(shell python3 scripts/host_build_profile.py --stale-objects "$(HOST_BUILD_SOURCE_GUARD)" $(sort $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(HOST_TEST_OBJECTS)))
+ifneq ($(firstword $(HOST_STALE_OBJECTS)),ok)
+$(error Cannot verify host cached object dependencies)
+endif
+.PHONY: force-stale-host-objects
+$(foreach object,$(wordlist 2,$(words $(HOST_STALE_OBJECTS)),$(HOST_STALE_OBJECTS)),$(eval $(object): force-stale-host-objects))
+
+HOST_LINK_SOURCE_GUARD := $(shell GS_HOST_BUILD_DIR="$(BUILD_DIR)" python3 scripts/host_build_profile.py --link-guard)
+ifeq ($(strip $(HOST_LINK_SOURCE_GUARD)),)
+$(error Cannot determine host link source guard)
+endif
+HOST_LINK_SIGNATURE := $(HOST_BUILD_PROFILE):$(HOST_LINK_SOURCE_GUARD)
+HOST_STALE_LINKS := $(shell python3 scripts/host_build_profile.py --stale-links "$(HOST_LINK_SIGNATURE)" $(sort $(BUILD_DIR)/gs148_fixed_reader $(P2D_TEST_BINARY) $(CLOUD_TRUST_PROVIDER_BINARY)))
+ifneq ($(firstword $(HOST_STALE_LINKS)),ok)
+$(error Cannot verify host linked binaries)
+endif
+.PHONY: force-stale-host-links
+$(foreach binary,$(wordlist 2,$(words $(HOST_STALE_LINKS)),$(HOST_STALE_LINKS)),$(eval $(binary): force-stale-host-links))
 
 # Explicit PowerShell production-function mocks; no task/network/board mutation.
 .PHONY: gs179-physical-session-offline-test

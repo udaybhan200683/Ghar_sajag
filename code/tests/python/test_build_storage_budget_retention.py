@@ -12,6 +12,22 @@ class BuildStorageBudgetTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "managed"
+        self.legacy = Path(self.temp.name) / "legacy"
+
+    def inspect(self, **kwargs):
+        return budget.inspect(self.root, portal_state=None, legacy_root=self.legacy, **kwargs)
+
+    @staticmethod
+    def physical(root):
+        seen = set()
+        total = 0
+        for path in [root, *root.rglob("*")]:
+            s = path.lstat()
+            key = s.st_dev, s.st_ino
+            if key not in seen:
+                seen.add(key)
+                total += s.st_blocks * 512
+        return total
 
     def test_80_percent_identifies_candidates_and_90_requests_cleanup(self):
         self.assertEqual(budget.utilization_state(80, 100), "IDENTIFY_CANDIDATES")
@@ -36,11 +52,52 @@ class BuildStorageBudgetTests(unittest.TestCase):
         alias = self.root / "c3/shared.o"
         alias.parent.mkdir(parents=True)
         os.link(source, alias)
-        report = budget.inspect(self.root, portal_state=None,
-            budgets={key: 1_000_000 for key in budget.DEFAULT_BUDGETS})
-        physical = source.stat().st_blocks * 512
+        report = self.inspect(budgets={key: 1_000_000 for key in budget.DEFAULT_BUDGETS})
+        physical = self.physical(self.root)
         self.assertEqual(report["allocated_bytes"], physical)
         self.assertEqual(sum(row["allocated_bytes"] for row in report["areas"].values()), physical)
+
+    def test_complete_root_counts_host_binaries_release_and_unclassified(self):
+        for name in ("host/test_sanitized", "release/run/firmware.elf", "target/old/lib.a",
+                     "feature-scratch/build/obj.o", "root-output.bin", "evidence/result.json"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * 4096)
+        report = self.inspect(budgets=budget.DEFAULT_BUDGETS)
+        self.assertEqual(report["allocated_bytes"], self.physical(self.root))
+        self.assertEqual(report["budget_bytes"], 7 * budget.GB)
+        self.assertEqual(report["areas"]["host_cache"]["files"], 1)
+        self.assertEqual(report["areas"]["verified_packages"]["files"], 1)
+        self.assertEqual(report["areas"]["unclassified"]["files"], 3)
+        self.assertTrue(report["inventory_complete"])
+
+    def test_legacy_report_deduplicates_shared_inode_and_does_not_follow_symlink(self):
+        self.root.mkdir()
+        self.legacy.mkdir()
+        shared = self.root / "shared.o"
+        shared.write_bytes(b"x" * 8192)
+        os.link(shared, self.legacy / "alias.o")
+        unique = self.legacy / "old.elf"
+        unique.write_bytes(b"x" * 4096)
+        (self.root / "link").symlink_to(self.legacy, target_is_directory=True)
+        report = self.inspect()
+        self.assertEqual(report["allocated_bytes"], self.physical(self.root))
+        self.assertEqual(report["legacy_build"]["files"], 1)
+        self.assertEqual(report["legacy_build"]["allocated_bytes"],
+                         (self.legacy.stat().st_blocks + unique.stat().st_blocks) * 512)
+        self.assertEqual(report["combined_allocated_bytes"],
+                         report["allocated_bytes"] + report["legacy_build"]["allocated_bytes"])
+
+    def test_symlink_root_does_not_scan_external_category_children(self):
+        self.legacy.mkdir()
+        folder = self.legacy / "host"
+        folder.mkdir()
+        (folder / "external.o").write_bytes(b"x" * 8192)
+        self.root.symlink_to(self.legacy, target_is_directory=True)
+        report = self.inspect()
+        self.assertEqual(report["areas"]["host_cache"]["files"], 0)
+        self.assertEqual(report["allocated_bytes"], self.root.lstat().st_blocks * 512)
+        self.assertFalse(report["inventory_complete"])
 
     def test_insufficient_space_never_deletes_anything(self):
         folder = self.root / "engineering"
@@ -49,8 +106,7 @@ class BuildStorageBudgetTests(unittest.TestCase):
         artifact.write_bytes(b"immutable")
         with patch.object(budget, "allocated", return_value={"allocated_bytes": 2,
                 "files": 0, "directories": 0, "large_files": [], "warnings": []}):
-            report = budget.inspect(self.root, portal_state=None,
-                budgets={key: 1 for key in budget.DEFAULT_BUDGETS}, low=0.80, high=0.90)
+            report = self.inspect(budgets={key: 1 for key in budget.DEFAULT_BUDGETS}, low=0.80, high=0.90)
         self.assertTrue(artifact.exists())
         self.assertEqual(report["state"], "CLEANUP_REQUIRED")
 
