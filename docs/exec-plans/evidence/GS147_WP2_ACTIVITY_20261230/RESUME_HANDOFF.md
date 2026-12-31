@@ -894,6 +894,10 @@ comparator logs remain preserved.
 Next: finish durable preservation of unsaved repeat summaries in the default
 production format without per-observation flash writes, then continue AP-F
 journal interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/
-rollback gates. WP2 remains In Progress/High and incomplete. The source-time,
-sensing schema-5 and journal candidates remain inactive; no hardware, partition
-selection, production activation or ticket closure occurred.
+rollback gates. The source/evidence milestone is commit
+`9773685adb9686a93cd74bcabbb91074ef9123a0`; Jira comment GS-147 #13107 records
+the pause. GS-147 is now OnHold/High solely for this owner-requested pause;
+WP2 remains incomplete. The source-time, sensing schema-5 and journal candidates
+remain inactive; no hardware, partition selection, production activation or
+ticket closure occurred. On resume, verify the live canonical branch and remote
+HEAD before making changes.

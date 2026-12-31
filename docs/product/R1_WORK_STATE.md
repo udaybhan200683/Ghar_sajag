@@ -17282,7 +17282,10 @@ source/evidence/artifact hashes and limits:
 `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_MANIFEST_20261231.json`.
 Detailed trace tables: `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_20261231.md`.
 
-GS-147 remains In Progress/High and WP2 is incomplete. Next execute default-format
-open/pending summary durability across restart without per-observation flash writes,
-then continue AP-F interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/
-rollback gates. No ticket is closed and no production format/partition is activated.
+This validated source/evidence milestone is commit
+`9773685adb9686a93cd74bcabbb91074ef9123a0`; Jira comment GS-147 #13107 records
+the owner-requested pause. GS-147 is now OnHold/High solely for that pause, and
+WP2 remains incomplete. Next execute default-format open/pending summary durability
+across restart without per-observation flash writes, then continue AP-F
+interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/rollback gates.
+No ticket is closed and no production format/partition is activated.
