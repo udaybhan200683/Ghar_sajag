@@ -75,12 +75,26 @@ def _migrate_managed_root_locked(old=None, new=None):
     parent_info = new.parent.lstat()
     if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022:
         raise ValueError('unsafe destination parent')
+
+    def secure_root_permissions(path):
+        info = Path(path).lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError('managed root is not an owner directory')
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            os.chmod(path, 0o700, follow_symlinks=False)
+        info = Path(path).lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
+                stat.S_IMODE(info.st_mode) != 0o700):
+            raise ValueError('managed root could not be made owner-private')
+
     if old.is_symlink():
         if old.resolve(strict=True) != new or not new.is_dir() or new.is_symlink():
             raise ValueError('legacy root is a different symlink')
+        secure_root_permissions(new)
         return 'ALREADY_MIGRATED'
     if not old.exists():
         if new.is_dir() and not new.is_symlink():
+            secure_root_permissions(new)
             old.symlink_to(new, target_is_directory=True)
             return 'RECOVERED_ALIAS'
         raise ValueError('neither old nor destination managed root exists')
@@ -175,6 +189,7 @@ def _migrate_managed_root_locked(old=None, new=None):
             lock_dir.rmdir()
             new.rmdir()
         os.rename(old, new)
+        secure_root_permissions(new)
         try:
             old.symlink_to(new, target_is_directory=True)
         except BaseException:

@@ -655,6 +655,7 @@ class ManagedRetentionTests(unittest.TestCase):
             lease.return_value.__enter__.return_value=None
             self.assertEqual(retention.migrate_managed_root(old,new),'MIGRATED')
         self.assertTrue(old.is_symlink());self.assertEqual(old.resolve(),new)
+        self.assertEqual(new.stat().st_mode & 0o777,0o700)
         self.assertTrue((new/'workspaces/example/CMakeCache.txt').is_file())
         with patch.object(build_paths,'LEGACY_BUILD_ROOT',old), \
              patch.object(build_paths,'DEFAULT_BUILD_ROOT',new), \
@@ -682,6 +683,7 @@ class ManagedRetentionTests(unittest.TestCase):
             lease.return_value.__enter__.return_value=None
             self.assertEqual(retention.migrate_managed_root(old,new),'RECOVERED_ALIAS')
         self.assertTrue(old.is_symlink());self.assertEqual(old.resolve(),new)
+        self.assertEqual(new.stat().st_mode & 0o777,0o700)
         from scripts import build_paths
         with patch.object(build_paths,'LEGACY_BUILD_ROOT',old), \
              patch.object(build_paths,'DEFAULT_BUILD_ROOT',new), \

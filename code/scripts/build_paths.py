@@ -54,7 +54,7 @@ def ensure_build_root(path: str | os.PathLike[str] | None = None) -> Path:
             root.mkdir(parents=True, mode=0o700)
         info = root.lstat()
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
-                info.st_mode & 0o022 or root.resolve() != root):
+                stat.S_IMODE(info.st_mode) & 0o077 or root.resolve() != root):
             raise ValueError("managed build root is not a private owner directory")
         return root
 
@@ -194,6 +194,6 @@ def build_root(path: str | os.PathLike[str] | None = None) -> Path:
     if root.exists() or root.is_symlink():
         info = root.lstat()
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
-                info.st_mode & 0o022 or root.resolve() != root):
+                stat.S_IMODE(info.st_mode) & 0o077 or root.resolve() != root):
             raise ValueError("managed build root is not a private owner directory")
     return root
