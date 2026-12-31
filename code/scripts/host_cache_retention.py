@@ -275,6 +275,17 @@ def configured_profile_pins(base, configured):
     return result
 
 
+def automatic_prune_options(base, settings, *, pins=(), protected=(), default_keep=8):
+    """Shared automatic host retention options; never authorize a disabled policy."""
+    if not settings or settings.get("enabled") is not True or settings.get("auto_expire") is not True:
+        return None
+    keep = settings.get("host_keep_profiles", default_keep)
+    if type(keep) is not int or keep < 2:
+        raise ValueError("host cache requires at least two recent profiles")
+    configured = configured_profile_pins(base, [*settings.get("pins", []), *protected])
+    return dict(days=14, keep=keep, pins=sorted(set(pins) | configured))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=14)
@@ -320,18 +331,26 @@ def main(argv=None):
                 if not claim_housekeeping():
                     print("HOST CACHE: daily housekeeping already completed or no active day")
                     return 0
-            configured = set(args.pin)
+            options = dict(days=args.days, keep=args.keep, pins=sorted(set(args.pin)))
             if args.action == "run":
                 try:
-                    from scripts.managed_build_retention import policy
+                    from scripts import managed_build_retention as retention
                 except ModuleNotFoundError:
-                    from managed_build_retention import policy
-                settings = policy()
-                if settings:
-                    configured.update(configured_profile_pins(
-                        cache_root(ROOT), settings.get("pins", [])))
-            prune(ROOT, days=args.days, keep=args.keep, pins=sorted(configured),
-                  apply=args.action != "preview")
+                    import managed_build_retention as retention
+                settings = retention.policy()
+                if not settings or not settings.get("auto_expire"):
+                    print("HOST CACHE: automatic retention disabled; no cache removed")
+                    return 0
+                options = automatic_prune_options(
+                    cache_root(ROOT), settings, pins=args.pin,
+                    protected=[*retention.gs117_protected_artifacts(),
+                               *retention.release_and_impact_artifacts()],
+                    default_keep=args.keep)
+                if options is None:
+                    return 0
+                # Preserve a caller's stricter minimum age.
+                options["days"] = max(args.days, options["days"])
+            prune(ROOT, **options, apply=args.action != "preview")
             if args.action != "preview":
                 budget = build_storage_budget.inspect(Path(os.environ.get(
                     "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))))
