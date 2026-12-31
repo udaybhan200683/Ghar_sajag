@@ -17446,3 +17446,10 @@ candidate writer remains OFF; reader-first migration and usable physical
 rollback remain open. The current C3 4 MiB layout has 128 KiB unallocated while
 the candidate journal geometry is about 188 KiB per bank (376 KiB total); the
 synthetic 30-hour workload remains short of physical capacity qualification.
+
+Since RulesCore changed, the existing 24-case `activity-minimum-info`
+comparison was rerun in both modes and passed 98,135 checks per mode; no
+compression alternatives were reopened. Recovery persistence follows durable
+first-Motion and successful summary admission rather than every repeat; failed
+summary admission retries after 60 seconds and sleeps until due. Physical NVS
+program/erase-cycle counts and endurance remain unmeasured.

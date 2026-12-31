@@ -1,0 +1,58 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+BUILD STORAGE overage: protected and unqualified data held.
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -DGS_ENABLE_TRACE=0 -I/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/shared/src/rules.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/shared/src/activity_episode.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/shared/src/logging.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/tests/support/host/logging/file_log_sink.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/transport/data_plane_codec.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/transport/node_retirement_protocol.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/transport/session_id.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/sensing/sensing.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/communication/radio/node_radio.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/power/power.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/lifecycle/lifecycle.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/storage/node_store.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/lifecycle/fota/fota_receiver.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/node/runtime/node_runtime.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/event_processing/ingest/ingest.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/commissioning/registry/node_registry.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/journal.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/durable_transition.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/node_retirement_snapshot.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/hub_durability_owner.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/durable_journal_slot_store.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/runtime/time/clock.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/event_processing/coverage/coverage.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/routines/routine_service.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/runtime/ui/resident_ui.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/lifecycle/configuration/config_service.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/cloud_sync/cloud_sync.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/runtime/hub_runtime.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/runtime/hub_checkpoint_codec.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/runtime_state_store.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/common/security/security.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/firmware/hub/storage/durable_event_outbox.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/9de1a84056396475/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/test_main.cpp -lcrypto -o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cpp_tests
+/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cpp_tests activity-minimum-info
+AP_E_MIN_INFO,shape,observations,raw_records,episode_records,raw_wire_bytes,episode_wire_bytes,raw_visits,episode_visits,raw_night_active,episode_night_active,raw_latest,episode_latest,rule_equivalent
+AP_E_MIN_INFO,uniform_day,100,100,100,7700,7700,8,8,1,1,1767311136,1767311136,yes
+AP_E_MIN_INFO,uniform_day,2000,2000,2,154000,174,1,1,1,1,1767311956,1767311956,yes
+AP_E_MIN_INFO,uniform_day,10000,10000,2,770000,174,1,1,1,1,1767311991,1767311991,yes
+AP_E_MIN_INFO,dense,100,100,2,7700,174,1,1,1,1,1767229164,1767229164,yes
+AP_E_MIN_INFO,dense,2000,2000,2,154000,174,1,1,1,1,1767229198,1767229198,yes
+AP_E_MIN_INFO,dense,10000,10000,2,770000,174,1,1,1,1,1767229199,1767229199,yes
+AP_E_MIN_INFO,burst,100,100,4,7700,348,1,1,1,1,1767312000,1767312000,yes
+AP_E_MIN_INFO,burst,2000,2000,58,154000,5046,3,3,1,1,1767312000,1767312000,yes
+AP_E_MIN_INFO,burst,10000,10000,286,770000,24882,12,12,1,1,1767312000,1767312000,yes
+AP_E_MIN_INFO,gapped,100,100,20,7700,1740,5,5,1,1,1767306270,1767306270,yes
+AP_E_MIN_INFO,gapped,2000,2000,20,154000,1740,5,5,1,1,1767306270,1767306270,yes
+AP_E_MIN_INFO,gapped,10000,10000,20,770000,1740,5,5,1,1,1767306270,1767306270,yes
+AP_E_MIN_INFO,reordered_delivery,100,100,2,7700,174,1,1,1,1,1767239856,1767239856,yes
+AP_E_MIN_INFO,reordered_delivery,2000,2000,2,154000,174,1,1,1,1,1767239992,1767239992,yes
+AP_E_MIN_INFO,reordered_delivery,10000,10000,2,770000,174,1,1,1,1,1767239998,1767239998,yes
+AP_E_MIN_INFO,outage,100,100,100,7700,7700,26,26,1,1,1767332520,1767332520,yes
+AP_E_MIN_INFO,outage,2000,2000,2,154000,174,1,1,1,1,1767333546,1767333546,yes
+AP_E_MIN_INFO,outage,10000,10000,2,770000,174,1,1,1,1,1767333589,1767333589,yes
+AP_E_MIN_INFO,mixed,100,104,104,7996,7996,8,8,1,1,1767311136,1767311136,yes
+AP_E_MIN_INFO,mixed,2000,2004,6,154296,470,1,1,1,1,1767311956,1767311956,yes
+AP_E_MIN_INFO,mixed,10000,10004,6,770296,470,1,1,1,1,1767311991,1767311991,yes
+AP_E_MIN_INFO,night_boundary,100,100,2,7700,174,1,1,1,1,1767304858,1767304858,yes
+AP_E_MIN_INFO,night_boundary,2000,2000,2,154000,174,1,1,1,1,1767304859,1767304859,yes
+AP_E_MIN_INFO,night_boundary,10000,10000,2,770000,174,1,1,1,1,1767304859,1767304859,yes
+cpp activity-minimum-info: 98135 checks passed
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: candidates=0 removed=0 estimated_bytes=0
+COMPATIBILITY SCRATCH HOLD 55: missing report or generated payload
+COMPATIBILITY SCRATCH HOLD 80: report does not prove a completed pinned-reader PASS
+COMPATIBILITY SCRATCH: candidates=0 compacted=0 estimated_bytes=0
+HOST OUTPUT MANIFEST HOLD gs148_wp1_capacity_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_semantic_snapshot_refresh_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_temporal_weighted_sanitized_20261228 interrupted or missing PASS marker
+HOST OUTPUTS legacy-code-build: verified=0 removed=0 missing=32 held=0 allocated_bytes=0
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_d035_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_clock_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_time_interval_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_final_reader_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_mixed_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_nvs_runtime_m8_post_lineage_sanitized.elf no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_semantic_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_runtime_checkpoint_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_storage_correctness_sanitized active source/configuration reference
+HOST OUTPUT MANIFEST HOLD hub_storage_semantic_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD node_flash_journal_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD node_recovery_persistence_validation active source/configuration reference
+HOST OUTPUTS managed-host: verified=0 removed=0 missing=16 held=0 allocated_bytes=0
+BUILD STORAGE PRE-BUILD CLEANUP_REQUIRED 11998633984 / 7000000000 bytes
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

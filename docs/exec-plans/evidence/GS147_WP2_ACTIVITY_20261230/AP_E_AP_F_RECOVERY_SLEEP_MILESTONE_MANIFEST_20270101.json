@@ -39,9 +39,12 @@
   },
   "open_decisions": [
     "Default v3 cannot encode an open repeat checkpoint. Owner decision is pending on treating repeat observations as unaccepted until durable summary admission versus a compatible bounded checkpoint/reader/rollback design versus per-repeat durability.",
-    "Hub accepts night_visit_merge_seconds=60 while C3 outage grouping is fixed at 300 seconds. Owner decision is pending on authenticated interval propagation, summary subvisit boundary representation, or an approved product-rule change."
+    "Hub accepts night_visit_merge_seconds=60 while C3 outage grouping is fixed at 300 seconds. Owner decision is pending on authenticated interval propagation, summary subvisit boundary representation, or an approved product-rule change.",
+    "The current 4 MiB C3 layout has 128 KiB unallocated while the candidate dual-bank journal geometry is approximately 376 KiB. Owner-approved capacity/partition direction is required before selecting a production layout; preserve both OTA slots, NVS/security, image fit, and rollback."
   ],
   "raw_log_sha256": {
+    "AP_E_MINIMUM_INFO_COMPARISON_ASAN_UBSAN_20270101.log": "4aea661951228e8c52041e4d2b00d0ed94a846c71bb40f2909a64ea36e773db2",
+    "AP_E_MINIMUM_INFO_COMPARISON_NORMAL_20270101.log": "864ba65835cd14f7e626f97999c1f7bb69fcff1d35ad7f872bfe73f6369fee9d",
     "AP_F_REJOIN_FOTA_READER_ASAN_UBSAN_20270101.log": "12332fc7bb76b1072baa16c1ea91798160096d0311677517b0adef7967afe77a",
     "AP_F_REJOIN_FOTA_READER_NORMAL_20270101.log": "790cd5010b72ce26e28a57f3bd844e572508584a9b7b6f39b4bb8949413db5f0",
     "AP_F_NODE_RECOVERY_ASAN_UBSAN_20270101.log": "170d450fec3d6d43c0b93bafe341a8a9b2a9347c88e7d004d2320e002f02240c",
@@ -165,7 +168,8 @@
         "log": "AP_E_DEFAULT_ACTIVITY_DURABILITY_NO_REPEAT_WRITE_NORMAL_20270101.log",
         "result": "PASS"
       },
-      "verified": "Repeat observations do not create additional NodeRuntime retained records before summary admission; durable first and admitted summary retain exact EventKey/content/count/endpoints across restart; v3 rejects an open-episode checkpoint without replacing the authenticated snapshot."
+      "verified": "Repeat observations do not create additional NodeRuntime retained records before summary admission; durable first and admitted summary retain exact EventKey/content/count/endpoints across restart; v3 rejects an open-episode checkpoint without replacing the authenticated snapshot.",
+      "write_wakeup_boundary": "Maintained source path calls recovery persistence after durable first-Motion admission and after successful summary admission, not for each repeat. Failed summary admission schedules a 60,000 ms retry; BAT-C8/GS-150 host tests confirm sleep until that deadline and executable work when due. The host checks do not count physical NVS program/erase cycles or quantify endurance."
     },
     {
       "area": "AP-E activity rules and configurable visit interval",
@@ -181,6 +185,20 @@
         "result": "PASS"
       },
       "verified": "The maintained RuleCore and ActivityEpisode path reproduces raw-versus-summary equivalence at the existing 300-second policy and a deterministic counterexample at supported 60-second Hub configuration."
+    },
+    {
+      "area": "AP-E minimum-information comparison after RulesCore change",
+      "asan_ubsan": {
+        "checks": 98135,
+        "log": "AP_E_MINIMUM_INFO_COMPARISON_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "normal": {
+        "checks": 98135,
+        "log": "AP_E_MINIMUM_INFO_COMPARISON_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "The exact existing 24-case raw-versus-ActivityEpisode selector was rerun because RulesCore changed; measured outputs match for the tested 300-second policy. The separate supported 60-second counterexample remains open."
     },
     {
       "area": "outage summary retry sleep",

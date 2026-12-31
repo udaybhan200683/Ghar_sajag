@@ -991,3 +991,12 @@ cleanup or bypass protections.
 
 The task-owned worktree had 333 status entries before final staging; preserve
 all other owner changes and stage only reviewed GS-147-owned paths.
+
+Because the maintained RulesCore path changed, the existing AP-E
+`activity-minimum-info` comparison was rerun: all 98,135 checks passed in both
+normal and leak-enabled ASan/UBSan modes. This reused the existing 24-case
+comparison and did not reopen compression alternatives. Source-level recovery
+calls occur after durable first-Motion admission and successful closed-summary
+admission, not after every repeat. A refused summary retries after 60 seconds;
+sleep is allowed until that deadline and blocked once due. Physical NVS
+program/erase-cycle counts and endurance remain unmeasured.
