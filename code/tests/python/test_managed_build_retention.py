@@ -286,4 +286,70 @@ class ManagedRetentionTests(unittest.TestCase):
         self.assertFalse((old/retention.MARKER).exists())
 
 
+    def test_generation_review_disabled_policy_preserves_all_files(self):
+        old = self.run_tree(1); middle = self.run_tree(2); newest = self.run_tree(3)
+        self.run_tree(4, key='different'); self.run_tree(5, key='different')
+        self.run_tree(6, sealed=False)
+        self.settings['enabled'] = False
+        with patch.object(retention, 'lock', side_effect=AssertionError('review lock')), \
+             patch.object(retention, 'compact', side_effect=AssertionError('review mutation')), \
+             patch.object(retention, 'old_enough', side_effect=AssertionError('review age')):
+            self.assertEqual(self.sweep(by_configuration=True, review_generations=True),
+                             [('review-generation', str(old))])
+        for run in (old, middle, newest):
+            self.assertTrue((run / 'build/esp-idf/main/libmain.a').exists())
+            self.assertFalse(retention.checked(run, 's3')[0]['compact'])
+        self.assertFalse((self.parent / '.gs-managed-retention.lock').exists())
+        with self.assertRaises(ValueError):
+            self.sweep(by_configuration=True, review_generations=True, apply=True)
+
+    def test_generation_review_known_pins_and_unverified_image(self):
+        first = self.run_tree(1); second = self.run_tree(2); third = self.run_tree(3)
+        self.run_tree(4); newest = self.run_tree(5)
+        self.settings['pins'] = [str(first / 'build/gs_r1_s3_hub.bin')]
+        self.settings['pin_sha256'] = retention.checked(second, 's3')[0]['image_hashes']
+        self.assertEqual(self.sweep(by_configuration=True, review_generations=True,
+                                    protected=[third]), [])
+        with patch.object(retention, 'digest', side_effect=lambda p:
+                          '0' * 64 if newest in Path(p).parents else
+                          hashlib.sha256(Path(p).read_bytes()).hexdigest()):
+            self.assertEqual(self.sweep(by_configuration=True, review_generations=True), [])
+
+    def test_generation_review_reads_disabled_pins_without_activation(self):
+        path = self.root / 'policy.json'
+        self.settings['enabled'] = False
+        path.write_text(json.dumps(self.settings)); path.chmod(0o600)
+        self.assertIsNone(retention.policy(path))
+        self.assertEqual(retention.policy(path, include_disabled=True), self.settings)
+
+    def test_portal_generation_review_preserves_receipts_and_job_pins(self):
+        base = self.root / 'managed'; state = self.root / 'firmware-builds'
+        state.mkdir()
+        runs, jobs = [], []
+        for n in (1, 2, 3):
+            job_id = f'job-20261221T12000{n}Z-0123456789ab'
+            job = state / job_id; job.mkdir()
+            run = self.run_tree(n, parent=base / 'portal-jobs' / job_id / 'engineering')
+            image = run / 'build/gs_r1_s3_hub.bin'
+            (job / 'report.json').write_text(json.dumps(dict(
+                status='PASS', job_id=job_id, build_root=str(run),
+                image=str(image), sha256=retention.digest(image))))
+            jobs.append(job); runs.append(run)
+        self.settings['enabled'] = False
+        with patch.object(retention, 'S3_BASE', base), patch.object(retention, 'PORTAL_STATE', state), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
+             patch.object(retention, 'claim_housekeeping', side_effect=AssertionError('review claim')):
+            self.assertEqual(retention.portal_completed(base, state, settings=self.settings,
+                             apply=False, review_generations=True),
+                             [('review-generation', str(runs[0]))])
+            self.settings['pins'] = [str(jobs[0] / 'report.json')]
+            self.assertEqual(retention.portal_completed(base, state, settings=self.settings,
+                             apply=False, review_generations=True), [])
+        for run, job in zip(runs, jobs):
+            self.assertTrue((run / 'build/gs_r1_s3_hub.bin').exists())
+            self.assertTrue((job / 'report.json').exists())
+            self.assertFalse((job / retention.MARKER).exists())
+
+
 if __name__ == '__main__': unittest.main()
