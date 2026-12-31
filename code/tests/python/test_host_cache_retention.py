@@ -80,16 +80,20 @@ class CacheRetentionTests(unittest.TestCase):
         self.assertFalse(cache.real_build_arguments(['make','all'], {'MAKEFLAGS':'n'}))
         self.assertTrue(cache.real_build_arguments(['make','-j2','cpp-test','CXXFLAGS=-O2'], {}))
 
-    def test_failed_managed_build_never_prunes(self):
-        with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune:
-            (self.root / 'Makefile').write_text('fail:\n\tfalse\n')
-            self.assertNotEqual(cache.main(['--exclusive-workspace','run','--','make','fail']), 0)
-            prune.assert_not_called()
+    def test_failed_managed_build_prebuild_only(self):
+        marker = self.root / 'build-started'
+        with patch.object(cache, 'ROOT', self.root), \
+                patch.object(cache, 'prebuild_host_cleanup') as prebuild, \
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+            prebuild.side_effect = lambda *args: self.assertFalse(marker.exists())
+            (self.root / 'Makefile').write_text('cpp-test:\n\ttouch build-started\n\tfalse\n')
+            self.assertNotEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
+            prebuild.assert_called_once()
+            self.assertTrue(marker.exists())
 
-    def test_successful_managed_build_calls_prune(self):
+    def test_successful_managed_build_calls_prune_before_make(self):
+        marker = self.root / 'build-started'
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
-                patch.object(cache, 'automatic_retention_enabled', return_value=True), \
-                patch.object(cache, 'claim_housekeeping', return_value=True), \
                 patch.object(retention, 'policy', return_value=dict(enabled=True, auto_expire=True,
                              pins=[], pin_sha256=[], host_keep_profiles=2)), \
                 patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
@@ -97,18 +101,57 @@ class CacheRetentionTests(unittest.TestCase):
                 patch.object(cache.build_storage_budget, 'inspect', return_value={'state':'NORMAL',
                     'allocated_bytes':0,'budget_bytes':1}), \
                 patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
-            (self.root / 'Makefile').write_text('pass:\n\ttrue\n')
-            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
+            prune.side_effect = lambda *args, **kwargs: self.assertFalse(marker.exists())
+            (self.root / 'Makefile').write_text('cpp-test:\n\ttouch build-started\n')
+            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
             prune.assert_called_once()
             self.assertTrue(prune.call_args.kwargs['apply'])
+            self.assertTrue(prune.call_args.kwargs['legacy_only'])
             self.assertEqual(prune.call_args.kwargs['keep'], 2)
+            self.assertTrue(marker.exists())
 
-    def test_disabled_automatic_retention_never_prunes_after_make(self):
+    def test_disabled_automatic_retention_never_prunes_before_make(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
-                patch.object(cache, 'automatic_retention_enabled', return_value=False):
-            (self.root / 'Makefile').write_text('pass:\n\ttrue\n')
-            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
+                patch.object(retention, 'policy', return_value=None), \
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+            (self.root / 'Makefile').write_text('cpp-test:\n\ttrue\n')
+            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
             prune.assert_not_called()
+
+    def test_prebuild_hold_preserves_build_result(self):
+        with patch.object(cache, 'ROOT', self.root), \
+                patch.object(cache, 'prebuild_host_cleanup', side_effect=ValueError('unverified reference')), \
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+            (self.root / 'Makefile').write_text('cpp-test:\n\ttrue\n')
+            self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
+
+    def test_prebuild_legacy_only_holds_stable_unknown_and_pinned_profiles(self):
+        old = self.profile(1); pinned = self.profile(2)
+        stable = self.profile(3); unknown = self.profile(4)
+        recent = self.profile(5, True); latest = self.profile(6, True)
+        for path in (old, pinned, stable):
+            (path / 'unit.d').write_text(str(path / 'unit.o') + '.tmp: unit.cpp\n')
+        with (stable / 'unit.d').open('a') as stream:
+            stream.write('# gs-host-cache-v2 marker\n')
+        with patch.object(cache, 'inactivity', return_value=20):
+            result = cache.prune(self.root, now=self.now, apply=True, days=14, keep=2,
+                                 pins=['base/' + pinned.name], legacy_only=True)
+        self.assertEqual(result[:2], (1, 1))
+        self.assertFalse(old.exists())
+        for path in (pinned, stable, unknown, recent, latest):
+            self.assertTrue(path.exists())
+
+    def test_prebuild_skip_inherited_dry_run_and_nonbuild_targets(self):
+        for flags in ('--dry-run', 'kn', '--touch', '-q', '--question',
+                      'w -- HOST_BUILD_PROFILE=abcdef'):
+            self.assertFalse(cache.real_build_arguments(['make','cpp-test'], {'MAKEFLAGS':flags}))
+        for command in (['make','help'], ['make','cpp-test','BUILD_DIR=other'],
+                        ['make','-C','/tmp','cpp-test']):
+            self.assertFalse(cache.real_build_arguments(command, {}))
+        self.assertFalse(cache.real_build_arguments(['make','cpp-test'], {'MAKEFILES':'extra.mk'}))
+        self.assertTrue(cache.real_build_arguments(['make','verify-sanitize'], {'MAKEFLAGS':'w'}))
+        self.assertTrue(cache.real_build_arguments(['make','cpp-test'],
+                         {'MAKEFLAGS':'w -- CXXFLAGS=-O1'}))
 
     def test_pin(self):
         old = self.profile(1); self.profile(2, True); self.profile(3, True)

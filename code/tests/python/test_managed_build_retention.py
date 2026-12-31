@@ -1,8 +1,10 @@
 """Fixture-only lifecycle tests; no real build paths, boards or owner files."""
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
@@ -350,6 +352,115 @@ class ManagedRetentionTests(unittest.TestCase):
             self.assertTrue((run / 'build/gs_r1_s3_hub.bin').exists())
             self.assertTrue((job / 'report.json').exists())
             self.assertFalse((job / retention.MARKER).exists())
+
+
+    def test_successful_s3_seals_only(self):
+        run = self.run_tree(1, sealed=False)
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'policy', return_value=self.settings), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'sweep', side_effect=AssertionError('post-build sweep')), \
+             patch.object(retention, 'maintenance', side_effect=AssertionError('post-build maintenance')), \
+             patch.object(retention, 'claim_housekeeping', side_effect=AssertionError('post-build claim')):
+            self.assertEqual(retention.successful_s3(
+                run, retention.digest(run/'build/gs_r1_s3_hub.bin'), []), [])
+        self.assertFalse(retention.checked(run, 's3')[0]['compact'])
+        self.assertTrue((run/'build/esp-idf/main/libmain.a').exists())
+
+    def test_successful_proof_seals_only(self):
+        proof = self.root/'validation_receipts'/('a'*32)
+        proof.mkdir(parents=True)
+        (proof/'report.json').write_text('{}')
+        with patch.object(retention, 'policy', return_value=self.settings), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
+             patch.object(retention, 'maintenance', side_effect=AssertionError('post-proof cleanup')), \
+             patch.object(retention, 'sweep', side_effect=AssertionError('post-proof sweep')):
+            self.assertEqual(retention.successful_proof(proof, 'target-receipt'), [])
+        self.assertTrue((proof/retention.MARKER).exists())
+
+    def test_portal_completion_seals_without_cleanup(self):
+        base = self.root/'managed'; state = self.root/'firmware-builds'
+        state.mkdir()
+        runs, jobs = [], []
+        for n in (1, 2, 3):
+            job_id = f'job-20261221T12000{n}Z-0123456789ab'
+            job = state/job_id; job.mkdir()
+            run = self.run_tree(n, parent=base/'portal-jobs'/job_id/'engineering')
+            image = run/'build/gs_r1_s3_hub.bin'
+            (job/'report.json').write_text(json.dumps(dict(
+                status='PASS', job_id=job_id, build_root=str(run),
+                image=str(image), sha256=retention.digest(image))))
+            jobs.append(job); runs.append(run)
+        with patch.object(retention, 'S3_BASE', base), \
+             patch.object(retention, 'PORTAL_STATE', state), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
+             patch.object(retention, 'claim_housekeeping', side_effect=AssertionError('post-build claim')), \
+             patch.object(retention, 'sweep', side_effect=AssertionError('post-build sweep')):
+            self.assertEqual(retention.portal_completed(
+                base, state, runs[-1], settings=self.settings), [])
+        self.assertTrue((jobs[-1]/retention.MARKER).exists())
+        self.assertFalse((jobs[0]/retention.MARKER).exists())
+        self.assertTrue(all(run.exists() for run in runs))
+
+    def test_prebuild_s3_disabled_policy_no_cleanup(self):
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'policy', return_value=None), \
+             patch.object(retention, 'sweep', side_effect=AssertionError('disabled cleanup')):
+            self.assertEqual(retention.prebuild_s3(self.root, -1), [])
+
+    def test_prebuild_s3_under_inherited_lock_keeps_known_good_and_inputs(self):
+        repo = self.root/'repo'; code = repo/'code'
+        code.mkdir(parents=True)
+        subprocess.run(['git','init','-q','-b','feature/r1-commercial-baseline',str(repo)], check=True)
+        old = self.run_tree(1); pinned = self.run_tree(2); prior = self.run_tree(3)
+        latest = self.run_tree(4)
+        lock_path = self.parent/'.gs-s3-build.lock'
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            asset = pinned/'assets/node_firmware.bin'
+            with patch.object(retention, 'ROOT', code), \
+                 patch.object(retention, 'S3_BASE', self.root), \
+                 patch.object(retention, 'PORTAL_STATE', self.root/'missing-state'), \
+                 patch.object(retention, 'policy', return_value=self.settings), \
+                 patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+                 patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
+                 patch.object(retention, 'inactivity', return_value=40):
+                actions = retention.prebuild_s3(self.root, fd, protected=[asset])
+                self.assertIn(('expire', str(old)), actions)
+                self.assertFalse(old.exists())
+                self.assertTrue(pinned.exists() and prior.exists() and latest.exists())
+                self.assertTrue(asset.exists())
+                other = os.open(lock_path, os.O_RDWR)
+                try:
+                    with self.assertRaises(BlockingIOError):
+                        retention.prebuild_s3(self.root, other)
+                finally:
+                    os.close(other)
+        finally:
+            os.close(fd)
+
+    def test_prebuild_s3_holds_on_wrong_lock_or_malformed_reference(self):
+        repo = self.root/'repo'; code = repo/'code'; code.mkdir(parents=True)
+        subprocess.run(['git','init','-q','-b','feature/r1-commercial-baseline',str(repo)], check=True)
+        run = self.run_tree(1)
+        actual = os.open(self.parent/'.gs-s3-build.lock', os.O_CREAT | os.O_RDWR, 0o600)
+        wrong = os.open(self.parent/'wrong-lock', os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            with patch.object(retention, 'ROOT', code), \
+                 patch.object(retention, 'S3_BASE', self.root), \
+                 patch.object(retention, 'policy', return_value=self.settings), \
+                 patch.object(retention, 'gs117_protected_artifacts', side_effect=ValueError('bad binding')), \
+                 patch.object(retention, 'sweep', side_effect=AssertionError('unsafe cleanup')):
+                with self.assertRaisesRegex(ValueError, 'invalid inherited'):
+                    retention.prebuild_s3(self.root, wrong)
+                with self.assertRaisesRegex(ValueError, 'bad binding'):
+                    retention.prebuild_s3(self.root, actual)
+            self.assertTrue(run.exists())
+        finally:
+            os.close(wrong); os.close(actual)
 
 
 if __name__ == '__main__': unittest.main()
