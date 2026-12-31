@@ -786,3 +786,52 @@ Then continue the existing AP-F durable inventory/TX journal, pressure,
 recovery, sleep/rejoin and compatibility gates. Do not change the existing
 30-second, 120-second or 30-minute activity policies without the required
 evidence and approved scope.
+
+### 2026-12-31 — AP-E outage visit-boundary milestone delivered
+
+Resumed from the AP-E ActivityEpisode checkpoint candidate and completed the
+visit-boundary integration in commit `7aa7cf5c9087c8c30782d3e0d6f827dbe6997f0e`.
+The commit is pushed to `feature/r1-commercial-baseline`; direct
+`git ls-remote` matched local HEAD after delivery. GS-147 remains
+In Progress/High. Jira progress is recorded in comment #13106.
+
+The C3 outage aggregator now closes a repeat summary when a real qualified
+observation reaches the existing five-minute visit merge boundary. This check
+adds no timer or wake deadline and preserves the existing 30-minute outage idle
+policy. RulesCore advances night-visit merge anchors only with newer positive
+evidence, maps MotionSummary occurrence intervals conservatively, and avoids a
+confident visit increment where time uncertainty crosses the configured night
+boundary. The same-trace host case compares five raw Motions with first events
+plus two summaries; both produce two visits. The v5 checkpoint candidate can
+retain a pending earlier summary alongside a durable first event for the new
+visit and invalidates old monotonic continuity after restart.
+
+Validation on the exact source is recorded in
+`AP_E_VISIT_BOUNDARY_MILESTONE_MANIFEST_20261231.json`. The focused activity
+and recovery selection passed 40 checks in normal and leak-enabled ASan/UBSan
+modes. Combined normal and sanitizer selections each passed activity 40,
+GS-40 sensing evidence 51, coverage boundary 18, Hub sensor-coverage checkpoint,
+and GS-148 door-episode recovery. C3 default (candidate OFF and sensing
+parameters explicitly zero) and opt-in v5 candidate target builds passed at
+966,800 B and 968,240 B. The S3 Engineering outbox build passed at 2,410,896 B
+with the existing partition contract. These are host and target-build results;
+there was no hardware access or firmware activation. The full validation
+registry check exited 1 on earlier stale/unaccounted entries; the added AP-E
+row had no row-specific errors. Raw tool logs, including failed intermediate
+runs, remain unchanged in the evidence directory.
+
+Still open: arbitrary-power-cut repeat-tail durability in the default format;
+the required same-trace comparison over sparse/dense/burst/gapped/delayed/outage/
+mixed workloads at 100/2,000/10,000 observations per Node/day; remaining AP-F
+interruption/capacity/recovery/security work; low-power rejoin, reader/FOTA and
+usable rollback qualification; and physical retention, sensing, RF and battery
+acceptance. The v5 checkpoint and GSNJ1 remain inactive. No broad event, storage,
+radio, memory or battery savings are claimed.
+
+**Next executable work:** build the same-trace minimum-information comparison
+around the maintained ActivityEpisode and RulesCore paths, include exact
+five-minute boundaries and uncertainty/coverage cases, and compare the existing
+baseline plus only justified compact alternatives using actual maintained codec
+sizes where available. Then continue default-compatible durable open/pending
+activity preservation and AP-F recovery/capacity work. Do not repeat unchanged
+source-time/sensing campaigns or claim WP2 acceptance from these scoped results.
