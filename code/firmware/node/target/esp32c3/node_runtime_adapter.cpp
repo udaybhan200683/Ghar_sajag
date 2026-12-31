@@ -962,7 +962,7 @@ void owner_task(void*) {
     }
     NodeRuntime runtime(security_link.binding()->logical_id,g_session_id,1024,16,
         NodeInventoryMode::FlashJournalCandidate,security_link.flash_inventory());
-#elif GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+#elif GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE || GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
     NodeRuntime runtime(security_link.binding()->logical_id, g_session_id, 32, 16,
         gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
 #else
@@ -977,11 +977,6 @@ void owner_task(void*) {
     // authenticated. A corrupt or unreadable record must not start sensing.
     if (!security_link.restore_recovery(runtime, monotonic_ms())) {
         ESP_LOGE(kTag, "Node recovery restore failed; refusing event admission");
-        vTaskDelete(nullptr);
-        return;
-    }
-    if (!security_link.persist_recovery(runtime)) {
-        ESP_LOGE(kTag, "Node recovery boot generation commit failed; stopping owner");
         vTaskDelete(nullptr);
         return;
     }
@@ -1000,6 +995,23 @@ void owner_task(void*) {
         vTaskDelete(nullptr);
         return;
     }
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    if (runtime.activity_episode_checkpoint() &&
+        !activity_episode.restore_after_restart(*runtime.activity_episode_checkpoint())) {
+        ESP_LOGE(kTag, "Authenticated activity checkpoint is malformed; refusing admission");
+        vTaskDelete(nullptr);
+        return;
+    }
+    runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+#endif
+    if (!security_link.persist_recovery(runtime)) {
+        ESP_LOGE(kTag, "Node recovery boot generation commit failed; stopping owner");
+        vTaskDelete(nullptr);
+        return;
+    }
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    bool pending_activity_checkpoint_persisted = activity_episode.pending().has_value();
+#endif
     transport::NodeRetirementReportV1 active_retirement_report{};
     transport::RetirementFragmentSet active_retirement_fragments{};
     std::uint64_t prepared_retirement_generation = 0;
@@ -1658,6 +1670,9 @@ void owner_task(void*) {
         const bool maintenance = g_control_plane_active.load(std::memory_order_acquire);
 #if !GS_HIL_BUILD
         activity_episode.poll(now, runtime.outage_profile());
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+#endif
 #if GS_HIL_CONTROL
         g_hil_episode_deadline_ms.store(activity_episode.next_deadline_ms(),
                                    std::memory_order_release);
@@ -1754,6 +1769,9 @@ void owner_task(void*) {
                 const auto episode_disposition = *sensed == EventKind::Motion
                     ? activity_episode.observe(observation, runtime.outage_profile())
                     : gs::activity::ObservationDisposition::RejectedObservationKind;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+#endif
                 if (*sensed == EventKind::Motion &&
                     episode_disposition != gs::activity::ObservationDisposition::FirstEventRequired &&
                     episode_disposition != gs::activity::ObservationDisposition::RepeatAggregated) {
@@ -1798,18 +1816,6 @@ void owner_task(void*) {
                                                 SensorType::Pir, 0);
                 if (key) {
 #if !GS_HIL_BUILD
-                    // Commit the event and its retry identity before any
-                    // ESP-NOW send can make this event visible to the Hub.
-                    if (!security_link.persist_recovery(runtime)) {
-                        ESP_LOGE(kTag, "Node recovery event commit failed; stopping owner");
-                        vTaskDelete(nullptr);
-                        return;
-                    }
-                    energy.record_recovery_commit();
-#if GS_GS68_NODE_OBSERVER
-                    gs::node::target::gs68::publish_event_admitted(
-                        *key, security_link.binding()->device_id.c_str());
-#endif
                     if (*sensed == EventKind::Motion) {
                         if (episode_disposition ==
                                 gs::activity::ObservationDisposition::FirstEventRequired &&
@@ -1820,6 +1826,21 @@ void owner_task(void*) {
                             return;
                         }
                     }
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                    runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+#endif
+                    // Commit the event, its retry identity, and the latest
+                    // bounded episode checkpoint before any ESP-NOW send.
+                    if (!security_link.persist_recovery(runtime)) {
+                        ESP_LOGE(kTag, "Node recovery event commit failed; stopping owner");
+                        vTaskDelete(nullptr);
+                        return;
+                    }
+                    energy.record_recovery_commit();
+#if GS_GS68_NODE_OBSERVER
+                    gs::node::target::gs68::publish_event_admitted(
+                        *key, security_link.binding()->device_id.c_str());
+#endif
 #endif
 #if GS_HIL_CONTROL
 #if !GS_HIL_BUILD
@@ -1890,17 +1911,23 @@ void owner_task(void*) {
                 summary.aggregate.last_ms, 0, 24U * 60U * 60U, 0, false,
                 SensorType::Pir, 0, summary.aggregate);
             if (key) {
+                activity_episode.summary_committed();
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+#endif
                 if (!security_link.persist_recovery(runtime)) {
                     ESP_LOGE(kTag, "Node recovery summary commit failed; stopping owner");
                     vTaskDelete(nullptr);
                     return;
                 }
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                pending_activity_checkpoint_persisted = false;
+#endif
                 energy.record_recovery_commit();
 #if GS_GS68_NODE_OBSERVER
                 gs::node::target::gs68::publish_event_admitted(
                     *key, security_link.binding()->device_id.c_str());
 #endif
-                activity_episode.summary_committed();
 #if GS_HIL_CONTROL
                 if (hil_repeat_ms && summary.aggregate.first_ms <= *hil_repeat_ms &&
                     summary.aggregate.last_ms >= *hil_repeat_ms) {
@@ -1917,11 +1944,26 @@ void owner_task(void*) {
                          static_cast<unsigned long long>(activity_episode.coalesced()),
                          static_cast<unsigned long long>(activity_episode.omitted()));
             } else {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+                const bool checkpoint_commit_needed =
+                    !pending_activity_checkpoint_persisted ||
+                    (!gap_before_summary && runtime.gap_marker_required());
+                if (checkpoint_commit_needed) {
+                    if (!security_link.persist_recovery(runtime)) {
+                        ESP_LOGE(kTag,"Node recovery summary checkpoint commit failed; stopping owner");
+                        vTaskDelete(nullptr); return;
+                    }
+                    pending_activity_checkpoint_persisted = true;
+                    energy.record_recovery_commit();
+                }
+#else
                 if (!gap_before_summary && runtime.gap_marker_required() &&
                     !security_link.persist_recovery(runtime)) {
                     ESP_LOGE(kTag,"Node recovery summary gap commit failed; stopping owner");
                     vTaskDelete(nullptr); return;
                 }
+#endif
                 next_summary_attempt_ms = now + 60000;
             }
         }

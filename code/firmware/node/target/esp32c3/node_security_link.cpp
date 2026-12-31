@@ -14,7 +14,10 @@
 namespace gs::node::target {
 namespace {
 constexpr char kTag[] = "gs117_fixture";
-#if GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
+    node::NodeRecoveryFormat::IndependentInventoryActivityV5;
+#elif GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
 constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
     node::NodeRecoveryFormat::IndependentInventoryV4;
 #else

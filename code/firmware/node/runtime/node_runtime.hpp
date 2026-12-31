@@ -12,6 +12,7 @@
 
 #include "gs/domain.hpp"
 #include "gs/protocol.hpp"
+#include "gs/activity_episode.hpp"
 #include "communication/radio/node_radio.hpp"
 #include "storage/node_store.hpp"
 
@@ -19,6 +20,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gs::transport {
@@ -47,6 +49,7 @@ struct NodeRuntimeRecoveryState {
     std::uint32_t retirement_epoch{0};
     std::uint64_t durable_admission_highwater{0};
     std::uint64_t report_generation{0};
+    std::optional<activity::ActivityEpisode::Checkpoint> activity_episode;
 };
 
 struct NodeSourceClockPolicy {
@@ -162,6 +165,12 @@ public:
     const NodeRadioStats& radio_stats() const { return radio_.stats(); }
     NodeRuntimeRecoveryState recovery_snapshot() const;
     NodeRuntimeRecoveryState recovery_metadata() const;
+    void set_activity_episode_checkpoint(
+        std::optional<activity::ActivityEpisode::Checkpoint> checkpoint) {
+        activity_episode_checkpoint_ = std::move(checkpoint);
+    }
+    const std::optional<activity::ActivityEpisode::Checkpoint>&
+    activity_episode_checkpoint() const { return activity_episode_checkpoint_; }
     bool restore_flash_inventory(const NodeRuntimeRecoveryState&, Milliseconds now_ms);
     // Re-select durable state after a transient flash/NVS operation failure,
     // reconcile the bounded TX window, and preserve any coverage-gap marker.
@@ -179,6 +188,9 @@ private:
     std::size_t retirement_population_size() const;
     std::optional<MappedNodeOccurrence> map_occurrence_time(
         Milliseconds source_monotonic_ms);
+    std::optional<MappedNodeOccurrence> map_occurrence_interval(
+        Milliseconds first_source_monotonic_ms,
+        Milliseconds last_source_monotonic_ms);
 
     std::string node_id_;
     std::uint64_t session_id_;
@@ -200,6 +212,7 @@ private:
     std::uint64_t durable_admission_highwater_{0};
     std::uint64_t report_generation_{1};
     std::uint64_t pending_generation_{1};
+    std::optional<activity::ActivityEpisode::Checkpoint> activity_episode_checkpoint_;
     std::uint32_t retirement_epoch_{0};
     NodeStore store_;
     NodeRadio radio_;

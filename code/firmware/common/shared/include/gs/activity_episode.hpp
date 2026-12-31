@@ -112,6 +112,17 @@ public:
         std::string room;
         DomainEvent::MotionAggregate aggregate;
     };
+    // Bounded state suitable for an authenticated recovery checkpoint. Source
+    // monotonic values are meaningful only in the boot that produced them.
+    struct Checkpoint {
+        std::string room;
+        Milliseconds started_ms{-1};
+        Milliseconds first_repeat_ms{-1};
+        Milliseconds last_ms{-1};
+        std::uint32_t repeats{0};
+        bool outage{false};
+        std::optional<Summary> pending;
+    };
     bool needs_first(std::string_view room, Milliseconds now_ms, bool outage);
     void note_first(std::string_view room, Milliseconds now_ms, bool outage);
     void note_repeat(Milliseconds now_ms);
@@ -123,6 +134,10 @@ public:
     bool confirm_first_after_durable_admission(
         const ActivityObservation& observation, bool outage);
     const std::optional<Summary>& pending() const { return pending_; }
+    Checkpoint checkpoint() const;
+    // Reboot invalidates the source monotonic epoch. Keep the retained repeat
+    // count, but make its absolute and relative occurrence bounds unknown.
+    bool restore_after_restart(const Checkpoint& checkpoint);
     Milliseconds next_deadline_ms() const;
     void summary_committed() { pending_.reset(); ++summaries_; }
     std::uint64_t coalesced() const { return coalesced_; }

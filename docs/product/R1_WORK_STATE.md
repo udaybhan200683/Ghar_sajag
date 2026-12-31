@@ -17219,3 +17219,35 @@ records this verification; use live Git refs for the final documentation HEAD.
 No firmware inputs changed after the passing gates; no rebuild is needed for
 this delivery note. Resume only on the owner's instruction, using the precise
 remaining work above and the current resource-scoped concurrency policy.
+
+### 2026-12-31 — AP-E ActivityEpisode checkpoint candidate
+
+GS-147 remains In Progress / High. The existing C3 ActivityEpisode state can
+now be carried through an opt-in encrypted recovery snapshot v5 and restored
+without reusing pre-reboot monotonic times. Default v3 and v4 snapshot
+serialization remain unchanged; the v5 candidate is OFF in the default profile
+and its pinned v4 reader rejects v5. The restore path converts retained repeats
+to a pending summary with unknown absolute bounds. This is an inactive software
+candidate, not production format selection or durable-per-observation capture.
+
+Focused `activity-rules` passed 29 checks normally and under leak-enabled
+ASan/UBSan. Encrypted bounded Node recovery passed both modes. ESP-IDF 6.0.3 C3
+default (all new sensing parameters zero, checkpoint candidate OFF) and
+opt-in v5 candidate builds passed at 966,640 B and 968,080 B respectively; both
+fit the existing dual 0x1e0000 OTA app slot with 51% free. Exact source hashes,
+commands, artifact provenance, logs and limits are recorded in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/ACTIVITY_CHECKPOINT_MILESTONE_MANIFEST_20261231.json`.
+
+The checkpoint is refreshed in RAM per activity change and included at the
+next existing recovery persistence commit. A crash before that operation may
+lose unsaved repeat counts; per-observation flash writes were not added, and
+full open-episode durability remains incomplete. Visit boundaries inside the
+30-minute outage aggregation remain unrepresented. Continue with the same-trace
+minimum-information comparison and AP-E rule-equivalence work, then the
+remaining AP-F journal/recovery/capacity and sleep/rejoin/compatibility gates.
+No ticket is closed and WP2 remains incomplete.
+
+The canonical branch was then fast-forwarded through the non-overlapping
+GS-180 checkpoint `9924aa26a6d57ada9a148febbf6b0cddfe3d3ea0`; the maintained
+context preflight passed again. No activity-checkpoint source or C3 build input
+changed in that advance.

@@ -1,0 +1,109 @@
+{
+  "milestone": "GS147-AP-E-ACTIVITY-CHECKPOINT-CANDIDATE-20261231",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "base_head": "eb07274b3566713411ea5d79f9b0fd8a4e5d7761",
+  "latest_non_overlapping_fast_forward": "9924aa26a6d57ada9a148febbf6b0cddfe3d3ea0",
+  "post_fast_forward_preflight": "PASS; context 2026-12-31.001",
+  "status": "software candidate; WP2 remains incomplete",
+  "implementation": [
+    "Added a bounded ActivityEpisode checkpoint carrying room, source-monotonic episode bounds, repeat count, outage state and a pending summary.",
+    "On restart, any retained repeat count becomes one pending MotionSummary with first_ms=last_ms=0; pre-reboot monotonic timestamps are not reused.",
+    "Added authenticated encrypted recovery snapshot format v5 for the existing independent-inventory candidate. Default v3 and v4 serialization are unchanged; the pinned v4 reader rejects v5.",
+    "Integrated restore and checkpoint publication through the existing C3 owner and recovery persistence path. The candidate adds no persistence operation per observation."
+  ],
+  "source_sha256": {
+    "code/Makefile": "b05dd74e3025216fc1f64aa47bdfdd06b066d491ebb92ab5f4b643fadce7639a",
+    "code/firmware/common/shared/include/gs/activity_episode.hpp": "874a64fb21b9d0b31dbb494a9cf25622e3e772747467e2d2181a24c649963c0f",
+    "code/firmware/common/shared/src/activity_episode.cpp": "bb9bb535fe757ad917e9f93f85c20a524e761b4ccde50f1b7137102eb0d20198",
+    "code/firmware/node/runtime/node_runtime.hpp": "5cf59c2d77777e7eec56670d8536458bffea2f968ff2035562b8a78b2934b999",
+    "code/firmware/node/runtime/node_runtime.cpp": "56fb81750a44e060dbd27764d123b787a1d317a4fa18af1e597e2125d5f94a35",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "fba9a16a316f7e5174b8a79c4a43ccdc981499d767504dd8ba35191ecbbc7cb4",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "4bdfe22857b3c500b1dec5bc209dd5d365341601e41d16bac4f302134134fed1",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "26cd3d8b9d9a7e28f5b380b8c7bfddf2174c27f606fbaca5821c7b5f71b50f82",
+    "code/firmware/node/target/esp32c3/idf/main/CMakeLists.txt": "0e65fd37feaa4e29bf9a9ab6def8a52db2f598a62b558de9f0b9dfeea2589d1c",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "b35a669cf5a8dc221c4aa1b5dca541f49f6113811f28bddc83ec2fd1f440f4f5",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "f6b7a9d33915f2c6e4e27979e457bac1eac3e002e234fcbe036d633a5a2b16bc",
+    "code/tests/cpp/test_main.cpp": "d351e63a55b2878ab1f8ce55fef0019f589304b92ef87d0ad92fa5b5f9393f21",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "c807431f712037c291bc27b69cfa0d56a502c86a9c081baeeed05f50bb84d499"
+  },
+  "host_validation": [
+    {
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code cpp-test CPP_CASE=activity-rules",
+      "result": "PASS",
+      "checks": 29,
+      "log": "ACTIVITY_CHECKPOINT_RULES_FINAL_NORMAL_20261231.log"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code cpp-test CPP_CASE=activity-rules CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "result": "PASS",
+      "checks": 29,
+      "log": "ACTIVITY_CHECKPOINT_RULES_FINAL_ASAN_UBSAN_20261231.log"
+    },
+    {
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code node-recovery-persistence-host-test",
+      "result": "PASS: P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery",
+      "log": "ACTIVITY_CHECKPOINT_PERSISTENCE_FINAL_NORMAL_20261231.log"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code node-recovery-persistence-host-test CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "result": "PASS: P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery",
+      "log": "ACTIVITY_CHECKPOINT_PERSISTENCE_FINAL_ASAN_UBSAN_20261231.log"
+    },
+    {
+      "command": "git diff --check [the 13 source/test paths listed in source_sha256]",
+      "result": "PASS"
+    }
+  ],
+  "c3_builds": {
+    "toolchain": "ESP-IDF 6.0.3, target esp32c3, reused managed workspace target/c3_apf_gsnr4",
+    "common": {
+      "GS_C3_FLASH_JOURNAL_CANDIDATE": "OFF",
+      "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+      "GS_C3_SENSING_SAMPLE_GAP_MS": 0,
+      "GS_C3_SENSING_VALIDITY_MS": 0,
+      "partition_table_sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a"
+    },
+    "default": {
+      "GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE": "OFF",
+      "result": "PASS",
+      "app_bytes": 966640,
+      "smallest_app_partition_bytes": 1966080,
+      "free_percent": 51,
+      "log": "ACTIVITY_CHECKPOINT_C3_DEFAULT_FINAL_BUILD_20261231.log",
+      "artifact_directory": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_activity_checkpoint_default_20261231",
+      "app_sha256": "c6e532688db57acc70b35f8625e387c42a3b6a67b3482e0cdf25564fc4c242ee"
+    },
+    "activity_checkpoint_v5_candidate": {
+      "GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE": "ON",
+      "result": "PASS",
+      "app_bytes": 968080,
+      "smallest_app_partition_bytes": 1966080,
+      "free_percent": 51,
+      "log": "ACTIVITY_CHECKPOINT_C3_V5_FINAL_BUILD_20261231.log",
+      "artifact_directory": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_activity_checkpoint_v5_20261231",
+      "app_sha256": "73f0c58cb9aa86bc7afbe7255778f2461f1a3feb65fe1132610b7a5538eee19d"
+    }
+  },
+  "limits": [
+    "Repeat counters are updated in RAM per observation but are persisted only when the existing recovery path next commits metadata. An abrupt power loss before that operation can lose the unsaved repeat tail; no per-observation write was added. This does not yet satisfy full durable open-episode preservation and remains active implementation work.",
+    "Reboot invalidates old source-monotonic timestamps. A recovered pending summary uses zero bounds and remains absolute-time unknown unless later software could incorrectly reinterpret it; current mapping requires both endpoints to be covered by a post-restart anchor.",
+    "The v5 checkpoint snapshot is an inactive candidate layered on independent inventory v4; its existing pinned v4 reader rejects it. Full mixed-version/pinned-image and usable rollback compatibility are not qualified.",
+    "No five-minute visit boundaries are added. Existing first plus one summary still cannot preserve internal outage-spanning visit groups; no representation has been selected.",
+    "C3 application builds verify target compilation/link and slot fit only. They do not qualify runtime heap/stack, NVS endurance, physical sleep/sensing, RF, energy, battery or commercial retention.",
+    "No firmware was flashed. Production v3 and existing S3 compatibility contracts remain authoritative; v5, v4 and GSNJ1 remain inactive."
+  ],
+  "logs": [
+    "ACTIVITY_CHECKPOINT_C3_V5_CANDIDATE_BUILD_20261231.log",
+    "ACTIVITY_CHECKPOINT_C3_DEFAULT_BUILD_FAIL_20261231.log",
+    "ACTIVITY_CHECKPOINT_C3_V5_FINAL_BUILD_20261231.log",
+    "ACTIVITY_CHECKPOINT_C3_DEFAULT_FINAL_BUILD_20261231.log",
+    "ACTIVITY_CHECKPOINT_RULES_NORMAL_20261231.log",
+    "ACTIVITY_CHECKPOINT_PERSISTENCE_NORMAL_20261231.log",
+    "ACTIVITY_CHECKPOINT_PERSISTENCE_ASAN_UBSAN_20261231.log",
+    "ACTIVITY_CHECKPOINT_RULES_FINAL_NORMAL_20261231.log",
+    "ACTIVITY_CHECKPOINT_RULES_FINAL_ASAN_UBSAN_20261231.log",
+    "ACTIVITY_CHECKPOINT_PERSISTENCE_FINAL_NORMAL_20261231.log",
+    "ACTIVITY_CHECKPOINT_PERSISTENCE_FINAL_ASAN_UBSAN_20261231.log"
+  ]
+}

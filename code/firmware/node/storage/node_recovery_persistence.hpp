@@ -18,11 +18,13 @@ enum class NodeRecoveryLoadStatus { Missing, Ready, Corrupt, IoError };
 
 // Version 3 keeps every retained business event inside the radio retry set.
 // Version 4 stores retained inventory independently so a bounded radio window
-// can be refilled without truncating accepted EventKeys. The v4 writer remains
-// an explicit candidate; the default writer preserves the deployed v3 contract.
+// can be refilled without truncating accepted EventKeys. Version 5 adds one
+// bounded activity-episode checkpoint to that candidate snapshot. V4/V5 remain
+// explicit candidates; the default writer preserves the deployed v3 contract.
 enum class NodeRecoveryFormat : std::uint8_t {
     LegacyCoupledV3 = 3,
     IndependentInventoryV4 = 4,
+    IndependentInventoryActivityV5 = 5,
 };
 
 struct NodeRecoveryLoad {

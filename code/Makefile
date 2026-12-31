@@ -353,7 +353,7 @@ node-recovery-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TE
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES)) tests/cpp/node_runtime_recovery_validation.cpp -o $(BUILD_DIR)/node_runtime_recovery_validation
 	$(BUILD_DIR)/node_runtime_recovery_validation
 
-GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
+GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/activity_episode.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
 node-recovery-persistence-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/node_recovery_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/node_recovery_persistence_validation

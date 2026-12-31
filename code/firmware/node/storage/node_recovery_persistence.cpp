@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace gs::node {
 namespace {
@@ -69,6 +70,72 @@ bool get_location(const Bytes& in, std::size_t& pos, std::string& value) {
     pos += size;
     return true;
 }
+
+bool valid_activity_checkpoint(
+        const activity::ActivityEpisode::Checkpoint& checkpoint) {
+    if (checkpoint.room.size() > 64 ||
+        (checkpoint.started_ms < 0 && checkpoint.started_ms != -1) ||
+        (checkpoint.first_repeat_ms < 0 && checkpoint.first_repeat_ms != -1) ||
+        (checkpoint.last_ms < 0 && checkpoint.last_ms != -1) ||
+        (checkpoint.started_ms < 0 &&
+         (!checkpoint.room.empty() || checkpoint.first_repeat_ms != -1 ||
+          checkpoint.last_ms != -1 || checkpoint.repeats != 0)) ||
+        (checkpoint.started_ms >= 0 &&
+         (checkpoint.last_ms < checkpoint.started_ms ||
+          (checkpoint.repeats == 0 && checkpoint.first_repeat_ms != -1) ||
+          (checkpoint.repeats != 0 &&
+           (checkpoint.first_repeat_ms < checkpoint.started_ms ||
+            checkpoint.last_ms < checkpoint.first_repeat_ms)))) ||
+        (checkpoint.pending &&
+         (checkpoint.pending->room.size() > 64 ||
+          !valid_motion_aggregate(checkpoint.pending->aggregate))) ||
+        (checkpoint.pending && checkpoint.started_ms >= 0)) return false;
+    return true;
+}
+
+bool encode_activity_checkpoint(
+        const activity::ActivityEpisode::Checkpoint& checkpoint, Bytes& out) {
+    if (!valid_activity_checkpoint(checkpoint) || !put_location(out, checkpoint.room))
+        return false;
+    put_i64(out, checkpoint.started_ms);
+    put_i64(out, checkpoint.first_repeat_ms);
+    put_i64(out, checkpoint.last_ms);
+    put_u32(out, checkpoint.repeats);
+    out.push_back(checkpoint.outage ? 1 : 0);
+    out.push_back(checkpoint.pending ? 1 : 0);
+    if (checkpoint.pending) {
+        if (!put_location(out, checkpoint.pending->room)) return false;
+        put_u32(out, checkpoint.pending->aggregate.additional_count);
+        put_i64(out, checkpoint.pending->aggregate.first_ms);
+        put_i64(out, checkpoint.pending->aggregate.last_ms);
+    }
+    return true;
+}
+
+bool decode_activity_checkpoint(const Bytes& in, std::size_t& pos,
+        activity::ActivityEpisode::Checkpoint& checkpoint) {
+    std::uint64_t value = 0;
+    if (!get_location(in, pos, checkpoint.room) ||
+        !get_i64(in, pos, checkpoint.started_ms) ||
+        !get_i64(in, pos, checkpoint.first_repeat_ms) ||
+        !get_i64(in, pos, checkpoint.last_ms) ||
+        !get_unsigned(in, pos, 4, value)) return false;
+    checkpoint.repeats = static_cast<std::uint32_t>(value);
+    if (pos + 2 > in.size() || in[pos] > 1 || in[pos + 1] > 1) return false;
+    checkpoint.outage = in[pos++] != 0;
+    const bool has_pending = in[pos++] != 0;
+    if (has_pending) {
+        activity::ActivityEpisode::Summary pending;
+        if (!get_location(in, pos, pending.room) ||
+            !get_unsigned(in, pos, 4, value)) return false;
+        pending.aggregate.additional_count = static_cast<std::uint32_t>(value);
+        if (!get_i64(in, pos, pending.aggregate.first_ms) ||
+            !get_i64(in, pos, pending.aggregate.last_ms)) return false;
+        checkpoint.pending = std::move(pending);
+    }
+    return valid_activity_checkpoint(checkpoint);
+}
+
 bool encode_retained_event(Bytes& out, const DomainEvent& event) {
     if (!put_location(out, event.location)) return false;
     put_u64(out, event.key.session_id);
@@ -197,6 +264,13 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
             if (!in_pending) return false;
         }
     }
+    if (version >= 5) {
+        out.push_back(state.activity_episode ? 1 : 0);
+        if (state.activity_episode &&
+            !encode_activity_checkpoint(*state.activity_episode, out)) return false;
+    } else if (state.activity_episode) {
+        return false;
+    }
     return true;
 }
 bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& state) {
@@ -270,6 +344,15 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
             DomainEvent event;
             if (!decode_retained_event(in, pos, state.node_id, event)) return false;
             state.retained.push_back(std::move(event));
+        }
+    }
+    if (version >= 5) {
+        if (pos >= in.size() || in[pos] > 1) return false;
+        const bool has_activity_checkpoint = in[pos++] != 0;
+        if (has_activity_checkpoint) {
+            activity::ActivityEpisode::Checkpoint checkpoint;
+            if (!decode_activity_checkpoint(in, pos, checkpoint)) return false;
+            state.activity_episode = std::move(checkpoint);
         }
     }
     return pos == in.size();
@@ -348,7 +431,9 @@ bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const 
     const auto version = static_cast<std::uint8_t>(format_);
     if (!valid_identity(home_id_) || !valid_identity(hub_id_) ||
         !valid_identity(node_id_) || state.node_id != node_id_ ||
-        (version != 3 && version != 4) ||
+        (version < 3 || version > 5) ||
+        (version < 5 && state.activity_episode.has_value()) ||
+        (state.activity_episode && !valid_activity_checkpoint(*state.activity_episode)) ||
         state.prior_boot_session == 0 ||
         state.prior_boot_session == std::numeric_limits<std::uint64_t>::max() ||
         state.durable_admission_highwater == std::numeric_limits<std::uint64_t>::max() ||
@@ -356,7 +441,7 @@ bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const 
         state.pending.size() > kMaximumEvents || state.retained.size() > kMaximumEvents ||
         !std::any_of(wrapping_key_.begin(), wrapping_key_.end(),
                      [](std::uint8_t byte) { return byte != 0; })) return false;
-    const auto inventory_mode = format_ == NodeRecoveryFormat::IndependentInventoryV4
+    const auto inventory_mode = format_ != NodeRecoveryFormat::LegacyCoupledV3
         ? NodeInventoryMode::IndependentTxWindowCandidate
         : NodeInventoryMode::LegacyCoupled;
     NodeRuntime candidate(node_id_, state.prior_boot_session + 1, kMaximumEvents,

@@ -82,10 +82,17 @@ bool NodeRuntime::observe_hub_time_anchor(const transport::NodeTimeAnchor& ancho
     if (!source_clock_configured() || !session ||
         session != authenticated_time_session_id_ || anchor.node_session_id != session ||
         !time_request_sequence_ || anchor.health_sequence != *time_request_sequence_ ||
-        sent_ms != time_request_sent_ms_ || sent_ms < 0 || received_ms < sent_ms ||
+        sent_ms != time_request_sent_ms_ || sent_ms < 0 ||
         !anchor.hub_boot_generation || anchor.hub_utc_sample <= 0 ||
-        anchor.hub_boot_generation < source_clock_anchor_hub_generation_ ||
-        received_ms < source_clock_highest_ms_) return false;
+        anchor.hub_boot_generation < source_clock_anchor_hub_generation_) return false;
+    if (received_ms < sent_ms || received_ms < source_clock_highest_ms_) {
+        // A local monotonic discontinuity invalidates the old mapping. Consume
+        // the exact exchange as well; a later authenticated exchange must
+        // establish a fresh anchor before absolute occurrences become usable.
+        source_clock_anchor_valid_ = false;
+        time_request_sequence_.reset();
+        return false;
+    }
     // Consume this exact response even when its bounds are unusable.
     time_request_sequence_.reset();
     source_clock_highest_ms_ = received_ms;
@@ -131,6 +138,34 @@ std::optional<MappedNodeOccurrence> NodeRuntime::map_occurrence_time(Millisecond
     return MappedNodeOccurrence{utc / 1000, static_cast<std::uint32_t>(seconds)};
 }
 
+std::optional<MappedNodeOccurrence> NodeRuntime::map_occurrence_interval(
+        Milliseconds first_at, Milliseconds last_at) {
+    if (first_at < 0 || last_at < first_at) return std::nullopt;
+    const auto first = map_occurrence_time(first_at);
+    const auto last = map_occurrence_time(last_at);
+    if (!first || !last) return std::nullopt;
+
+    const auto max_epoch = std::numeric_limits<EpochSeconds>::max();
+    const auto first_uncertainty = static_cast<EpochSeconds>(first->uncertainty_s);
+    const auto last_uncertainty = static_cast<EpochSeconds>(last->uncertainty_s);
+    if (first->occurred_at <= first_uncertainty ||
+        last->occurred_at > max_epoch - last_uncertainty) return std::nullopt;
+
+    // The existing event timestamp is a point with symmetric uncertainty. For
+    // a closed summary, persist one conservative interval enclosing both
+    // mapped endpoints. This retains useful summary timing through retries and
+    // restart without adding fields to the current wire/storage formats.
+    const auto lower = first->occurred_at - first_uncertainty;
+    const auto upper = last->occurred_at + last_uncertainty;
+    if (upper < lower) return std::nullopt;
+    const auto center = lower + (upper - lower) / 2;
+    const auto radius = std::max(center - lower, upper - center);
+    if (center <= 0 ||
+        static_cast<std::uint64_t>(radius) >
+            std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
+    return MappedNodeOccurrence{center, static_cast<std::uint32_t>(radius)};
+}
+
 // @requirements E01, E02, NFR-04
 // Create one identity and retain before enqueue; failed enqueue can strand the stored event until a
 // refill adapter is added (G05).
@@ -164,8 +199,11 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     // admission must not consume a sequence and create an unreported gap.
     EventKey key{node_id_, session_id_, next_sequence_};
     const auto resolved_sensor = sensor_type == SensorType::Unknown ? sensor_type_for(kind) : sensor_type;
-    if (occurred_at == 0 && !motion_aggregate) {
-        const auto mapped = map_occurrence_time(monotonic_ms);
+    if (occurred_at == 0) {
+        const auto mapped = kind == EventKind::MotionSummary && motion_aggregate
+            ? map_occurrence_interval(motion_aggregate->first_ms,
+                                      motion_aggregate->last_ms)
+            : map_occurrence_time(monotonic_ms);
         if (mapped) {
             occurred_at = mapped->occurred_at;
             uncertainty_s = mapped->uncertainty_s;
@@ -333,12 +371,14 @@ NodeRuntimeRecoveryState NodeRuntime::recovery_snapshot() const {
     if (!store_.healthy()) return {}; // never publish a partial inventory
     return {node_id_, session_id_, std::move(retained),
             radio_.pending_snapshot(), store_.gap_marker_required(), retirement_epoch_,
-            durable_admission_highwater_, report_generation_};
+            durable_admission_highwater_, report_generation_,
+            activity_episode_checkpoint_};
 }
 
 NodeRuntimeRecoveryState NodeRuntime::recovery_metadata() const {
     return {node_id_, session_id_, {}, {}, store_.gap_marker_required(),
-            retirement_epoch_, durable_admission_highwater_, report_generation_};
+            retirement_epoch_, durable_admission_highwater_, report_generation_,
+            activity_episode_checkpoint_};
 }
 
 bool NodeRuntime::restore_flash_inventory(const NodeRuntimeRecoveryState& state,
@@ -500,6 +540,7 @@ bool NodeRuntime::restore_recovery(const NodeRuntimeRecoveryState& state,
     durable_admission_highwater_ = 0;
     report_generation_ = state.report_generation == 0 ? 1 : state.report_generation + 1;
     pending_generation_ = report_generation_;
+    activity_episode_checkpoint_ = state.activity_episode;
     return true;
 }
 

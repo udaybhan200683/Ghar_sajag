@@ -641,3 +641,148 @@ records this verification; use live Git refs for the final documentation HEAD.
 No firmware inputs changed after the passing gates; no rebuild is needed for
 this delivery note. Resume only on the owner's instruction, using the precise
 remaining work above and the current resource-scoped concurrency policy.
+
+### 2026-12-31 — owner resumed: whole-window sensing coverage and summary time
+
+Owner-authorized resumption supersedes the preceding owner-pause status. GS-147
+is In Progress/High; GS-176 and GS-68 remain In Progress/Highest. The local
+branch fast-forwarded from `94b1c1f` to `0e3f29d` after the direct remote had
+advanced with three non-overlapping GS-180 build-retention commits. Updated
+AGENTS.md Section 3.1.1 was reread; it permits independent sessions and
+serializes overlapping files, mutable build resources and Git state. The
+maintained context preflight passed at context `2026-12-31.001`.
+
+This milestone retains the latest C3 source-relative continuous sensing start
+bound in the existing Hub `0x800` checkpoint field without changing its layout.
+Whole configured absence windows now require an authenticated interval from
+every required Node. Daytime/post-door absence timers require coverage from
+their respective anchors. Door-open duration remains actionable under unknown
+sensing coverage. C3 `NodeRuntime` now maps a MotionSummary's latest source
+occurrence at admission when the bounded anchor permits it, and keeps the
+original aggregate monotonic endpoints/count and exact event identity.
+
+Consolidated normal and leak-enabled ASan/UBSan runs both passed: 29
+`activity-rules` checks, 51 GS-40 `--sensing-evidence` checks, 18 coverage
+boundary checks, Hub sensor-coverage checkpoint, and GS-148 `door-episode`
+runtime/restart checks. Exact hashes and commands are in
+`SOURCE_INTERVAL_MILESTONE_MANIFEST_20261231.json`; scoped results and limits
+are in `GS147_CONTINUOUS_COVERAGE_AND_SUMMARY_TIME_20261231.md`. The earlier
+compile and door-fixture failures are preserved. This remains host evidence;
+no target build, physical sleep/coverage qualification, production clock
+parameter, schema activation or WP2 completion is claimed.
+
+**Next executable work:** finish source-clock continuity and the source-time
+semantics needed for summary first/last endpoints and five-minute visits across
+outage aggregation without receipt-time substitution or an unqualified format
+change. Then continue durable open/pending activity and the AP-E minimum-
+information comparison, followed by the remaining AP-F journal/capacity,
+recovery, sleep/rejoin, reader/FOTA/rollback and final target gates. Preserve
+all unrelated worktree edits and stashes. Current branch/HEAD is
+`feature/r1-commercial-baseline` / `0e3f29db34a4213f146c5bec3406ee6078489bb9`;
+this source/evidence increment is not yet committed.
+
+### 2026-12-31 — summary interval and monotonic discontinuity correction
+
+GS-147 remains In Progress/High. Work continues in the canonical tree on the
+same existing NodeRuntime/NodeMessage path. A MotionSummary now maps both
+source-relative monotonic endpoints through the current bounded NodeTimeAnchor
+and persists a conservative UTC interval in the existing occurrence and
+uncertainty fields. The exact aggregate endpoints/count and EventKey remain
+unchanged. If either endpoint is outside the mapping, the event is admitted
+with absolute time unknown. The existing NodeMessage codec round-trip is
+covered; no wire/storage format or production writer selection changed.
+
+The exact authenticated time response now invalidates the current mapping if
+the Node monotonic clock moves backward across the local send/receive interval.
+The response is consumed, and subsequent sensor/action event admission remains
+available without UTC. This is software continuity handling only; physical
+active/sleep oscillator characterization and production drift/freshness values
+remain unqualified.
+
+Final focused evidence on the current three-file source identity:
+
+- GS-40 `--sensing-evidence`: normal and leak-enabled ASan/UBSan PASS, 51
+  checks in each mode. Logs: `SUMMARY_INTERVAL_GS40_NORMAL_FINAL_20261231.log`,
+  `SUMMARY_INTERVAL_GS40_ASAN_UBSAN_FINAL_20261231.log`.
+- GS-40 `--source-time`: normal and leak-enabled ASan/UBSan PASS, 30 checks in
+  each mode. Logs: `CLOCK_DISCONTINUITY_NORMAL_FINAL_20261231.log` and
+  `CLOCK_DISCONTINUITY_ASAN_UBSAN_FINAL_20261231.log`.
+- Exact source hashes, earlier coverage validation identity, commands, and
+  limitations are recorded in
+  `SOURCE_INTERVAL_MILESTONE_MANIFEST_20261231.json`.
+
+The initial discontinuity test compile used a nonexistent event enum and is
+preserved in `CLOCK_DISCONTINUITY_NORMAL_20261231.log`; after correcting the
+fixture to the existing CallFamily enum, both focused modes passed. An earlier
+summary sanitizer attempt only exported flags to the shell and used the normal
+cached objects; `SUMMARY_INTERVAL_GS40_NORMAL_PRE_CLOCK_ASSERT_20261231.log` and
+the matching pre-clock sanitizer log are retained as superseded evidence. That
+normal-only invocation is not counted as sanitizer validation. The corrected
+sanitizer commands passed CXXFLAGS to make and used the instrumented object
+identity.
+
+Five-minute visit reconstruction remains open: the aggregate has endpoints and
+count but no internal observation gaps, while the S3 visit merge interval is
+configurable. No fixed C3 split interval or new wire representation is
+selected. Open/pending ActivityEpisode persistence, the AP-E same-trace
+comparison, remaining AP-F recovery/capacity work, sleep/rejoin/FOTA/current
+and pinned-reader compatibility, target builds, and physical acceptance remain
+open. The latest source/evidence changes are uncommitted; unrelated owner
+changes and the documented stash remain preserved. No target build, hardware
+operation, candidate activation, partition change, ticket closure, or WP2
+completion is claimed.
+
+**Next executable action:** inspect the existing ActivityEpisode and recovery
+owners together, then implement the smallest durable open/pending checkpoint
+that preserves restart identity and time semantics without per-observation
+flash writes or changing the default production reader. Validate the supported
+candidate/legacy compatibility boundary before changing persisted layout.
+
+### 2026-12-31 — AP-E ActivityEpisode checkpoint candidate
+
+Continued in the canonical tree from the source-interval milestone. Local and
+direct remote HEAD were `eb07274b3566713411ea5d79f9b0fd8a4e5d7761` at start;
+the working index and unrelated owner changes remain preserved. No competing
+writer or managed C3 build was active when target compilation began.
+
+The existing C3 owner now restores and carries one bounded ActivityEpisode
+checkpoint in an opt-in encrypted recovery snapshot v5. The checkpoint retains
+room/repeat count and optional pending summary. Reboot conversion deliberately
+sets old monotonic aggregate endpoints to zero/unknown. The v3 default and v4
+serialized bytes remain unchanged; the pinned v4 reader rejects v5. No extra
+task, heartbeat, cloud request, per-observation persistence write or partition
+change was added.
+
+Validation passed on the current checkpoint source: `activity-rules` 29 checks
+normal and leak-enabled ASan/UBSan; encrypted bounded recovery PASS in both
+modes; `git diff --check` PASS. ESP-IDF 6.0.3 C3 default build with sensing
+parameters explicitly zero and checkpoint candidate OFF passed at 966,640 B.
+The opt-in v5 candidate passed at 968,080 B. Both use the existing dual
+0x1e0000 application-slot table, with 51% of the smallest app slot free. Exact
+source, commands, artifact hashes and logs are recorded in
+`ACTIVITY_CHECKPOINT_MILESTONE_MANIFEST_20261231.json`.
+
+During this work, origin advanced through an independent GS-180 build-retention
+checkpoint. Its changed paths did not overlap the WP2 source/evidence being
+validated; the canonical branch was fast-forwarded to
+`9924aa26a6d57ada9a148febbf6b0cddfe3d3ea0`, preserving all local changes. The
+maintained context preflight passed again after that update. The C3 source and
+configuration hashes above are unchanged by the fast-forward.
+
+This is not full open-episode durability: repeat updates remain in RAM until an
+existing recovery commit; an abrupt loss before that commit can lose the
+unsaved repeat tail. The new candidate is not production activated or
+compatible with the pinned v4 reader. Internal five-minute visit grouping is
+still unrepresented by first/last/count, and exact rule equivalence is not
+claimed. The generated default and candidate artifacts are preserved under
+`/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/`.
+
+Continue the same active GS-147 WP2 task. The next AP-E action is to complete
+the minimum-information same-trace comparison against current RulesCore,
+including sparse/dense/burst/gapped/delayed/outage/mixed traces at 100, 2,000
+and 10,000 observations per node/day, and determine the smallest representation
+that retains configured visit boundaries and exact time/coverage eligibility.
+Then continue the existing AP-F durable inventory/TX journal, pressure,
+recovery, sleep/rejoin and compatibility gates. Do not change the existing
+30-second, 120-second or 30-minute activity policies without the required
+evidence and approved scope.

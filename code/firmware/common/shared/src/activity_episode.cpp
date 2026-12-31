@@ -145,6 +145,55 @@ bool ActivityEpisode::same_pending_first(
            pending_first_coverage_ == observation.coverage;
 }
 
+ActivityEpisode::Checkpoint ActivityEpisode::checkpoint() const {
+    return {room_, started_ms_, first_repeat_ms_, last_ms_, repeats_, outage_, pending_};
+}
+
+bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
+    if (!initialized_ || saved.room.size() > 64 ||
+        (saved.started_ms < 0 && saved.started_ms != -1) ||
+        (saved.first_repeat_ms < 0 && saved.first_repeat_ms != -1) ||
+        (saved.last_ms < 0 && saved.last_ms != -1) ||
+        (saved.started_ms < 0 &&
+         (!saved.room.empty() || saved.first_repeat_ms != -1 ||
+          saved.last_ms != -1 || saved.repeats != 0)) ||
+        (saved.started_ms >= 0 &&
+         (saved.last_ms < saved.started_ms ||
+          (saved.repeats == 0 && saved.first_repeat_ms != -1) ||
+          (saved.repeats != 0 &&
+           (saved.first_repeat_ms < saved.started_ms ||
+            saved.last_ms < saved.first_repeat_ms)))) ||
+        (saved.pending &&
+         (saved.pending->room.size() > 64 ||
+          !valid_motion_aggregate(saved.pending->aggregate))) ||
+        (saved.pending && saved.started_ms >= 0)) return false;
+
+    room_.clear();
+    started_ms_ = first_repeat_ms_ = last_ms_ = -1;
+    repeats_ = 0;
+    outage_ = false;
+    pending_.reset();
+    pending_first_valid_ = false;
+    pending_first_room_.clear();
+    pending_first_ms_ = -1;
+    pending_first_uncertainty_ms_.reset();
+    pending_first_coverage_ = CoverageState::Unknown;
+    coalesced_ = 0;
+    omitted_ = 0;
+    summaries_ = 0;
+
+    if (saved.pending) {
+        auto recovered = *saved.pending;
+        recovered.aggregate.first_ms = 0;
+        recovered.aggregate.last_ms = 0;
+        pending_ = std::move(recovered);
+    } else if (saved.started_ms >= 0 && saved.repeats != 0) {
+        pending_ = Summary{saved.room,
+            DomainEvent::MotionAggregate{saved.repeats, 0, 0}};
+    }
+    return true;
+}
+
 bool ActivityEpisode::confirm_first_after_durable_admission(
         const ActivityObservation& observation, bool outage) {
     if (validate(observation) != ObservationDisposition::FirstEventRequired ||

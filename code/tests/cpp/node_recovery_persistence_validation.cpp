@@ -221,6 +221,61 @@ void independent_inventory_and_window(OpenSslCommissioningCrypto& crypto,
             final_recovery.persisted() == 27,
             "refilled inventory or original accepted obligations were lost on restart");
 }
+
+void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
+                                   const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime writer("activity-node", 80, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(writer.record(EventKind::Motion, "hall", 1000, 0).has_value(),
+            "activity checkpoint first-event setup failed");
+    gs::activity::ActivityEpisode::Checkpoint checkpoint;
+    checkpoint.room = "hall";
+    checkpoint.started_ms = 1000;
+    checkpoint.first_repeat_ms = 1200;
+    checkpoint.last_ms = 1400;
+    checkpoint.repeats = 3;
+    writer.set_activity_episode_checkpoint(checkpoint);
+
+    NodeRecoveryRepository candidate(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    require(candidate.save(writer.recovery_snapshot()) && store.bytes[4] == 5,
+            "v5 activity checkpoint candidate did not publish its versioned snapshot");
+    auto malformed = writer.recovery_snapshot();
+    malformed.activity_episode->last_ms = -2;
+    require(!candidate.save(malformed),
+            "v5 rejected a non-sentinel negative activity checkpoint timestamp");
+    NodeRecoveryRepository pinned_v4_reader(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryV4);
+    require(pinned_v4_reader.load().status == NodeRecoveryLoadStatus::Corrupt,
+            "pinned v4 reader accepted the incompatible v5 activity extension");
+
+    const auto loaded = candidate.load();
+    NodeRuntime restarted("activity-node", 81, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(loaded.status == NodeRecoveryLoadStatus::Ready && loaded.state &&
+            loaded.state->activity_episode && loaded.state->activity_episode->repeats == 3 &&
+            restarted.restore_recovery(*loaded.state, 0) &&
+            restarted.activity_episode_checkpoint() &&
+            restarted.activity_episode_checkpoint()->last_ms == 1400,
+            "authenticated checkpoint did not survive the NodeRuntime recovery path");
+
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "activity-node";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode episode;
+    require(episode.initialize(capabilities) &&
+            episode.restore_after_restart(*restarted.activity_episode_checkpoint()) &&
+            episode.pending() && episode.pending()->aggregate.additional_count == 3 &&
+            episode.pending()->aggregate.first_ms == 0 &&
+            episode.pending()->aggregate.last_ms == 0,
+            "restart retained the pending repeat count without reusing old monotonic time");
+}
 }
 
 int main() {
@@ -267,6 +322,7 @@ int main() {
         legacy_business_ack_retirement(crypto,wrapping_key,1);
         legacy_business_ack_retirement(crypto,wrapping_key,2);
         independent_inventory_and_window(crypto, wrapping_key);
+        activity_checkpoint_candidate(crypto, wrapping_key);
         NodeRuntime migrated("bathroom",8);
         require(migrated.restore_recovery(*legacy.state,0)&&migrated.set_retirement_epoch(9)&&
                 legacy_repo.save(migrated.recovery_snapshot()),"v2 pending heartbeat did not migrate into v3");

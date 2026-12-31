@@ -69,6 +69,10 @@ gs::DomainEvent event(std::uint64_t sequence, gs::EventKind kind, gs::EpochSecon
     return {{source, 7, sequence}, kind, location, at * 1000, at, at, 0, 3800, false};
 }
 
+std::optional<gs::EpochSeconds> continuously_covered(gs::EpochSeconds since) {
+    return since;
+}
+
 class AcceptingVerifier final : public gs::SignatureVerifier {
 public:
     bool verify(const std::string& payload, const std::string& signature) const override {
@@ -340,6 +344,7 @@ void test_hub_modules() {
     sensor_coverage.report_sequence = 1;
     sensor_coverage.confirmed_at = 100;
     sensor_coverage.valid_until = 290;
+    sensor_coverage.last_good_continuous_since_at = 100;
     check(coverage.observe_sensor_evidence("node-1", sensor_coverage) &&
           coverage.current(200) == gs::CoverageState::Covered,
           "explicit current sensing evidence covers its bounded interval");
@@ -670,10 +675,14 @@ void test_protocol_and_generic_rules() {
           state.door_opened_at == std::optional<gs::EpochSeconds>(100),
           "repeated open observation retains the original episode and emits no duplicate concern");
 
-    const auto left_open = gs::RulesCore::evaluate_activity_timers(state, policy, 400, 2 * 60 + 35);
+    const gs::RuleEvaluationContext sensing_unknown{
+        gs::HomeMode::Home, gs::CoverageState::Unknown, true};
+    const auto left_open = gs::RulesCore::evaluate_activity_timers(
+        state, policy, 400, 2 * 60 + 35, sensing_unknown);
     check(left_open.size() == 1 && left_open[0].kind == gs::RuleSignalKind::DoorLeftOpen,
-          "door open for five minutes creates a rule signal");
-    check(gs::RulesCore::evaluate_activity_timers(state, policy, 401, 2 * 60 + 36).empty(),
+          "door open duration remains actionable when sensing coverage is unknown");
+    check(gs::RulesCore::evaluate_activity_timers(
+              state, policy, 401, 2 * 60 + 36, sensing_unknown).empty(),
           "door-left-open signal is latched and not duplicated");
 
     const auto close = gs::RulesCore::apply_activity_event(
@@ -681,10 +690,12 @@ void test_protocol_and_generic_rules() {
     check(close.size() == 1 && close[0].resolves_prior && close[0].duration_seconds == 360,
           "door close resolves prior left-open state and preserves duration");
     gs::RulesCore::apply_activity_event(state, policy, event(52, gs::EventKind::Motion, 1000), 10 * 60);
-    const auto inactivity = gs::RulesCore::evaluate_activity_timers(state, policy, 4600, 11 * 60);
+    const auto inactivity = gs::RulesCore::evaluate_activity_timers(
+        state, policy, 4600, 11 * 60, {}, continuously_covered(1000));
     check(inactivity.size() == 1 && inactivity[0].kind == gs::RuleSignalKind::DaytimeInactivity,
           "daytime no-activity threshold creates a check-in rule signal");
-    check(gs::RulesCore::evaluate_activity_timers(state, policy, 4700, 11 * 60 + 2).empty(),
+    check(gs::RulesCore::evaluate_activity_timers(
+              state, policy, 4700, 11 * 60 + 2, {}, continuously_covered(1000)).empty(),
           "daytime inactivity is not repeatedly emitted until new activity");
     gs::RulesCore::apply_activity_event(state, policy, event(53, gs::EventKind::Motion, 4800), 11 * 60 + 5);
     check(!state.inactivity_alerted, "new generic activity rearms the inactivity rule");
@@ -722,9 +733,9 @@ void test_protocol_and_generic_rules() {
     const gs::RuleEvaluationContext unavailable{gs::HomeMode::Home, gs::CoverageState::Unknown, true};
     check(gs::RulesCore::evaluate_activity_timers(no_activity_state, policy, 4600, 11 * 60, unavailable).empty(),
           "no-activity timer never turns unavailable sensor coverage into an inactivity concern");
-    const gs::RuleEvaluationContext eligible{gs::HomeMode::Home, gs::CoverageState::Covered, true};
+    auto eligible = continuously_covered(1000);
     const auto no_activity = gs::RulesCore::evaluate_activity_timers(
-        no_activity_state, policy, 4600, 11 * 60, eligible);
+        no_activity_state, policy, 4600, 11 * 60, {}, eligible);
     check(no_activity.size() == 1 && no_activity[0].kind == gs::RuleSignalKind::DaytimeInactivity &&
           no_activity[0].duration_seconds == 3600,
           "daytime inactivity works even when no activity event has occurred since monitoring began");
@@ -732,7 +743,7 @@ void test_protocol_and_generic_rules() {
     check(no_activity_state.monitoring_started_at == 1000 &&
           no_activity_state.inactivity_alerted &&
           gs::RulesCore::evaluate_activity_timers(
-              no_activity_state, policy, 4800, 11 * 60, eligible).empty(),
+              no_activity_state, policy, 4800, 11 * 60, {}, eligible).empty(),
           "restarted monitor resumes the durable inactivity episode without rearming its concern");
 
     const gs::RuleEvaluationContext away{gs::HomeMode::Away, gs::CoverageState::Covered, true};
@@ -909,7 +920,8 @@ void test_protocol_and_generic_rules() {
     routines.post_door_inactivity_seconds=7200;
     gs::RulesCore::apply_activity_event(post_door,routines,event(65,gs::EventKind::DoorOpen,2000,"entry","entry"),12*60);
     gs::RulesCore::apply_activity_event(post_door,routines,event(66,gs::EventKind::DoorClosed,2010,"entry","entry"),12*60);
-    const auto post_bad=gs::RulesCore::evaluate_activity_timers(post_door,routines,9210,14*60);
+    const auto post_bad=gs::RulesCore::evaluate_activity_timers(
+        post_door,routines,9210,14*60,{},continuously_covered(2010));
     check(!post_bad.empty() && post_bad.back().kind==gs::RuleSignalKind::PostDoorInactivity,
           "post-door inactivity uses configured threshold");
 
@@ -932,11 +944,16 @@ void test_ap_e_activity_time_provenance() {
         4,1100000,1199000};
     gs::RulesCore::apply_activity_event(summary_state,summary_rules,trusted_summary,10*60);
     const auto summary_timer=gs::RulesCore::evaluate_activity_timers(
-        summary_state,summary_rules,1498,10*60);
+        summary_state,summary_rules,1498,10*60,{},continuously_covered(1000));
     check(summary_state.last_activity_at==1199 && summary_state.last_activity_time_trusted &&
           std::none_of(summary_timer.begin(),summary_timer.end(),[](const auto& decision) {
               return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
           }),"trusted MotionSummary advances the exact inactivity anchor");
+    const auto late_coverage_timer=gs::RulesCore::evaluate_activity_timers(
+        summary_state,summary_rules,1498,10*60,{},continuously_covered(1200));
+    check(std::none_of(late_coverage_timer.begin(),late_coverage_timer.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::DaytimeInactivity;
+          }),"coverage beginning after the latest activity cannot support inactivity");
 
     gs::ActivityRuleState bounded_time;
     gs::RulesCore::start_activity_monitor(bounded_time,1000);
@@ -944,11 +961,11 @@ void test_ap_e_activity_time_provenance() {
     bounded_motion.uncertainty_s=2;
     gs::RulesCore::apply_activity_event(bounded_time,summary_rules,bounded_motion,10*60);
     const auto before_bound=gs::RulesCore::evaluate_activity_timers(
-        bounded_time,summary_rules,1500,10*60);
+        bounded_time,summary_rules,1500,10*60,{},continuously_covered(1000));
     check(bounded_time.last_activity_at==1201 && bounded_time.last_activity_time_trusted &&
           before_bound.empty(),"bounded uncertainty preserves positive activity and delays absence to latest occurrence");
     const auto at_bound=gs::RulesCore::evaluate_activity_timers(
-        bounded_time,summary_rules,1501,10*60);
+        bounded_time,summary_rules,1501,10*60,{},continuously_covered(1000));
     check(std::any_of(at_bound.begin(),at_bound.end(),[](const auto& signal) {
         return signal.kind==gs::RuleSignalKind::DaytimeInactivity;
     }),"bounded inactivity deadline fires only after the complete uncertainty interval");
@@ -975,11 +992,16 @@ void test_ap_e_activity_time_provenance() {
         3,2005000,2010000};
     gs::RulesCore::apply_activity_event(delayed_summary,summary_rules,pre_close_summary,10*60);
     const auto delayed_post_door=gs::RulesCore::evaluate_activity_timers(
-        delayed_summary,summary_rules,2320,10*60);
+        delayed_summary,summary_rules,2320,10*60,{},continuously_covered(2000));
     check(!delayed_summary.post_door_activity_seen &&
           std::any_of(delayed_post_door.begin(),delayed_post_door.end(),[](const auto& decision) {
               return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
           }),"delayed summary before close cannot satisfy post-door activity");
+    const auto uncovered_post_door=gs::RulesCore::evaluate_activity_timers(
+        delayed_summary,summary_rules,2320,10*60,{},continuously_covered(2021));
+    check(std::none_of(uncovered_post_door.begin(),uncovered_post_door.end(),[](const auto& decision) {
+              return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),"coverage beginning after door close cannot support post-door absence");
 
     gs::ActivityRuleState positive_post_door;
     gs::RulesCore::apply_activity_event(positive_post_door,summary_rules,
@@ -991,7 +1013,7 @@ void test_ap_e_activity_time_provenance() {
         2,2025000,2030000};
     gs::RulesCore::apply_activity_event(positive_post_door,summary_rules,post_close_summary,10*60);
     const auto positive_post_timer=gs::RulesCore::evaluate_activity_timers(
-        positive_post_door,summary_rules,2320,10*60);
+        positive_post_door,summary_rules,2320,10*60,{},continuously_covered(2000));
     check(positive_post_door.post_door_activity_seen &&
           std::none_of(positive_post_timer.begin(),positive_post_timer.end(),[](const auto& decision) {
               return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
@@ -1008,7 +1030,7 @@ void test_ap_e_activity_time_provenance() {
         5,2030000,2040000};
     gs::RulesCore::apply_activity_event(uncertain_post_door,summary_rules,unknown_summary,10*60);
     const auto uncertain_post_timer=gs::RulesCore::evaluate_activity_timers(
-        uncertain_post_door,summary_rules,2320,10*60);
+        uncertain_post_door,summary_rules,2320,10*60,{},continuously_covered(2000));
     check(uncertain_post_door.post_door_activity_seen &&
           std::none_of(uncertain_post_timer.begin(),uncertain_post_timer.end(),[](const auto& decision) {
               return decision.kind==gs::RuleSignalKind::PostDoorInactivity;
@@ -2011,6 +2033,26 @@ void test_activity_episode_and_compaction() {
               gs::activity::ObservationDisposition::RepeatAggregated &&
           portable.coalesced() == 1 && portable.next_deadline_ms() == 31300,
           "normalized repeat follows the unchanged quiet timing");
+    const auto episode_checkpoint = portable.checkpoint();
+    gs::activity::ActivityEpisode restarted_episode;
+    check(restarted_episode.initialize(capabilities, portable_config) &&
+          restarted_episode.restore_after_restart(episode_checkpoint) &&
+          restarted_episode.pending() &&
+          restarted_episode.pending()->aggregate.additional_count == 1 &&
+          restarted_episode.pending()->aggregate.first_ms == 0 &&
+          restarted_episode.pending()->aggregate.last_ms == 0 &&
+          restarted_episode.observe({"portable-node-a", "bedroom",
+              gs::activity::ObservationKind::QualifiedMotion,
+              gs::activity::ObservationMode::QualifiedRaw, 40, 40,
+              std::nullopt, gs::CoverageState::Unknown}, false) ==
+              gs::activity::ObservationDisposition::RequiresStandaloneAdmission,
+          "restart preserves confirmed repeat count and makes the prior monotonic interval unknown");
+    auto malformed_episode_checkpoint = episode_checkpoint;
+    malformed_episode_checkpoint.started_ms = -2;
+    gs::activity::ActivityEpisode malformed_restart;
+    check(malformed_restart.initialize(capabilities, portable_config) &&
+          !malformed_restart.restore_after_restart(malformed_episode_checkpoint),
+          "restart rejects non-sentinel negative monotonic checkpoint values");
     const auto coalesced_before_reject = portable.coalesced();
     auto delayed = observation;
     delayed.occurred_ms = 1400;

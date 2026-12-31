@@ -1,0 +1,121 @@
+Executing action: all (aliases: build)
+Running cmake in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4
+Executing "cmake -G Ninja -B /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python -DESP_PLATFORM=1 -DGS_C3_FLASH_JOURNAL_CANDIDATE=OFF -DGS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE=OFF -DGS_C3_ACTIVITY_CHECKPOINT_CANDIDATE=OFF -DGS_C3_SENSING_SAMPLE_GAP_MS=0 -DGS_C3_SENSING_VALIDITY_MS=0 -DCCACHE_ENABLE=False -DCCACHE_ENABLE=False /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf"...
+-- Minimal build - OFF
+-- Building ESP-IDF components for target esp32c3
+-- GS40_CONFIG_SHA256=fdbf961f544afc16112ddf9a640248d6bf00adaa1acb25c0f4b41641829af862
+
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/sdkconfig
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/host/nimble/Kconfig.in:1453: BT_NIMBLE_MESH_PROVISIONER: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:230: FATFS_PRINT_LLI: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:235: FATFS_PRINT_FLOAT: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/sdkconfig.rename.esp32c3:4: duplicate rename mapping for CONFIG_BT_NIMBLE_COEX_PHY_CODED_TX_RX_TLIM_EN: previous target CONFIG_BT_LE_COEX_PHY_CODED_TX_RX_TLIM_EN, new target CONFIG_BT_CTRL_COEX_PHY_CODED_TX_RX_TLIM_EN - last mapping is used
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/sdkconfig.rename.esp32c3:5: duplicate rename mapping for CONFIG_BT_NIMBLE_COEX_PHY_CODED_TX_RX_TLIM_DIS: previous target CONFIG_BT_LE_COEX_PHY_CODED_TX_RX_TLIM_DIS, new target CONFIG_BT_CTRL_COEX_PHY_CODED_TX_RX_TLIM_DIS - last mapping is used
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf/sdkconfig.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/riscv/ld/rom.api.ld
+-- App "gs_hw_m1_node" version: working_events_but_not_consitan
+-- Setting up mbedtls configuration
+-- Linkage type is PUBLIC
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/ld/esp32c3/memory.ld.in
+--   -> Preprocessing .in script: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/ld/esp32c3/memory.ld.in
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/ld/esp32c3/sections.ld.in
+--   -> Preprocessing .in script: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system/ld/esp32c3/sections.ld.in
+--   -> Applying ldgen processing: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/esp-idf/esp_system/ld/sections.ld.in
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.api.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.bt_funcs.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.libgcc.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.version.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_master.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_50.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_smp.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_dtm.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_test.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.ble_scan.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.eco3.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.eco3_bt_funcs.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom/esp32c3/ld/esp32c3.rom.libc.ld
+-- Adding linker script /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc/esp32c3/ld/esp32c3.peripherals.ld
+-- GS40_CONFIG_SHA256=fdbf961f544afc16112ddf9a640248d6bf00adaa1acb25c0f4b41641829af862
+
+-- Component idf::esp_trace will be linked with -Wl,--whole-archive
+-- Components: app_trace app_update bootloader bootloader_support bt cmock console cxx driver efuse esp-tls esp_adc esp_app_format esp_blockdev esp_blockdev_util esp_bootloader_format esp_coex esp_common esp_driver_ana_cmpr esp_driver_bitscrambler esp_driver_cam esp_driver_dac esp_driver_dma esp_driver_gpio esp_driver_gptimer esp_driver_i2c esp_driver_i2s esp_driver_i3c esp_driver_isp esp_driver_jpeg esp_driver_ledc esp_driver_mcpwm esp_driver_parlio esp_driver_pcnt esp_driver_ppa esp_driver_rmt esp_driver_sd_intf esp_driver_sdio esp_driver_sdm esp_driver_sdmmc esp_driver_sdspi esp_driver_spi esp_driver_touch_sens esp_driver_tsens esp_driver_twai esp_driver_uart esp_driver_usb_serial_jtag esp_eth esp_event esp_gdbstub esp_hal_ana_cmpr esp_hal_ana_conv esp_hal_cam esp_hal_clock esp_hal_dma esp_hal_gpio esp_hal_gpspi esp_hal_i2c esp_hal_i2s esp_hal_ieee802154 esp_hal_jpeg esp_hal_lcd esp_hal_ledc esp_hal_mcpwm esp_hal_mspi esp_hal_parlio esp_hal_pcnt esp_hal_pmu esp_hal_ppa esp_hal_rmt esp_hal_rtc_timer esp_hal_sd esp_hal_security esp_hal_timg esp_hal_touch_sens esp_hal_twai esp_hal_uart esp_hal_usb esp_hal_wdt esp_hid esp_http_client esp_http_server esp_https_ota esp_https_server esp_hw_support esp_lcd esp_libc esp_local_ctrl esp_mm esp_netif esp_netif_stack esp_partition esp_phy esp_pm esp_psram esp_ringbuf esp_rom esp_security esp_stdio esp_system esp_timer esp_trace esp_usb_cdc_rom_console esp_wifi espcoredump esptool_py fatfs freertos hal heap http_parser idf_test ieee802154 log lwip main mbedtls nvs_flash nvs_sec_provider openthread partition_table protobuf-c protocomm pthread riscv rt sdmmc soc spi_flash spiffs tcp_transport ulp unity vfs wear_levelling wpa_supplicant
+-- Component paths: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/app_trace /home/udaybhan/.espressif/v6.0.3/esp-idf/components/app_update /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bootloader_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cmock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/console /home/udaybhan/.espressif/v6.0.3/esp-idf/components/cxx /home/udaybhan/.espressif/v6.0.3/esp-idf/components/driver /home/udaybhan/.espressif/v6.0.3/esp-idf/components/efuse /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp-tls /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_adc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_app_format /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev_util /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_bootloader_format /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_coex /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_ana_cmpr /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_bitscrambler /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_cam /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_dac /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_gptimer /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_i2c /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_i2s /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_i3c /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_isp /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_jpeg /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_ledc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_mcpwm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_parlio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_pcnt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_ppa /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_rmt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_sd_intf /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_sdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_sdm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_sdmmc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_sdspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_spi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_touch_sens /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_tsens /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_twai /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_uart /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_driver_usb_serial_jtag /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_eth /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_event /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_gdbstub /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_ana_cmpr /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_ana_conv /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_cam /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_clock /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_dma /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_gpspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_i2c /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_i2s /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_ieee802154 /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_jpeg /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_lcd /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_ledc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mcpwm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_mspi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_parlio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_pcnt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_pmu /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_ppa /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_rmt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_rtc_timer /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_sd /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_timg /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_touch_sens /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_twai /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_uart /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_usb /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hal_wdt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hid /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_http_client /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_http_server /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_https_ota /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_https_server /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_hw_support /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_lcd /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_libc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_local_ctrl /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_mm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_netif /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_netif_stack /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_partition /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_phy /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_pm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_psram /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_ringbuf /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_rom /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_security /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_stdio /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_system /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_timer /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_trace /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_usb_cdc_rom_console /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_wifi /home/udaybhan/.espressif/v6.0.3/esp-idf/components/espcoredump /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esptool_py /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs /home/udaybhan/.espressif/v6.0.3/esp-idf/components/freertos /home/udaybhan/.espressif/v6.0.3/esp-idf/components/hal /home/udaybhan/.espressif/v6.0.3/esp-idf/components/heap /home/udaybhan/.espressif/v6.0.3/esp-idf/components/http_parser /home/udaybhan/.espressif/v6.0.3/esp-idf/components/idf_test /home/udaybhan/.espressif/v6.0.3/esp-idf/components/ieee802154 /home/udaybhan/.espressif/v6.0.3/esp-idf/components/log /home/udaybhan/.espressif/v6.0.3/esp-idf/components/lwip /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf/main /home/udaybhan/.espressif/v6.0.3/esp-idf/components/mbedtls /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/nvs_sec_provider /home/udaybhan/.espressif/v6.0.3/esp-idf/components/openthread /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table /home/udaybhan/.espressif/v6.0.3/esp-idf/components/protobuf-c /home/udaybhan/.espressif/v6.0.3/esp-idf/components/protocomm /home/udaybhan/.espressif/v6.0.3/esp-idf/components/pthread /home/udaybhan/.espressif/v6.0.3/esp-idf/components/riscv /home/udaybhan/.espressif/v6.0.3/esp-idf/components/rt /home/udaybhan/.espressif/v6.0.3/esp-idf/components/sdmmc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/soc /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spi_flash /home/udaybhan/.espressif/v6.0.3/esp-idf/components/spiffs /home/udaybhan/.espressif/v6.0.3/esp-idf/components/tcp_transport /home/udaybhan/.espressif/v6.0.3/esp-idf/components/ulp /home/udaybhan/.espressif/v6.0.3/esp-idf/components/unity /home/udaybhan/.espressif/v6.0.3/esp-idf/components/vfs /home/udaybhan/.espressif/v6.0.3/esp-idf/components/wear_levelling /home/udaybhan/.espressif/v6.0.3/esp-idf/components/wpa_supplicant
+-- Configuring done (21.8s)
+-- Generating done (1.8s)
+-- Build files have been written to: /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4
+Running ninja in directory /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4
+Executing "ninja all"...
+[1/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/lifecycle/fota/boot_health_gate.cpp.obj
+[2/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/lifecycle/fota/fota_receiver.cpp.obj
+[3/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/logging.cpp.obj
+[4/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/app_main.cpp.obj
+[5/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/lifecycle/fota/secure_fota_adapter.cpp.obj
+[6/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/fota_secure_wire.cpp.obj
+[7/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/session_id.cpp.obj
+[8/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/fota_receiver.cpp.obj
+[9/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/shared/src/activity_episode.cpp.obj
+[10/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/target_identity_signer.cpp.obj
+[11/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/data_plane_codec.cpp.obj
+[12/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/target_wrapping_key.cpp.obj
+[13/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/psa_commissioning_crypto.cpp.obj
+[14/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/transport/node_retirement_protocol.cpp.obj
+[15/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/commissioning_protocol.cpp.obj
+[16/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/rejoin_protocol.cpp.obj
+[17/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/nvs_association_blob_store.cpp.obj
+[18/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/commissioning_wire.cpp.obj
+[19/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/association_persistence.cpp.obj
+[20/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/runtime_frame_security.cpp.obj
+[21/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/sensing/sensing.cpp.obj
+[22/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/power/power.cpp.obj
+[23/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/nvs_session_provider.cpp.obj
+[24/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_store.cpp.obj
+[25/37] Performing build step for 'bootloader'
+[1/1] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/bootloader && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/bootloader/bootloader.bin
+Bootloader binary size 0x53a0 bytes. 0x2c60 bytes (35%) free.
+[26/37] No install step for 'bootloader'
+[27/37] Completed 'bootloader'
+[28/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/communication/radio/node_radio.cpp.obj
+[29/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/runtime/node_runtime.cpp.obj
+[30/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_recovery_persistence.cpp.obj
+[31/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_security_link.cpp.obj
+[32/37] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp.obj
+[33/37] Linking C static library esp-idf/main/libmain.a
+[34/37] Generating esp-idf/esp_system/ld/sections.ld
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/host/nimble/Kconfig.in:1453: BT_NIMBLE_MESH_PROVISIONER: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:230: FATFS_PRINT_LLI: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:235: FATFS_PRINT_FLOAT: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+[35/37] Linking CXX executable gs_hw_m1_node.elf; Checking ioctl definition overlaps
+[36/37] Generating binary image from built executable
+esptool v5.4.0
+Creating ESP32-C3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-C3 image.
+Generated /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/gs_hw_m1_node.bin
+[37/37] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/partition_table/partition-table.bin /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/gs_hw_m1_node.bin
+gs_hw_m1_node.bin binary size 0xebff0 bytes. Smallest app partition is 0x1e0000 bytes. 0xf4010 bytes (51%) free.
+
+Project build complete. To flash, run:
+ idf.py flash
+or
+ idf.py -p PORT flash
+or
+ python -m esptool --chip esp32c3 -b 460800 --before default-reset --after hard-reset write-flash --flash-mode dio --flash-size 4MB --flash-freq 80m 0x0 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/bootloader/bootloader.bin 0x8000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/partition_table/partition-table.bin 0xf000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/ota_data_initial.bin 0x20000 ../../../../../../../.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/gs_hw_m1_node.bin
+or from the "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4" directory
+ python -m esptool --chip esp32c3 -b 460800 --before default-reset --after hard-reset write-flash "@flash_args"
