@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 from scripts import host_cache_retention as cache
 from scripts import project_activity as activity
+from scripts import managed_build_retention as retention
 
 
 class CacheRetentionTests(unittest.TestCase):
@@ -88,6 +89,11 @@ class CacheRetentionTests(unittest.TestCase):
     def test_successful_managed_build_calls_prune(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
                 patch.object(cache, 'automatic_retention_enabled', return_value=True), \
+                patch.object(cache, 'claim_housekeeping', return_value=True), \
+                patch.object(retention, 'policy', return_value=dict(enabled=True, auto_expire=True,
+                             pins=[], pin_sha256=[], host_keep_profiles=2)), \
+                patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+                patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
                 patch.object(cache.build_storage_budget, 'inspect', return_value={'state':'NORMAL',
                     'allocated_bytes':0,'budget_bytes':1}), \
                 patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
@@ -95,6 +101,7 @@ class CacheRetentionTests(unittest.TestCase):
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','pass']), 0)
             prune.assert_called_once()
             self.assertTrue(prune.call_args.kwargs['apply'])
+            self.assertEqual(prune.call_args.kwargs['keep'], 2)
 
     def test_disabled_automatic_retention_never_prunes_after_make(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
@@ -178,6 +185,54 @@ class CacheRetentionTests(unittest.TestCase):
         self.assertEqual(self.prune(apply=True)[1], 1)
         self.assertFalse(p.exists())
         self.assertEqual(before, compile_object())
+
+
+    def test_shared_automatic_options_default_opt_in_and_disabled(self):
+        settings = dict(enabled=True, auto_expire=True, pins=[], pin_sha256=[])
+        self.assertEqual(cache.automatic_prune_options(self.base.parent, settings),
+                         dict(days=14, keep=8, pins=[]))
+        settings['host_keep_profiles'] = 2
+        self.assertEqual(cache.automatic_prune_options(self.base.parent, settings),
+                         dict(days=14, keep=2, pins=[]))
+        for key in ('enabled', 'auto_expire'):
+            self.assertIsNone(cache.automatic_prune_options(
+                self.base.parent, {**settings, key:False}))
+        self.assertIsNone(cache.automatic_prune_options(self.base.parent, None))
+
+    def test_shared_automatic_options_merge_protected_path_and_explicit_pins(self):
+        old = self.profile(1)
+        other = self.profile(2)
+        settings = dict(enabled=True, auto_expire=True, host_keep_profiles=2,
+                        pins=[str(old / 'unit.o')], pin_sha256=[])
+        options = cache.automatic_prune_options(self.base.parent, settings,
+                         protected=[other / 'unit.d'], pins=['ai/0000000000000003'])
+        self.assertEqual(options, dict(days=14, keep=2,
+                         pins=['ai/0000000000000003', 'base/' + old.name,
+                               'base/' + other.name]))
+
+    def test_shared_policy_validates_host_floor(self):
+        path = self.repo / 'retention-policy.json'
+        settings = dict(enabled=True, auto_expire=True, pins=[], pin_sha256=[])
+        for value in (2, 8):
+            path.write_text(json.dumps({**settings, 'host_keep_profiles':value}))
+            self.assertEqual(retention.policy(path)['host_keep_profiles'], value)
+        for value in (1, 9, True, '2'):
+            path.write_text(json.dumps({**settings, 'host_keep_profiles':value}))
+            with self.assertRaises(ValueError):
+                retention.policy(path)
+
+    def test_lower_floor_retains_recent_and_protected_profiles(self):
+        old = self.profile(1); pinned = self.profile(2)
+        recent = self.profile(3, True); latest = self.profile(4, True)
+        settings = dict(enabled=True, auto_expire=True, host_keep_profiles=2,
+                        pins=[], pin_sha256=[])
+        options = cache.automatic_prune_options(self.base.parent, settings,
+                                                protected=[pinned / 'unit.o'])
+        with patch.object(cache, 'inactivity', return_value=20):
+            result = cache.prune(self.root, now=self.now, apply=True, **options)
+        self.assertEqual(result[:2], (1, 1))
+        self.assertFalse(old.exists())
+        self.assertTrue(pinned.exists() and recent.exists() and latest.exists())
 
 
 if __name__ == '__main__':
