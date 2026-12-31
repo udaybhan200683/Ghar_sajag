@@ -1,0 +1,26 @@
+NEW_FEATURE_ROW=GS147-AP-E-VISIT-001
+NEW_FEATURE_ROW_ERRORS=NONE
+CANONICAL_CHECK_EXIT_STATUS=1
+GS117-S3-APP-UPDATE-GUARD: unknown requirement ID
+GS117-S3-APP-UPDATE-GUARD: command disagrees with registry
+NODE-FLASH-JOURNAL: test not owned/executed by mapped stage tests/host/nvs_runtime/main/test_nvs_runtime.cpp
+GS147-SOURCE-TIME-001: unknown implementation status
+GS147-SOURCE-TIME-001: unknown requirement ID
+GS147-SOURCE-TIME-001: missing physical definition
+GS147-SOURCE-TIME-001: command disagrees with registry
+GS147-SOURCE-TIME-001: incorrect NODE_GATE
+GS147-SOURCE-TIME-001: incorrect HUB_GATE
+GS147-SOURCE-TIME-001: incorrect CONTRACT_GATE
+GS147-SOURCE-TIME-001: incorrect BACKEND_GATE
+GS147-SOURCE-TIME-001: incorrect fast membership
+GS147-SOURCE-TIME-001: incorrect release membership
+GS147-SENSING-EVIDENCE-001: unknown implementation status
+GS147-SENSING-EVIDENCE-001: unknown requirement ID
+GS147-SENSING-EVIDENCE-001: missing physical definition
+GS147-SENSING-EVIDENCE-001: command disagrees with registry
+GS147-SENSING-EVIDENCE-001: incorrect NODE_GATE
+GS147-SENSING-EVIDENCE-001: incorrect HUB_GATE
+GS147-SENSING-EVIDENCE-001: incorrect CONTRACT_GATE
+GS147-SENSING-EVIDENCE-001: incorrect fast membership
+GS147-SENSING-EVIDENCE-001: incorrect release membership
+unaccounted/stale production modules: firmware/hub/storage/legacy_transition.hpp,firmware/hub/storage/lifecycle_capacity.hpp,firmware/hub/storage/native_recovery_policy.hpp,firmware/hub/storage/rule_intent_ledger.hpp,firmware/hub/storage/rule_intent_record_codec.hpp,firmware/hub/storage/rule_intent_stream.hpp,firmware/node/storage/node_flash_journal.cpp,firmware/node/storage/node_flash_journal.hpp,firmware/node/target/esp32c3/node_journal_partition.hpp,tests/support/host/storage/littlefs_memory_store.hpp

@@ -110,11 +110,6 @@ ObservationDisposition ActivityEpisode::observe(
         const ActivityObservation& observation, bool outage) {
     const auto validation = validate(observation);
     if (validation != ObservationDisposition::FirstEventRequired) return validation;
-    // A closed summary remains pending until NodeRuntime durably admits it.
-    // Do not fold later observations into that summary: its two timestamps
-    // cannot preserve intervening episode boundaries required by Hub rules.
-    // The runtime treats this disposition as a standalone durable Motion.
-    if (pending_) return ObservationDisposition::RequiresStandaloneAdmission;
     // The C3 owner supplies a same-clock local observation. A delayed remote
     // sample must remain an independently handled event until AP-D establishes
     // ordered replay semantics for cross-platform traces.
@@ -122,7 +117,22 @@ ObservationDisposition ActivityEpisode::observe(
         return ObservationDisposition::RejectedDelayedObservation;
     if (started_ms_ >= 0 && observation.occurred_ms < last_ms_)
         return ObservationDisposition::RejectedOutOfOrder;
+
+    // While a prior summary is awaiting durable admission, keep positive
+    // observations as standalone Motion records. The still-open first event
+    // is already durable; do not extend its repeat summary across an unclosed
+    // visit group or lose activity while storage is pressured.
+    if (pending_ && started_ms_ >= 0)
+        return ObservationDisposition::RequiresStandaloneAdmission;
+    const bool summary_was_pending = pending_.has_value();
+
     if (needs_first(observation.room, observation.occurred_ms, outage)) {
+        // Preserve the existing fail-safe disposition for activity that
+        // arrives while an earlier summary was already awaiting storage. The
+        // event is still admitted independently, but it does not reopen an
+        // episode until that summary has been committed.
+        if (summary_was_pending)
+            return ObservationDisposition::RequiresStandaloneAdmission;
         pending_first_valid_ = true;
         if (observation.room.empty()) pending_first_room_.clear();
         else pending_first_room_.assign(observation.room.data(), observation.room.size());
@@ -131,6 +141,26 @@ ObservationDisposition ActivityEpisode::observe(
         pending_first_coverage_ = observation.coverage;
         return ObservationDisposition::FirstEventRequired;
     }
+
+    // During a Hub outage, the normal episode can remain open for 30 minutes.
+    // Close its repeat summary at the existing five-minute night-visit merge
+    // boundary so the next real observation is durably admitted as the first
+    // Motion of a distinct visit. No extra polling or wake deadline is added.
+    if (outage && observation.occurred_ms - last_ms_ >= visit_merge_ms) {
+        close();
+        pending_first_valid_ = true;
+        if (observation.room.empty()) pending_first_room_.clear();
+        else pending_first_room_.assign(observation.room.data(), observation.room.size());
+        pending_first_ms_ = observation.occurred_ms;
+        pending_first_uncertainty_ms_ = observation.uncertainty_ms;
+        pending_first_coverage_ = observation.coverage;
+        return ObservationDisposition::FirstEventRequired;
+    }
+
+    // A pending summary and an un-repeated first event can coexist while the
+    // summary waits for storage. Every further observation remains standalone
+    // until the summary is admitted; afterward the new episode can aggregate.
+    if (pending_) return ObservationDisposition::RequiresStandaloneAdmission;
     note_repeat(observation.occurred_ms);
     return ObservationDisposition::RepeatAggregated;
 }
@@ -166,7 +196,7 @@ bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
         (saved.pending &&
          (saved.pending->room.size() > 64 ||
           !valid_motion_aggregate(saved.pending->aggregate))) ||
-        (saved.pending && saved.started_ms >= 0)) return false;
+        (saved.pending && saved.started_ms >= 0 && saved.repeats != 0)) return false;
 
     room_.clear();
     started_ms_ = first_repeat_ms_ = last_ms_ = -1;

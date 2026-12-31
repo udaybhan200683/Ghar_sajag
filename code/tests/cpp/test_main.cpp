@@ -1154,8 +1154,46 @@ void test_ap_e_activity_time_provenance() {
     separated_visit.uncertainty_s=2;
     gs::RulesCore::apply_activity_event(night_boundaries,night_rules,
         separated_visit,23*60+5,trusted_hub_context);
+    check(night_boundaries.night_bathroom_visits==1,
+          "a visit chain merges against its latest positive observation even when a later report is reordered");
+    auto exact_merge_boundary=event(124,gs::EventKind::Motion,night_base+608,
+                                    "bathroom","bathroom");
+    exact_merge_boundary.uncertainty_s=2;
+    gs::RulesCore::apply_activity_event(night_boundaries,night_rules,
+        exact_merge_boundary,23*60+10,trusted_hub_context);
     check(night_boundaries.night_bathroom_visits==2,
-          "night visits remain distinct when their uncertainty intervals reach the five-minute boundary");
+          "a new visit is counted when its earliest possible occurrence reaches the exact five-minute boundary");
+
+    gs::ActivityRuleState raw_visit_trace;
+    gs::ActivityRuleState summarized_visit_trace;
+    const auto apply_raw_motion=[&](gs::ActivityRuleState& state,std::uint64_t sequence,
+                                    gs::EpochSeconds offset) {
+        const auto occurred=night_base+offset;
+        return gs::RulesCore::apply_activity_event(state,night_rules,
+            event(sequence,gs::EventKind::Motion,occurred,"bathroom","bathroom"),
+            static_cast<std::uint16_t>(occurred/60),trusted_hub_context);
+    };
+    apply_raw_motion(raw_visit_trace,130,0);
+    apply_raw_motion(raw_visit_trace,131,60);
+    apply_raw_motion(raw_visit_trace,132,120);
+    apply_raw_motion(raw_visit_trace,133,420);
+    apply_raw_motion(raw_visit_trace,134,480);
+    apply_raw_motion(summarized_visit_trace,140,0);
+    auto first_group_summary=event(141,gs::EventKind::MotionSummary,
+        night_base+90,"bathroom","bathroom");
+    first_group_summary.uncertainty_s=30;
+    first_group_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{2,60000,120000};
+    gs::RulesCore::apply_activity_event(summarized_visit_trace,night_rules,
+        first_group_summary,23*60+1,trusted_hub_context);
+    apply_raw_motion(summarized_visit_trace,142,420);
+    auto second_group_summary=event(143,gs::EventKind::MotionSummary,
+        night_base+480,"bathroom","bathroom");
+    second_group_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{1,480000,480000};
+    gs::RulesCore::apply_activity_event(summarized_visit_trace,night_rules,
+        second_group_summary,23*60+8,trusted_hub_context);
+    check(raw_visit_trace.night_bathroom_visits==2 &&
+          summarized_visit_trace.night_bathroom_visits==raw_visit_trace.night_bathroom_visits,
+          "same-trace five-minute visit groups preserve the raw Motion night-visit rule count");
     const gs::RuleEvaluationContext untrusted_clock{
         gs::HomeMode::Home,gs::CoverageState::Covered,false};
     gs::RulesCore::evaluate_activity_timers(night_boundaries,night_rules,
@@ -1235,6 +1273,65 @@ void test_ap_e_activity_time_provenance() {
     check(pending_summary.observe(blocked_episode,true)==
               gs::activity::ObservationDisposition::FirstEventRequired,
           "summary admission restores episode aggregation for later activity");
+
+    gs::activity::ActivityEpisode visit_boundary;
+    check(visit_boundary.initialize(episode_capabilities),
+          "outage visit boundary uses the existing qualified activity profile");
+    const gs::activity::ActivityObservation visit_first{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,1000,1000,0,gs::CoverageState::Unknown};
+    check(visit_boundary.observe(visit_first,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          visit_boundary.confirm_first_after_durable_admission(visit_first,true),
+          "first observation of an outage visit remains durable before aggregation");
+    const gs::activity::ActivityObservation visit_repeat{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,2000,2000,0,gs::CoverageState::Unknown};
+    check(visit_boundary.observe(visit_repeat,true)==
+              gs::activity::ObservationDisposition::RepeatAggregated,
+          "same-visit outage repeats remain coalesced");
+    const auto next_visit_ms=2000+gs::activity::ActivityEpisode::visit_merge_ms;
+    const gs::activity::ActivityObservation next_visit{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,next_visit_ms,next_visit_ms,
+        0,gs::CoverageState::Unknown};
+    check(visit_boundary.observe(next_visit,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          visit_boundary.pending() &&
+          visit_boundary.pending()->aggregate.additional_count==1 &&
+          visit_boundary.pending()->aggregate.first_ms==2000 &&
+          visit_boundary.pending()->aggregate.last_ms==2000,
+          "exact five-minute outage gap closes the earlier repeat summary and admits a new visit first");
+    check(visit_boundary.confirm_first_after_durable_admission(next_visit,true),
+          "new visit episode starts only after its independent Motion is durable");
+    const auto pending_open=visit_boundary.checkpoint();
+    check(pending_open.pending && pending_open.started_ms==next_visit_ms &&
+          pending_open.repeats==0 &&
+          visit_boundary.next_deadline_ms()==next_visit_ms+
+              gs::activity::ActivityEpisode::offline_idle_ms,
+          "pending summary and new first coexist without adding a five-minute wake deadline");
+    gs::activity::ActivityEpisode after_restart;
+    check(after_restart.initialize(episode_capabilities) &&
+          after_restart.restore_after_restart(pending_open) && after_restart.pending() &&
+          after_restart.pending()->aggregate.additional_count==1 &&
+          after_restart.pending()->aggregate.first_ms==0 &&
+          after_restart.checkpoint().started_ms==-1,
+          "restart keeps the pending summary and rejects old monotonic episode continuity");
+    const gs::activity::ActivityObservation during_pending{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,next_visit_ms+1000,next_visit_ms+1000,
+        0,gs::CoverageState::Unknown};
+    check(visit_boundary.observe(during_pending,true)==
+              gs::activity::ObservationDisposition::RequiresStandaloneAdmission,
+          "activity stays standalone while the prior visit summary awaits storage");
+    visit_boundary.summary_committed();
+    const gs::activity::ActivityObservation after_pending{
+        "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,next_visit_ms+2000,next_visit_ms+2000,
+        0,gs::CoverageState::Unknown};
+    check(visit_boundary.observe(after_pending,true)==
+              gs::activity::ObservationDisposition::RepeatAggregated,
+          "summary admission resumes aggregation inside the new visit");
 }
 
 void test_authenticated_hub_event_log() {

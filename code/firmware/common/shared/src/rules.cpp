@@ -271,6 +271,19 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         }
         return true;
     };
+    const auto occurrence_interval_overlaps=[&](std::uint16_t start,std::uint16_t end) {
+        if (!bounded_occurrence || local_minute>=1440 || start>=1440 || end>=1440) return false;
+        if (start==end) return true;
+        if (event.uncertainty_s>=12U*60U*60U) return false;
+        const auto second=event.occurred_at%60;
+        const auto lower_offset=(second-static_cast<EpochSeconds>(event.uncertainty_s)-59)/60;
+        const auto upper_offset=(second+static_cast<EpochSeconds>(event.uncertainty_s))/60;
+        for (auto offset=lower_offset;offset<=upper_offset;++offset) {
+            const auto minute=(static_cast<EpochSeconds>(local_minute)+offset+2880)%1440;
+            if (minute_in_window(static_cast<std::uint16_t>(minute),start,end)) return true;
+        }
+        return false;
+    };
     if (event.kind == EventKind::MotionSummary) {
         if (!event.motion_aggregate || !valid_motion_aggregate(*event.motion_aggregate))
             return result;
@@ -302,6 +315,49 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
         }
         if (state.door_closed_at && latest_occurrence >= *state.door_closed_at)
             state.post_door_activity_seen = true;
+
+        if (config.night_activity_enabled) {
+            const bool fully_in_night = occurrence_interval_inside(
+                config.night_start_minute,config.night_end_minute);
+            const bool may_overlap_night = occurrence_interval_overlaps(
+                config.night_start_minute,config.night_end_minute);
+            if (fully_in_night) state.night_window_active = true;
+            const auto advance_summary_visit = [&](const std::string& location,
+                    std::optional<EpochSeconds>& last_at,std::uint16_t& count,
+                    std::uint16_t threshold,bool& alerted,RuleSignalKind signal_kind,
+                    const char* stable_prefix) {
+                if (event.location != location || !may_overlap_night) return;
+                if (fully_in_night) {
+                    const auto earliest_occurrence = event.occurred_at -
+                        static_cast<EpochSeconds>(event.uncertainty_s);
+                    const bool distinct = !last_at.has_value() ||
+                        earliest_occurrence - *last_at >= config.night_visit_merge_seconds;
+                    if (distinct) {
+                        if (count < 65535) ++count;
+                        if (!alerted && count > threshold) {
+                            alerted = true;
+                            result.push_back({signal_kind,RuleTone::Concern,
+                                std::string(stable_prefix)+event.key.str(),
+                                "night_visit_threshold_exceeded",count,true,false});
+                        }
+                    }
+                }
+                // A summary is a positive continuation of its C3 visit group.
+                // Keep its latest possible occurrence as the merge anchor even
+                // when its interval straddles the night boundary; such an
+                // interval cannot increment a confident night-visit count.
+                if (!last_at || latest_occurrence > *last_at)
+                    last_at = latest_occurrence;
+            };
+            advance_summary_visit(config.night_bathroom_location,
+                state.last_night_bathroom_at,state.night_bathroom_visits,
+                config.night_bathroom_visit_threshold,state.night_bathroom_alerted,
+                RuleSignalKind::UnusualNightBathroomActivity,"night-bathroom:");
+            advance_summary_visit(config.night_common_location,
+                state.last_night_common_at,state.night_common_visits,
+                config.night_common_visit_threshold,state.night_common_alerted,
+                RuleSignalKind::UnusualNightCommonActivity,"night-common:");
+        }
         return result;
     }
     if (state.independent_doors && event.kind == EventKind::Motion) {
@@ -654,15 +710,19 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
             const bool distinct = !last_at.has_value() ||
                 (event.occurred_at-static_cast<EpochSeconds>(event.uncertainty_s)) -
                     *last_at >= config.night_visit_merge_seconds;
-            if (!distinct) return;
-            last_at = latest_occurrence;
-            if (count < 65535) ++count;
-            if (!alerted && count > threshold) {
-                alerted = true;
-                result.push_back({signal_kind, RuleTone::Concern,
-                                  std::string(stable_prefix) + event.key.str(), "night_visit_threshold_exceeded",
-                                  count, true, false});
+            if (distinct) {
+                if (count < 65535) ++count;
+                if (!alerted && count > threshold) {
+                    alerted = true;
+                    result.push_back({signal_kind, RuleTone::Concern,
+                                      std::string(stable_prefix) + event.key.str(), "night_visit_threshold_exceeded",
+                                      count, true, false});
+                }
             }
+            // Merge against the most recent observation, not the first point
+            // in a visit. A chain of observations each less than the configured
+            // gap remains one visit; the exact boundary stays inclusive.
+            if (!last_at || latest_occurrence > *last_at) last_at = latest_occurrence;
         };
         count_visit(config.night_bathroom_location, state.last_night_bathroom_at,
                     state.night_bathroom_visits, config.night_bathroom_visit_threshold,
@@ -672,6 +732,19 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
                     state.night_common_visits, config.night_common_visit_threshold,
                     state.night_common_alerted, RuleSignalKind::UnusualNightCommonActivity,
                     "night-common:");
+    } else if (is_motion && config.night_activity_enabled &&
+               occurrence_interval_overlaps(config.night_start_minute,
+                                             config.night_end_minute)) {
+        // Ambiguous boundary-time positive evidence cannot increment a visit,
+        // but it must extend the merge anchor to avoid a false extra visit.
+        if (event.location == config.night_bathroom_location &&
+            (!state.last_night_bathroom_at || latest_occurrence >
+                *state.last_night_bathroom_at))
+            state.last_night_bathroom_at = latest_occurrence;
+        if (event.location == config.night_common_location &&
+            (!state.last_night_common_at || latest_occurrence >
+                *state.last_night_common_at))
+            state.last_night_common_at = latest_occurrence;
     }
 
     if (event.kind == EventKind::DoorOpen) {

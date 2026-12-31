@@ -275,6 +275,44 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
             episode.pending()->aggregate.first_ms == 0 &&
             episode.pending()->aggregate.last_ms == 0,
             "restart retained the pending repeat count without reusing old monotonic time");
+
+    MemoryBlob boundary_store;
+    NodeRuntime boundary_writer("activity-node", 82, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(boundary_writer.record(EventKind::Motion, "hall", 5000, 0).has_value(),
+            "visit-boundary checkpoint first Motion admitted");
+    gs::activity::ActivityEpisode::Checkpoint boundary_checkpoint;
+    boundary_checkpoint.room = "hall";
+    boundary_checkpoint.started_ms = 5000;
+    boundary_checkpoint.last_ms = 5000;
+    boundary_checkpoint.pending = gs::activity::ActivityEpisode::Summary{
+        "hall", gs::DomainEvent::MotionAggregate{2, 1000, 2000}};
+    boundary_writer.set_activity_episode_checkpoint(boundary_checkpoint);
+    NodeRecoveryRepository boundary_candidate(crypto, boundary_store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    require(boundary_candidate.save(boundary_writer.recovery_snapshot()),
+            "v5 stores one pending prior summary with a durable new visit first");
+    const auto boundary_loaded = boundary_candidate.load();
+    NodeRuntime boundary_restarted("activity-node", 83, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    gs::activity::ActivityEpisode::Checkpoint recovered_boundary;
+    require(boundary_loaded.status == NodeRecoveryLoadStatus::Ready &&
+            boundary_loaded.state && boundary_loaded.state->activity_episode &&
+            boundary_restarted.restore_recovery(*boundary_loaded.state, 0) &&
+            boundary_restarted.activity_episode_checkpoint() &&
+            boundary_restarted.activity_episode_checkpoint()->pending &&
+            boundary_restarted.activity_episode_checkpoint()->started_ms == 5000 &&
+            boundary_restarted.activity_episode_checkpoint()->repeats == 0,
+            "v5 recovery keeps both the pending summary and new durable visit first");
+    gs::activity::ActivityEpisode recovered_episode;
+    require(recovered_episode.initialize(capabilities) &&
+            recovered_episode.restore_after_restart(
+                *boundary_restarted.activity_episode_checkpoint()) &&
+            recovered_episode.pending() &&
+            recovered_episode.pending()->aggregate.additional_count == 2 &&
+            recovered_episode.pending()->aggregate.first_ms == 0 &&
+            recovered_episode.checkpoint().started_ms == -1,
+            "restart preserves pending summary while invalidating the old open visit clock");
 }
 }
 

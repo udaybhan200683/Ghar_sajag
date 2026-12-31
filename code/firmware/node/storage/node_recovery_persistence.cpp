@@ -89,7 +89,8 @@ bool valid_activity_checkpoint(
         (checkpoint.pending &&
          (checkpoint.pending->room.size() > 64 ||
           !valid_motion_aggregate(checkpoint.pending->aggregate))) ||
-        (checkpoint.pending && checkpoint.started_ms >= 0)) return false;
+        (checkpoint.pending && checkpoint.started_ms >= 0 &&
+         checkpoint.repeats != 0)) return false;
     return true;
 }
 

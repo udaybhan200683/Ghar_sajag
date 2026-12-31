@@ -108,6 +108,11 @@ public:
     static constexpr Milliseconds quiet_ms = 30000;
     static constexpr Milliseconds max_ms = 120000;
     static constexpr Milliseconds offline_idle_ms = 1800000;
+    // Preserve the existing Hub night-visit boundary inside a longer outage
+    // aggregation. This is not a timer deadline: it is checked on a real
+    // qualified observation, so sleeping Nodes do not wake just to split an
+    // otherwise quiet episode.
+    static constexpr Milliseconds visit_merge_ms = 5 * 60 * 1000;
     struct Summary {
         std::string room;
         DomainEvent::MotionAggregate aggregate;

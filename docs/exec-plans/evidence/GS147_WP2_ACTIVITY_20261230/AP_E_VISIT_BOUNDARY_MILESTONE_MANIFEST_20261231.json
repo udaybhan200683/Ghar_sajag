@@ -1,0 +1,168 @@
+{
+  "milestone": "GS147-AP-E-OUTAGE-VISIT-BOUNDARY-20261231",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "base_head": "0bdc783391b491a0362c9a7e83955b80e3ed2419",
+  "remote_head_at_validation_start": "0bdc783391b491a0362c9a7e83955b80e3ed2419",
+  "context_version": "2026-12-31.001",
+  "status": "validated software milestone; GS-147 WP2 remains active and incomplete",
+  "implementation": [
+    "During an authenticated Hub outage, close the current repeat summary at the existing five-minute visit merge boundary and require a separately durable first Motion for the next visit.",
+    "Do not add a five-minute timer or wake deadline; connected quiet and maximum episode policy remains unchanged.",
+    "Keep an outstanding prior summary and a durable first event for the new visit together in the opt-in v5 checkpoint; restart retains the summary and invalidates pre-reboot monotonic episode endpoints.",
+    "Prevent aggregation across visits while an earlier summary still awaits storage; observations remain standalone until summary admission succeeds.",
+    "RulesCore chains night visit grouping against the latest positive possible occurrence, does not regress the anchor on reordered evidence, and counts a new visit when its earliest possible time reaches the exact configured boundary.",
+    "A MotionSummary can advance the night visit merge anchor using its conservative mapped occurrence interval. A bounded summary that crosses the night boundary does not increment a confident count.",
+    "Added a same-trace RuleCore check comparing five raw Motion observations with two first Motion records and two MotionSummary groups; both produce two night visits."
+  ],
+  "source_sha256": {
+    "code/firmware/common/shared/include/gs/activity_episode.hpp": "022b05256e81a80056b42183713fba9a58a40e4fe60f4c262b179f98adaeac16",
+    "code/firmware/common/shared/src/activity_episode.cpp": "f1894f5cdcebe7f4d75dd444f4c18f6844dde07373734bb270504ba443383031",
+    "code/firmware/common/shared/src/rules.cpp": "08bddb11e4c9b5650831936593269b3f9f987ad3a455f2679553c6ce2de70303",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "ae4b6bbe23e9e6378f57537c409e98d827b3c2c0a77f156759d23982b76b7fab",
+    "code/tests/cpp/test_main.cpp": "2266b31d69b496b710f7436a3e2b4f25a0f000416baf1ff36fc4ea798ffcd664",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "3f1facba47e65189b6001b58563aff936bbc79736a6abec49e6d1fdaf4c5afdb"
+  },
+  "host_validation": {
+    "focused_normal": {
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code -j3 cpp-test node-recovery-persistence-host-test CPP_CASE=activity-rules",
+      "exit_status": 0,
+      "results": [
+        "cpp activity-rules: 40 checks passed",
+        "P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery"
+      ],
+      "log": "AP_E_VISIT_RULES_FIX1_NORMAL_20261231.log"
+    },
+    "focused_leak_asan_ubsan": {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code -j3 cpp-test node-recovery-persistence-host-test CPP_CASE=activity-rules CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "exit_status": 0,
+      "results": [
+        "cpp activity-rules: 40 checks passed",
+        "P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery"
+      ],
+      "log": "AP_E_VISIT_RULES_ASAN_UBSAN_20261231.log"
+    },
+    "integrated_normal": {
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build GS40_TEST_ARGS=--sensing-evidence FEATURE_BOUNDARY_CASE=coverage HUB_CHECKPOINT_TEST_ARGS=--sensor-coverage GS148_CASE=door-episode make -C code -j3 cpp-test gs40-host-test feature-boundary-host-test hub-runtime-checkpoint-host-test hub-storage-correctness-host-test CPP_CASE=activity-rules",
+      "exit_status": 0,
+      "results": [
+        "activity-rules: 40 checks passed",
+        "GS-40 sensing evidence: 51 checks PASS",
+        "coverage boundary: 18 checks PASS",
+        "Hub sensor-coverage checkpoint: PASS",
+        "GS-148 door-episode runtime/recovery: PASS"
+      ],
+      "log": "AP_E_VISIT_INTEGRATION_NORMAL_20261231.log"
+    },
+    "integrated_leak_asan_ubsan": {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build GS40_TEST_ARGS=--sensing-evidence FEATURE_BOUNDARY_CASE=coverage HUB_CHECKPOINT_TEST_ARGS=--sensor-coverage GS148_CASE=door-episode GS148_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/hub_storage_correctness_sanitized FEATURE_BOUNDARY_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/feature_boundary_validation_sanitized HUB_CHECKPOINT_TEST_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/hub_runtime_checkpoint_validation_sanitized make -C code -j3 cpp-test gs40-host-test feature-boundary-host-test hub-runtime-checkpoint-host-test hub-storage-correctness-host-test CPP_CASE=activity-rules CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "exit_status": 0,
+      "results": [
+        "activity-rules: 40 checks passed",
+        "GS-40 sensing evidence: 51 checks PASS",
+        "coverage boundary: 18 checks PASS",
+        "Hub sensor-coverage checkpoint: PASS",
+        "GS-148 door-episode runtime/recovery: PASS"
+      ],
+      "log": "AP_E_VISIT_INTEGRATION_ASAN_UBSAN_20261231.log"
+    },
+    "format": {
+      "command": "git diff --check -- six changed source/test paths",
+      "result": "PASS"
+    },
+    "gs130_traceability_check": {
+      "command": "python3 code/scripts/check_feature_traceability.py",
+      "exit_status": 1,
+      "result": "FAIL on pre-existing GS117-S3-APP-UPDATE-GUARD, NODE-FLASH-JOURNAL, GS147-SOURCE-TIME-001, GS147-SENSING-EVIDENCE-001 records and ten other unaccounted/stale source modules; the new GS147-AP-E-VISIT-001 row has no row-specific errors.",
+      "log": "AP_E_VISIT_REGISTRY_CHECK_20261231.log"
+    }
+  },
+  "target_builds": {
+    "toolchain": "ESP-IDF v6.0.3, GCC 15.2.0, existing managed workspaces",
+    "c3_default": {
+      "command": "idf.py -C code/firmware/node/target/esp32c3/idf -B /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 -DGS_C3_FLASH_JOURNAL_CANDIDATE=OFF -DGS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE=OFF -DGS_C3_ACTIVITY_CHECKPOINT_CANDIDATE=OFF -DGS_C3_SENSING_SAMPLE_GAP_MS=0 -DGS_C3_SENSING_VALIDITY_MS=0 -DCCACHE_ENABLE=False build",
+      "result": "PASS",
+      "app_bytes": 966800,
+      "app_sha256": "33bbf34c126148ed77c9af1c45dab49dd6397c6584f949a3c25b0db2f7943c44",
+      "partition_table_sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a",
+      "smallest_app_slot_bytes": 1966080,
+      "free_percent": 51,
+      "published_artifacts": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_ap_e_visit_default_20261231",
+      "log": "AP_E_VISIT_C3_DEFAULT_BUILD_20261231.log"
+    },
+    "c3_v5_activity_checkpoint_candidate": {
+      "command": "idf.py -C code/firmware/node/target/esp32c3/idf -B /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4 -DGS_C3_FLASH_JOURNAL_CANDIDATE=OFF -DGS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE=OFF -DGS_C3_ACTIVITY_CHECKPOINT_CANDIDATE=ON -DGS_C3_SENSING_SAMPLE_GAP_MS=0 -DGS_C3_SENSING_VALIDITY_MS=0 -DCCACHE_ENABLE=False build",
+      "result": "PASS",
+      "app_bytes": 968240,
+      "app_sha256": "734325091cce1df2a694cf900c84776c0897a304fb483f98a4caab86b4e5de96",
+      "partition_table_sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a",
+      "smallest_app_slot_bytes": 1966080,
+      "free_percent": 51,
+      "published_artifacts": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_ap_e_visit_v5_candidate_20261231",
+      "log": "AP_E_VISIT_C3_V5_BUILD_20261231.log"
+    },
+    "s3_engineering_outbox": {
+      "command": "code/firmware/hub/target/esp32s3/idf/build-outbox.sh engineering",
+      "result": "PASS; BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS",
+      "app_bytes": 2410896,
+      "app_sha256": "09b53146037ece13755507c2aa45444d9915aa169ce1d76f283a5f9fc0a1cd17",
+      "partition_table_sha256": "bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a",
+      "partition_contract": "7 entries; dual 0x400000 OTA slots; existing 0x400000 outbox and 0x40000 state",
+      "registered_c3_asset_sha256": "589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7",
+      "artifact_package": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/engineering/20261231T113844Z-37617-RUx55Y",
+      "log": "AP_E_VISIT_S3_ENGINEERING_BUILD_20261231.log"
+    }
+  },
+  "preserved_failed_attempts": [
+    {
+      "log": "AP_E_VISIT_BOUNDARY_NORMAL_20261231.log",
+      "status": "FAIL; test exposed prior-summary standalone disposition mismatch; source was corrected and the final source passes."
+    },
+    {
+      "log": "AP_E_VISIT_RULES_NORMAL_20261231.log",
+      "status": "FAIL; fixture placed next event one second inside conservative uncertainty boundary; corrected fixture at the true boundary and final source passes."
+    }
+  ],
+  "limitations": [
+    "The five-versus-five observation equivalence is a focused RulesCore software trace, not a physical PIR or full RF/APK test.",
+    "Unsaved repeat tail can still be lost before the existing recovery path persists the open episode; per-observation flash writes were not added.",
+    "The v5 activity checkpoint remains an opt-in candidate, incompatible with the pinned v4 reader, and is not activated in the default production profile.",
+    "Default production v3/offline summary admission policy is unchanged; current production-format compatibility and durable summary behavior across arbitrary power loss remain open.",
+    "The required broader minimum-information comparison across sparse/dense/burst/gapped/delayed/outage/mixed traces at 100/2,000/10,000 observations per node/day is not complete. No RAM, CPU, flash-write, radio, battery or broad event/storage savings are claimed.",
+    "No physical retention, sensor continuity, sleep, RF, battery/endurance, installed APK or usable automatic rollback acceptance is established.",
+    "The S3 build embeds the existing registered fixture-pinned C3 asset; it is not a newly paired distribution of the two C3 builds recorded here."
+  ],
+  "next_executable_work": [
+    "Complete the exact same-trace minimum-information comparison at the required observation volumes without claiming unmeasured resources.",
+    "Continue durable open/pending AP-E activity preservation and AP-F journal pressure/recovery integration; then complete sleep/rejoin and reader/FOTA rollback compatibility gates."
+  ],
+  "logs": [
+    "AP_E_VISIT_BOUNDARY_NORMAL_20261231.log",
+    "AP_E_VISIT_BOUNDARY_FIX1_NORMAL_20261231.log",
+    "AP_E_VISIT_BOUNDARY_ASAN_UBSAN_20261231.log",
+    "AP_E_VISIT_RULES_NORMAL_20261231.log",
+    "AP_E_VISIT_RULES_FIX1_NORMAL_20261231.log",
+    "AP_E_VISIT_RULES_ASAN_UBSAN_20261231.log",
+    "AP_E_VISIT_INTEGRATION_NORMAL_20261231.log",
+    "AP_E_VISIT_INTEGRATION_ASAN_UBSAN_20261231.log",
+    "AP_E_VISIT_C3_DEFAULT_BUILD_20261231.log",
+    "AP_E_VISIT_C3_V5_BUILD_20261231.log",
+    "AP_E_VISIT_S3_ENGINEERING_BUILD_20261231.log",
+    "AP_E_VISIT_REGISTRY_CHECK_20261231.log"
+  ],
+  "traceability_sha256": {
+    "docs/validation/MASTER_TRACEABILITY.csv": "0617d21ad603ad62967255437560d06be890ec5b7de2346ebfc7702a86b59e30",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "8246309cc0870f025c6d41f6d38f94b4bc4d1c893c58a806fbf698bbd431589b"
+  },
+  "earlier_episode_checkpoint_host_results": {
+    "normal": {
+      "result": "PASS, 38 activity-rules checks and recovery persistence host check",
+      "log": "AP_E_VISIT_BOUNDARY_FIX1_NORMAL_20261231.log"
+    },
+    "leak_asan_ubsan": {
+      "result": "PASS, 38 activity-rules checks and recovery persistence host check",
+      "log": "AP_E_VISIT_BOUNDARY_ASAN_UBSAN_20261231.log"
+    },
+    "scope": "Earlier ActivityEpisode-only source revision. These results are preserved but superseded as final-source evidence by the current 40-check consolidated normal and sanitizer suites."
+  }
+}
