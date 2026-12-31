@@ -497,3 +497,8 @@ Hub receive time. No target build, physical retention or battery qualification,
 production activation, partition change, or WP2 acceptance is claimed. Continue
 the remaining AP-E, journal, sleep/FOTA and compatibility work; defer
 consolidated C3/S3 builds until related source changes are complete.
+
+
+## 2026-12-31 IST — Owner-approved GS-D035 architecture (documentation freeze, latest governing continuation)
+
+Read [GS-D035](../../../product/GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md), DECISION_LOG, canonical context 2026-12-31.001, GS-147/68/176 latest comments. Owner approved the consolidated time/status design; earlier unresolved *direction* and refusal/tolerance proposals are superseded, not the still-open production D06 parameters and measurement gates. Existing authenticated backend UTC → S3 authority → bounded C3 mapping, uncertainty never alone gates valid admission, interval-qualified rules, separate coverage/time/two-link/commit evidence with independent source-specific freshness and authoritative supersession. Reuse D06, maintain unknown time when continuity/proof is missing, never substitute receipt. Complete mapping, open-episode and outage-visit preservation, full journal/sleep/FOTA/compatibility and consolidated builds under same writer; continue independent approved work when production parameters remain unresolved. No new production authority, numeric selection, hardware, activation, priority change or WP3 start. Last validated source d7ae62437; earlier NVS compile and pause instructions historical, passing evidence retained. Documentation-only remote commit does not invalidate unchanged firmware evidence. Verify local/remote and protect owner edits/stash/cache before resuming.

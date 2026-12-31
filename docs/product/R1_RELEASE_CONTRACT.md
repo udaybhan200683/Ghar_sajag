@@ -1,3 +1,8 @@
+
+## GS-D035 — locked time authority and monitoring evidence contract — 2026-12-31 IST
+
+[GS-D035 — Edge-first time authority and monitoring evidence freshness](GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md) is required for R1. Preserve valid observations irrespective of time uncertainty (normal authority/integrity/capacity gates intact); restrict unsupported rule conclusions by intervals and coverage, retain independent important/Help effects. Local C3/S3 first, minimum cloud traffic; S3 trusted UTC via existing D06, C3 bounded mapping via existing authenticated exchanges where feasible. Independent coverage/time/two links/durable cloud synchronization, source-specific last confirmation and last-good, validity/expiry/provenance/reason and authoritative supersession through caregiver projection. No false freshness or receipt-time substitution. No change to 48h/30h, six-node, strict connected <10s, security, exact durable ACK/COMMITTED, signed rollback or existing physical/release gates. Numeric parameters and production D06 configuration OPEN; no release PASS.
+
 ## GS-D034 LOCKED clarification — USB-first functional Engineering admission — 2026-11-10
 
 ## 2026-12-20 minimum-retention clarification — GS-181 #12608

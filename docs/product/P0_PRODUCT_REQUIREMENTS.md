@@ -1,3 +1,8 @@
+
+## 2026-12-31 — GS-D035 locked behavior and monitoring status
+
+[GS-D035 — Edge-first time authority and monitoring evidence freshness](GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md): valid activity must not be refused solely for uncertain occurrence time; no unsupported time or absence conclusion. Independent coverage, time confidence, C3–S3/S3–cloud connectivity and durable synchronization with evidence-specific freshness and supersession; caregiver sees truthful current/stale/unknown, source-specific last confirmation/last-good, evidence expiry and reason. New fault supersedes old good evidence immediately; last-good history retained. No conflation with receipt/contact time. Edge-first intelligence and necessary cloud data only under approved delivery contracts. Numeric and implementation parameters OPEN; existing P0 conditions unchanged.
+
 # P0 Product Requirements — Current Baseline
 
 ## 2026-12-20 minimum-retention clarification — GS-181 #12608

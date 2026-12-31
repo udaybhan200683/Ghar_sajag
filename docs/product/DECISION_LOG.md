@@ -1,3 +1,8 @@
+
+## GS-D035 — Edge-first time authority and monitoring evidence freshness — LOCKED — 2026-12-31 IST
+
+Owner approved the consolidated architecture and freeze. [GS-D035 — Edge-first time authority and monitoring evidence freshness](GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md) is the normative detailed decision and acceptance crosswalk. S3 is household time authority from existing authenticated backend; C3 maps original occurrence with bounded uncertainty via existing authenticated exchanges where feasible. Preserve unknown-time activity; interval-based conclusions only. Independent coverage/time/two links/cloud commit evidence, per-dimension freshness and last-good history, authoritative supersession; no receipt substitution or false current status. Reuse D06/Option A, floor guards authority not historical events; production parameters, measurement, implementation and physical gates OPEN. Existing AP/GS-176 sequence, obligations, candidate inactivity and priorities unchanged. Context version 2026-12-31.001. This supersedes only incompatible design proposals; preserve prior locked requirements and history.
+
 ## GS-D034 implementation qualification note — 2026-11-11
 
 No requirement change: normal UAC/standing bounded ingress now demonstrated,
