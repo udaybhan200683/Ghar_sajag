@@ -60,6 +60,8 @@ class SecureSignedFotaFixtureTest(unittest.TestCase):
             build = root / "workspaces/s3-engineering-direct/build"
             toolchain = build / "toolchain"
             toolchain.mkdir(parents=True)
+            root.chmod(0o700)
+            toolchain.chmod(0o775)  # CMake uses group-writable build dirs under umask 002.
             legacy.symlink_to(root, target_is_directory=True)
             response = toolchain / "cflags"
             response.write_text(
@@ -67,8 +69,10 @@ class SecureSignedFotaFixtureTest(unittest.TestCase):
                 f'"-specs={root}/workspaces/s3-engineering-direct/build/specs/picolibc.specs"\n'
                 f'@"{legacy}/workspaces/s3-engineering-direct/build/toolchain/cflags"\n'
                 "-mlongcalls\n")
+            response.chmod(0o664)
             bootloader_toolchain = build / "bootloader/toolchain"
             bootloader_toolchain.mkdir(parents=True)
+            bootloader_toolchain.chmod(0o775)
             bootloader_response = bootloader_toolchain / "cflags"
             bootloader_response.write_text(
                 f'@"{legacy}/workspaces/s3-engineering-direct/build/bootloader/toolchain/cflags"\n'
@@ -87,6 +91,22 @@ class SecureSignedFotaFixtureTest(unittest.TestCase):
                           response.read_text())
             self.assertEqual(response.read_text().count("-specs="), 1)
             self.assertEqual(object_file.read_bytes(), b"keep this compatible object")
+
+    def test_moved_root_repair_rejects_group_writable_workspace_without_private_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "projects"
+            root = parent / "Ghar_sajag_artifacts/build"
+            legacy = parent / ".ghar_sajag_s3_outbox_lifecycle_build"
+            toolchain = root / "workspaces/s3-engineering-direct/build/toolchain"
+            toolchain.mkdir(parents=True)
+            root.chmod(0o750)
+            toolchain.chmod(0o775)
+            legacy.symlink_to(root, target_is_directory=True)
+            (toolchain / "cflags").write_text("-mlongcalls\n")
+            with mock.patch.object(build_paths, "DEFAULT_BUILD_ROOT", root), \
+                 mock.patch.object(build_paths, "LEGACY_BUILD_ROOT", legacy):
+                with self.assertRaisesRegex(ValueError, "unsafe CMake response-file directory"):
+                    build_paths.repair_moved_cmake_response_files(root / "workspaces/s3-engineering-direct/build")
 
     def test_ready_version_is_bounded_to_one_log_token(self):
         lines = [

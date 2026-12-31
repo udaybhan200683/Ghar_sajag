@@ -97,6 +97,10 @@ def repair_moved_cmake_response_files(
     place.
     """
     root = build_root(managed_root)
+    root_info = root.lstat() if root.exists() else None
+    private_root = bool(root_info and stat.S_ISDIR(root_info.st_mode) and
+                        root_info.st_uid == os.getuid() and
+                        stat.S_IMODE(root_info.st_mode) & 0o077 == 0)
     build = Path(build_dir).expanduser().absolute().resolve(strict=False)
     if not build.is_relative_to(root):
         raise ValueError("CMake build directory must remain under the managed root")
@@ -117,16 +121,19 @@ def repair_moved_cmake_response_files(
         if not toolchain.exists():
             continue
         info = toolchain.lstat()
+        mode = stat.S_IMODE(info.st_mode)
         if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
-                info.st_mode & 0o022):
+                mode & 0o002 or (mode & 0o020 and not private_root)):
             raise ValueError("unsafe CMake response-file directory")
         for name in names:
             path = toolchain / name
             if not path.exists() and not path.is_symlink():
                 continue
             file_info = path.lstat()
+            file_mode = stat.S_IMODE(file_info.st_mode)
             if (not stat.S_ISREG(file_info.st_mode) or file_info.st_uid != os.getuid() or
-                    file_info.st_nlink != 1 or path.is_symlink() or file_info.st_mode & 0o022):
+                    file_info.st_nlink != 1 or path.is_symlink() or file_mode & 0o002 or
+                    (file_mode & 0o020 and not private_root)):
                 raise ValueError("unsafe CMake response file: " + str(path))
             original = path.read_text(encoding="utf-8")
             output: list[str] = []
