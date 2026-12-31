@@ -1044,15 +1044,26 @@ def maintenance(settings, *, apply, claimed=False):
     actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=apply,
                                 claimed=claimed)
     archives = S3_BASE / 'evidence/validation_receipts'
-    workspace = S3_BASE / 'c3/validation_targets/gs116-current'
+    workspace_root = S3_BASE / 'c3/validation_targets'
+    workspaces = [workspace_root / 'gs116-current',
+                  workspace_root / 'gs116-current-verified']
+    if workspace_root.is_dir():
+        workspaces += sorted(workspace_root.glob('gs116-current-verified-*'))
     protected = []
     if archives.is_dir():
-        # Never expire the receipt needed to qualify cleaning the current scratch.
+        # Never expire receipts associated with a reusable validation scratch.
+        # An interrupted/unsealed scratch remains evidence and holds archive
+        # expiry, while later runs may continue in the verified recovery path.
         safe = True
-        if workspace.exists() or workspace.is_symlink():
+        for workspace in workspaces:
+            if not (workspace.exists() or workspace.is_symlink()):
+                continue
             try:
                 plain_dir(workspace)
-                run = json_read(workspace / '.gs116-complete.json')['run_id']
+                marker = workspace / '.gs116-complete.json'
+                if marker.is_symlink():
+                    raise ValueError('linked validation completion marker')
+                run = json_read(marker)['run_id']
                 if not RECEIPT.fullmatch(run):
                     raise ValueError('invalid current receipt')
                 protected.append(archives / run)

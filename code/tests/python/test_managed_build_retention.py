@@ -417,6 +417,25 @@ class ManagedRetentionTests(unittest.TestCase):
             self.assertEqual(retention.successful_proof(proof, 'target-receipt'), [])
         self.assertTrue((proof/retention.MARKER).exists())
 
+    def test_unsealed_validation_recovery_workspace_holds_receipt_expiry(self):
+        validation = self.root/'c3/validation_targets/gs116-current-verified'
+        validation.mkdir(parents=True)
+        (validation/'failure.log').write_text('preserve this interrupted validation')
+        archives = self.root/'evidence/validation_receipts'
+        (archives/('a'*32)).mkdir(parents=True)
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'ROOT', self.root), \
+             patch.object(retention, 'PORTAL_STATE', self.root/'portal-state'), \
+             patch.object(retention, 'policy', return_value=self.settings), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'portal_completed', return_value=[]), \
+             patch.object(retention, 'sweep', return_value=[]) as sweep:
+            self.assertEqual(retention.maintenance(self.settings, apply=False), [])
+            self.assertFalse(any(call.args and call.args[0] == archives
+                                 for call in sweep.call_args_list))
+        self.assertEqual((validation/'failure.log').read_text(),
+                         'preserve this interrupted validation')
+
     def test_portal_completion_seals_without_cleanup(self):
         base = self.root/'managed'; state = self.root/'firmware-builds'
         state.mkdir()

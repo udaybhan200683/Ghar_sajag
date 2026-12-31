@@ -55,12 +55,20 @@ class RetentionTest(unittest.TestCase):
             self.assertTrue(list(Path(item['build']).glob('*.bin')))
         self.assertFalse((receipt.parent/'s3/discard.o').exists())
 
-    def test_failed_run_retained(self):
+    def test_failed_run_retained_and_recovery_workspace_available(self):
         with build.validation_workspace(self.root) as (work,archives,fd,build_dirs):
             (work/'failure.log').write_text('failure')
-        with self.assertRaisesRegex(ValueError,'incomplete/unowned'):
-            with build.validation_workspace(self.root): pass
-        self.assertEqual((work/'failure.log').read_text(),'failure')
+        with build.validation_workspace(self.root) as (recovery,archives,fd,build_dirs):
+            self.assertNotEqual(work,recovery)
+            self.assertTrue(recovery.name.startswith(build.RECOVERY_WORKSPACE))
+            self.assertEqual((work/'failure.log').read_text(),'failure')
+            self.assertTrue(recovery.is_dir())
+        # A second interrupted recovery is also preserved and does not strand
+        # future validation behind another incomplete-workspace hold.
+        with build.validation_workspace(self.root) as (next_recovery,archives,fd,build_dirs):
+            self.assertNotEqual(recovery,next_recovery)
+            self.assertEqual((work/'failure.log').read_text(),'failure')
+            self.assertTrue(recovery.is_dir())
 
     def test_concurrent_run_rejected(self):
         with build.validation_workspace(self.root):

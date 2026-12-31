@@ -40,6 +40,8 @@ def verify_s3_production_profile(build):
 # The only automatically reusable tree belongs to this script. Never adopt or
 # prune legacy gs116-* trees; they can still be referenced by old receipts.
 COMPLETE = ".gs116-complete.json"
+WORKSPACE = "gs116-current"
+RECOVERY_WORKSPACE = "gs116-current-verified"
 
 def checked_directory(path):
     path.mkdir(mode=0o700, exist_ok=True)
@@ -103,7 +105,22 @@ def write_new_json(path,data):
         os.fsync(stream.fileno())
 
 def prepare_workspace(folder,archives):
-    work=folder/"gs116-current"
+    work=folder/WORKSPACE
+    if work.exists() or work.is_symlink():
+        info=work.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or work.is_symlink():
+            raise ValueError("refusing unowned validation workspace: "+str(work))
+        # An interrupted legacy workspace has no integrity marker. Keep it in
+        # place as failure evidence and use a managed recovery scratch. Never
+        # bless or delete an unsealed run.
+        if not (work/COMPLETE).is_file():
+            work=folder/RECOVERY_WORKSPACE
+            if work.exists() or work.is_symlink():
+                info=work.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or work.is_symlink():
+                    raise ValueError("refusing unowned validation recovery workspace: "+str(work))
+                if not (work/COMPLETE).is_file():
+                    work=folder/(RECOVERY_WORKSPACE+"-"+uuid.uuid4().hex)
     if work.exists() or work.is_symlink():
         info=work.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
