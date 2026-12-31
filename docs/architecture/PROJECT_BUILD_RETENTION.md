@@ -179,6 +179,48 @@ strict automatic generation retirement, root migration, legacy producer migratio
 measured reclamation remain OPEN. No local WSL change, firmware rebuild or deletion;
 existing expiry activation stays disabled.
 
+### GS-180 host and validation storage optimization — 2026-12-31 IST
+
+Owner requests automatic checkpoint optimization for normal/sanitizer host builds, host
+executables, signed firmware and compatibility/validation scratch. Reuse stable normal
+and required sanitizer profiles, shared exact-input objects across test targets, qualified
+signed/reader images and bounded existing scratch; retire only obsolete reproducible outputs
+after evidence publication and reference verification. Preserve all required instrumentation,
+diagnostics, signing/trust identity, rollback/readers, clean-build gates and evidence. A
+single normal and single combined sanitizer cache is an optimization objective only where
+all applicable profiles and gates permit it, not a reason to merge incompatible objects.
+Historical logs may be compressed losslessly only after receipt/reference/recovery
+qualification; never rewrite sealed evidence. Working-storage objective around 2 GiB
+(excluding protected historical assets) is aspirational, not measured or a replacement
+for the approved 7 GB budget.
+
+Software checkpoint d9526fc6982e2b3f7a0b7e2d680b165bb4e8be1b and
+6815780d078629b979d84c8898ba6a67a37f9654: shared automatic host prune options for
+successful managed Make and existing managed retention maintenance. Optional validated
+owner-local build-retention.json field `host_keep_profiles` accepts integer 2–8. Omitted
+field preserves the previous default of eight recent profiles per product; optimized
+setting is two after local qualification and activation. This is a minimum recent-profile
+floor, not a hard maximum: existing 14-active-day expiry, regenerability proof, exclusive
+workspace lease, unknown/changed cache holds, explicit pins, known GS-117 and release/impact
+path references still apply. Pin all additionally required active normal/sanitizer or
+incompatible profiles; recency alone cannot establish profile relevance. Successful managed
+Make retains its existing daily housekeeping claim and failed/dry-run/disabled-policy
+behavior; no standalone deletion service or new automatic activation. Direct and managed
+hooks now share the policy selection and known reference protection.
+
+Five isolated Python tests of exact automatic_prune_options and configured_profile_pins
+function excerpts PASS (disabled, default/opt-in floor, path/explicit pins, invalid values,
+ancestor pin). Exact excerpts verified against the committed source using length and FNV-1a
+fingerprints. Commit fc7fd4f211d2aab9d6cd2be6b8146d57e5b5ad27 adds four maintained
+fixture cases plus updated automatic hook fixture; those full-repository fixtures and
+live WSL integration NOT_RUN. Canonical WSL unavailable and direct Git transport in the
+isolated container failed DNS. No measured savings, cleanup, firmware rebuild or activation.
+Remaining: actual profile/reference inventory and local integration qualification; removal
+of obsolete executables and signed/compatibility scratch through existing protected
+retention; all producer/root migrations; target-wide pre-build two-slot enforcement;
+interrupted cleanup/recovery qualification. Do not enable automatic deletion until the
+existing gates are met. No product scope, priority or acceptance waiver.
+
 ### GS-180 stable host cache and whole-root accounting checkpoint — 2026-12-31 IST
 
 The previous Makefile hashed the complete source tree into the cache directory identity, so
