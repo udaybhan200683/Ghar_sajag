@@ -17373,3 +17373,76 @@ object/dependency profiles and the reusable NVS/Ruby toolchain, plus fifteen hel
 executables. No existing age gate, protected reference or product/evidence
 binding was bypassed.
 No additional target build or broad regression was run for this cleanup.
+
+### 2027-01-01 — GS-147 WP2 owner-authorized resumption checkpoint
+
+The owner resumed the existing GS-147 WP2 implementation. GS-147 is
+In Progress/High; GS-176 and GS-68 remain In Progress/Highest. The maintained
+context preflight passed at `2026-12-31.001`; project activity was marked for
+2027-01-01. Canonical branch `feature/r1-commercial-baseline` is at local and
+direct remote HEAD `bafeee529d6773c8bdb5df58f0d50252be336147`. Later GS-180 work
+and all unrelated owner changes/stash state were preserved.
+
+Default GSN-R v3 durability is now described and tested precisely: first Motion
+and already-admitted summary events remain durable with exact identity/content;
+repeat observations before summary admission remain RAM-only. No extra write
+per PIR sample was introduced. A v3 write rejects an open-repeat checkpoint
+without mutating the existing authenticated snapshot. Consequently the repeat
+tail has no finite elapsed-time loss bound under arbitrary power cut. The
+inactive v5 checkpoint can encode bounded episode state but remains incompatible
+with the pinned v4 reader and is not selected or activated. Owner decision is
+pending before any change to this contract.
+
+AP-E RuleCore comparisons cover selected complete morning/inactivity/night and
+door transitions. A supported 60-second Hub `night_visit_merge_seconds` setting
+does not match the existing fixed 300-second C3 outage grouping; a deterministic
+test records this gap, not acceptance. The owner decision is pending on a narrow
+authenticated Hub-to-C3 interval, a summary representation that retains
+subvisit boundaries, or an approved product-rule change.
+
+Focused normal and leak-enabled ASan/UBSan results: GS-150 outage-summary retry
+1,584 checks per mode; AP-F journal recovery/capacity suite PASS with 135
+append/retirement interruption prefixes and 89 occupied inactive-bank erase
+prefixes; six-node 30-hour synthetic witness reconciles 2,412 identities; Linux
+ESP-IDF NVS integration passes 257 assertions per mode. Synthetic capacity is
+not physical retention qualification. Exact source/log hashes and limitations
+are recorded in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_AP_F_RECOVERY_SLEEP_MILESTONE_MANIFEST_20270101.json`.
+
+The current working source passed the maintained paired production target gate:
+C3 966,400 B and S3 Release 2,305,040 B, at ESP-IDF 6.0.3 and recorded source
+fingerprint `b7fd4e6d7c5e6e0208df7ec6d99e630c75793a041702b8d02b4311f767993a57`.
+The C3 capability manifest verifies activity-checkpoint, flash-journal and
+independent-TX candidate options OFF and both sensing parameters zero. The
+canonical S3 Engineering outbox build also passed at 2,410,880 B with the
+registered native USB Serial-JTAG/GS40 TEST_ONLY profile and existing
+0x400000/0x400000 OTA, 0x400000 outbox and 0x40000 state partitions. Its
+embedded C3 asset is the existing registered fixture image, not the newly
+paired production C3 image. Managed paired receipt and Engineering package
+remain in the external artifact root; exact hashes and paths are in the
+milestone manifest. Current C3 opt-in candidate-profile target build remains
+NOT_RUN. No hardware or activation occurred.
+
+The validation registry still fails on separate known GS-117 and stale or
+unaccounted GS-148 records. No v5 activation, partition change, physical
+operation, WP3 start or ticket closure occurred. GS-147 WP2 remains open. Next
+reconcile the two pending AP-E decisions, settle AP-F capacity/partition inputs,
+then implement the smallest compatible route and run affected candidate/default
+target builds. The focused software recovery, sleep, rejoin, FOTA and pinned
+reader checks now pass; physical retention, full-image compatibility and usable
+rollback remain open.
+
+Additional directly affected software gates passed in both normal and
+leak-enabled ASan/UBSan modes: BAT-C8 72 checks plus 11 Python power tests,
+Node recovery, and authenticated Node retirement. Exact logs and SHA-256 values
+are recorded in `AP_E_AP_F_RECOVERY_SLEEP_MILESTONE_MANIFEST_20270101.json`.
+The managed build preflight reported the shared root over budget and held
+protected/unqualified outputs. The canonical S3 pre-build retention hook
+retired one verified older Portal generation; WP2 did not run separate cleanup
+or bypass the existing protection policy.
+The focused rejoin/FOTA/reader set also passed in both modes. Legacy sensing
+data is accepted by the pinned reader and schema 5 is rejected while its
+candidate writer remains OFF; reader-first migration and usable physical
+rollback remain open. The current C3 4 MiB layout has 128 KiB unallocated while
+the candidate journal geometry is about 188 KiB per bank (376 KiB total); the
+synthetic 30-hour workload remains short of physical capacity qualification.

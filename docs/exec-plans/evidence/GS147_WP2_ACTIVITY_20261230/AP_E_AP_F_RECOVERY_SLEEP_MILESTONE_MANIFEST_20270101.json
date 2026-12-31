@@ -1,0 +1,271 @@
+{
+  "context": {
+    "c3_sensing_sample_gap_ms": 0,
+    "c3_sensing_validity_ms": 0,
+    "candidate_profile_default": "OFF",
+    "context_version": "2026-12-31.001",
+    "hardware_or_firmware_activation": "NOT_RUN",
+    "managed_build_root": "/home/udaybhan/projects/Ghar_sajag_artifacts/build",
+    "preflight": "PASS",
+    "project_activity_mark": "2027-01-01"
+  },
+  "current_source_sha256": {
+    "code/Makefile": "d9d2ff49258317587b2134a95e2da0b8004c7fa7667735a53c324e52b4f14343",
+    "code/firmware/common/shared/src/rules.cpp": "f1f46795276e96e68bbb0d1d4f80bdef71e5158c2313e591df49187fc245f630",
+    "code/firmware/node/power/power.hpp": "a7f53796ceabc34c4a3b79a9b8f9af290500ff1650e028ebf67c76c97a0825a6",
+    "code/firmware/node/storage/node_flash_journal.cpp": "071422311280fe70226203aeb73d9393ce70f63385f3cf2a6634e994dbc2e48b",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "ae4b6bbe23e9e6378f57537c409e98d827b3c2c0a77f156759d23982b76b7fab",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "c8ba915cbc2b180b9e767bf0489c88e052c50bc2b3b301e88ec18044af8f67bf",
+    "code/tests/cpp/gs150_offline_sleep_validation.cpp": "97eec246f84608dd216819b32fa89649cef3751a3ce8a3c5862d76af09a23f0d",
+    "code/tests/cpp/node_flash_journal_validation.cpp": "108cc5f1132c28b6849be41e21e2f1210707aa05fa5d13a139eb6a35837e46e8",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "0dc0624cf055f9829c25e33bf30d32c66b762c82ab615c6b8bc44a81674e8e91",
+    "code/tests/cpp/test_main.cpp": "ad0e0a7e07bde6031baddcf989961665856d230e2d83567451024699c8fdeefa",
+    "code/validation/suites.json": "42fce01a4aff0431f15c4ae86ab7ed5c017607b302fe4570a6a5141556f65cd6",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_CONFIGURABLE_VISIT_MERGE_GAP_20270101.md": "530df9667d98c44e7e6cc862685982407f0bca55c3f4309a61bc6ac88743ec85",
+    "docs/validation/MASTER_TRACEABILITY.csv": "83be763d4d7899bba183a77c67c39258a80df5951a0cde292e7683a2bfc3fe70",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "d7933b7ac9a3366d8d93b1447e86733d0a1388d565fb95d2059094080a65875a"
+  },
+  "date": "2027-01-01",
+  "git": {
+    "branch": "feature/r1-commercial-baseline",
+    "direct_remote_head": "bafeee529d6773c8bdb5df58f0d50252be336147",
+    "existing_protected_stash": "173cdc838156b7f2abc41e23beee86cade580693",
+    "heads_match": true,
+    "local_head": "bafeee529d6773c8bdb5df58f0d50252be336147",
+    "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+    "staged_changes": [],
+    "unrelated_owner_changes_and_existing_stash_preserved": true,
+    "working_tree_status_entries_at_manifest_creation": 323
+  },
+  "open_decisions": [
+    "Default v3 cannot encode an open repeat checkpoint. Owner decision is pending on treating repeat observations as unaccepted until durable summary admission versus a compatible bounded checkpoint/reader/rollback design versus per-repeat durability.",
+    "Hub accepts night_visit_merge_seconds=60 while C3 outage grouping is fixed at 300 seconds. Owner decision is pending on authenticated interval propagation, summary subvisit boundary representation, or an approved product-rule change."
+  ],
+  "raw_log_sha256": {
+    "AP_F_REJOIN_FOTA_READER_ASAN_UBSAN_20270101.log": "12332fc7bb76b1072baa16c1ea91798160096d0311677517b0adef7967afe77a",
+    "AP_F_REJOIN_FOTA_READER_NORMAL_20270101.log": "790cd5010b72ce26e28a57f3bd844e572508584a9b7b6f39b4bb8949413db5f0",
+    "AP_F_NODE_RECOVERY_ASAN_UBSAN_20270101.log": "170d450fec3d6d43c0b93bafe341a8a9b2a9347c88e7d004d2320e002f02240c",
+    "AP_F_NODE_RECOVERY_NORMAL_20270101.log": "964f967c7257320ce71f4e06050d08fc78cf08ca08c2fba59e77283ef24f9396",
+    "AP_F_NODE_RETIREMENT_PROTOCOL_ASAN_UBSAN_20270101.log": "df105f2966cd58e50623d9c4d958f6d6657ad9d56e04fad0e2107e92a0b460ad",
+    "AP_F_NODE_RETIREMENT_PROTOCOL_NORMAL_20270101.log": "dacb5eac898d7434c52e342171585ad592e6657552d0d992c856d39ea3fedb3e",
+    "AP_F_SLEEP_BAT_C8_ASAN_UBSAN_20270101.log": "74fa593e30337851500e2dd5782e44566d1fc0b44fb8adc814746b196827280c",
+    "AP_F_SLEEP_BAT_C8_NORMAL_20270101.log": "ed7cd97b5b1ebfa3b140f17a615d69d9b2754ab5db19e72090cd37777f3b7b33",
+    "AP_E_DEFAULT_ACTIVITY_DURABILITY_NO_REPEAT_WRITE_ASAN_UBSAN_20270101.log": "46fc3506e1e7278a5b6484baeaa0d91143ddf0b84a47ace1a42b95bc10d95c66",
+    "AP_E_DEFAULT_ACTIVITY_DURABILITY_NO_REPEAT_WRITE_NORMAL_20270101.log": "e5bac9600762b4d44b3d9d314e5429d0a8f51c3f9dff7ab3656d93a33eec0a43",
+    "AP_E_OUTAGE_SUMMARY_SLEEP_ASAN_UBSAN_20270101.log": "e44b553b51786300167ea8d9470ed2b0a35e4dd25482640eb8b47caee0780f9b",
+    "AP_E_OUTAGE_SUMMARY_SLEEP_NORMAL_RERUN1_20270101.log": "4d2b148203795096fd19986b046e579f1b891d549c96cf42145a65254ce0810e",
+    "AP_E_RULE_CONFIG_COUNTEREXAMPLE_ASAN_UBSAN_RERUN1_20270101.log": "31b04990a4e3c20eb48918e9ea99f5dc70f4c8b07b0cfebbd3b55207c6c7eb0f",
+    "AP_E_RULE_CONFIG_COUNTEREXAMPLE_NORMAL_RERUN2_20270101.log": "568c04d8fd5878e557a0259965f6368834000208fdf2d23c99f4b8a29c5efb8f",
+    "AP_F_JOURNAL_FINAL_ASAN_UBSAN_20270101.log": "89bf21916a734c3587ef7a2cccaa5d6d7aa2cdf9ad6b8206f7f423f97af4731a",
+    "AP_F_JOURNAL_FINAL_NORMAL_20270101.log": "2600424d04e81ee97334256973ff0b266fd3709745a470a6d90b40426ca8ee78",
+    "AP_F_NVS_JOURNAL_CURRENT_MAKE_ASAN_UBSAN_RERUN1_20270101.log": "e23913aaf7994b0eccbe35a6de7088c85d7c029b171f77992825670f07d1b551",
+    "AP_F_NVS_JOURNAL_CURRENT_MAKE_NORMAL_20270101.log": "65d624dd3733a32524d65fff58626f0602cd2e1eb61a3b5d13b3d9a2c09b10a0"
+  },
+  "schema": "GS147_WP2_RESUME_RECOVERY_SLEEP_CHECKPOINT_V1",
+  "scope": "AP-E default-format durability boundary and rule comparison; AP-F current journal/NVS recovery and capacity evidence; outage summary retry scheduling",
+  "status": {
+    "GS-147": "In Progress / High",
+    "GS-176": "In Progress / Highest",
+    "GS-68": "In Progress / Highest",
+    "Jira_updates": [
+      "GS-147 #13113",
+      "GS-147 #13116",
+      "GS-147 #13118",
+      "GS-176 #13114",
+      "GS-176 #13117",
+      "GS-176 #13119",
+      "GS-68 #13112",
+      "GS-68 #13115",
+      "GS-68 #13120"
+    ],
+    "WP2_complete": false
+  },
+  "target_and_acceptance": {
+    "WP2_definition_of_done": "OPEN",
+    "current_source_candidate_target_build": "NOT_RUN; production paired C3 explicitly compiled checkpoint, flash-journal and independent-TX candidate options OFF; sensing gap and validity values 0",
+    "hardware_or_firmware_activation": "NOT_RUN",
+    "paired_production_target_gate": {
+      "c3": {
+        "candidate_options": {
+          "GS_BAT_C8_ACK_TRACE": "OFF",
+          "GS_BAT_C8_FIXTURE_SECURITY": "OFF",
+          "GS_BAT_C8_PHYSICAL_WAKE": "OFF",
+          "GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE": "OFF",
+          "GS_C3_FLASH_JOURNAL_CANDIDATE": "OFF",
+          "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+          "GS_C3_SENSING_SAMPLE_GAP_MS": "0",
+          "GS_C3_SENSING_VALIDITY_MS": "0",
+          "GS_GS68_NODE_OBSERVER": "OFF",
+          "GS_HIL_BUILD": "OFF",
+          "GS_HIL_CONTROL": "OFF",
+          "GS_HIL_FORCE_BOOT_HEALTH_FAIL": "OFF",
+          "GS_NODE_HEALTH_CONFIG": "/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/idf/main/../../../../../../config/node_health.json"
+        },
+        "capability_manifest_sha256": "84bfc82f32588be4f3fd751af14a39ba37153b14b1b023bc0eb89083158c31fc",
+        "image_bytes": 966400,
+        "image_sha256": "211b60d97459ce8397a6e4841fafcbe4d5ca6c1cadb3265180ba60b92ec69172",
+        "profile_id": "c3-production",
+        "slot_bytes": 1966080
+      },
+      "idf_version": "ESP-IDF v6.0.3",
+      "paired_capability_manifest_sha256": {
+        "c3": "84bfc82f32588be4f3fd751af14a39ba37153b14b1b023bc0eb89083158c31fc",
+        "s3": "2f074a67ca1e8f0e3b2a6fc5219f3ee1ca896ff8367c7de981d9500eef4c6317"
+      },
+      "physical_status": "NOT_RUN",
+      "receipt": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/ed07c362cb5b41e0bba0b2e7f27206b7/report.json",
+      "receipt_sha256": "4aa625b46d62d90d5ef6bc440bc75981aaca0cc9b8d56147b0f88de7a8340dd7",
+      "result": "PASS",
+      "s3_release": {
+        "capability_manifest_sha256": "2f074a67ca1e8f0e3b2a6fc5219f3ee1ca896ff8367c7de981d9500eef4c6317",
+        "image_bytes": 2305040,
+        "image_sha256": "6128749fa215333ee68ade206973483851c61527a66f4dd01e1a7f2a0be0dddf",
+        "profile_id": "s3-release",
+        "slot_bytes": 4194304
+      },
+      "source_commit": "bafeee529d6773c8bdb5df58f0d50252be336147",
+      "source_fingerprint_sha256": "b7fd4e6d7c5e6e0208df7ec6d99e630c75793a041702b8d02b4311f767993a57"
+    },
+    "partition_change": "NOT_RUN",
+    "production_format_activation": "NOT_RUN",
+    "s3_engineering_outbox": {
+      "build_root": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt",
+      "compiler": "xtensa-esp-elf-gcc 15.2.0",
+      "diram_free_bytes": 219726,
+      "diram_used_bytes": 122034,
+      "embedded_c3_bytes": 958992,
+      "embedded_c3_provenance": "existing registered fixture image, not the newly produced paired C3 image",
+      "embedded_c3_sha256": "589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7",
+      "idf_log": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt/idf-build.log",
+      "idf_log_sha256": "64349fe5958e97227923fe6b507099c96092229ef23e7b33cba711516a30b36c",
+      "idf_version": "ESP-IDF v6.0.3",
+      "image_bytes": 2410880,
+      "image_sha256": "705bd96548d8988a62ebea18006cc22a1788ea80532987b50694db89b5fb18c9",
+      "outbox_partition_binary_sha256": "bb0066feee7368e621c6f0f0d7bfdf47cbc5bbbf4cfdd9eccab9525ad683f82a",
+      "package_retention_policy": "verified successful S3 image; no hardware operation; existing pre-build qualified generation retirement ran before build",
+      "partition_contract": "PASS; 7 entries; ota_0 0x20000/0x400000; ota_1 0x420000/0x400000; gs_outbox 0x820000/0x400000; gs_state 0xC20000/0x40000; no gs_journal",
+      "physical_status": "NOT_RUN",
+      "profile": "engineering / GS40 TEST_ONLY CloudSync ON / HIL OFF / GS40 registered USB Serial-JTAG",
+      "result": "PASS",
+      "retention_receipt": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt/.gs-build-retention-v1.json",
+      "retention_receipt_sha256": "9f6b242a2d3a5c41b53f0d9e96a8c98e8c192238af7633929c5aae4a9ab26298",
+      "source_fingerprint_sha256": "b7fd4e6d7c5e6e0208df7ec6d99e630c75793a041702b8d02b4311f767993a57",
+      "source_head": "bafeee529d6773c8bdb5df58f0d50252be336147"
+    }
+  },
+  "validation": [
+    {
+      "area": "default v3 activity durability boundary",
+      "asan_ubsan": {
+        "log": "AP_E_DEFAULT_ACTIVITY_DURABILITY_NO_REPEAT_WRITE_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "limitation": "Uncommitted repeat tail remains RAM-only in production v3. Arbitrary-power-cut preservation requires an owner-selected durability/format contract; no maximum loss interval is claimed.",
+      "normal": {
+        "log": "AP_E_DEFAULT_ACTIVITY_DURABILITY_NO_REPEAT_WRITE_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "Repeat observations do not create additional NodeRuntime retained records before summary admission; durable first and admitted summary retain exact EventKey/content/count/endpoints across restart; v3 rejects an open-episode checkpoint without replacing the authenticated snapshot."
+    },
+    {
+      "area": "AP-E activity rules and configurable visit interval",
+      "asan_ubsan": {
+        "checks": 58,
+        "log": "AP_E_RULE_CONFIG_COUNTEREXAMPLE_ASAN_UBSAN_RERUN1_20270101.log",
+        "result": "PASS"
+      },
+      "limitation": "Configurable Hub/C3 visit-boundary equivalence remains unresolved; the passing counterexample assertion is diagnostic, not acceptance.",
+      "normal": {
+        "checks": 58,
+        "log": "AP_E_RULE_CONFIG_COUNTEREXAMPLE_NORMAL_RERUN2_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "The maintained RuleCore and ActivityEpisode path reproduces raw-versus-summary equivalence at the existing 300-second policy and a deterministic counterexample at supported 60-second Hub configuration."
+    },
+    {
+      "area": "outage summary retry sleep",
+      "asan_ubsan": {
+        "log": "AP_E_OUTAGE_SUMMARY_SLEEP_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "normal": {
+        "log": "AP_E_OUTAGE_SUMMARY_SLEEP_NORMAL_RERUN1_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "GS-150 selected test suite passes 1,584 checks in each mode; summary retries sleep until the bounded retry deadline during outage and wake when due."
+    },
+    {
+      "area": "BAT-C8 sleep and low-power invariants",
+      "asan_ubsan": {
+        "checks": 72,
+        "log": "AP_F_SLEEP_BAT_C8_ASAN_UBSAN_20270101.log",
+        "python_tests": 11,
+        "result": "PASS"
+      },
+      "normal": {
+        "checks": 72,
+        "log": "AP_F_SLEEP_BAT_C8_NORMAL_20270101.log",
+        "python_tests": 11,
+        "result": "PASS"
+      },
+      "verified": "Existing BAT-C8 invariants and Python power-profile tests pass with the outage summary retry scheduling change; no physical wake or battery measurement was performed."
+    },
+    {
+      "area": "Node recovery and authenticated retirement",
+      "asan_ubsan": {
+        "log": "AP_F_NODE_RECOVERY_ASAN_UBSAN_20270101.log; AP_F_NODE_RETIREMENT_PROTOCOL_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "normal": {
+        "log": "AP_F_NODE_RECOVERY_NORMAL_20270101.log; AP_F_NODE_RETIREMENT_PROTOCOL_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "Recovery retains and retries in-flight work with session isolation; the retirement protocol validates authenticated bounded report/heartbeat retirement. These host tests do not establish physical ESP-NOW or flash behavior."
+    },
+    {
+      "area": "rejoin, secure FOTA and pinned reader compatibility",
+      "asan_ubsan": {
+        "log": "AP_F_REJOIN_FOTA_READER_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "limitation": "The pinned reader accepts legacy and rejects schema 5 with candidate activation OFF; full-image compatibility and usable physical rollback remain open.",
+      "normal": {
+        "log": "AP_F_REJOIN_FOTA_READER_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "Focused FOTA host, Hub FOTA guard, secure Node adapter, mutual-proof/Home/replay rejoin, association persistence, and pinned sensing reader checks passed. No physical FOTA or rollback was performed."
+    },
+    {
+      "area": "AP-F NodeFlashJournal host recovery/capacity",
+      "asan_ubsan": {
+        "log": "AP_F_JOURNAL_FINAL_ASAN_UBSAN_20270101.log",
+        "result": "PASS"
+      },
+      "limitation": "Synthetic host workload and bank geometries are not physical 30-hour capacity, RF, flash endurance or battery qualification.",
+      "normal": {
+        "log": "AP_F_JOURNAL_FINAL_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "Append/retire interruption prefixes 135; occupied inactive-bank erase prefixes 89; transient ACK, lost reply, partial append, root readback and erase retry; exact drain/reuse; bounded TX window; capacity shapes; six-node 30-hour synthetic workload reconciles 2,412 identities."
+    },
+    {
+      "area": "Linux ESP-IDF NVS composition",
+      "asan_ubsan": {
+        "assertions": 257,
+        "log": "AP_F_NVS_JOURNAL_CURRENT_MAKE_ASAN_UBSAN_RERUN1_20270101.log",
+        "result": "PASS"
+      },
+      "normal": {
+        "assertions": 257,
+        "log": "AP_F_NVS_JOURNAL_CURRENT_MAKE_NORMAL_20270101.log",
+        "result": "PASS"
+      },
+      "verified": "Maintained Linux ESP-IDF NVS host workspace and the current GS-147 journal case; sanitizers enabled in the instrumented run."
+    },
+    {
+      "area": "validation registry",
+      "limitation": "Existing GS-117 command/requirement mismatch and stale/unaccounted GS-148 module entries remain; this is not a GS-147 source/test failure and is not reported as PASS.",
+      "result": "FAIL (known unrelated rows)"
+    }
+  ]
+}

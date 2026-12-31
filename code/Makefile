@@ -367,6 +367,28 @@ node-flash-journal-host-test: build $(call host_objects,$(GS147_FLASH_JOURNAL_SO
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES)) tests/cpp/node_flash_journal_validation.cpp -lcrypto -o $(BUILD_DIR)/node_flash_journal_validation
 	$(BUILD_DIR)/node_flash_journal_validation $(GS147_JOURNAL_CASE)
 
+# Reuse the registered ESP-IDF Linux NVS workspace and its pinned host tools.
+# The outer managed-host Make wrapper serializes this profile with all other
+# users of host/nvs_m8; CMake rebuilds when the normal/sanitizer option changes.
+GS147_NVS_BUILD_DIR ?= $(GS_PROJECT_BUILD_ROOT)/host/nvs_m8
+GS147_NVS_DEPS_DIR ?= $(GS147_NVS_BUILD_DIR)/deps
+GS147_NVS_IDF_PATH ?= $(HOME)/.espressif/v6.0.3/esp-idf
+GS147_NVS_PYTHON_ENV_PATH ?= $(HOME)/.espressif/python_env/idf6.0_py3.14_env
+GS147_NVS_SANITIZE ?= OFF
+GS147_NVS_CASE ?= [gs147][nvs][journal]
+.PHONY: nvs-journal-host-test
+nvs-journal-host-test:
+	@set -eu; \
+	  nvs_root="$(GS147_NVS_DEPS_DIR)/root"; \
+	  export IDF_PATH="$(GS147_NVS_IDF_PATH)" IDF_PYTHON_ENV_PATH="$(GS147_NVS_PYTHON_ENV_PATH)" ESP_IDF_VERSION=6.0.3; \
+	  export PATH="$(GS147_NVS_DEPS_DIR)/bin:$$PATH"; \
+	  export LD_LIBRARY_PATH="$$nvs_root/usr/lib/x86_64-linux-gnu$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; \
+	  export RUBYLIB="$$nvs_root/usr/lib/ruby/3.3.0:$$nvs_root/usr/lib/x86_64-linux-gnu/ruby/3.3.0:$$nvs_root/usr/lib/ruby/vendor_ruby$${RUBYLIB:+:$$RUBYLIB}"; \
+	  export PKG_CONFIG_SYSROOT_DIR="$$nvs_root" PKG_CONFIG_PATH="$$nvs_root/usr/lib/x86_64-linux-gnu/pkgconfig"; \
+	  export CMAKE_PREFIX_PATH="$$nvs_root/usr" CMAKE_INCLUDE_PATH="$$nvs_root/usr/include:$$nvs_root/usr/include/x86_64-linux-gnu" CMAKE_LIBRARY_PATH="$$nvs_root/usr/lib/x86_64-linux-gnu"; \
+	  "$(GS147_NVS_PYTHON_ENV_PATH)/bin/python" "$(GS147_NVS_IDF_PATH)/tools/idf.py" --preview -DGS148_NVS_SANITIZE=$(GS147_NVS_SANITIZE) -C tests/host/nvs_runtime -B "$(GS147_NVS_BUILD_DIR)" build; \
+	  (cd "$(GS147_NVS_IDF_PATH)" && "$(GS147_NVS_BUILD_DIR)/gs148_nvs_runtime_host_test.elf" '$(GS147_NVS_CASE)')
+
 GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/common/security/runtime_frame_security.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES))
 node-retirement-protocol-host-test: build $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES))

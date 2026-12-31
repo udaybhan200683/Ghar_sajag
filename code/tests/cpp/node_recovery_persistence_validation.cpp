@@ -314,6 +314,177 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
             recovered_episode.checkpoint().started_ms == -1,
             "restart preserves pending summary while invalidating the old open visit clock");
 }
+
+void default_activity_summary_durability(OpenSslCommissioningCrypto& crypto,
+                                         const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime writer("activity-default", 100, 32, 16);
+    writer.set_outage_profile(true, 0);
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "activity-default";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode episode;
+    require(episode.initialize(capabilities), "default v3 episode profile initializes");
+
+    const gs::activity::ActivityObservation first_observation{
+        "activity-default", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 1000, 1000, std::nullopt,
+        gs::CoverageState::Unknown};
+    require(episode.observe(first_observation, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired,
+            "default v3 episode requires durable first Motion");
+    const auto first = writer.record(EventKind::Motion, "hall", 1000, 0);
+    require(first && episode.confirm_first_after_durable_admission(first_observation, true),
+            "default v3 episode starts only after first Motion admission");
+    require(writer.persisted() == 1,
+            "the episode has one durable first Motion before repeat aggregation");
+
+    for (const auto at : {1200, 1400}) {
+        const gs::activity::ActivityObservation repeat{
+            "activity-default", "hall", gs::activity::ObservationKind::QualifiedMotion,
+            gs::activity::ObservationMode::QualifiedRaw, at, at, std::nullopt,
+            gs::CoverageState::Unknown};
+        require(episode.observe(repeat, true) ==
+                    gs::activity::ObservationDisposition::RepeatAggregated &&
+                writer.persisted() == 1,
+                "default v3 repeats stay in RAM without another durable event admission");
+    }
+
+    const gs::activity::ActivityObservation next_visit_observation{
+        "activity-default", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 301400, 301400, std::nullopt,
+        gs::CoverageState::Unknown};
+    require(episode.observe(next_visit_observation, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            episode.pending() &&
+            episode.pending()->aggregate.additional_count == 2 &&
+            episode.pending()->aggregate.first_ms == 1200 &&
+            episode.pending()->aggregate.last_ms == 1400,
+            "five-minute visit boundary closes the exact repeat tail");
+    const auto next_visit = writer.record(EventKind::Motion, "hall", 301400, 0);
+    require(next_visit &&
+            episode.confirm_first_after_durable_admission(next_visit_observation, true),
+            "new visit first Motion becomes durable while prior summary is pending");
+
+    const auto aggregate = episode.pending()->aggregate;
+    const auto summary = writer.record(EventKind::MotionSummary, "hall", aggregate.last_ms, 0,
+        86400, 0, false, gs::SensorType::Pir, 0, aggregate);
+    require(summary && summary->sequence == 3 && episode.pending(),
+            "default v3 admits the closed summary after the new visit first");
+    episode.summary_committed();
+    const gs::activity::ActivityObservation open_repeat{
+        "activity-default", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 301500, 301500, std::nullopt,
+        gs::CoverageState::Unknown};
+    const gs::activity::ActivityObservation open_repeat_2{
+        "activity-default", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 301600, 301600, std::nullopt,
+        gs::CoverageState::Unknown};
+    require(episode.observe(open_repeat, true) ==
+                gs::activity::ObservationDisposition::RepeatAggregated &&
+            episode.observe(open_repeat_2, true) ==
+                gs::activity::ObservationDisposition::RepeatAggregated,
+            "new v3 open episode accumulates its repeat tail in RAM");
+
+    NodeRecoveryRepository repository(crypto, store, key, "home-a", "hub-a",
+        "activity-default");
+    store.persist_then_fail = true;
+    require(repository.save(writer.recovery_snapshot()) && store.bytes[4] == 3,
+            "activity summary changed the default authenticated v3 writer");
+    const auto loaded = repository.load();
+    NodeRuntime restarted("activity-default", 101, 32, 16);
+    require(loaded.status == NodeRecoveryLoadStatus::Ready && loaded.state &&
+            loaded.state->pending.size() == 3 && loaded.state->retained.size() == 3 &&
+            restarted.restore_recovery(*loaded.state, 0),
+            "default v3 activity events did not restore across the boot boundary");
+    const auto recovered = restarted.recovery_snapshot();
+    const auto& recovered_summary = recovered.pending[2].event;
+    require(recovered.pending[0].event.key.str() == first->str() &&
+            recovered.pending[1].event.key.str() == next_visit->str() &&
+            recovered_summary.key.str() == summary->str() &&
+            recovered_summary.kind == EventKind::MotionSummary &&
+            recovered_summary.location == "hall" && recovered_summary.monotonic_ms == 1400 &&
+            recovered_summary.occurred_at == 0 && recovered_summary.uncertainty_s == 86400 &&
+            recovered_summary.motion_aggregate &&
+            recovered_summary.motion_aggregate->additional_count == 2 &&
+            recovered_summary.motion_aggregate->first_ms == 1200 &&
+            recovered_summary.motion_aggregate->last_ms == 1400 &&
+            recovered.retained.size() == 3,
+            "v3 reboot changed summary identity/content or lost its adjacent visit first");
+
+    auto open_episode_snapshot = writer.recovery_snapshot();
+    open_episode_snapshot.activity_episode = episode.checkpoint();
+    const auto selected_v3 = store.bytes;
+    require(open_episode_snapshot.activity_episode->repeats == 2 &&
+            !repository.save(open_episode_snapshot) && store.bytes == selected_v3,
+            "default v3 must reject an open repeat checkpoint without mutating recovery");
+
+    MemoryBlob full_store;
+    NodeRuntime full("activity-full", 200, 32, 16);
+    full.set_outage_profile(true, 0);
+    gs::activity::ActivityCapabilities full_capabilities = capabilities;
+    full_capabilities.source_id = "activity-full";
+    gs::activity::ActivityEpisode full_episode;
+    require(full_episode.initialize(full_capabilities), "full-window episode initializes");
+    const gs::activity::ActivityObservation full_first_observation{
+        "activity-full", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 1000, 1000, std::nullopt,
+        gs::CoverageState::Unknown};
+    require(full_episode.observe(full_first_observation, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired,
+            "full-window episode first Motion requires durable admission");
+    require(full.record(EventKind::Motion, "hall", 1000, 0).has_value() &&
+            full_episode.confirm_first_after_durable_admission(full_first_observation, true),
+            "full-window episode starts on durable first Motion");
+    for (unsigned i = 0; i < 11; ++i)
+        require(full.record(EventKind::Motion, "hall", 1000 + i, 0).has_value(),
+                "default v3 did not fill its ordinary-motion allowance");
+    for (unsigned i = 0; i < 4; ++i)
+        require(full.record(EventKind::DoorOpen, "front-door", 2000 + i, 0).has_value(),
+                "default v3 did not preserve its priority TX reserve");
+
+    for (const auto at : {1200, 1400}) {
+        const gs::activity::ActivityObservation repeat{
+            "activity-full", "hall", gs::activity::ObservationKind::QualifiedMotion,
+            gs::activity::ObservationMode::QualifiedRaw, at, at, std::nullopt,
+            gs::CoverageState::Unknown};
+        require(full_episode.observe(repeat, true) ==
+                    gs::activity::ObservationDisposition::RepeatAggregated,
+                "full-window repeat remains in the open episode");
+    }
+    const gs::activity::ActivityObservation full_next_visit{
+        "activity-full", "hall", gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw, 301400, 301400, std::nullopt,
+        gs::CoverageState::Unknown};
+    require(full_episode.observe(full_next_visit, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            full_episode.pending() && full_episode.pending()->aggregate.additional_count == 2,
+            "full-window visit boundary retains the exact pending repeat summary in RAM");
+    require(!full.record(EventKind::Motion, "hall", 301400, 0),
+            "full v3 TX window refuses the new visit first without consuming its key");
+    const auto full_pending = full_episode.pending()->aggregate;
+    require(!full.record(EventKind::MotionSummary, "hall", full_pending.last_ms, 0,
+                         86400, 0, false, gs::SensorType::Pir, 0, full_pending) &&
+            full.gap_marker_required() && full.persisted() == 16 && full.pending() == 16,
+            "full v3 TX window accepted or silently lost a closed summary");
+    NodeRecoveryRepository full_repository(crypto, full_store, key, "home-a", "hub-a",
+        "activity-full");
+    require(full_repository.save(full.recovery_snapshot()) && full_store.bytes[4] == 3,
+            "v3 refusal and gap marker were not durably published");
+    const auto full_loaded = full_repository.load();
+    NodeRuntime full_restart("activity-full", 201, 32, 16);
+    require(full_loaded.status == NodeRecoveryLoadStatus::Ready && full_loaded.state &&
+            full_loaded.state->gap_marker_required &&
+            full_restart.restore_recovery(*full_loaded.state, 0) &&
+            full_restart.pending() == 16 && full_restart.persisted() == 16 &&
+            full_restart.gap_marker_required(),
+            "v3 reboot lost accepted events or the refused-summary coverage marker");
+}
 }
 
 int main() {
@@ -361,6 +532,7 @@ int main() {
         legacy_business_ack_retirement(crypto,wrapping_key,2);
         independent_inventory_and_window(crypto, wrapping_key);
         activity_checkpoint_candidate(crypto, wrapping_key);
+        default_activity_summary_durability(crypto, wrapping_key);
         NodeRuntime migrated("bathroom",8);
         require(migrated.restore_recovery(*legacy.state,0)&&migrated.set_retirement_epoch(9)&&
                 legacy_repo.save(migrated.recovery_snapshot()),"v2 pending heartbeat did not migrate into v3");

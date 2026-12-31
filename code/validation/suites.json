@@ -587,6 +587,34 @@
       "count_kind": "cases"
     },
     {
+      "id": "gs147-activity-minimum-info",
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "cpp-test", "CPP_CASE=activity-minimum-info"],
+      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/activity_episode.cpp", "firmware/common/shared/src/rules.cpp", "firmware/node/runtime/node_runtime.cpp"],
+      "success": "^cpp activity-minimum-info: (\\d+) checks passed$",
+      "timeout": 600,
+      "count_kind": "checks"
+    },
+    {
+      "id": "gs147-activity-rules",
+      "components": ["hub", "contract"],
+      "command": ["make", "cpp-test", "CPP_CASE=activity-rules"],
+      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/rules.cpp"],
+      "success": "^cpp activity-rules: (\\d+) checks passed$",
+      "timeout": 600,
+      "count_kind": "checks"
+    },
+    {
+      "id": "gs147-nvs-journal",
+      "components": ["node", "contract"],
+      "command": ["make", "nvs-journal-host-test"],
+      "inputs": ["tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_recovery_persistence.cpp"],
+      "success": "^All tests passed \\((\\d+) assertions in 1 test case\\)$",
+      "required_success": ["^WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280$"],
+      "timeout": 1800,
+      "count_kind": "assertions"
+    },
+    {
       "id": "gs147-sensing-evidence",
       "components": ["node", "hub", "contract"],
       "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--sensing-evidence"],
@@ -598,8 +626,8 @@
     {
       "id": "gs147-source-time",
       "components": ["node", "hub", "contract"],
-      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time"],
-      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/runtime/node_runtime.cpp", "firmware/common/transport/data_plane_codec.cpp"],
+      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time", "cloud-trust-provider-test"],
+      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/runtime/node_runtime.cpp", "firmware/common/transport/data_plane_codec.cpp", "tests/cpp/cloud_trust_provider_validation.cpp", "firmware/hub/target/esp32s3/cloud_trust_provider.cpp"],
       "success": "^GS-D035-SOURCE-TIME PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"

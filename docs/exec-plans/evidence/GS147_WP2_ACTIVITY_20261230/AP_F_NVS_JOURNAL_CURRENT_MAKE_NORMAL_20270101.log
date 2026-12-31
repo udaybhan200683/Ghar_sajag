@@ -1,0 +1,51 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+BUILD STORAGE overage: protected and unqualified data held.
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8
+Executing "ninja all"...
+[1/10] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/2] cd /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+gs_node_journal,data,64,0x4f000,384K,
+*******************************************************************************
+Done
+Filters: [gs147] [nvs] [journal]
+Randomness seeded to: 414678111
+WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280
+===============================================================================
+All tests passed (257 assertions in 1 test case)
+
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: candidates=0 removed=0 estimated_bytes=0
+COMPATIBILITY SCRATCH HOLD 55: missing report or generated payload
+COMPATIBILITY SCRATCH HOLD 80: report does not prove a completed pinned-reader PASS
+COMPATIBILITY SCRATCH: candidates=0 compacted=0 estimated_bytes=0
+HOST OUTPUT MANIFEST HOLD gs148_wp1_capacity_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_semantic_snapshot_refresh_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_temporal_weighted_sanitized_20261228 interrupted or missing PASS marker
+HOST OUTPUTS legacy-code-build: verified=0 removed=0 missing=32 held=0 allocated_bytes=0
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_d035_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_clock_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_time_interval_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_final_reader_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_mixed_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_nvs_runtime_m8_post_lineage_sanitized.elf no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_semantic_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_runtime_checkpoint_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_storage_correctness_sanitized active source/configuration reference
+HOST OUTPUT MANIFEST HOLD hub_storage_semantic_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD node_flash_journal_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD node_recovery_persistence_validation active source/configuration reference
+HOST OUTPUTS managed-host: verified=0 removed=0 missing=16 held=0 allocated_bytes=0
+BUILD STORAGE PRE-BUILD CLEANUP_REQUIRED 11574353920 / 7000000000 bytes
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

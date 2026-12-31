@@ -901,3 +901,93 @@ WP2 remains incomplete. The source-time, sensing schema-5 and journal candidates
 remain inactive; no hardware, partition selection, production activation or
 ticket closure occurred. On resume, verify the live canonical branch and remote
 HEAD before making changes.
+
+### 2027-01-01 — owner-authorized WP2 resumption: durability, AP-E rules, AP-F recovery
+
+Owner authorization resumes GS-147 WP2 and supersedes the preceding owner-pause
+status. Context preflight passed at `2026-12-31.001`; project activity was marked
+for 2027-01-01. Work is in the canonical repository and branch
+`feature/r1-commercial-baseline`, local and direct `origin` HEAD
+`bafeee529d6773c8bdb5df58f0d50252be336147`. The source/tests/evidence checkpoint
+`9773685adb9686a93cd74bcabbb91074ef9123a0` remains historical; later GS-180
+commits were preserved. No active compiler/firmware process or managed build
+lock was held during this checkpoint. The protected stash and unrelated owner
+changes remain untouched. GS-147 is In Progress/High; GS-176 and GS-68 remain
+In Progress/Highest.
+
+The default GSN-R v3 boundary is now tested explicitly. Its durable first Motion
+and admitted MotionSummary recover with their original keys and summary payload;
+repeat observations stay in the ActivityEpisode RAM tail and do not each create
+a retained NodeRuntime row. V3 rejects a checkpoint containing open repeats
+without replacing the authenticated snapshot. Thus v3 can preserve the first
+event and already-admitted summary, but has no finite elapsed-time bound for
+repeat information lost before summary admission; an open episode can continue
+until its existing visit boundary. No per-observation flash write was added.
+This does not satisfy an arbitrary-power-cut repeat-tail requirement. The
+existing encrypted v5 checkpoint could represent it, but it is inactive and
+the pinned v4 reader rejects v5. The owner choice between a documented v3
+acceptance boundary and a compatible checkpoint/reader/rollback design remains
+pending. Keep v3 authoritative until that choice and gates are resolved.
+
+AP-E RuleCore and ActivityEpisode tests now cover complete selected morning,
+inactivity, night-threshold and door timeout/post-door state transitions. The
+current supported 60-second Hub night-visit merge setting has a reproduced
+counterexample: the C3 outage aggregator still groups at a fixed 300 seconds.
+The passing diagnostic test demonstrates the mismatch; it is not acceptance.
+Do not silently reduce the Hub configuration range or claim equivalence. The
+owner is choosing between authenticated interval propagation, enough summary
+subvisit boundaries, or an approved product-rule change.
+
+GS-150 retry tests passed 1,584 checks per normal and leak-enabled ASan/UBSan
+mode; outage summary retry now schedules sleep through its bounded retry
+deadline. AP-F `NodeFlashJournal` host tests passed in both modes, including
+135 append/retirement interruption prefixes, 89 occupied inactive-bank erase
+prefixes, transient I/O/retry cases, exact fill/drain/reuse and capacity
+profiles. The six-node 30-hour host workload reconciled 2,412 identities, but
+does not establish physical retention. Linux ESP-IDF NVS composition passed
+257 assertions per mode. Exact hashes and evidence are in
+`AP_E_AP_F_RECOVERY_SLEEP_MILESTONE_MANIFEST_20270101.json`.
+
+The current working source was compiled by the maintained paired production
+target gate and the canonical S3 outbox path. The paired receipt records source
+HEAD `bafeee529d6773c8bdb5df58f0d50252be336147`, working-source fingerprint
+`b7fd4e6d7c5e6e0208df7ec6d99e630c75793a041702b8d02b4311f767993a57`, ESP-IDF
+6.0.3, C3 **966,400 B**, and S3 Release **2,305,040 B**. The C3 production
+capability manifest verifies activity-checkpoint, flash-journal and independent
+TX candidate options OFF and both sensing values zero. The canonical S3
+Engineering outbox build passed at **2,410,880 B**, with the existing dual
+0x400000 OTA slots, outbox/state partitions, native USB Serial-JTAG and GS40
+TEST_ONLY CloudSync enabled. It embeds the existing registered fixture C3
+asset (958,992 B), not the new paired C3 image. Managed report and package
+identities are in the milestone manifest. No hardware or firmware activation
+occurred; no physical/HIL, flash endurance, RF, battery, FOTA rollback or
+installed-APK qualification is claimed. A C3 opt-in candidate-profile target
+build remains NOT_RUN. The full validation registry still exits 1 on known
+unrelated GS-117 command/requirement and stale/unaccounted GS-148 source rows.
+This target-build checkpoint is not WP2 completion.
+
+**Next executable work:** reconcile the two pending product decisions with the
+existing AP-E and v5/v4 implementation, then implement the selected smallest
+compatible route and rerun affected software. AP-F still lacks a production
+capacity/partition choice: the current 4 MiB C3 layout has 128 KiB unallocated,
+while the candidate journal geometry is about 188 KiB per bank (376 KiB total).
+The six-node 30-hour 2,412-identity workload remains a synthetic host witness,
+not physical retention proof. Once those inputs are settled, run the final
+current-source candidate/default C3 profiles and consolidated affected
+compatibility validation. Preserve the current default paired C3/S3 and
+Engineering S3 artifacts. Do not activate v4/v5, change partitioning, touch
+hardware, start WP3 or close any ticket.
+
+The latest focused normal and leak-enabled ASan/UBSan regression set now also
+passes BAT-C8 (72 checks and 11 Python tests per mode), Node recovery,
+authenticated retirement, rejoin, association persistence, FOTA host/guard and
+secure Node adapter, and pinned sensing reader compatibility. This confirms
+software contracts only. The reader accepts legacy and rejects schema 5 while
+the candidate writer is OFF; whole-image compatibility and usable physical
+rollback remain open. The shared host-retention preflight held protected and
+unqualified data above the 7 GB budget. The canonical S3 pre-build retention
+hook retired one verified older Portal generation; WP2 did not run separate
+cleanup or bypass protections.
+
+The task-owned worktree had 333 status entries before final staging; preserve
+all other owner changes and stage only reviewed GS-147-owned paths.

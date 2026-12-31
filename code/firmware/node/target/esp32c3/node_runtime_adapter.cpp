@@ -1897,14 +1897,14 @@ void owner_task(void*) {
             }
         }
 #if !GS_HIL_BUILD
-        // Commit a separate immutable summary before it is eligible for TX.
-        // The flash inventory can admit a closed summary independently of
-        // Hub availability and TX capacity. Keep the legacy coupled path's
-        // admission policy until its reader transition is qualified.
-        const bool summary_admission_enabled = !runtime.outage_profile() ||
-            GS_C3_FLASH_JOURNAL_CANDIDATE;
-        if (!maintenance && summary_admission_enabled &&
-            now >= next_summary_attempt_ms && activity_episode.pending()) {
+        // Attempt durable admission for every closed summary, including in
+        // the default v3 outage path. V3 still couples retained rows to TX,
+        // so a full window refuses the summary and persists its existing gap
+        // marker; suppressing the attempt would leave that known refusal only
+        // in volatile ActivityEpisode state. The v4 journal can additionally
+        // retain it behind a full TX window, but does not change this owner.
+        if (!maintenance && now >= next_summary_attempt_ms &&
+            activity_episode.pending()) {
             const auto summary = *activity_episode.pending();
             const bool gap_before_summary = runtime.gap_marker_required();
             const auto key = runtime.record(EventKind::MotionSummary, summary.room,
@@ -2474,7 +2474,7 @@ void owner_task(void*) {
         sleep_observation.recovery_work = false;
 #if !GS_HIL_BUILD
         observe_summary_admission(sleep_observation,
-            activity_episode.pending().has_value(), !summary_admission_enabled,
+            activity_episode.pending().has_value(),
             next_summary_attempt_ms);
 #endif
         sleep_observation.persistence_clean = true;

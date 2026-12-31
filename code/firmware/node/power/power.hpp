@@ -712,9 +712,8 @@ LightSleepDecision evaluate_light_sleep(const LightSleepObservation& observation
 // admission attempt inhibits sleep; a failed admission's backoff is a wake
 // deadline, just like the existing delivery retry deadline.
 inline void observe_summary_admission(LightSleepObservation& observation,
-                                      bool pending, bool outage,
-                                      Milliseconds retry_at) {
-    if (!pending || outage) return;
+                                      bool pending, Milliseconds retry_at) {
+    if (!pending) return;
     if (retry_at < 0 || retry_at <= observation.now_ms) {
         observation.recovery_work = true;
         return;

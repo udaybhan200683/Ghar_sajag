@@ -611,6 +611,235 @@ void test_bat_c5_health_and_lease() {
 }
 
 
+void test_ap_e_summary_rule_equivalence() {
+    gs::ActivityRuleConfig routines;
+    routines.morning_sequence_enabled=true;
+    routines.morning_start_minute=6*60;
+    routines.morning_end_minute=11*60;
+    routines.morning_sequence_window_seconds=7200;
+    routines.morning_bedroom_location="bedroom";
+    const gs::RuleEvaluationContext covered_home{
+        gs::HomeMode::Home,gs::CoverageState::Covered,true};
+    gs::ActivityRuleState raw_repeat_morning;
+    gs::ActivityRuleState summarized_repeat_morning;
+    gs::RulesCore::apply_activity_event(raw_repeat_morning, routines,
+        event(190, gs::EventKind::Motion, 100, "morning-node", "bedroom"), 359);
+    gs::RulesCore::apply_activity_event(summarized_repeat_morning, routines,
+        event(190, gs::EventKind::Motion, 100, "morning-node", "bedroom"), 359);
+    const auto raw_bedroom_repeat=gs::RulesCore::apply_activity_event(
+        raw_repeat_morning,routines,
+        event(191,gs::EventKind::Motion,200,"morning-node","bedroom"),361);
+    auto bedroom_repeat_summary=event(191,gs::EventKind::MotionSummary,
+        200,"morning-node","bedroom");
+    bedroom_repeat_summary.motion_aggregate=
+        gs::DomainEvent::MotionAggregate{1,100000,200000};
+    const auto summarized_bedroom_repeat=gs::RulesCore::apply_activity_event(
+        summarized_repeat_morning,routines,bedroom_repeat_summary,361);
+    const auto raw_bathroom=gs::RulesCore::apply_activity_event(raw_repeat_morning,routines,
+        event(192,gs::EventKind::Motion,220,"morning-node","bathroom"),363);
+    const auto summarized_bathroom=gs::RulesCore::apply_activity_event(
+        summarized_repeat_morning,routines,
+        event(192,gs::EventKind::Motion,220,"morning-node","bathroom"),363);
+    const auto raw_kitchen=gs::RulesCore::apply_activity_event(raw_repeat_morning,routines,
+        event(193,gs::EventKind::Motion,240,"morning-node","kitchen"),365);
+    const auto summarized_kitchen=gs::RulesCore::apply_activity_event(
+        summarized_repeat_morning,routines,
+        event(193,gs::EventKind::Motion,240,"morning-node","kitchen"),365);
+    check(raw_repeat_morning.morning_started_at==200 &&
+          summarized_repeat_morning.morning_started_at==200,
+          "raw and summarized bedroom repeat start at the same morning occurrence");
+    check(raw_bedroom_repeat.empty() && summarized_bedroom_repeat.empty() &&
+          raw_bathroom.empty() && summarized_bathroom.empty(),
+          "raw and summarized bedroom/bathroom evidence produce no premature completion");
+    check(raw_kitchen.size()==1 && summarized_kitchen.size()==1 &&
+          raw_kitchen.front().kind==gs::RuleSignalKind::MorningRoutineCompleted &&
+          summarized_kitchen.front().kind==gs::RuleSignalKind::MorningRoutineCompleted &&
+          raw_repeat_morning.morning_completed && summarized_repeat_morning.morning_completed,
+          "a repeat crossing into morning preserves kitchen completion");
+
+    const auto same_rule_signals=[](const std::vector<gs::RuleSignalDecision>& a,
+                                    const std::vector<gs::RuleSignalDecision>& b) {
+        if (a.size()!=b.size()) return false;
+        for (std::size_t i=0;i<a.size();++i) {
+            if (a[i].kind!=b[i].kind || a[i].tone!=b[i].tone ||
+                a[i].reason!=b[i].reason || a[i].duration_seconds!=b[i].duration_seconds ||
+                a[i].create!=b[i].create ||
+                a[i].resolves_prior!=b[i].resolves_prior) return false;
+        }
+        return true;
+    };
+    gs::ActivityRuleConfig repeat_timers;
+    repeat_timers.morning_sequence_enabled=false;
+    repeat_timers.night_activity_enabled=false;
+    repeat_timers.daytime_inactivity_enabled=true;
+    repeat_timers.daytime_start_minute=6*60;
+    repeat_timers.daytime_end_minute=22*60;
+    repeat_timers.daytime_inactivity_seconds=120;
+    repeat_timers.post_door_inactivity_enabled=false;
+    gs::ActivityRuleState raw_repeat_timers;
+    gs::ActivityRuleState summary_repeat_timers;
+    gs::RulesCore::apply_activity_event(raw_repeat_timers,repeat_timers,
+        event(200,gs::EventKind::Motion,1000,"timer-node","hall"),420,covered_home);
+    gs::RulesCore::apply_activity_event(summary_repeat_timers,repeat_timers,
+        event(200,gs::EventKind::Motion,1000,"timer-node","hall"),420,covered_home);
+    gs::RulesCore::apply_activity_event(raw_repeat_timers,repeat_timers,
+        event(201,gs::EventKind::Motion,1020,"timer-node","hall"),420,covered_home);
+    auto timer_summary=event(202,gs::EventKind::MotionSummary,
+        1020,"timer-node","hall");
+    timer_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{1,1000000,1020000};
+    gs::RulesCore::apply_activity_event(summary_repeat_timers,repeat_timers,
+        timer_summary,420,covered_home); // delivered at the existing quiet close
+    const auto raw_before_inactivity=gs::RulesCore::evaluate_activity_timers(
+        raw_repeat_timers,repeat_timers,1139,420,covered_home,1000);
+    const auto summary_before_inactivity=gs::RulesCore::evaluate_activity_timers(
+        summary_repeat_timers,repeat_timers,1139,420,covered_home,1000);
+    const auto raw_inactivity=gs::RulesCore::evaluate_activity_timers(
+        raw_repeat_timers,repeat_timers,1140,420,covered_home,1000);
+    const auto summary_inactivity=gs::RulesCore::evaluate_activity_timers(
+        summary_repeat_timers,repeat_timers,1140,420,covered_home,1000);
+    gs::RulesCore::apply_activity_event(raw_repeat_timers,repeat_timers,
+        event(203,gs::EventKind::Motion,1300,"timer-node","hall"),420,covered_home);
+    gs::RulesCore::apply_activity_event(summary_repeat_timers,repeat_timers,
+        event(203,gs::EventKind::Motion,1300,"timer-node","hall"),420,covered_home);
+    check(!raw_repeat_timers.inactivity_alerted &&
+          !summary_repeat_timers.inactivity_alerted,
+          "new raw or summarized-path Motion clears the prior inactivity alert latch");
+    const auto raw_rearmed=gs::RulesCore::evaluate_activity_timers(
+        raw_repeat_timers,repeat_timers,1420,420,covered_home,1000);
+    const auto summary_rearmed=gs::RulesCore::evaluate_activity_timers(
+        summary_repeat_timers,repeat_timers,1420,420,covered_home,1000);
+    check(raw_before_inactivity.empty() && summary_before_inactivity.empty(),
+          "raw and summarized activity stay below the inactivity boundary");
+    check(raw_inactivity.size()==1 && summary_inactivity.size()==1 &&
+          same_rule_signals(raw_inactivity,summary_inactivity) &&
+          raw_inactivity.front().kind==gs::RuleSignalKind::DaytimeInactivity &&
+          raw_inactivity.front().duration_seconds==120,
+          "raw and summarized activity emit one identical inactivity alert at the boundary");
+    check(raw_rearmed.size()==1 && summary_rearmed.size()==1 &&
+          same_rule_signals(raw_rearmed,summary_rearmed) &&
+          raw_rearmed.front().kind==gs::RuleSignalKind::DaytimeInactivity,
+          "a new Motion rearms and repeats the exact inactivity alert transition");
+
+    gs::ActivityRuleConfig night_repeat_rules;
+    night_repeat_rules.morning_sequence_enabled=false;
+    night_repeat_rules.daytime_inactivity_enabled=false;
+    night_repeat_rules.post_door_inactivity_enabled=false;
+    night_repeat_rules.night_activity_enabled=true;
+    night_repeat_rules.night_start_minute=22*60;
+    night_repeat_rules.night_end_minute=6*60;
+    night_repeat_rules.night_bathroom_visit_threshold=1;
+    night_repeat_rules.night_common_visit_threshold=65535;
+    night_repeat_rules.night_visit_merge_seconds=300;
+    gs::ActivityRuleState raw_night_repeats;
+    gs::ActivityRuleState summary_night_repeats;
+    constexpr gs::EpochSeconds night_start=22*60*60;
+    gs::RulesCore::apply_activity_event(raw_night_repeats,night_repeat_rules,
+        event(210,gs::EventKind::Motion,night_start,"night-node","bathroom"),1320,covered_home);
+    gs::RulesCore::apply_activity_event(summary_night_repeats,night_repeat_rules,
+        event(210,gs::EventKind::Motion,night_start,"night-node","bathroom"),1320,covered_home);
+    gs::RulesCore::apply_activity_event(raw_night_repeats,night_repeat_rules,
+        event(211,gs::EventKind::Motion,night_start+120,"night-node","bathroom"),1322,covered_home);
+    auto night_summary=event(212,gs::EventKind::MotionSummary,
+        night_start+120,"night-node","bathroom");
+    night_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{1,night_start*1000,
+        (night_start+120)*1000};
+    const auto summarized_night_repeat=gs::RulesCore::apply_activity_event(
+        summary_night_repeats,night_repeat_rules,night_summary,1322,covered_home);
+    const auto raw_second_visit=gs::RulesCore::apply_activity_event(raw_night_repeats,
+        night_repeat_rules,event(212,gs::EventKind::Motion,night_start+420,
+            "night-node","bathroom"),1327,covered_home);
+    const auto summary_second_visit=gs::RulesCore::apply_activity_event(summary_night_repeats,
+        night_repeat_rules,event(213,gs::EventKind::Motion,night_start+420,
+            "night-node","bathroom"),1327,covered_home);
+    gs::RulesCore::apply_activity_event(raw_night_repeats,night_repeat_rules,
+        event(213,gs::EventKind::Motion,night_start+540,"night-node","bathroom"),1329,covered_home);
+    auto second_visit_summary=event(214,gs::EventKind::MotionSummary,
+        night_start+540,"night-node","bathroom");
+    second_visit_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{1,
+        (night_start+420)*1000,(night_start+540)*1000};
+    const auto summarized_second_visit=gs::RulesCore::apply_activity_event(
+        summary_night_repeats,night_repeat_rules,second_visit_summary,1329,covered_home);
+    check(summarized_night_repeat.empty() && raw_second_visit.size()==1 &&
+          summary_second_visit.size()==1 && same_rule_signals(raw_second_visit,summary_second_visit) &&
+          raw_second_visit.front().kind==gs::RuleSignalKind::UnusualNightBathroomActivity &&
+          raw_night_repeats.night_bathroom_visits==2 &&
+          summary_night_repeats.night_bathroom_visits==2 &&
+          summarized_second_visit.empty(),
+          "first-plus-summary traces preserve one night threshold alert without double-counting repeats");
+
+    gs::ActivityRuleConfig door_repeat_rules;
+    door_repeat_rules.morning_sequence_enabled=false;
+    door_repeat_rules.daytime_inactivity_enabled=false;
+    door_repeat_rules.night_activity_enabled=false;
+    door_repeat_rules.post_door_inactivity_enabled=true;
+    door_repeat_rules.post_door_inactivity_seconds=120;
+    door_repeat_rules.door_open_timeout_seconds=120;
+    gs::ActivityRuleState raw_door_repeat;
+    gs::ActivityRuleState summary_door_repeat;
+    raw_door_repeat.independent_doors=true;
+    summary_door_repeat.independent_doors=true;
+    const auto raw_door_open=event(220,gs::EventKind::DoorOpen,100,"door-node","entry");
+    const auto summary_door_open=raw_door_open;
+    gs::RulesCore::apply_activity_event(raw_door_repeat,door_repeat_rules,
+        raw_door_open,10*60,covered_home);
+    gs::RulesCore::apply_activity_event(summary_door_repeat,door_repeat_rules,
+        summary_door_open,10*60,covered_home);
+    gs::RulesCore::apply_activity_event(raw_door_repeat,door_repeat_rules,
+        event(221,gs::EventKind::Motion,150,"door-node","hall"),10*60,covered_home);
+    gs::RulesCore::apply_activity_event(summary_door_repeat,door_repeat_rules,
+        event(221,gs::EventKind::Motion,150,"door-node","hall"),10*60,covered_home);
+    gs::RulesCore::apply_activity_event(raw_door_repeat,door_repeat_rules,
+        event(222,gs::EventKind::Motion,200,"door-node","hall"),10*60,covered_home);
+    const auto raw_open_timeout=gs::RulesCore::evaluate_activity_timers(
+        raw_door_repeat,door_repeat_rules,220,10*60,covered_home,100);
+    const auto summary_open_timeout=gs::RulesCore::evaluate_activity_timers(
+        summary_door_repeat,door_repeat_rules,220,10*60,covered_home,100);
+    check(raw_open_timeout.size()==1 && summary_open_timeout.size()==1 &&
+          same_rule_signals(raw_open_timeout,summary_open_timeout) &&
+          raw_open_timeout.front().kind==gs::RuleSignalKind::DoorLeftOpen &&
+          raw_open_timeout.front().stable_key==summary_open_timeout.front().stable_key &&
+          raw_open_timeout.front().duration_seconds==120,
+          "repeat aggregation preserves the exact open-door timeout transition");
+
+    gs::RulesCore::apply_activity_event(raw_door_repeat,door_repeat_rules,
+        event(223,gs::EventKind::Motion,300,"door-node","hall"),10*60,covered_home);
+    auto door_motion_summary=event(222,gs::EventKind::MotionSummary,300,"door-node","hall");
+    door_motion_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{2,200000,300000};
+    gs::RulesCore::apply_activity_event(summary_door_repeat,door_repeat_rules,
+        door_motion_summary,10*60,covered_home);
+    const auto raw_long_close=gs::RulesCore::apply_activity_event(raw_door_repeat,
+        door_repeat_rules,event(224,gs::EventKind::DoorClosed,401,"door-node","entry"),
+        10*60,covered_home);
+    const auto summary_long_close=gs::RulesCore::apply_activity_event(summary_door_repeat,
+        door_repeat_rules,event(223,gs::EventKind::DoorClosed,401,"door-node","entry"),
+        10*60,covered_home);
+    check(raw_long_close.size()==1 && summary_long_close.size()==1 &&
+          same_rule_signals(raw_long_close,summary_long_close) &&
+          raw_long_close.front().kind==gs::RuleSignalKind::DoorClosedAfterLongOpen &&
+          raw_long_close.front().stable_key==summary_long_close.front().stable_key &&
+          raw_long_close.front().duration_seconds==301,
+          "repeat aggregation preserves the long-open resolution and duration");
+
+    gs::RulesCore::apply_activity_event(raw_door_repeat,door_repeat_rules,
+        event(225,gs::EventKind::Motion,402,"door-node","hall"),10*60,covered_home);
+    auto post_close_summary=event(224,gs::EventKind::MotionSummary,402,"door-node","hall");
+    post_close_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{3,200000,402000};
+    gs::RulesCore::apply_activity_event(summary_door_repeat,door_repeat_rules,
+        post_close_summary,10*60,covered_home);
+    const auto raw_post_door=gs::RulesCore::evaluate_activity_timers(
+        raw_door_repeat,door_repeat_rules,522,10*60,covered_home,401);
+    const auto summary_post_door=gs::RulesCore::evaluate_activity_timers(
+        summary_door_repeat,door_repeat_rules,522,10*60,covered_home,401);
+    check(raw_door_repeat.door_episodes.front().activity_seen &&
+          summary_door_repeat.door_episodes.front().activity_seen &&
+          same_rule_signals(raw_post_door,summary_post_door) &&
+          std::none_of(raw_post_door.begin(),raw_post_door.end(),[](const auto& signal) {
+              return signal.kind==gs::RuleSignalKind::PostDoorInactivity;
+          }),
+          "latest summarized motion after close preserves post-door inactivity suppression");
+
+}
+
 void test_protocol_and_generic_rules() {
     check(gs::NodeProtocolPolicy::heartbeat_seconds == 300,
           "configured authenticated health interval is 300 seconds");
@@ -1194,6 +1423,94 @@ void test_ap_e_activity_time_provenance() {
     check(raw_visit_trace.night_bathroom_visits==2 &&
           summarized_visit_trace.night_bathroom_visits==raw_visit_trace.night_bathroom_visits,
           "same-trace five-minute visit groups preserve the raw Motion night-visit rule count");
+
+    // This counterexample records a configuration gap rather than claiming
+    // equivalence: the Hub accepts a 60-second merge window, while the C3
+    // outage episode currently folds repeats together for five minutes.
+    auto short_merge_rules=night_rules;
+    short_merge_rules.night_bathroom_visit_threshold=1;
+    short_merge_rules.night_visit_merge_seconds=60;
+    gs::hub::ConfigService short_merge_config_service;
+    gs::HomeConfig short_merge_config;
+    short_merge_config.version=1;
+    short_merge_config.home_id="merge-counterexample-home";
+    short_merge_config.timezone="Asia/Kolkata";
+    short_merge_config.morning.enabled=false;
+    short_merge_config.activity_rules=short_merge_rules;
+    check(short_merge_config_service.apply(short_merge_config).applied,
+          "the maintained Hub configuration accepts its 60-second visit merge setting");
+    gs::activity::ActivityCapabilities counterexample_capabilities;
+    counterexample_capabilities.source_id="merge-counterexample";
+    counterexample_capabilities.sensor_semantics=
+        gs::activity::SensorSemantics::QualifiedPirMotion;
+    counterexample_capabilities.timestamp_semantics=
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    counterexample_capabilities.timestamp_resolution_ms=1;
+    counterexample_capabilities.delivery=
+        gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode counterexample_episode;
+    check(counterexample_episode.initialize(counterexample_capabilities),
+          "supported short Hub merge configuration initializes the C3 trace fixture");
+    const gs::activity::ActivityObservation counterexample_first{
+        "merge-counterexample","bathroom",
+        gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,0,0,0,
+        gs::CoverageState::Unknown};
+    check(counterexample_episode.observe(counterexample_first,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          counterexample_episode.confirm_first_after_durable_admission(
+              counterexample_first,true),
+          "the episode begins only after its existing first-admission confirmation");
+    for (const auto at : {120000LL,240000LL}) {
+        const gs::activity::ActivityObservation repeated{
+            "merge-counterexample","bathroom",
+            gs::activity::ObservationKind::QualifiedMotion,
+            gs::activity::ObservationMode::QualifiedRaw,at,at,0,
+            gs::CoverageState::Unknown};
+        check(counterexample_episode.observe(repeated,true)==
+                  gs::activity::ObservationDisposition::RepeatAggregated,
+              "C3 currently places repeated activity inside its fixed five-minute outage group");
+    }
+    const gs::activity::ActivityObservation next_outage_visit{
+        "merge-counterexample","bathroom",
+        gs::activity::ObservationKind::QualifiedMotion,
+        gs::activity::ObservationMode::QualifiedRaw,540000,540000,0,
+        gs::CoverageState::Unknown};
+    check(counterexample_episode.observe(next_outage_visit,true)==
+              gs::activity::ObservationDisposition::FirstEventRequired &&
+          counterexample_episode.pending() &&
+          counterexample_episode.pending()->aggregate.additional_count==2 &&
+          counterexample_episode.pending()->aggregate.first_ms==120000 &&
+          counterexample_episode.pending()->aggregate.last_ms==240000,
+          "the maintained C3 path creates one five-minute summary for both repeats");
+    gs::ActivityRuleState raw_short_merge;
+    gs::ActivityRuleState summary_short_merge;
+    gs::RulesCore::apply_activity_event(raw_short_merge,short_merge_rules,
+        event(150,gs::EventKind::Motion,night_base,
+            "merge-counterexample","bathroom"),1320,trusted_hub_context);
+    gs::RulesCore::apply_activity_event(summary_short_merge,short_merge_rules,
+        event(150,gs::EventKind::Motion,night_base,
+            "merge-counterexample","bathroom"),1320,trusted_hub_context);
+    const auto raw_short_second=gs::RulesCore::apply_activity_event(
+        raw_short_merge,short_merge_rules,
+        event(151,gs::EventKind::Motion,night_base+120,
+            "merge-counterexample","bathroom"),1322,trusted_hub_context);
+    gs::RulesCore::apply_activity_event(raw_short_merge,short_merge_rules,
+        event(152,gs::EventKind::Motion,night_base+240,
+            "merge-counterexample","bathroom"),1324,trusted_hub_context);
+    auto short_merge_summary=event(153,gs::EventKind::MotionSummary,
+        night_base+240,"merge-counterexample","bathroom");
+    short_merge_summary.motion_aggregate=gs::DomainEvent::MotionAggregate{
+        counterexample_episode.pending()->aggregate.additional_count,
+        (night_base+120)*1000,(night_base+240)*1000};
+    const auto summary_short_signals=gs::RulesCore::apply_activity_event(
+        summary_short_merge,short_merge_rules,short_merge_summary,1324,
+        trusted_hub_context);
+    check(raw_short_merge.night_bathroom_visits==3 &&
+          summary_short_merge.night_bathroom_visits==1 &&
+          raw_short_second.size()==1 && summary_short_signals.empty(),
+          "supported 60-second Hub merge currently diverges from the C3 five-minute summary");
+
     const gs::RuleEvaluationContext untrusted_clock{
         gs::HomeMode::Home,gs::CoverageState::Covered,false};
     gs::RulesCore::evaluate_activity_timers(night_boundaries,night_rules,
@@ -3039,6 +3356,7 @@ int main(int argc, char** argv) {
         }
         if (selected == "activity-rules") {
             test_ap_e_activity_time_provenance();
+            test_ap_e_summary_rule_equivalence();
             std::cout << "cpp activity-rules: " << checks << " checks passed\n";
             return 0;
         }
@@ -3051,6 +3369,7 @@ int main(int argc, char** argv) {
         test_bat_c5_health_and_lease();
         test_protocol_and_generic_rules();
         test_ap_e_activity_time_provenance();
+        test_ap_e_summary_rule_equivalence();
         test_ap_e_minimum_information_comparison();
         test_authenticated_hub_event_log();
         test_node_offline_resilience();
