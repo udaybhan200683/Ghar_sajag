@@ -34,7 +34,9 @@ per feature, patch, commit, validation run or Codex session. Serialize conflicts
 cloning caches. Use existing managed scratch for necessary clean/compatibility runs; preserve
 required output identities before reuse. Existing independent C3/S3/host workspaces and
 qualified profile isolation are valid; source checkout, canonical documentation and F: archives
-are not additional active build roots. No relocation merely to rename the existing root.
+are not additional active build roots. The later owner-approved basename `build` requirement
+supersedes the earlier no-relocation-for-naming direction only as a migration objective;
+the live default remains unchanged pending reference-safe migration.
 
 The owner-supplied 31 December `du -h --max-depth=2` observation shows managed root 11G,
 repository-local `code/build` 3.8G, managed host 6.0G (objects 3.4G), engineering 1.7G,
@@ -73,6 +75,64 @@ GS-180 acceptance for this requirement:
   GS-117 #13061) remains historical and scoped; it does not authorize new automatic deletion.
   Preserve the GS-147 owner pause and GS-176 priority sequence; execute only at coordinated
   approved GS-180 maintenance checkpoints, without competing product implementation.
+
+### Owner-approved build naming and two-generation retention — 2026-12-31 IST
+
+Applies to routine Codex/direct and Engineering Portal builds and their workers. The desired
+sole permanent generated-build root has basename `build`; select its owner-local absolute
+location after collision, capacity and reference checks. The existing
+`~/projects/.ghar_sajag_s3_outbox_lifecycle_build` remains the operational default until
+coordinated migration. Do not introduce a second active root or silently adopt legacy
+repository `code/build`. Audit hardcoded/default root consumers, environment and systemd
+configuration, Portal job/source paths, CMake absolute-path metadata, locks, manifests,
+receipts, signed/deployed/rollback assets and GS-117 path/hash bindings. Migrate only when
+affected resources are quiescent and exact references remain resolvable. Do not rewrite
+sealed evidence or copy live caches to enable migration. Hold irreplaceable historic paths
+as protected legacy storage, not an additional active compilation root. Validate all migrated
+producers and Portal artifact picker/download behavior before switching defaults.
+
+Retain current and immediately previous successfully published routine final generations
+(BIN, ELF, MAP and required associated package assets) per compatible target/profile and
+maintained source-isolation namespace, not per Jira or revision. Do not rotate on failure or
+interruption. Older routine generations become reclamation candidates at the next coherent
+successful checkpoint after verified publication and reference reconciliation. Required
+release, deployed, signed, rollback/recovery, compatibility, pinned, GS-117-bound and
+irreplaceable/unresolved evidence are exempt. Keep truthful historical receipts and required
+logs; distinguish reclaimed outputs from failed or missing outputs in Portal history, download
+and Flash selection. Never delete by extension.
+
+Reuse .o/.obj/.a and dependency/CMake/Ninja metadata in stable compatible compilation
+workspaces; do not copy whole object/library trees into historical output packages.
+C3/S3, incompatible ABI/toolchain/security/configuration, normal/sanitizer and required
+source-isolation profiles remain distinct. Serialize conflicting access; reuse the existing
+host-cache and budget mechanism from bce4cfd. Stable logical host executable names replace
+superseded outputs; additional immutable binaries need a continuing qualification or
+protection purpose.
+
+Current source evidence at bce4cfd: managed_build_retention.py sweep() groups sealed S3
+packages by compatibility and protects the newest two; older expiry still requires
+enabled/auto_expire, allow_expiry and active-day eligibility. portal_completed() calls that
+same sweep over verified PASS job receipts. This is a minimum retained count, not a strict
+checkpoint cap; equivalent C3/host retirement and safe root migration remain OPEN.
+Do not remove existing age gates or activate automation until the replacement routine
+checkpoint path is qualified. Disabled policy must still cause zero cleanup mutations.
+Unknown/unsealed/legacy outputs remain on HOLD until positively reconciled.
+
+Additional GS-180 acceptance:
+- Audit all maintained producers including signed C3, HW/HIL pair, GS-114 fixture, secure
+  FOTA, canonical S3, host Make, validation and Portal. Eliminate permanent ticket/revision/
+  session-named compilation trees; verify one active build root and exact artifact identities.
+- Test unchanged/selective source rebuilds, incompatible profiles, and required clean/recovery
+  gates; test at least three successful compatible generations, failed/interrupted publication,
+  protected/missing/malformed references, disabled policy, concurrency, restart reconciliation
+  and insufficient eligible space. Verify equivalent direct/Portal retention and availability
+  reporting without auto-flash. Verify migrated absolute references and hashes.
+- Measure before/after unique allocated bytes, including separately identified legacy storage.
+  Preserve the 7 GB budget; 3–5 GiB is an aspirational optimization target, not achieved evidence.
+  Report protected excess rather than waive acceptance.
+- Local migration, reclamation, automatic activation and full integration evidence remain
+  OPEN. No product scope, rank, release-contract or GS-176 sequence change. Coordinate with
+  the active Codex writer; preserve its files and resources.
 
 ### GS-180 stable host cache and whole-root accounting checkpoint — 2026-12-31 IST
 
