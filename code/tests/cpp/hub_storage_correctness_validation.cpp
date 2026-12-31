@@ -5027,7 +5027,8 @@ void bounded_door_source_lifecycle_test() {
         door.open=true;
         open_timers.door_episodes.push_back(door);
     }
-    gs::RuleEvaluationContext timer_context;
+    const gs::RuleEvaluationContext timer_context{
+        gs::HomeMode::Home,gs::CoverageState::Covered,true};
     const auto timer_now=1800030040;
     std::vector<std::string> selected;
     for (unsigned pass=0;pass<gs::ActivityRuleState::maximum_door_sources;++pass) {
@@ -5062,7 +5063,7 @@ void bounded_door_source_lifecycle_test() {
     }
     for (unsigned pass=0;pass<gs::ActivityRuleState::maximum_door_sources;++pass) {
         const auto decisions=gs::RulesCore::evaluate_activity_timers(
-            post_timers,config,timer_now,600,timer_context);
+            post_timers,config,timer_now,600,timer_context,timer_now-40);
         require(decisions.size()==1 &&
                 decisions.front().kind==gs::RuleSignalKind::PostDoorInactivity,
                 "one due post-door timer emits per bounded pass");
@@ -5333,6 +5334,15 @@ void independent_door_candidate_test(bool retire=false) {
         require(resolved.size()==1 && resolved[0].resolves_prior && resolved[0].stable_key=="door-left-open:"+first,
                 "closing first leaves second independent");
         close_key=runtime.activity_state().door_episodes[0].anchor_event_id;
+        runtime.authorize_node("room1",42,true);
+        gs::hub::SensorCoverageEvidence continuous;
+        continuous.state=gs::hub::SensorCoverageEvidenceState::Covered;
+        continuous.reason=gs::hub::SensorCoverageReason::QualifiedSensing;
+        continuous.source_generation=42; continuous.report_sequence=1;
+        continuous.confirmed_at=1800001060; continuous.valid_until=1800001100;
+        continuous.last_good_continuous_since_at=1800001000;
+        require(runtime.observe_authenticated_sensor_evidence("room1",42,continuous),
+                "post-door absence fixture supplies current continuous sensing evidence");
         if (retire) {
             snapshot.generation=2; snapshot.nodes[0].durable_admission_highwater=5;
             snapshot.nodes[1].pending_count=0; reference.bank=1; reference.generation=2; reference.digest.fill(0x53);

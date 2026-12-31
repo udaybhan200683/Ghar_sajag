@@ -165,7 +165,8 @@ public:
         const ActivityRuleConfig& config,
         EpochSeconds now,
         std::uint16_t local_minute,
-        RuleEvaluationContext context = {});
+        RuleEvaluationContext context = {},
+        std::optional<EpochSeconds> continuous_coverage_since = std::nullopt);
 
     static bool minute_in_window(std::uint16_t minute, std::uint16_t start, std::uint16_t end);
 };

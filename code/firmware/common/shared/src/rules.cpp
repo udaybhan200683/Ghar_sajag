@@ -727,7 +727,8 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
     const ActivityRuleConfig& config,
     EpochSeconds now,
     std::uint16_t local_minute,
-    RuleEvaluationContext context) {
+    RuleEvaluationContext context,
+    std::optional<EpochSeconds> continuous_coverage_since) {
     GS_TRACE(gs::log::Category::Rules, "S00", "evaluate_activity_timers.enter", "-");
     std::vector<RuleSignalDecision> result;
     result.reserve(maximum_decisions_per_call);
@@ -751,11 +752,17 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
 
     const bool rules_eligible = context.mode == HomeMode::Home &&
         context.coverage == CoverageState::Covered && context.clock_trusted;
+    const bool door_duration_eligible = context.mode == HomeMode::Home &&
+        context.clock_trusted;
+    const auto coverage_spans = [&](EpochSeconds start) {
+        return start > 0 && continuous_coverage_since &&
+            *continuous_coverage_since > 0 && *continuous_coverage_since <= start;
+    };
 
     // At most one open and one post-close timer per pass, preserving the
     // existing three-decision bound. Each class rotates independently; a
     // newly due source at an earlier vector slot cannot jump the older waiters.
-    if (rules_eligible && state.independent_doors) {
+    if (door_duration_eligible && state.independent_doors) {
         const auto select_one=[&](std::uint8_t& cursor,bool open_timer) {
             const auto count=state.door_episodes.size();
             if (count==0) { cursor=0; return; }
@@ -767,8 +774,9 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
                 const auto duration=std::max<EpochSeconds>(0,now-door.anchor_at);
                 const bool due=open_timer
                     ? door.open && !door.alerted && duration>=config.door_open_timeout_seconds
-                    : !door.open && !door.alerted && !door.activity_seen &&
+                    : rules_eligible && !door.open && !door.alerted && !door.activity_seen &&
                         config.post_door_inactivity_enabled &&
+                        coverage_spans(door.anchor_at) &&
                         duration>=config.post_door_inactivity_seconds;
                 if (!due) continue;
                 door.alerted=true;
@@ -788,7 +796,7 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
         select_one(state.next_post_door_timer_slot,false);
     }
 
-    if (!state.independent_doors && rules_eligible && state.door_opened_at.has_value() && !state.door_left_open_alerted) {
+    if (!state.independent_doors && door_duration_eligible && state.door_opened_at.has_value() && !state.door_left_open_alerted) {
         const auto duration = std::max<EpochSeconds>(0, now - *state.door_opened_at);
         if (duration >= config.door_open_timeout_seconds) {
             state.door_left_open_alerted = true;
@@ -803,7 +811,8 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
         minute_in_window(local_minute, config.daytime_start_minute, config.daytime_end_minute);
     const auto inactivity_anchor = state.last_activity_at.has_value()
         ? state.last_activity_at : state.monitoring_started_at;
-    if (daytime && inactivity_anchor.has_value() && !state.inactivity_alerted) {
+    if (daytime && inactivity_anchor.has_value() &&
+        coverage_spans(*inactivity_anchor) && !state.inactivity_alerted) {
         const auto duration = std::max<EpochSeconds>(0, now - *inactivity_anchor);
         if (duration >= config.daytime_inactivity_seconds) {
             state.inactivity_alerted = true;
@@ -817,7 +826,8 @@ std::vector<RuleSignalDecision> RulesCore::evaluate_activity_timers(
     }
 
     if (!state.independent_doors && rules_eligible && config.post_door_inactivity_enabled && state.door_closed_at.has_value() &&
-        !state.post_door_activity_seen && !state.post_door_inactivity_alerted) {
+        coverage_spans(*state.door_closed_at) && !state.post_door_activity_seen &&
+        !state.post_door_inactivity_alerted) {
         const auto duration = std::max<EpochSeconds>(0, now - *state.door_closed_at);
         if (duration >= config.post_door_inactivity_seconds) {
             state.post_door_inactivity_alerted = true;

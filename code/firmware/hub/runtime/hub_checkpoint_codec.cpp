@@ -81,14 +81,17 @@ bool valid_sensor_evidence(const SensorCoverageEvidence& evidence,
         (evidence.confirmed_at == 0 && evidence.valid_until != 0) ||
         (evidence.state == SensorCoverageEvidenceState::Covered &&
          (evidence.reason != SensorCoverageReason::QualifiedSensing ||
-          evidence.valid_until < evidence.confirmed_at)) ||
+          evidence.valid_until < evidence.confirmed_at ||
+          (evidence.confirmed_at > 0 &&
+           (evidence.last_good_continuous_since_at <= 0 ||
+            evidence.last_good_continuous_since_at > evidence.confirmed_at)))) ||
         (evidence.state == SensorCoverageEvidenceState::Fault &&
          evidence.reason != SensorCoverageReason::SensorFault) ||
-        evidence.last_good_at < 0 || evidence.last_good_valid_until < 0 ||
-        ((evidence.last_good_at == 0) !=
+        evidence.last_good_continuous_since_at < 0 || evidence.last_good_valid_until < 0 ||
+        ((evidence.last_good_continuous_since_at == 0) !=
          (evidence.last_good_valid_until == 0)) ||
-        (evidence.last_good_at > 0 &&
-         evidence.last_good_valid_until < evidence.last_good_at) ||
+        (evidence.last_good_continuous_since_at > 0 &&
+         evidence.last_good_valid_until < evidence.last_good_continuous_since_at) ||
         sensor_fault !=
             (evidence.state == SensorCoverageEvidenceState::Fault)) return false;
     return true;
@@ -382,7 +385,7 @@ bool HubCheckpointCodec::encode(HubRuntime& r, security::Bytes& bytes) {
                 c.scalar(state);c.scalar(reason);
                 c.scalar(evidence.source_generation);c.scalar(evidence.report_sequence);
                 c.scalar(evidence.confirmed_at);c.scalar(evidence.valid_until);
-                c.scalar(evidence.last_good_at);c.scalar(evidence.last_good_valid_until);
+                c.scalar(evidence.last_good_continuous_since_at);c.scalar(evidence.last_good_valid_until);
                 if (c.reading) {
                     if (state > static_cast<std::uint32_t>(SensorCoverageEvidenceState::Fault) ||
                         reason > static_cast<std::uint32_t>(SensorCoverageReason::SourceRestart)) c.ok=false;
@@ -567,7 +570,7 @@ bool HubCheckpointCodec::restore(HubRuntime& target, const security::Bytes& inpu
                 c.scalar(state);c.scalar(reason);
                 c.scalar(evidence.source_generation);c.scalar(evidence.report_sequence);
                 c.scalar(evidence.confirmed_at);c.scalar(evidence.valid_until);
-                c.scalar(evidence.last_good_at);c.scalar(evidence.last_good_valid_until);
+                c.scalar(evidence.last_good_continuous_since_at);c.scalar(evidence.last_good_valid_until);
                 if (state > static_cast<std::uint32_t>(SensorCoverageEvidenceState::Fault) ||
                     reason > static_cast<std::uint32_t>(SensorCoverageReason::SourceRestart)) c.ok=false;
                 if (c.ok) {

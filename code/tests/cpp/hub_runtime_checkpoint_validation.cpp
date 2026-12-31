@@ -417,6 +417,7 @@ void sensor_coverage_checkpoint_test() {
     evidence.report_sequence = 4;
     evidence.confirmed_at = 100;
     evidence.valid_until = 300;
+    evidence.last_good_continuous_since_at = 80;
     require(runtime.observe_authenticated_sensor_evidence("room", 9, evidence),
             "current authorized Node evidence accepted");
     evidence.state = gs::hub::SensorCoverageEvidenceState::Fault;
@@ -442,7 +443,7 @@ void sensor_coverage_checkpoint_test() {
             "selected restart state preserves an unresolved fault");
     const auto retained = recovered.sensor_coverage_evidence("room");
     require(retained && retained->source_generation == 9 &&
-            retained->report_sequence == 5 && retained->last_good_at == 100 &&
+            retained->report_sequence == 5 && retained->last_good_continuous_since_at == 80 &&
             retained->last_good_valid_until == 300,
             "restart retains source ordering and exact last-good history");
     require(!recovered.observe_authenticated_sensor_evidence("room", 9,
@@ -475,9 +476,29 @@ void sensor_coverage_checkpoint_test() {
         "checkpoint round-trips independently qualified sensing with unknown UTC");
     const auto unknown = unknown_recovered.sensor_coverage_evidence("room");
     require(unknown && unknown->state == gs::hub::SensorCoverageEvidenceState::Covered &&
-        unknown->confirmed_at == 0 && unknown->last_good_at == 100 &&
+        unknown->confirmed_at == 0 && unknown->last_good_continuous_since_at == 80 &&
         unknown_recovered.sensor_coverage(1000) == gs::CoverageState::Unknown,
         "restart preserves local state without inventing absolute absence coverage");
+
+    gs::hub::HubRuntime interval_runtime;
+    interval_runtime.authorize_node("room", 11, true);
+    gs::hub::SensorCoverageEvidence interval;
+    interval.state = gs::hub::SensorCoverageEvidenceState::Covered;
+    interval.reason = gs::hub::SensorCoverageReason::QualifiedSensing;
+    interval.source_generation = 11;
+    interval.report_sequence = 1;
+    interval.confirmed_at = 100;
+    interval.valid_until = 300;
+    interval.last_good_continuous_since_at = 80;
+    require(interval_runtime.observe_authenticated_sensor_evidence("room", 11, interval),
+        "whole-window fixture admits its source interval");
+    Bytes interval_checkpoint;
+    gs::hub::HubRuntime interval_recovered;
+    require(gs::hub::HubCheckpointCodec::encode(interval_runtime, interval_checkpoint) &&
+        gs::hub::HubCheckpointCodec::restore(interval_recovered, interval_checkpoint) &&
+        interval_recovered.sensor_coverage_evidence("room") &&
+        interval_recovered.sensor_coverage_evidence("room")->last_good_continuous_since_at == 80,
+        "existing 0x800 checkpoint layout preserves the interval start across restart");
 
 }
 
@@ -1406,10 +1427,10 @@ void rule_signal_batch_bound_test() {
     timer_state.door_closed_at = 1000;
     const auto timer_decisions = gs::RulesCore::evaluate_activity_timers(
         timer_state, timers, 1300, 600,
-        {gs::HomeMode::Home, gs::CoverageState::Covered, true});
+        {gs::HomeMode::Home, gs::CoverageState::Covered, true}, 1000);
     const auto repeated_timers = gs::RulesCore::evaluate_activity_timers(
         timer_state, timers, 1300, 600,
-        {gs::HomeMode::Home, gs::CoverageState::Covered, true});
+        {gs::HomeMode::Home, gs::CoverageState::Covered, true}, 1000);
     require(timer_decisions.size() == gs::RulesCore::maximum_decisions_per_call &&
             timer_decisions[0].kind == gs::RuleSignalKind::DoorLeftOpen &&
             timer_decisions[1].kind == gs::RuleSignalKind::DaytimeInactivity &&

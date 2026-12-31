@@ -111,24 +111,32 @@ void coverage_boundaries(){
  evidence.reason=hub::SensorCoverageReason::QualifiedSensing;
  evidence.source_generation=4;evidence.report_sequence=8;
  evidence.confirmed_at=100;evidence.valid_until=190;
+ evidence.last_good_continuous_since_at=100;
  require(coverage.observe_sensor_evidence("room",evidence)&&
          coverage.current(100)==CoverageState::Covered&&
          coverage.current(190)==CoverageState::Covered&&
          coverage.current(191)==CoverageState::Unknown,
          "explicit sensing evidence alone grants coverage through its own expiry");
+ require(coverage.covers_interval(100,190)&&
+         !coverage.covers_interval(99,190)&&
+         coverage.continuous_since(150)==std::optional<EpochSeconds>(100),
+         "whole-window coverage uses the retained continuous interval, not fresh point status");
  coverage.observe("room",500,3900);
  require(coverage.current(191)==CoverageState::Unknown,
          "newer contact cannot refresh expired sensing evidence");
  evidence.state=hub::SensorCoverageEvidenceState::Fault;
  evidence.reason=hub::SensorCoverageReason::SensorFault;
  evidence.report_sequence=9;evidence.confirmed_at=200;evidence.valid_until=0;
+ evidence.last_good_continuous_since_at=0;
  require(coverage.observe_sensor_evidence("room",evidence)&&
          coverage.current(200)==CoverageState::Fault&&
-         coverage.current(10000)==CoverageState::Fault,
+         coverage.current(10000)==CoverageState::Fault&&
+         !coverage.covers_interval(100,150),
          "new sensor fault supersedes earlier good coverage and remains known until recovery");
  auto stale_recovery=evidence;stale_recovery.state=hub::SensorCoverageEvidenceState::Covered;
  stale_recovery.reason=hub::SensorCoverageReason::QualifiedSensing;
  stale_recovery.report_sequence=8;stale_recovery.confirmed_at=201;
+ stale_recovery.last_good_continuous_since_at=201;
  stale_recovery.valid_until=300;
  require(!coverage.observe_sensor_evidence("room",stale_recovery)&&
          coverage.current(250)==CoverageState::Fault,
@@ -136,10 +144,12 @@ void coverage_boundaries(){
  auto recovery=stale_recovery;recovery.report_sequence=10;
  require(coverage.observe_sensor_evidence("room",recovery)&&
          coverage.current(250)==CoverageState::Covered&&
-         coverage.current(301)==CoverageState::Unknown,
+         coverage.current(301)==CoverageState::Unknown&&
+         coverage.covers_interval(201,250)&&
+         !coverage.covers_interval(200,250),
          "new ordered recovery restores only its explicitly bounded interval");
  const auto last_good=coverage.sensor_evidence("room");
- require(last_good&&last_good->last_good_at==201&&
+ require(last_good&&last_good->last_good_continuous_since_at==201&&
          last_good->last_good_valid_until==300,
          "fault supersession and recovery preserve exact last-good history");
  coverage.source_generation_started("room",5);
@@ -147,10 +157,11 @@ void coverage_boundaries(){
  require(restarted&&restarted->state==hub::SensorCoverageEvidenceState::Unknown&&
          restarted->reason==hub::SensorCoverageReason::SourceRestart&&
          restarted->source_generation==5&&restarted->report_sequence==0&&
-         restarted->last_good_at==201&&coverage.current(250)==CoverageState::Unknown,
+         restarted->last_good_continuous_since_at==201&&coverage.current(250)==CoverageState::Unknown,
          "new source generation invalidates current coverage but retains last-good history");
  auto first_new_report=recovery;first_new_report.source_generation=5;
  first_new_report.report_sequence=1;first_new_report.confirmed_at=251;
+ first_new_report.last_good_continuous_since_at=251;
  first_new_report.valid_until=350;
  require(coverage.observe_sensor_evidence("room",first_new_report)&&
          coverage.current(300)==CoverageState::Covered,
@@ -163,6 +174,7 @@ void coverage_boundaries(){
  auto old=evidence;old.state=hub::SensorCoverageEvidenceState::Covered;
  old.reason=hub::SensorCoverageReason::QualifiedSensing;
  old.source_generation=1;old.report_sequence=1;old.confirmed_at=100;old.valid_until=290;
+ old.last_good_continuous_since_at=100;
  auto newer=old;newer.source_generation=7;newer.report_sequence=2;newer.valid_until=910;
  require(mixed.observe_sensor_evidence("old",old)&&
          mixed.observe_sensor_evidence("new",newer)&&
@@ -177,6 +189,7 @@ void coverage_boundaries(){
  evidence.state=hub::SensorCoverageEvidenceState::Covered;
  evidence.reason=hub::SensorCoverageReason::QualifiedSensing;
  evidence.confirmed_at=400;evidence.valid_until=500;
+ evidence.last_good_continuous_since_at=400;
  require(!runtime.observe_authenticated_sensor_evidence("node",77,evidence),
          "evidence generation must match its authenticated transport session");
  evidence.source_generation=77;
@@ -188,6 +201,7 @@ void coverage_boundaries(){
          "session replacement invalidates prior-session coverage before new evidence arrives");
  evidence.source_generation=78;evidence.report_sequence=1;
  evidence.confirmed_at=600;evidence.valid_until=700;
+ evidence.last_good_continuous_since_at=600;
  require(runtime.observe_authenticated_sensor_evidence("node",78,evidence)&&
          runtime.sensor_coverage(650)==CoverageState::Covered,
          "a durably allocated replacement session may restart its report sequence");
@@ -229,6 +243,7 @@ void rule_toggle_recovery_boundaries(){
  require(RulesCore::evaluate_activity_timers(s,c,1300,480).empty()&&!s.inactivity_alerted,
          "disabled inactivity rule does not emit or consume its latch");
  c.daytime_inactivity_enabled=true;
+ const std::optional<EpochSeconds> continuous=1000;
  for(auto context:std::vector<RuleEvaluationContext>{
      {HomeMode::Home,CoverageState::Unknown,true},{HomeMode::Home,CoverageState::Fault,true},
      {HomeMode::Home,CoverageState::Covered,false},{HomeMode::Privacy,CoverageState::Covered,true},
@@ -238,14 +253,14 @@ void rule_toggle_recovery_boundaries(){
  }
  require(RulesCore::evaluate_activity_timers(s,c,1299,480).empty(),"one second before inactivity threshold remains quiet");
  require(RulesCore::evaluate_activity_timers(s,c,1300,1260).empty(),"exact daytime end excludes inactivity concern");
- const auto due=RulesCore::evaluate_activity_timers(s,c,1300,480);
+ const auto due=RulesCore::evaluate_activity_timers(s,c,1300,480,{},continuous);
  require(due.size()==1&&due.front().kind==RuleSignalKind::DaytimeInactivity&&
-         due.front().duration_seconds==300&&RulesCore::evaluate_activity_timers(s,c,1301,481).empty(),
+         due.front().duration_seconds==300&&RulesCore::evaluate_activity_timers(s,c,1301,481,{},continuous).empty(),
          "eligible start and exact threshold emit one concern after suppression clears");
  auto motion=event(40);motion.occurred_at=1400;
  RulesCore::apply_activity_event(s,c,motion,500);
- require(!s.inactivity_alerted&&RulesCore::evaluate_activity_timers(s,c,1699,500).empty()&&
-         RulesCore::evaluate_activity_timers(s,c,1700,500).size()==1,
+ require(!s.inactivity_alerted&&RulesCore::evaluate_activity_timers(s,c,1699,500,{},continuous).empty()&&
+         RulesCore::evaluate_activity_timers(s,c,1700,500,{},continuous).size()==1,
          "new observation rearms exactly one later inactivity interval");
 
  c.night_activity_enabled=false;c.night_bathroom_visit_threshold=1;c.night_visit_merge_seconds=60;

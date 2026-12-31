@@ -10,6 +10,8 @@
 #include "event_processing/coverage/coverage.hpp"
 #include "gs/logging.hpp"
 
+#include <algorithm>
+
 namespace gs::hub {
 namespace {
 const char* evidence_reason(SensorCoverageReason reason) {
@@ -61,7 +63,10 @@ bool CoverageTracker::observe_sensor_evidence(
         evidence.reason == SensorCoverageReason::None ||
         (evidence.state == SensorCoverageEvidenceState::Covered &&
          (evidence.reason != SensorCoverageReason::QualifiedSensing ||
-          evidence.valid_until < evidence.confirmed_at)) ||
+          evidence.valid_until < evidence.confirmed_at ||
+          (evidence.confirmed_at > 0 &&
+           (evidence.last_good_continuous_since_at <= 0 ||
+            evidence.last_good_continuous_since_at > evidence.confirmed_at)))) ||
         (evidence.state == SensorCoverageEvidenceState::Fault &&
          evidence.reason != SensorCoverageReason::SensorFault)) return false;
 
@@ -77,13 +82,14 @@ bool CoverageTracker::observe_sensor_evidence(
     }
 
     auto accepted = evidence;
-    accepted.last_good_at = node.sensor_evidence
-        ? node.sensor_evidence->last_good_at : 0;
-    accepted.last_good_valid_until = node.sensor_evidence
-        ? node.sensor_evidence->last_good_valid_until : 0;
-    if (accepted.state == SensorCoverageEvidenceState::Covered && accepted.confirmed_at > 0) {
-        accepted.last_good_at = accepted.confirmed_at;
+    if (accepted.state == SensorCoverageEvidenceState::Covered && accepted.confirmed_at > 0 &&
+        accepted.last_good_continuous_since_at > 0) {
         accepted.last_good_valid_until = accepted.valid_until;
+    } else {
+        accepted.last_good_continuous_since_at = node.sensor_evidence
+            ? node.sensor_evidence->last_good_continuous_since_at : 0;
+        accepted.last_good_valid_until = node.sensor_evidence
+            ? node.sensor_evidence->last_good_valid_until : 0;
     }
     node.sensor_fault = accepted.state == SensorCoverageEvidenceState::Fault;
     node.sensor_evidence = accepted;
@@ -99,7 +105,7 @@ void CoverageTracker::source_generation_started(
 
     auto& node = found->second;
     auto& evidence = *node.sensor_evidence;
-    const auto last_good_at = evidence.last_good_at;
+    const auto last_good_continuous_since_at = evidence.last_good_continuous_since_at;
     const auto last_good_valid_until = evidence.last_good_valid_until;
     if (evidence.state == SensorCoverageEvidenceState::Fault) {
         // A Node restart is not evidence that a previously reported sensor
@@ -107,7 +113,7 @@ void CoverageTracker::source_generation_started(
         // sensing report resolves it.
         evidence.source_generation = source_generation;
         evidence.report_sequence = 0;
-        evidence.last_good_at = last_good_at;
+        evidence.last_good_continuous_since_at = last_good_continuous_since_at;
         evidence.last_good_valid_until = last_good_valid_until;
         node.sensor_fault = true;
         return;
@@ -117,9 +123,39 @@ void CoverageTracker::source_generation_started(
     evidence.state = SensorCoverageEvidenceState::Unknown;
     evidence.reason = SensorCoverageReason::SourceRestart;
     evidence.source_generation = source_generation;
-    evidence.last_good_at = last_good_at;
+    evidence.last_good_continuous_since_at = last_good_continuous_since_at;
     evidence.last_good_valid_until = last_good_valid_until;
     node.sensor_fault = false;
+}
+
+bool CoverageTracker::covers_interval(EpochSeconds begin, EpochSeconds end) const {
+    if (begin <= 0 || end < begin || required_nodes_.empty()) return false;
+    for (const auto& node_id : required_nodes_) {
+        const auto found = health_.find(node_id);
+        if (found == health_.end() || !found->second.sensor_evidence) return false;
+        const auto& evidence = *found->second.sensor_evidence;
+        if (evidence.state != SensorCoverageEvidenceState::Covered ||
+            evidence.confirmed_at <= 0 || evidence.valid_until < end ||
+            evidence.last_good_continuous_since_at <= 0 ||
+            evidence.last_good_continuous_since_at > begin) return false;
+    }
+    return true;
+}
+
+std::optional<EpochSeconds> CoverageTracker::continuous_since(EpochSeconds now) const {
+    if (required_nodes_.empty()) return std::nullopt;
+    EpochSeconds latest_start = 0;
+    for (const auto& node_id : required_nodes_) {
+        const auto found = health_.find(node_id);
+        if (found == health_.end() || !found->second.sensor_evidence) return std::nullopt;
+        const auto& evidence = *found->second.sensor_evidence;
+        if (evidence.state != SensorCoverageEvidenceState::Covered ||
+            evidence.confirmed_at <= 0 || now < evidence.confirmed_at ||
+            now > evidence.valid_until || evidence.last_good_continuous_since_at <= 0 ||
+            evidence.last_good_continuous_since_at > evidence.confirmed_at) return std::nullopt;
+        latest_start = std::max(latest_start, evidence.last_good_continuous_since_at);
+    }
+    return latest_start > 0 ? std::optional<EpochSeconds>(latest_start) : std::nullopt;
 }
 
 // @requirements F08, E01, E03

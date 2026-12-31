@@ -44,7 +44,11 @@ struct SensorCoverageEvidence {
     std::uint64_t report_sequence{0};
     EpochSeconds confirmed_at{0};
     EpochSeconds valid_until{0};
-    EpochSeconds last_good_at{0};
+    // Latest conservative UTC bound for the start of the last qualified
+    // continuous interval. Existing 0x800 checkpoints stored a later point
+    // confirmation here; decoding that value remains conservative because it
+    // can only shorten the interval credited to history.
+    EpochSeconds last_good_continuous_since_at{0};
     EpochSeconds last_good_valid_until{0};
 };
 
@@ -80,6 +84,11 @@ public:
     // @requirements F08, E01, E03
     // Calculate present required-node coverage; this is not full-window coverage history (G03).
     CoverageState current(EpochSeconds now) const;
+    // Full-window evidence requires one authenticated continuous interval from
+    // every required Node. Point status, contact and last-good history alone
+    // do not qualify a window.
+    bool covers_interval(EpochSeconds begin, EpochSeconds end) const;
+    std::optional<EpochSeconds> continuous_since(EpochSeconds now) const;
     std::vector<std::string> reasons(EpochSeconds now) const;
     std::optional<SensorCoverageEvidence> sensor_evidence(
         const std::string& node_id) const;

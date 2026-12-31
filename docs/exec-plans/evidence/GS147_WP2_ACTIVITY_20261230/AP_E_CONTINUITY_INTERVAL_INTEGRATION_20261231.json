@@ -1,0 +1,68 @@
+{
+  "milestone": "GS147-AP-E-CONTINUOUS-SENSING-INTERVAL-INTEGRATION-20261231",
+  "repository": "Ghar_sajag",
+  "worktree": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "validated_from_commit": "b2b6d7bc14f65560b119fb03b637387c6dd3b806",
+  "context_version": "2026-12-31.001",
+  "source_sha256": {
+    "code/firmware/common/shared/include/gs/rules.hpp": "5b70d0bd7470d19b837bbafcc21bf0f13643c6d99595b59b622ac1ff6b37de19",
+    "code/firmware/common/shared/src/rules.cpp": "a69e9e83a21ea996703a17d02f1398fd3348706415e79273c2f8cef0dbb9a854",
+    "code/firmware/hub/event_processing/coverage/coverage.hpp": "eb4ccf1ee1b0a0bb11a22b4a8a054520cfddd67884d497aa82de871ed0ac6364",
+    "code/firmware/hub/event_processing/coverage/coverage.cpp": "7a157379f47576bb4d54f0fad8b96657eb5aca24aa843f684ebb7666e6676688",
+    "code/firmware/hub/runtime/hub_checkpoint_codec.cpp": "e59ce93788aa42c66ae6b69c04d4f127283bb674894b90b567f77d447bda47b0",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "a2e34ad20bc47ac86e4f765fd336a8807253b6f255aa157f72cec0bd5cedcc6a",
+    "code/firmware/node/runtime/node_runtime.hpp": "5cf59c2d77777e7eec56670d8536458bffea2f968ff2035562b8a78b2934b999",
+    "code/firmware/node/runtime/node_runtime.cpp": "56fb81750a44e060dbd27764d123b787a1d317a4fa18af1e597e2125d5f94a35",
+    "code/tests/cpp/feature_boundary_validation.cpp": "8caa1f2029f714384fca3e55aacf87e5259952338aeb7a982caac7a1aec857e7",
+    "code/tests/cpp/gs40_node_health_validation.cpp": "043734f94851a150c611005cacaf94b5a768bf5db1f930d881496bc29c43403a",
+    "code/tests/cpp/hub_runtime_checkpoint_validation.cpp": "22e517a528c1f74980bcf53e5d0b19bf63658603a087ca7d2f1f97c668e887af",
+    "code/tests/cpp/hub_storage_correctness_validation.cpp": "9d05dd684515f8ff219998e3bd15db8938a54607aaef52c541f50caae77c7ad3",
+    "code/tests/cpp/test_main.cpp": "d351e63a55b2878ab1f8ce55fef0019f589304b92ef87d0ad92fa5b5f9393f21"
+  },
+  "normal_validation": {
+    "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build GS40_TEST_ARGS=--sensing-evidence FEATURE_BOUNDARY_CASE=coverage HUB_CHECKPOINT_TEST_ARGS=--sensor-coverage GS148_CASE=door-episode make -C code -j3 cpp-test gs40-host-test feature-boundary-host-test hub-runtime-checkpoint-host-test hub-storage-correctness-host-test CPP_CASE=activity-rules",
+    "exit_status": 0,
+    "results": {
+      "activity_rules": "29 checks PASS",
+      "gs147_sensing_evidence_and_source_time": "51 checks PASS",
+      "coverage_boundary": "18 checks PASS",
+      "hub_sensor_coverage_checkpoint": "PASS",
+      "gs148_door_episode_runtime_restart": "PASS"
+    },
+    "log": "AP_E_CONTINUITY_INTERVAL_INTEGRATION_NORMAL_20261231.log"
+  },
+  "sanitizer_validation": {
+    "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build GS40_TEST_ARGS=--sensing-evidence FEATURE_BOUNDARY_CASE=coverage HUB_CHECKPOINT_TEST_ARGS=--sensor-coverage GS148_CASE=door-episode make -C code -j3 cpp-test gs40-host-test feature-boundary-host-test hub-runtime-checkpoint-host-test hub-storage-correctness-host-test CPP_CASE=activity-rules GS148_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/hub_storage_correctness_sanitized FEATURE_BOUNDARY_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/feature_boundary_validation_sanitized HUB_CHECKPOINT_TEST_BINARY=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/hub_runtime_checkpoint_validation_sanitized CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+    "exit_status": 0,
+    "results": {
+      "activity_rules": "29 checks PASS",
+      "gs147_sensing_evidence_and_source_time": "51 checks PASS",
+      "coverage_boundary": "18 checks PASS",
+      "hub_sensor_coverage_checkpoint": "PASS",
+      "gs148_door_episode_runtime_restart": "PASS"
+    },
+    "log": "AP_E_CONTINUITY_INTERVAL_INTEGRATION_ASAN_UBSAN_20261231.log"
+  },
+  "clock_continuity": {
+    "normal": {
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code gs40-host-test GS40_TEST_ARGS=--source-time",
+      "exit_status": 0,
+      "result": "GS-D035-SOURCE-TIME PASS checks=30",
+      "log": "AP_E_CONTINUITY_INTERVAL_SOURCE_TIME_NORMAL_20261231.log"
+    },
+    "leak_enabled_asan_ubsan": {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code gs40-host-test GS40_TEST_ARGS=--source-time CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "exit_status": 0,
+      "result": "GS-D035-SOURCE-TIME PASS checks=30",
+      "log": "AP_E_CONTINUITY_INTERVAL_SOURCE_TIME_ASAN_UBSAN_20261231.log"
+    }
+  },
+  "limits": [
+    "Host normal and leak-enabled ASan/UBSan results only; no physical sensing, sleep, clock, RF, energy, battery, or installed-APK qualification.",
+    "The existing C3 default/candidate builds are recorded separately in ACTIVITY_CHECKPOINT_MILESTONE_MANIFEST_20261231.json. No S3 target build was run for this Hub coverage integration.",
+    "No production sensing, freshness, drift, or clock synchronization parameters were selected.",
+    "MotionSummary retains aggregate endpoints and count; internal visit boundaries across a long outage aggregation remain unrepresented and are not yet rule-equivalent.",
+    "GS-147 WP2 remains incomplete; no inactive format or candidate was activated."
+  ]
+}

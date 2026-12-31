@@ -130,6 +130,18 @@ bool parse_identity_event_key(const std::string& text, EventKey& key) {
         text.substr(physical_begin, static_cast<std::size_t>(physical_size))};
     return key.str() == text;
 }
+
+EpochSeconds continuous_coverage_start_bound(const SensingEvidenceReport& report) {
+    if (report.state != SensingState::Covered || report.confirmed_at <= 0 ||
+        report.confirmed_ms < report.continuous_since_ms) return 0;
+    // confirmed_at is already the conservative latest UTC bound for the
+    // report's confirmed source time. Subtracting whole elapsed seconds only
+    // rounds the interval start later, so it cannot overstate coverage.
+    const auto elapsed_seconds =
+        (report.confirmed_ms - report.continuous_since_ms) / 1000U;
+    if (elapsed_seconds >= static_cast<std::uint64_t>(report.confirmed_at)) return 0;
+    return report.confirmed_at - static_cast<EpochSeconds>(elapsed_seconds);
+}
 }
 
 HubRuntime::HubRuntime(std::size_t ingest_capacity, std::size_t journal_capacity)
@@ -199,9 +211,20 @@ bool HubRuntime::observe_authenticated_health(
             SensorCoverageEvidenceState::Unknown;
         evidence.reason = report.state == SensingState::Covered ? SensorCoverageReason::QualifiedSensing :
             report.state == SensingState::Fault ? SensorCoverageReason::SensorFault :
+            report.reason == SensingReason::Restart ? SensorCoverageReason::SourceRestart :
             SensorCoverageReason::ObservationGap;
         evidence.confirmed_at = report.confirmed_at;
         evidence.valid_until = report.valid_until;
+        evidence.last_good_continuous_since_at =
+            continuous_coverage_start_bound(report);
+        if (evidence.state == SensorCoverageEvidenceState::Covered &&
+            evidence.last_good_continuous_since_at == 0) {
+            // Local sensing can be covered without an absolute interval. Keep
+            // that status, but do not let incomplete UTC bounds qualify an
+            // absence window.
+            evidence.confirmed_at = 0;
+            evidence.valid_until = 0;
+        }
         // Absolute-time-unknown status stays distinct from local sensing state;
         // it cannot qualify absolute-time absence via contact/receipt substitution.
         if (!observe_authenticated_sensor_evidence(authenticated_node_id, transport_session, evidence))
@@ -1589,7 +1612,9 @@ IncidentDecision HubRuntime::deadline(EpochSeconds now, bool clock_trusted,
         decision_authority = nullptr;
     }
     auto candidate = routine_;
-    candidate.set_coverage(coverage_.current(now));
+    const auto& window = routine_.config();
+    candidate.set_coverage(coverage_.covers_interval(window.start_at, window.end_at)
+        ? CoverageState::Covered : CoverageState::Unknown);
     auto decision = candidate.deadline(now, clock_trusted);
     if (decision.create) {
         const std::vector<RuleSignalDecision> publication{{
@@ -1830,7 +1855,7 @@ std::vector<RuleSignalDecision> HubRuntime::activity_timers(EpochSeconds now,
     const RuleEvaluationContext context{routine_.state().mode,coverage_.current(now),clock_trusted};
     auto candidate = activity_state_;
     auto signals = RulesCore::evaluate_activity_timers(candidate, activity_config_,
-                                                       now, local_minute, context);
+        now, local_minute, context, coverage_.continuous_since(now));
     bool capacity_exhausted = false;
     if (!append_rule_decisions(signals, now, {}, decision_authority,
                                &capacity_exhausted)) {
