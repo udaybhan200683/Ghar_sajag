@@ -690,16 +690,22 @@ Legacy source-keyed caches and nonconforming producer outputs are migration/recl
 under GS-180, not permission to discard protected artifacts or activate unqualified deletion.
 
 **Two-generation routine build retention — owner direction, 2026-12-31 IST.** For ordinary
-Codex development and Engineering Portal builds, retain the current and immediately previous
-successfully published compatible output generations (BIN/ELF/MAP and necessary package
-assets), per maintained target/profile and source-isolation namespace, not per Jira or source
-revision. Active incomplete output is scratch; failed/interrupted builds must never displace
-either known-good generation. Keep reusable objects, static libraries and dependency metadata
+Codex development and Engineering Portal builds, use two routine output slots (BIN/ELF/MAP
+and necessary package assets) per compatible target/profile and maintained source-isolation
+namespace, not per Jira or source revision: the last successful build and the current build
+attempt (including a build about to start). A third routine generation is not intended:
+before starting the next build, review the older completed generation for qualified reclamation,
+while protecting the last verified successful build. After success, the new generation becomes
+the latest successful build; the former latest may occupy the other slot until the next build.
+Failed/interrupted attempts must never displace the last known-good build; preserve required
+failure evidence separately. Protected generations and mandatory recovery/validation assets
+are exempt. If safety or qualification prevents reclamation, report the excess rather than
+remove protected data or silently bypass the existing policy. Keep reusable objects, static libraries and dependency metadata
 in fixed compatible compilation workspaces, not in historical packages. Stable host test
 output names supersede old binaries; retain extra variants only for genuine compatibility,
 validation or protected evidence needs. Older routine final outputs become reclamation
-candidates after successful verified publication, reference reconciliation and qualified
-maintenance. Preserve required release/deployed/rollback, recovery, signed, pinned, GS-117-bound,
+candidates before the next build starts, after verification of the last successful generation,
+reference reconciliation and qualified maintenance. Preserve required release/deployed/rollback, recovery, signed, pinned, GS-117-bound,
 compatibility and unresolved evidence regardless of generation count. Preserve truthful
 historical receipts; reclaimed outputs are unavailable, not downloadable. No blanket
 extension-based deletion. Existing active-day gates and disabled-policy zero-mutation behavior
