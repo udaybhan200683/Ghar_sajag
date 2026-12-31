@@ -140,7 +140,7 @@ def write_marker(root, record):
             os.unlink(name)
 
 
-def policy(path=None):
+def policy(path=None, *, include_disabled=False):
     path = POLICY if path is None else Path(path)
     if not path.exists() and not path.is_symlink():
         return None
@@ -161,7 +161,7 @@ def policy(path=None):
             raise ValueError('pin must be a canonical absolute path')
     if any(not isinstance(h, str) or not HEX.fullmatch(h) for h in result['pin_sha256']):
         raise ValueError('invalid pinned SHA-256')
-    return result if result['enabled'] else None
+    return result if result['enabled'] or include_disabled else None
 
 
 def allowed(root, kind):
@@ -330,19 +330,28 @@ def lock(parent):
 
 
 def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
-          apply=False, allow_expiry=False, now_ns=None, proof_guard=ignored_untracked):
+          apply=False, allow_expiry=False, now_ns=None, proof_guard=ignored_untracked,
+          review_generations=False):
     """A caller provides only the exact producer namespace; no arbitrary path CLI."""
-    if settings is None or not settings.get('enabled'):
+    if review_generations and (apply or kind != 's3' or not by_configuration):
+        raise ValueError('generation review is advisory, S3-only and profile-specific')
+    if settings is None or (not settings.get('enabled') and not review_generations):
         return []
     now_ns = time.time_ns() if now_ns is None else now_ns
     actions = []
-    with lock(parent):
+    if review_generations:
+        plain_dir(parent)
+    # Advisory inventory does not acquire/create a maintenance lock or authorize deletion.
+    with (contextlib.nullcontext() if review_generations else lock(parent)):
         groups = {}
         for root in runs:
             root = Path(root)
             try:
                 root.relative_to(parent)
                 record, _ = checked(root, kind)
+                if review_generations and (not record['compatibility'] or
+                        record['image_hashes'] != [digest(root / 'build/gs_r1_s3_hub.bin')]):
+                    raise ValueError('generation image identity not verified')
             except (OSError, ValueError, TypeError, KeyError):
                 continue  # Unknown, failed, interrupted or changed evidence is preserved.
             group = record['compatibility'] if by_configuration else ''
@@ -356,6 +365,10 @@ def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
                 try:
                     record, rows = checked(root, kind)
                     if record != old:
+                        continue
+                    if review_generations:
+                        if root not in retained:
+                            actions.append(('review-generation', str(root)))
                         continue
                     expiry = (allow_expiry and settings['auto_expire'] and
                               old_enough(root, record, rows, now_ns, days=settings.get('evidence_days', 15)) and
@@ -497,7 +510,7 @@ def expire_portal_data(job, run, settings, *, now_ns=None):
 
 
 def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True,
-                     claimed=False):
+                     claimed=False, review_generations=False):
     """Only portal PASS records with exact immutable, hash-matched run paths."""
     build_root, state = Path(build_root), Path(state)
     if build_root != S3_BASE or state != PORTAL_STATE:
@@ -506,13 +519,18 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
     if not parent.is_dir() or not state.is_dir():
         return []
     plain_dir(state)
-    settings = policy() if settings is None else settings
-    if settings is None or not settings.get('enabled'):
+    if review_generations and apply:
+        raise ValueError('generation review cannot apply changes')
+    if settings is None:
+        settings = policy(include_disabled=True) if review_generations else policy()
+    if settings is None or (not settings.get('enabled') and not review_generations):
         # Portal jobs can still carry TC-001 and other protected task evidence.
         # Keep them intact until the configured protection pins have been
         # reviewed and automatic retention is explicitly enabled.
         return []
     gs117_protected = gs117_protected_artifacts()
+    if review_generations:
+        gs117_protected += release_and_impact_artifacts()
     allow_expiry = bool(apply and settings.get('auto_expire') and
                         (claimed or claim_housekeeping()))
     runs, job_by_run, expired = [], {}, []
@@ -545,6 +563,8 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                          image_hashes=record['image_hashes'])
                 except (OSError, ValueError) as error:
                     print('RETENTION HOLD: portal job state', job, error, file=sys.stderr)
+            if review_generations and pinned(job, record, settings, gs117_protected):
+                gs117_protected.append(root)
             runs.append(root)
             job_by_run[root] = job
         except (OSError, ValueError, KeyError, TypeError):
@@ -553,7 +573,8 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
     # generated-intermediate compaction. Protecting the whole run here would
     # leave the just-built Portal artifact unnecessarily uncompact.
     actions = sweep(parent, runs, 's3', settings, by_configuration=True,
-                    protected=gs117_protected, apply=apply, allow_expiry=allow_expiry)
+                    protected=gs117_protected, apply=apply, allow_expiry=allow_expiry,
+                    review_generations=review_generations)
     if apply and allow_expiry:
         with lock(state):
             for action, name in actions:
@@ -573,6 +594,23 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                         actions.append(('expire-portal-data', str(job)))
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     print('RETENTION HOLD: portal job data', job, error, file=sys.stderr)
+    return actions
+
+
+def review_generation_limit():
+    """Report older verified S3 generations, never perform or authorize cleanup."""
+    settings = policy(include_disabled=True)
+    if settings is None:
+        raise ValueError('generation preview requires existing validated policy/pins')
+    protected = [*gs117_protected_artifacts(), *release_and_impact_artifacts()]
+    actions = []
+    engineering = S3_BASE / 'engineering'
+    if engineering.is_dir():
+        actions += sweep(engineering, engineering.iterdir(), 's3', settings,
+                         by_configuration=True, protected=protected, apply=False,
+                         review_generations=True)
+    actions += portal_completed(S3_BASE, PORTAL_STATE, settings=settings, apply=False,
+                                review_generations=True)
     return actions
 
 
@@ -659,6 +697,7 @@ def main(argv=None):
     portal.add_argument('state', type=Path)
     portal.add_argument('current_run', type=Path)
     sub.add_parser('preview')
+    sub.add_parser('generation-preview', help='advisory review of older verified S3 generations; no deletion')
     prune = sub.add_parser('prune')
     prune.add_argument('--exclusive-workspace', action='store_true', required=True)
     args = p.parse_args(argv)
@@ -666,6 +705,11 @@ def main(argv=None):
         successful_s3(args.run, args.sha256, args.compatibility)
     elif args.command == 'portal-completed':
         report_actions(portal_completed(args.build_root, args.state, args.current_run))
+    elif args.command == 'generation-preview':
+        print('Advisory generation review: unsealed, changed and known protected outputs held; no deletion authority.')
+        actions = review_generation_limit()
+        report_actions(actions)
+        print(f'Generation review: {len(actions)} candidates; local references and quiescence must still be reconciled.')
     else:
         settings = policy()
         if settings is None:
