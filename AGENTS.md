@@ -690,10 +690,16 @@ Legacy source-keyed caches and nonconforming producer outputs are migration/recl
 under GS-180, not permission to discard protected artifacts or activate unqualified deletion.
 
 **Two-generation routine build retention — owner direction, 2026-12-31 IST.** For ordinary
-Codex development and Engineering Portal builds, use two routine output slots (BIN/ELF/MAP
-and necessary package assets) per compatible target/profile and maintained source-isolation
-namespace, not per Jira or source revision: the last successful build and the current build
-attempt (including a build about to start). A third routine generation is not intended:
+Codex development and Engineering Portal builds, use at most two routine firmware output
+slots (BIN/ELF/MAP and necessary package assets) for each physical target, C3 and S3, shared
+across direct/Codex and Portal producers: the last verified successful build of that target
+and its current build attempt (including a build about to start). Do not multiply routine
+final generations by profile, producer, Jira, source-isolation namespace or revision. Distinct
+compilation caches remain necessary for incompatible profiles; extra immutable final outputs
+are allowed only for identified protected release, deployment, rollback, recovery,
+compatibility or qualification needs. A C3-only build must not rotate S3 outputs, and vice
+versa. Preserve exact required C3/S3 pairing and embedded assets. A third routine generation
+of either target is not intended:
 before starting the next build, review the older completed generation for qualified reclamation,
 while protecting the last verified successful build. After success, the new generation becomes
 the latest successful build; the former latest may occupy the other slot until the next build.
