@@ -188,7 +188,7 @@ private:
     std::size_t retirement_population_size() const;
     std::optional<MappedNodeOccurrence> map_occurrence_time(
         Milliseconds source_monotonic_ms);
-    std::optional<MappedNodeOccurrence> map_occurrence_interval(
+    std::optional<MappedNodeOccurrence> map_summary_latest_occurrence(
         Milliseconds first_source_monotonic_ms,
         Milliseconds last_source_monotonic_ms);
 

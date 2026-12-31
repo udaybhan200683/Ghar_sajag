@@ -1,0 +1,40 @@
+                            Memory Type Usage Summary                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │       763526 │          │                │               │
+│    .text            │       763526 │          │                │               │
+│ Flash Data          │       115964 │          │                │               │
+│    .rodata          │       115428 │          │                │               │
+│    .init_array      │          264 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│    .tdata           │           16 │          │                │               │
+│ DRAM                │       113982 │    35.48 │         207314 │        321296 │
+│    .text            │        73162 │    22.77 │                │               │
+│    .bss             │        27096 │     8.43 │                │               │
+│    .data            │        13724 │     4.27 │                │               │
+│ IRAM                │            0 │          │                │               │
+│ RTC SLOW            │            0 │      0.0 │           8192 │          8192 │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 966376 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.
+                            Memory Type Usage Summary                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │       764886 │          │                │               │
+│    .text            │       764886 │          │                │               │
+│ Flash Data          │       116044 │          │                │               │
+│    .rodata          │       115508 │          │                │               │
+│    .init_array      │          264 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│    .tdata           │           16 │          │                │               │
+│ DRAM                │       113982 │    35.48 │         207314 │        321296 │
+│    .text            │        73162 │    22.77 │                │               │
+│    .bss             │        27096 │     8.43 │                │               │
+│    .data            │        13724 │     4.27 │                │               │
+│ IRAM                │            0 │          │                │               │
+│ RTC SLOW            │            0 │      0.0 │           8192 │          8192 │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 967816 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical reference manual due to reserved memory and application configuration. The total flash size available for the application is not included by default, as it cannot be reliably determined due to the presence of other data like the bootloader, partition table, and application partition size. The total external RAM size is not included either, because the amount of RAM connected to the chip is detected at boot and is not known during the build.

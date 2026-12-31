@@ -1334,6 +1334,249 @@ void test_ap_e_activity_time_provenance() {
           "summary admission resumes aggregation inside the new visit");
 }
 
+void test_ap_e_minimum_information_comparison() {
+    using gs::Milliseconds;
+    using gs::EpochSeconds;
+    constexpr Milliseconds day_ms = 24LL * 60LL * 60LL * 1000LL;
+    const std::array<const char*, 8> shapes{{
+        "uniform_day", "dense", "burst", "gapped", "reordered_delivery",
+        "outage", "mixed", "night_boundary"
+    }};
+    const std::array<std::size_t, 3> volumes{{100U, 2000U, 10000U}};
+    constexpr EpochSeconds utc_midnight = 1767225600;
+    const auto wire_bytes = [](const gs::DomainEvent& value) {
+        auto message = gs::node_message_from_event(value);
+        message.sensor_type = gs::SensorType::Pir;
+        message.battery_mv = 3800;
+        message.rssi_dbm = -50;
+        const auto encoded = gs::transport::encode_node_message(message);
+        check(static_cast<bool>(encoded), "AP-E comparison event encodes with the maintained NodeMessage codec");
+        return encoded.frame.size;
+    };
+    const auto evaluate = [](const std::vector<gs::DomainEvent>& events,
+                             gs::CoverageState coverage) {
+        gs::ActivityRuleConfig rules;
+        rules.daytime_inactivity_enabled = false;
+        rules.post_door_inactivity_enabled = false;
+        rules.night_activity_enabled = true;
+        rules.night_start_minute = 22U * 60U;
+        rules.night_end_minute = 6U * 60U;
+        rules.night_bathroom_visit_threshold = 65535;
+        rules.night_common_visit_threshold = 65535;
+        rules.night_visit_merge_seconds = 300;
+        gs::ActivityRuleState state;
+        const gs::RuleEvaluationContext context{
+            gs::HomeMode::Home, coverage, true};
+        auto next_day_rollover = utc_midnight + 12 * 60 * 60;
+        for (const auto& input : events) {
+            while (input.occurred_at >= next_day_rollover) {
+                gs::RulesCore::evaluate_activity_timers(
+                    state, rules, next_day_rollover, 12U * 60U, context);
+                next_day_rollover += 24 * 60 * 60;
+            }
+            const auto day_seconds = input.occurred_at % (24 * 60 * 60);
+            const auto minute = static_cast<std::uint16_t>(day_seconds / 60);
+            gs::RulesCore::apply_activity_event(state, rules, input, minute, context);
+        }
+        return state;
+    };
+
+    std::cout << "AP_E_MIN_INFO,shape,observations,raw_records,episode_records,raw_wire_bytes,episode_wire_bytes,raw_visits,episode_visits,raw_night_active,episode_night_active,raw_latest,episode_latest,rule_equivalent\n";
+    for (const auto* shape : shapes) {
+        for (const auto volume : volumes) {
+            std::vector<Milliseconds> times;
+            times.reserve(volume);
+            const auto span = std::string(shape) == "outage"
+                ? 30LL * 60LL * 60LL * 1000LL : day_ms;
+            const auto burst_count = std::min<std::size_t>(
+                144U, std::max<std::size_t>(1U, (volume + 69U) / 70U));
+            for (std::size_t index = 0; index < volume; ++index) {
+                Milliseconds at = 0;
+                if (std::string(shape) == "dense") {
+                    at = static_cast<Milliseconds>((index * 60LL * 60LL * 1000LL) / volume);
+                } else if (std::string(shape) == "burst") {
+                    const auto block = (index * burst_count) / volume;
+                    const auto block_start = (block * volume + burst_count - 1U) / burst_count;
+                    const auto block_end = ((block + 1U) * volume + burst_count - 1U) / burst_count;
+                    const auto members = std::max<std::size_t>(1U, block_end - block_start);
+                    const auto within = index - block_start;
+                    const auto available_span = span - 4LL * 60LL * 1000LL;
+                    const auto block_offset = burst_count > 1U
+                        ? static_cast<Milliseconds>((block * static_cast<std::uint64_t>(available_span)) /
+                              (burst_count - 1U)) : 0;
+                    const auto within_span = members > 1U
+                        ? static_cast<Milliseconds>((within * 4LL * 60LL * 1000LL) / (members - 1U)) : 0;
+                    at = block_offset + within_span;
+                } else if (std::string(shape) == "gapped") {
+                    const auto group = (index * 10U) / volume;
+                    const auto group_start = (group * volume + 9U) / 10U;
+                    const auto group_end = ((group + 1U) * volume + 9U) / 10U;
+                    const auto members = std::max<std::size_t>(1U, group_end - group_start);
+                    const auto within = index - group_start;
+                    const auto within_span = members > 1U
+                        ? static_cast<Milliseconds>((within * 30000U) / (members - 1U)) : 0;
+                    at = 21LL * 60LL * 60LL * 1000LL + 30LL * 60LL * 1000LL +
+                         static_cast<Milliseconds>(group * 6U * 60U * 1000U) + within_span;
+                } else if (std::string(shape) == "reordered_delivery") {
+                    at = static_cast<Milliseconds>((index * 4LL * 60LL * 60LL * 1000LL) / volume);
+                } else if (std::string(shape) == "night_boundary") {
+                    at = 22LL * 60LL * 60LL * 1000LL - 60LL * 1000LL +
+                         static_cast<Milliseconds>((index * 120LL * 1000LL) / volume);
+                } else {
+                    at = static_cast<Milliseconds>((index * static_cast<std::uint64_t>(span)) / volume);
+                }
+                times.push_back(at);
+            }
+
+            std::vector<std::size_t> delivery_order(volume);
+            for (std::size_t index = 0; index < volume; ++index) delivery_order[index] = index;
+            std::vector<gs::DomainEvent> raw_events;
+            std::vector<gs::DomainEvent> episode_events;
+            raw_events.reserve(volume);
+            episode_events.reserve(volume);
+            std::size_t sequence = 1;
+            for (const auto index : delivery_order) {
+                const auto at = times[index];
+                const auto occurred = utc_midnight + at / 1000;
+                auto input = event(sequence++, gs::EventKind::Motion, occurred,
+                                   "ap-e-node", "bathroom");
+                input.monotonic_ms = at;
+                raw_events.push_back(input);
+            }
+
+            gs::activity::ActivityCapabilities capabilities;
+            capabilities.source_id = "ap-e-node";
+            capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+            capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+            capabilities.timestamp_semantics = gs::activity::TimestampSemantics::MonotonicMilliseconds;
+            capabilities.timestamp_resolution_ms = 1;
+            capabilities.coverage = gs::activity::CoverageCapability::ExplicitState;
+            capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+            gs::activity::ActivityEpisode episode;
+            check(episode.initialize(capabilities), "AP-E comparison initializes the existing ActivityEpisode");
+            std::uint64_t compact_sequence = 1;
+            const auto append_pending_summary = [&]() {
+                if (!episode.pending()) return;
+                const auto& summary = *episode.pending();
+                const auto last = utc_midnight + summary.aggregate.last_ms / 1000;
+                auto item = event(compact_sequence++, gs::EventKind::MotionSummary,
+                    last, "ap-e-node", summary.room);
+                item.monotonic_ms = summary.aggregate.last_ms;
+                item.motion_aggregate = summary.aggregate;
+                episode_events.push_back(std::move(item));
+                episode.summary_committed();
+            };
+            for (const auto index : delivery_order) {
+                const auto at = times[index];
+                const auto received = at;
+                const auto coverage =
+                    (std::string(shape) == "gapped" && ((index * 10U) / volume) % 2U != 0U)
+                        ? gs::CoverageState::Unknown : gs::CoverageState::Covered;
+                const gs::activity::ActivityObservation observation{
+                    "ap-e-node", "bathroom", gs::activity::ObservationKind::QualifiedMotion,
+                    gs::activity::ObservationMode::QualifiedRaw, at, received, 0, coverage};
+                const auto disposition = episode.observe(observation, true);
+                if (disposition == gs::activity::ObservationDisposition::FirstEventRequired) {
+                    append_pending_summary();
+                    auto first = event(compact_sequence++, gs::EventKind::Motion,
+                        utc_midnight + at / 1000, "ap-e-node", "bathroom");
+                    first.monotonic_ms = at;
+                    episode_events.push_back(std::move(first));
+                    check(episode.confirm_first_after_durable_admission(observation, true),
+                          "AP-E comparison confirms each first Motion only after modeled durable admission");
+                } else if (disposition == gs::activity::ObservationDisposition::RepeatAggregated) {
+                    // The existing ActivityEpisode retains this repeat in its bounded summary.
+                } else {
+                    append_pending_summary();
+                    auto standalone = event(compact_sequence++, gs::EventKind::Motion,
+                        utc_midnight + at / 1000, "ap-e-node", "bathroom");
+                    standalone.monotonic_ms = at;
+                    episode_events.push_back(std::move(standalone));
+                }
+            }
+            if (!times.empty()) {
+                episode.poll(times.back() + gs::activity::ActivityEpisode::offline_idle_ms + 1, true);
+                append_pending_summary();
+            }
+
+            if (std::string(shape) == "reordered_delivery") {
+                for (std::size_t index = 0; index + 1U < raw_events.size(); index += 32U)
+                    std::swap(raw_events[index], raw_events[index + 1U]);
+                for (std::size_t index = 0; index + 1U < episode_events.size(); index += 32U)
+                    std::swap(episode_events[index], episode_events[index + 1U]);
+            }
+            if (std::string(shape) == "mixed") {
+                const std::array<gs::EventKind, 4> independent{{
+                    gs::EventKind::DoorOpen, gs::EventKind::DoorClosed,
+                    gs::EventKind::OkPressed, gs::EventKind::CallFamily
+                }};
+                std::uint64_t extra_sequence = 20000;
+                for (std::size_t index = 0; index < independent.size(); ++index) {
+                    const auto at = utc_midnight + static_cast<EpochSeconds>(index * 300U);
+                    const auto sequence_number = extra_sequence++;
+                    raw_events.push_back(event(sequence_number, independent[index], at,
+                                               "ap-e-node", "entry"));
+                    episode_events.push_back(event(sequence_number, independent[index], at,
+                                                   "ap-e-node", "entry"));
+                }
+            }
+
+            if (std::string(shape) == "mixed") {
+                const auto preserved_begin = raw_events.size() - 4U;
+                bool independent_events_preserved = episode_events.size() >= 4U;
+                if (independent_events_preserved) {
+                    for (std::size_t index = 0; index < 4U; ++index) {
+                        const auto& raw = raw_events[preserved_begin + index];
+                        const auto& grouped = episode_events[episode_events.size() - 4U + index];
+                        independent_events_preserved = independent_events_preserved &&
+                            raw.key.source_id == grouped.key.source_id &&
+                            raw.key.session_id == grouped.key.session_id &&
+                            raw.key.sequence == grouped.key.sequence &&
+                            raw.kind == grouped.kind && raw.location == grouped.location &&
+                            raw.occurred_at == grouped.occurred_at;
+                    }
+                }
+                check(independent_events_preserved,
+                      "episode grouping preserves each mixed door and explicit-action event identity and content");
+            }
+
+            std::size_t raw_bytes = 0;
+            std::size_t episode_bytes = 0;
+            for (const auto& item : raw_events) raw_bytes += wire_bytes(item);
+            for (const auto& item : episode_events) episode_bytes += wire_bytes(item);
+            const auto coverage = std::string(shape) == "gapped"
+                ? gs::CoverageState::Unknown : gs::CoverageState::Covered;
+            const auto raw_rules = evaluate(raw_events, coverage);
+            const auto episode_rules = evaluate(episode_events, coverage);
+            const bool equivalent =
+                raw_rules.last_activity_at == episode_rules.last_activity_at &&
+                raw_rules.last_activity_time_trusted == episode_rules.last_activity_time_trusted &&
+                raw_rules.night_window_active == episode_rules.night_window_active &&
+                raw_rules.night_bathroom_visits == episode_rules.night_bathroom_visits &&
+                raw_rules.night_common_visits == episode_rules.night_common_visits;
+            std::cout << "AP_E_MIN_INFO," << shape << ',' << volume << ','
+                      << raw_events.size() << ',' << episode_events.size() << ','
+                      << raw_bytes << ',' << episode_bytes << ','
+                      << raw_rules.night_bathroom_visits << ','
+                      << episode_rules.night_bathroom_visits << ','
+                      << raw_rules.night_window_active << ','
+                      << episode_rules.night_window_active << ','
+                      << raw_rules.last_activity_at.value_or(-1) << ','
+                      << episode_rules.last_activity_at.value_or(-1) << ','
+                      << (equivalent ? "yes" : "no") << '\n';
+            check(equivalent,
+                  std::string("same-trace RulesCore outcome is preserved for ") + shape +
+                  " at " + std::to_string(volume) + " observations");
+            if (std::string(shape) == "gapped") {
+                check(coverage == gs::CoverageState::Unknown &&
+                          episode_rules.last_activity_at.has_value() &&
+                          episode_rules.last_activity_time_trusted,
+                      "positive motion remains actionable while whole-window coverage is unknown");
+            }
+        }
+    }
+}
+
 void test_authenticated_hub_event_log() {
     auto motion = gs::node_message_from_event(
         event(10, gs::EventKind::Motion, 150, "hil-signed-fota", "living-room"));
@@ -2785,10 +3028,15 @@ int main(int argc, char** argv) {
     gs::log::set_sink(&sink);
     try {
         if (argc > 2) {
-            std::cerr << "usage: cpp_tests [all|activity-rules]\n";
+            std::cerr << "usage: cpp_tests [all|activity-rules|activity-minimum-info]\n";
             return 2;
         }
         const std::string selected = argc == 2 ? argv[1] : "all";
+        if (selected == "activity-minimum-info") {
+            test_ap_e_minimum_information_comparison();
+            std::cout << "cpp activity-minimum-info: " << checks << " checks passed\n";
+            return 0;
+        }
         if (selected == "activity-rules") {
             test_ap_e_activity_time_provenance();
             std::cout << "cpp activity-rules: " << checks << " checks passed\n";
@@ -2803,6 +3051,7 @@ int main(int argc, char** argv) {
         test_bat_c5_health_and_lease();
         test_protocol_and_generic_rules();
         test_ap_e_activity_time_provenance();
+        test_ap_e_minimum_information_comparison();
         test_authenticated_hub_event_log();
         test_node_offline_resilience();
         test_node_power_diagnostics();

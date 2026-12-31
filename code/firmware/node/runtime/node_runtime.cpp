@@ -138,32 +138,20 @@ std::optional<MappedNodeOccurrence> NodeRuntime::map_occurrence_time(Millisecond
     return MappedNodeOccurrence{utc / 1000, static_cast<std::uint32_t>(seconds)};
 }
 
-std::optional<MappedNodeOccurrence> NodeRuntime::map_occurrence_interval(
+std::optional<MappedNodeOccurrence> NodeRuntime::map_summary_latest_occurrence(
         Milliseconds first_at, Milliseconds last_at) {
     if (first_at < 0 || last_at < first_at) return std::nullopt;
     const auto first = map_occurrence_time(first_at);
     const auto last = map_occurrence_time(last_at);
     if (!first || !last) return std::nullopt;
 
-    const auto max_epoch = std::numeric_limits<EpochSeconds>::max();
-    const auto first_uncertainty = static_cast<EpochSeconds>(first->uncertainty_s);
-    const auto last_uncertainty = static_cast<EpochSeconds>(last->uncertainty_s);
-    if (first->occurred_at <= first_uncertainty ||
-        last->occurred_at > max_epoch - last_uncertainty) return std::nullopt;
-
-    // The existing event timestamp is a point with symmetric uncertainty. For
-    // a closed summary, persist one conservative interval enclosing both
-    // mapped endpoints. This retains useful summary timing through retries and
-    // restart without adding fields to the current wire/storage formats.
-    const auto lower = first->occurred_at - first_uncertainty;
-    const auto upper = last->occurred_at + last_uncertainty;
-    if (upper < lower) return std::nullopt;
-    const auto center = lower + (upper - lower) / 2;
-    const auto radius = std::max(center - lower, upper - center);
-    if (center <= 0 ||
-        static_cast<std::uint64_t>(radius) >
-            std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
-    return MappedNodeOccurrence{center, static_cast<std::uint32_t>(radius)};
+    // A MotionSummary keeps both source-monotonic endpoints in its aggregate,
+    // while occurred_at timestamps the latest represented observation. Map
+    // both endpoints to reject an incomplete anchor span, then retain the
+    // latest endpoint's own outward-rounded uncertainty. An uncertainty range
+    // spanning the whole summary would make a known positive latest event
+    // unusable at a rule boundary even when that endpoint is well inside it.
+    return last;
 }
 
 // @requirements E01, E02, NFR-04
@@ -201,8 +189,8 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     const auto resolved_sensor = sensor_type == SensorType::Unknown ? sensor_type_for(kind) : sensor_type;
     if (occurred_at == 0) {
         const auto mapped = kind == EventKind::MotionSummary && motion_aggregate
-            ? map_occurrence_interval(motion_aggregate->first_ms,
-                                      motion_aggregate->last_ms)
+            ? map_summary_latest_occurrence(motion_aggregate->first_ms,
+                                            motion_aggregate->last_ms)
             : map_occurrence_time(monotonic_ms);
         if (mapped) {
             occurred_at = mapped->occurred_at;

@@ -17251,3 +17251,38 @@ The canonical branch was then fast-forwarded through the non-overlapping
 GS-180 checkpoint `9924aa26a6d57ada9a148febbf6b0cddfe3d3ea0`; the maintained
 context preflight passed again. No activity-checkpoint source or C3 build input
 changed in that advance.
+
+### 2026-12-31 — GS-147 AP-E minimum-information comparison
+
+The maintained ActivityEpisode first-Motion plus MotionSummary representation was
+compared with raw Motion records across eight controlled trace shapes and 100,
+2,000, and 10,000 observations per case. Normal and leak-enabled ASan/UBSan
+comparisons each passed 98,135 checks; focused activity-rules passed 40 and
+GS-40 source-time passed 30 checks in both modes. Aggregated encoded unprotected
+NodeMessage byte reductions ranged from 96.750% for separated bursts to 99.944%
+for dense/reordered/night-boundary cases. Sparse 100-observation traces remain
+raw-sized because their observations exceed the existing five-minute grouping
+boundary. These controlled measurements do not establish radio, durable storage,
+RAM/CPU, energy, battery or physical sensor savings.
+
+MotionSummary now uses its latest mapped source endpoint for occurrence while
+retaining both source endpoints and their mapping eligibility; RulesCore treats a
+summary as continuation of its admitted first Motion instead of incrementing a
+second visit solely because the summary span exceeds five minutes. The current
+adaptive first-plus-summary representation remains the simplest measured option;
+lossless deltas and bitmaps were not selected without production codecs and
+verified information-preservation/resource evidence.
+
+C3 default and opt-in v5 candidate builds passed with sensing parameters explicitly
+zero; the v5 candidate remains inactive. The canonical S3 Engineering outbox build
+passed with existing partitions and the existing registered C3 asset. No hardware
+was used or firmware activated. The full validation registry still exits 1 on
+pre-existing stale/unaccounted rows; the AP-E row-specific checks are clear. Exact
+source/evidence/artifact hashes and limits:
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_MANIFEST_20261231.json`.
+Detailed trace tables: `docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_20261231.md`.
+
+GS-147 remains In Progress/High and WP2 is incomplete. Next execute default-format
+open/pending summary durability across restart without per-observation flash writes,
+then continue AP-F interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/
+rollback gates. No ticket is closed and no production format/partition is activated.

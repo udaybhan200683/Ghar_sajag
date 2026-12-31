@@ -128,24 +128,24 @@ void source_time_matrix() {
         86400, 0, false, SensorType::Pir, 0, summary_interval);
     const auto summary_rows = p.node->recovery_snapshot();
     require(summary_key && summary_rows.retained.back().kind == EventKind::MotionSummary &&
-        summary_rows.retained.back().occurred_at == 1700000001 &&
-        summary_rows.retained.back().uncertainty_s == 4 &&
+        summary_rows.retained.back().occurred_at == 1700000002 &&
+        summary_rows.retained.back().uncertainty_s == 3 &&
         summary_rows.retained.back().motion_aggregate &&
         summary_rows.retained.back().motion_aggregate->first_ms == 1500 &&
         summary_rows.retained.back().motion_aggregate->last_ms == 3100,
-        "closed summary persists a bounded interval enclosing both mapped source endpoints");
+        "closed summary timestamps its latest source endpoint with the endpoint's own bounded uncertainty");
     const auto summary_frame = transport::encode_node_message(
         node_message_from_event(summary_rows.retained.back()));
     const auto decoded_summary = summary_frame
         ? transport::decode_node_message(summary_frame.frame.bytes.data(), summary_frame.frame.size)
         : transport::DecodeResult<NodeMessage>{};
     require(summary_frame && decoded_summary && decoded_summary.value->occurred_at &&
-        *decoded_summary.value->occurred_at == 1700000001 &&
-        decoded_summary.value->time_uncertainty_ms == 4000 &&
+        *decoded_summary.value->occurred_at == 1700000002 &&
+        decoded_summary.value->time_uncertainty_ms == 3000 &&
         decoded_summary.value->motion_aggregate &&
         decoded_summary.value->motion_aggregate->first_ms == 1500 &&
         decoded_summary.value->motion_aggregate->last_ms == 3100,
-        "existing NodeMessage codec preserves the summary interval and source endpoints");
+        "existing NodeMessage codec preserves the latest summary occurrence and source endpoints");
     const DomainEvent::MotionAggregate pre_anchor_summary{2, 1000, 2100};
     const auto pre_anchor_key = p.node->record(EventKind::MotionSummary, "room", 2100, 0,
         86400, 0, false, SensorType::Pir, 0, pre_anchor_summary);

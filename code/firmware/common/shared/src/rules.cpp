@@ -328,11 +328,13 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
                     const char* stable_prefix) {
                 if (event.location != location || !may_overlap_night) return;
                 if (fully_in_night) {
-                    const auto earliest_occurrence = event.occurred_at -
-                        static_cast<EpochSeconds>(event.uncertainty_s);
-                    const bool distinct = !last_at.has_value() ||
-                        earliest_occurrence - *last_at >= config.night_visit_merge_seconds;
-                    if (distinct) {
+                    // A MotionSummary is a continuation of the C3 visit whose
+                    // first Motion was already admitted. It can establish the
+                    // first positive night evidence when that first Motion
+                    // occurred outside the window, but it cannot create a
+                    // second visit merely because the summary spans longer
+                    // than the merge gap.
+                    if (!last_at.has_value()) {
                         if (count < 65535) ++count;
                         if (!alerted && count > threshold) {
                             alerted = true;

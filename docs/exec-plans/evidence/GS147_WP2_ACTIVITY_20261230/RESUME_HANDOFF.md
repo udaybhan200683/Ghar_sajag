@@ -835,3 +835,65 @@ baseline plus only justified compact alternatives using actual maintained codec
 sizes where available. Then continue default-compatible durable open/pending
 activity preservation and AP-F recovery/capacity work. Do not repeat unchanged
 source-time/sensing campaigns or claim WP2 acceptance from these scoped results.
+
+### 2026-12-31 — AP-E same-trace minimum-information comparison
+
+The current `ActivityEpisode` first-Motion plus `MotionSummary` path has now
+been compared with one raw Motion record per observation over eight controlled
+trace shapes at 100, 2,000 and 10,000 observations per case. The final normal
+and leak-enabled ASan/UBSan comparison each passed 98,135 checks across all 24
+shape/volume cases. The focused activity-rules selector passed 40 checks in
+both modes and GS-40 source-time passed 30 checks in both modes.
+
+The test measures event counts and exact unprotected `NodeMessage` codec bytes.
+Across the summed three-volume cases, encoded byte reduction ranged from 96.75%
+for separated burst groups to 99.944% for dense, reordered-delivery and night
+boundary traces; sparse uniform 100-observation and 30-hour outage 100-event
+cases do not compress because samples are farther than the existing five-minute
+visit boundary. Unknown whole-trace coverage keeps positive motion actionable.
+Mixed door and explicit-action identities/content are preserved. These are
+controlled software traces, not radio, flash-liability, runtime heap/CPU,
+energy, battery, delayed local acquisition or physical PIR measurements.
+
+The production fixes included in this milestone make MotionSummary occurrence
+time the latest mapped source endpoint (after verifying both aggregate
+endpoints fit the anchor), preserving source endpoints and the latest endpoint's
+outward-rounded uncertainty. RulesCore treats a summary as continuation of its
+already-counted first Motion so its span cannot create another visit solely by
+crossing the five-minute interval. This leaves original occurrence semantics
+usable for the newest represented activity. The summary is not reinterpreted
+using Hub receipt time.
+
+Screening retained the current adaptive first-plus-summary representation as
+the simplest measured option. The raw baseline remains the reference. Extra
+episode blocks already occur for separated bursts/gaps in the current policy;
+no separate within-episode block codec was justified. Lossless timestamp deltas
+and activity/coverage bitmaps have no production codec or measured resource
+benefit and were not selected. Both alternatives would need to preserve exact
+identity/ACK, timestamp, recovery and independent coverage/fault meaning before
+they could replace current records.
+
+Final-source target builds passed with ESP-IDF v6.0.3/GCC 15.2.0: C3 default
+966,528 B, inactive v5 candidate 967,968 B, and canonical S3 Engineering
+outbox 2,410,832 B. Both C3 builds explicitly set sensing sample-gap and
+validity parameters to zero; the v5 candidate stayed inactive. C3 link-time
+DRAM was 113,982 B used and 207,314 B free in both profiles. S3 link-time DIRAM
+was 122,034 B used and 219,726 B free; its existing dual 0x400000 OTA slots,
+outbox and state partitions were unchanged. No hardware was used. S3 embeds
+the existing registered C3 asset and is not a new C3/S3 paired deployment.
+
+The full registry check still exits 1 for pre-existing GS-117, source-time,
+sensing and stale/unaccounted module records. The AP-E row and reciprocal
+NodeRuntime source inventory no longer report row-specific registry errors.
+Exact source/test/artifact hashes and raw commands are in
+`AP_E_MINIMUM_INFORMATION_COMPARISON_MANIFEST_20261231.json`; detailed table,
+alternative screening and resource limits are in
+`AP_E_MINIMUM_INFORMATION_COMPARISON_20261231.md`. Intermediate failed
+comparator logs remain preserved.
+
+Next: finish durable preservation of unsaved repeat summaries in the default
+production format without per-observation flash writes, then continue AP-F
+journal interruption/reuse/capacity/recovery and sleep/rejoin/reader/FOTA/
+rollback gates. WP2 remains In Progress/High and incomplete. The source-time,
+sensing schema-5 and journal candidates remain inactive; no hardware, partition
+selection, production activation or ticket closure occurred.

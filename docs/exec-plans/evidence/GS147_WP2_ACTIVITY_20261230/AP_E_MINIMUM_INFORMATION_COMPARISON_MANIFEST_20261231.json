@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "milestone": "GS-147 AP-E same-trace minimum-information comparison",
+  "date_utc": "2026-12-31",
+  "repository": "Ghar_sajag",
+  "worktree": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "base_head_at_validation": "5890f7dd58013c0d9d401ee49b32a83b81f5295a",
+  "direct_remote_head_at_checkpoint_start": "5890f7dd58013c0d9d401ee49b32a83b81f5295a",
+  "source_and_registry_sha256": {
+    "code/firmware/common/shared/src/rules.cpp": "1c3092c310b1e913f1a0d235214ae81b1a6f69fad29ac9d90557b73b16848c22",
+    "code/firmware/node/runtime/node_runtime.cpp": "b66fc5ad767ff9af06df7dc847dbae16f492c73cd1c678a35e0f45c2bfa16295",
+    "code/firmware/node/runtime/node_runtime.hpp": "121f9b31a77fb1239546a6b10186f0cc0e8c9be397044a810783b13696561312",
+    "code/tests/cpp/gs40_node_health_validation.cpp": "bbbf54b5f9e3f2f558c7863d57cb1b8254cb91c182c18009079e08c1ba94f018",
+    "code/tests/cpp/test_main.cpp": "920b13e85215a1bc9836f5daf9cae035f201b3923284c46a834efb8f92688fb3",
+    "docs/validation/MASTER_TRACEABILITY.csv": "da79b9e06f6adef28ec7c4636d8b12633c8b3827054ea958862543c22ed6e73f",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "57374d249e515ee08fd6de7f2c68bcef8257004c3fdb81a78a8825b29fd50d4c"
+  },
+  "evidence_files": [
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFORMATION_COMPARISON_20261231.md",
+      "sha256": "6560f8953d62451548fc6f059c9871a657165a33d9d0df9f6acc5121d8f158a8"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FINAL2_NORMAL_20261231.log",
+      "sha256": "c22e60d2dca278aef50e0743a825807d7e379f877c166472169220687ebc1505"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_ASAN_UBSAN_20261231.log",
+      "sha256": "b2814f7c33b94166a1a5ab1c15975cea80891dec740dd8c7eca6e81b50478ae3"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_RULES_SOURCE_TIME_NORMAL_20261231.log",
+      "sha256": "3dc9624cc32cf389989439cc835e3b6ec08308c926c0ce1020262faebcc86662"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_RULES_ASAN_UBSAN_20261231.log",
+      "sha256": "163d163cbc7cdc705dcb6c068ef8f968a9c4e30c97e5e1225c13fca9dbddd400"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_C3_DEFAULT_FINAL_BUILD_20261231.log",
+      "sha256": "ea719211c15bb4fba3308715a0744b790412fc6fbb1366ebf7c14c8fe2f60bce"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_C3_V5_CANDIDATE_BUILD_20261231.log",
+      "sha256": "a6f706eb024f185192d1cb062191ab480cb2b6159445e52ab8b8c8d63f6c7241"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_S3_ENGINEERING_BUILD_20261231.log",
+      "sha256": "54888ad44871da1055b3166e73bf88a001b1730b3f6a87c2a2afcdd6b401436d"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_C3_SIZE_20261231.log",
+      "sha256": "88265a2c1ef895f4e316a6ded73ac1db0f0497a2b0ce27b3b610a6c2e203953b"
+    },
+    {
+      "path": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_TRACEABILITY_CHECK_FINAL_20261231.log",
+      "sha256": "a59c24e26c0f0b8a625963fdd8daa614c594b365655c3fe261f421050c77391d"
+    }
+  ],
+  "host_validation": [
+    {
+      "selector": "activity-minimum-info",
+      "mode": "normal",
+      "result": "PASS",
+      "checks": 98135,
+      "cases": 24,
+      "exit_status": 0,
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FINAL2_NORMAL_20261231.log",
+      "command": "GS_PROJECT_BUILD_ROOT=/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build make -C code cpp-test CPP_CASE=activity-minimum-info"
+    },
+    {
+      "selector": "activity-minimum-info",
+      "mode": "leak-enabled ASan/UBSan",
+      "result": "PASS",
+      "checks": 98135,
+      "cases": 24,
+      "exit_status": 0,
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_ASAN_UBSAN_20261231.log"
+    },
+    {
+      "selectors": [
+        "activity-rules",
+        "GS-40 --source-time"
+      ],
+      "mode": "normal",
+      "result": "PASS",
+      "checks": {
+        "activity-rules": 40,
+        "source-time": 30
+      },
+      "exit_status": 0,
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_RULES_SOURCE_TIME_NORMAL_20261231.log"
+    },
+    {
+      "selectors": [
+        "activity-rules",
+        "GS-40 --source-time"
+      ],
+      "mode": "leak-enabled ASan/UBSan",
+      "result": "PASS",
+      "checks": {
+        "activity-rules": 40,
+        "source-time": 30
+      },
+      "exit_status": 0,
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_RULES_ASAN_UBSAN_20261231.log"
+    },
+    {
+      "selector": "validation registry",
+      "result": "FAIL with pre-existing unrelated findings",
+      "exit_status": 1,
+      "ap_e_row_specific_errors": 0,
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_TRACEABILITY_CHECK_FINAL_20261231.log"
+    }
+  ],
+  "target_builds": {
+    "c3_profiles": {
+      "gs147_ap_e_min_info_default_20261231": {
+        "manifest_path": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_ap_e_min_info_default_20261231/manifest.json",
+        "manifest_sha256": "24c287601b466951a278ad7a4419ae777e0684590ecb96627aa968ab8c9293e2",
+        "manifest": {
+          "schema_version": 1,
+          "profile": "C3 Engineering default software build",
+          "qualification": "SOFTWARE_ONLY",
+          "hardware_actions": "NONE",
+          "toolchain": "ESP-IDF v6.0.3; GCC 15.2.0",
+          "effective_cmake_options": {
+            "GS_C3_FLASH_JOURNAL_CANDIDATE": "OFF",
+            "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+            "GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE": "OFF",
+            "GS_C3_SENSING_SAMPLE_GAP_MS": "0",
+            "GS_C3_SENSING_VALIDITY_MS": "0"
+          },
+          "images": {
+            "gs_hw_m1_node.bin": {
+              "bytes": 966528,
+              "sha256": "0d11c692793a7fa0eb65799227469c15c82449bdf8df43eda4873dfa9ef0034b"
+            },
+            "gs_hw_m1_node.elf": {
+              "bytes": 15392584,
+              "sha256": "15c8bb2a43474d12563e162a935f7999560dd3117179e4bcf0c52bfa3f7f6a0f"
+            },
+            "gs_hw_m1_node.map": {
+              "bytes": 8112551,
+              "sha256": "ca0ce5830d73913a42ee430881ee45acac305060fdf8934aa00b1308e6bedb9c"
+            },
+            "partition-table.bin": {
+              "bytes": 3072,
+              "sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a"
+            },
+            "partitions.csv": {
+              "bytes": 266,
+              "sha256": "141f6a0d01355576cd99e70ef22466e953ca38143bd654d6995f95e843068230"
+            },
+            "sdkconfig": {
+              "bytes": 79031,
+              "sha256": "c8a7e0dcaaf7053acb1bc46db5cdb2fe1c567e5a02e9eb391d011b23a9789986"
+            }
+          }
+        }
+      },
+      "gs147_ap_e_min_info_v5_candidate_20261231": {
+        "manifest_path": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/c3_apf_gsnr4/published/gs147_ap_e_min_info_v5_candidate_20261231/manifest.json",
+        "manifest_sha256": "fb3184999c0764779c81b78c8a257cddc77ec4acf81b9a35917b8a7fb25118b8",
+        "manifest": {
+          "schema_version": 1,
+          "profile": "C3 Engineering software build; v5 checkpoint candidate",
+          "qualification": "SOFTWARE_ONLY",
+          "hardware_actions": "NONE",
+          "toolchain": "ESP-IDF v6.0.3; GCC 15.2.0",
+          "effective_cmake_options": {
+            "GS_C3_FLASH_JOURNAL_CANDIDATE": "OFF",
+            "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": "OFF",
+            "GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE": "ON",
+            "GS_C3_SENSING_SAMPLE_GAP_MS": "0",
+            "GS_C3_SENSING_VALIDITY_MS": "0"
+          },
+          "images": {
+            "gs_hw_m1_node.bin": {
+              "bytes": 967968,
+              "sha256": "0d48b7375d1866f135af8f91bef4bdfec4bdc85c528a8a407f671eb0a1cb4a53"
+            },
+            "gs_hw_m1_node.elf": {
+              "bytes": 15426512,
+              "sha256": "38598d82d575181d39fe0452d2d4b6b8bfa0e80e7b82c19ab0a55dab6a0cb0b7"
+            },
+            "gs_hw_m1_node.map": {
+              "bytes": 8116480,
+              "sha256": "d3a09f9b2ef72f1710c1c814526e04728bea2deb92514f11251eef6657dced11"
+            },
+            "partition-table.bin": {
+              "bytes": 3072,
+              "sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a"
+            },
+            "partitions.csv": {
+              "bytes": 266,
+              "sha256": "141f6a0d01355576cd99e70ef22466e953ca38143bd654d6995f95e843068230"
+            },
+            "sdkconfig": {
+              "bytes": 79031,
+              "sha256": "c8a7e0dcaaf7053acb1bc46db5cdb2fe1c567e5a02e9eb391d011b23a9789986"
+            }
+          }
+        }
+      }
+    },
+    "s3_engineering": {
+      "result": "PASS",
+      "image_bytes": 2410832,
+      "image_sha256": "ba0ab66547361655eb01d1a9427b6c87b03eb0c466eb123ccc9e70a1280e8a8b",
+      "c3_embedded_asset_sha256": "589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7",
+      "log": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_S3_ENGINEERING_BUILD_20261231.log",
+      "partition_contract": "existing seven-entry canonical outbox; dual 0x400000 OTA, outbox 0x400000, state 0x40000",
+      "runtime_or_physical_qualification": false
+    }
+  },
+  "resource_results": {
+    "c3_default_and_v5_link_time_dram_used_bytes": 113982,
+    "c3_link_time_dram_free_bytes": 207314,
+    "s3_link_time_diram_used_bytes": 122034,
+    "s3_link_time_diram_free_bytes": 219726,
+    "measured_runtime_heap_stack_radio_flash_wear_or_energy": false
+  },
+  "limitations": [
+    "The comparison checks encoded unprotected NodeMessage bytes, record counts and selected final RulesCore fields, not every timer/alert transition or durable obligation.",
+    "The three input volumes are separate cases; aggregated totals are not a single Node/day or qualified 30-hour workload.",
+    "No authenticated RF, ACK/retry, flash liability, RAM/CPU, physical sensor, energy or battery savings were measured.",
+    "C3 v5 checkpoint, GSNJ1 and schema-5 sensing writers remain inactive; no hardware was accessed and no image was flashed.",
+    "The S3 build contains the previously registered C3 asset, not a newly paired distribution of either current C3 artifact.",
+    "The full traceability registry still exits 1 for stale/unaccounted GS-117, source-time, sensing and module rows; AP-E row-specific checks are clear."
+  ]
+}
