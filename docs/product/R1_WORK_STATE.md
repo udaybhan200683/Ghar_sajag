@@ -17119,3 +17119,25 @@ owner continuation. Production trust/numeric clock parameters remain OPEN;
 unknown time must preserve otherwise valid events. No activation, partition
 change, physical operation, optional feature or WP3 start occurred. Work remains
 active; this entry supersedes only the prior coverage-validation-pending state.
+
+### 2026-12-31 — GS-147 WP2 owner-requested pause after coverage checkpoint
+
+The owner requested that WP2 pause after a focused GS-D035 coverage checkpoint.
+Feature-boundary coverage passed 17 checks normally and under leak-enabled
+ASan/UBSan; the HubRuntime sensor-coverage checkpoint passed in both modes; and
+the GS-40 NodeHealth regression passed 1,547 checks. The registry lists the
+focused checkpoint selector. These are host-only scoped results. The optional
+sensor-evidence checkpoint extension does not yet have a qualified C3 report
+producer or authenticated transport path, so independent monitoring evidence
+and the complete GS-D035 contract remain open.
+
+The partial NodeTimeAnchor/NodeRuntime source-time draft is unvalidated and
+preserved in the worktree. Exact hashes and the continuation are in
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS147_OWNER_PAUSE_CHECKPOINT_20261231.md`
+and `GS_D035_PARTIAL_SOURCE_TIME_MANIFEST_20261231.json`. The actual source-time
+mapping, AP-E open-episode/visit preservation, remaining journal/sleep/FOTA/
+reader/rollback acceptance, and consolidated target builds remain open. GS-147
+is paused only by owner request (High); GS-176 remains In Progress (Highest).
+All production contracts, candidate inactivity and later physical qualification
+requirements remain unchanged. Preserve this shared work-state file's other
+owner edits; do not stage its complete existing diff.
