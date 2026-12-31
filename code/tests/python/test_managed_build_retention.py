@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -44,6 +45,21 @@ class ManagedRetentionTests(unittest.TestCase):
             retention.mark(p, 's3', compatibility=key,
                            image_hashes=[hashlib.sha256(files['build/gs_r1_s3_hub.bin']).hexdigest()])
         return p
+
+    def receipt_tree(self, n, targets):
+        receipt = self.root / 'evidence/validation_receipts' / f'{n:032x}'
+        images = {}
+        for target in sorted(targets):
+            folder = receipt / target
+            folder.mkdir(parents=True)
+            filename = 'gs_hw_m1_node.bin' if target == 'c3' else 'gs_r1_s3_hub.bin'
+            image = folder / filename
+            image.write_bytes(target.encode() + bytes([n]))
+            images[target] = {'build': str(folder), 'sha256': retention.digest(image)}
+        (receipt / 'report.json').write_text(json.dumps({'images': images}))
+        retention.mark(receipt, 'target-receipt', image_hashes=[row['sha256'] for row in images.values()],
+                       target_images={target: row['sha256'] for target, row in images.items()})
+        return receipt
 
     def sweep(self, **kwargs):
         return retention.sweep(self.parent, list(self.parent.iterdir()), 's3', self.settings, **kwargs)
@@ -96,9 +112,11 @@ class ManagedRetentionTests(unittest.TestCase):
         folder.mkdir(parents=True)
         referenced = first / 'build/gs_r1_s3_hub.bin'
         (folder / 'artifact-binding.json').write_text(json.dumps({
-            'application_sha256': retention.digest(referenced),
+            # The extant file is known to differ from a historical binding.
+            # Its path still pins the package until the reference is reconciled.
+            'application_sha256': 'f' * 64,
             'partition_contract': 'S3_R1_OUTBOX', 'session_id': update_id,
-            'size': referenced.stat().st_size, 'source_path': str(referenced),
+            'size': referenced.stat().st_size + 1, 'source_path': str(referenced),
             'target': {'device_id': 'hub-test'}}))
         protected = retention.gs117_protected_artifacts(state)
         self.assertEqual(protected, [referenced])
@@ -106,6 +124,26 @@ class ManagedRetentionTests(unittest.TestCase):
                                   self.settings, protected=protected, apply=True)
         self.assertCountEqual(actions, [('compact', str(second)), ('compact', str(third))])
         self.assertTrue((first / 'build/esp-idf/main/libmain.a').exists())
+
+    def test_mismatched_gs117_binding_still_protects_target_generation(self):
+        runs = [self.run_tree(n) for n in (1, 2, 3)]
+        state = self.root / 'gs117-bindings'
+        update_id = 'c' * 32
+        folder = state / ('s3-app-update-' + update_id)
+        folder.mkdir(parents=True)
+        referenced = runs[0] / 'build/gs_r1_s3_hub.bin'
+        (folder / 'artifact-binding.json').write_text(json.dumps({
+            'application_sha256': 'e' * 64, 'partition_contract': 'S3_R1_OUTBOX',
+            'session_id': update_id, 'size': referenced.stat().st_size + 1,
+            'source_path': str(referenced), 'target': {'device_id': 'hub-test'}}))
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'PORTAL_STATE', self.root/'missing-portal-state'), \
+             patch.object(retention, 'GS117_BINDINGS', state), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]):
+            actions = retention.prebuild_target_generations({'s3'}, settings=self.settings)
+        self.assertEqual(actions, [('generation-retire', str(runs[1]))])
+        self.assertTrue(runs[0].exists())
+        self.assertTrue(runs[2].exists())
 
     def test_invalid_gs117_binding_holds_protection_inventory(self):
         state = self.root / 'gs117-bindings'
@@ -429,9 +467,14 @@ class ManagedRetentionTests(unittest.TestCase):
                  patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
                  patch.object(retention, 'inactivity', return_value=40):
                 actions = retention.prebuild_s3(self.root, fd, protected=[asset])
-                self.assertIn(('expire', str(old)), actions)
-                self.assertFalse(old.exists())
-                self.assertTrue(pinned.exists() and prior.exists() and latest.exists())
+                # Active-day expiry may not displace the last verified target
+                # generation before a new build has succeeded.
+                self.assertNotIn(('expire', str(old)), actions)
+                if not old.exists():
+                    self.assertIn(('generation-retire', str(old)), actions)
+                self.assertIn(('generation-retire', str(prior)), actions)
+                self.assertTrue(pinned.exists() and latest.exists())
+                self.assertFalse(prior.exists())
                 self.assertTrue(asset.exists())
                 other = os.open(lock_path, os.O_RDWR)
                 try:
@@ -479,6 +522,164 @@ class ManagedRetentionTests(unittest.TestCase):
             self.assertTrue(retention.expire_portal_data(job,run,self.settings))
         self.assertTrue((job/'report.json').exists())
         self.assertFalse((job/'build.log').exists())
+
+    def test_prebuild_target_generation_cap_keeps_last_success_and_respects_disabled_policy(self):
+        # Different configuration fingerprints still share the physical target
+        # generation cap; their compiler workspaces remain separately reusable.
+        runs = [self.run_tree(1, key='normal'), self.run_tree(2, key='sanitizer'),
+                self.run_tree(3, key='normal')]
+        self.settings['enabled'] = False
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]):
+            self.assertEqual(retention.prebuild_target_generations({'s3'}, settings=self.settings), [])
+            self.assertFalse((self.root/'.gs-target-generations.lock').exists())
+            self.settings['enabled'] = True
+            actions = retention.prebuild_target_generations({'s3'}, settings=self.settings)
+        self.assertCountEqual(actions, [('generation-retire', str(runs[0])),
+                                        ('generation-retire', str(runs[1]))])
+        self.assertTrue(runs[2].exists())
+        self.assertFalse(runs[0].exists()); self.assertFalse(runs[1].exists())
+        failed_attempt = self.run_tree(4, key='sanitizer', sealed=False)
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]):
+            self.assertEqual(retention.prebuild_target_generations({'s3'}, settings=self.settings), [])
+        self.assertTrue(runs[2].exists())
+        self.assertTrue(failed_attempt.exists())
+
+    def test_c3_only_prebuild_keeps_s3_and_required_pairing(self):
+        paired = self.receipt_tree(1, {'c3', 's3'})
+        old_c3 = self.receipt_tree(2, {'c3'})
+        last_c3 = self.receipt_tree(3, {'c3'})
+        last_s3 = self.receipt_tree(4, {'s3'})
+        with patch.object(retention, 'S3_BASE', self.root), \
+             patch.object(retention, 'PORTAL_STATE', self.root/'missing-portal-state'), \
+             patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
+             patch.object(retention, 'release_and_impact_artifacts', return_value=[]):
+            actions = retention.prebuild_target_generations({'c3'}, settings=self.settings)
+        self.assertEqual(actions, [('generation-retire', str(old_c3))])
+        self.assertTrue(paired.exists())
+        self.assertTrue(last_c3.exists())
+        self.assertTrue(last_s3.exists())
+
+    def test_target_build_lease_serializes_overlapping_producers(self):
+        from scripts import build_paths
+        base=self.root/'external/build'
+        with patch.object(build_paths,'DEFAULT_BUILD_ROOT',base), \
+             patch.dict(os.environ,{'GS_PROJECT_BUILD_ROOT':''}):
+            with retention.target_build_lease({'s3'}):
+                self.assertTrue((base/'.locks/s3.lock').is_file())
+                with self.assertRaisesRegex(ValueError,'already in progress'):
+                    with retention.target_build_lease({'s3'}): pass
+                with retention.target_build_lease({'c3'}): pass
+
+    def test_prebuild_target_generation_cap_preserves_portal_provenance_and_pairing(self):
+        base = self.root/'managed'; base.mkdir()
+        state = self.root/'firmware-builds'; state.mkdir()
+        paired = base/'evidence/validation_receipts'/('a'*32)
+        paired.mkdir(parents=True)
+        images={}
+        for target, filename in (('c3','gs_hw_m1_node.bin'),('s3','gs_r1_s3_hub.bin')):
+            folder=paired/target;folder.mkdir()
+            image=folder/filename;image.write_bytes(target.encode()+b'-old')
+            images[target]={'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'build':str(folder)}
+        (paired/'report.json').write_text(json.dumps({'images':images}))
+        retention.mark(paired,'target-receipt',image_hashes=[v['sha256'] for v in images.values()],
+                       target_images={k:v['sha256'] for k,v in images.items()})
+        c3_latest=base/'evidence/validation_receipts'/('b'*32);c3_latest.mkdir()
+        (c3_latest/'report.json').write_text('{}')
+        retention.mark(c3_latest,'target-receipt',image_hashes=['1'*64],target_images={'c3':'1'*64})
+        direct=self.run_tree(8,parent=base/'engineering')
+        portal_job=state/'job-20261221T120009Z-0123456789ab';portal_job.mkdir()
+        portal_run=self.run_tree(9,parent=base/'portal-jobs'/portal_job.name/'engineering')
+        image=portal_run/'build/gs_r1_s3_hub.bin'
+        (portal_job/'report.json').write_text(json.dumps({'status':'PASS','job_id':portal_job.name,
+            'build_root':str(portal_run),'image':str(image),'sha256':retention.digest(image)}))
+        retention.mark(portal_job,'portal-state',image_hashes=[retention.digest(image)])
+        newest_direct=self.run_tree(7,parent=base/'engineering')
+        with patch.object(retention,'S3_BASE',base),patch.object(retention,'PORTAL_STATE',state), \
+             patch.object(retention,'gs117_protected_artifacts',return_value=[]), \
+             patch.object(retention,'release_and_impact_artifacts',return_value=[]):
+            # S3-only leaves the paired C3 generation untouched. It may retire
+            # the older direct and Portal S3 packages; neither target's newest
+            # verified package nor the paired C3 evidence can be displaced.
+            actions=retention.prebuild_target_generations({'s3'},settings=self.settings)
+            self.assertTrue(paired.exists())
+            self.assertTrue(c3_latest.exists())
+            self.assertFalse(direct.exists())
+            self.assertFalse(portal_run.exists())
+            self.assertTrue(newest_direct.exists())
+            # Paired build now makes the old pair eligible for both targets.
+            actions=retention.prebuild_target_generations({'c3','s3'},settings=self.settings)
+        self.assertIn(('generation-retire',str(paired)),actions)
+        self.assertTrue(c3_latest.exists())
+        marker=retention.json_read(portal_job/retention.MARKER)
+        self.assertEqual(marker.get('retirement_reason'),'prebuild_generation_limit')
+
+    @unittest.skipUnless(shutil.which('cmake'), 'CMake is required for root-alias compatibility')
+    def test_root_migration_moves_root_through_empty_first_use_scaffold(self):
+        from scripts import host_cache_retention, build_paths
+        project=self.root/'src';project.mkdir()
+        (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\nproject(move_test C)\nadd_executable(move_test main.c)\n')
+        (project/'main.c').write_text('int main(void){return 0;}\n')
+        old=self.root/'projects/.ghar_sajag_s3_outbox_lifecycle_build'
+        new=self.root/'projects/Ghar_sajag_artifacts/build'
+        build=old/'workspaces/example'
+        build.mkdir(parents=True)
+        subprocess.run(['cmake','-S',str(project),'-B',str(build)],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
+        new.mkdir(parents=True,mode=0o700)
+        (new/'.locks').mkdir(mode=0o700)
+        (new/'.locks/s3.lock').write_bytes(b'')
+        with patch.object(host_cache_retention,'lease') as lease:
+            lease.return_value.__enter__.return_value=None
+            self.assertEqual(retention.migrate_managed_root(old,new),'MIGRATED')
+        self.assertTrue(old.is_symlink());self.assertEqual(old.resolve(),new)
+        self.assertTrue((new/'workspaces/example/CMakeCache.txt').is_file())
+        with patch.object(build_paths,'LEGACY_BUILD_ROOT',old), \
+             patch.object(build_paths,'DEFAULT_BUILD_ROOT',new), \
+             patch.dict(os.environ,{'GS_PROJECT_BUILD_ROOT':str(old)}):
+            self.assertEqual(build_paths.ensure_build_root(),new)
+        subprocess.run(['cmake','--build',str(old/'workspaces/example')],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
+        self.assertTrue((new/'workspaces/example/move_test').is_file())
+
+    @unittest.skipUnless(shutil.which('cmake'), 'CMake is required for root-alias compatibility')
+    def test_root_migration_preserves_absolute_cmake_paths_and_recovers_alias(self):
+        from scripts import host_cache_retention
+        project=self.root/'src';project.mkdir()
+        (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\nproject(alias_test C)\nadd_executable(alias_test main.c)\n')
+        (project/'main.c').write_text('int main(void){return 0;}\n')
+        old=self.root/'projects/.ghar_sajag_s3_outbox_lifecycle_build'
+        new=self.root/'projects/Ghar_sajag_artifacts/build'
+        build=old/'workspaces/example'
+        build.mkdir(parents=True)
+        subprocess.run(['cmake','-S',str(project),'-B',str(build)],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
+        new.parent.mkdir(parents=True)
+        old.rename(new)  # model interruption after same-filesystem rename
+        with patch.object(host_cache_retention,'lease') as lease:
+            lease.return_value.__enter__.return_value=None
+            self.assertEqual(retention.migrate_managed_root(old,new),'RECOVERED_ALIAS')
+        self.assertTrue(old.is_symlink());self.assertEqual(old.resolve(),new)
+        from scripts import build_paths
+        with patch.object(build_paths,'LEGACY_BUILD_ROOT',old), \
+             patch.object(build_paths,'DEFAULT_BUILD_ROOT',new), \
+             patch.dict(os.environ,{'GS_PROJECT_BUILD_ROOT':str(old)}):
+            self.assertEqual(build_paths.ensure_build_root(),new)
+        subprocess.run(['cmake','--build',str(old/'workspaces/example')],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
+        self.assertTrue((new/'workspaces/example/alias_test').is_file())
+
+    def test_build_root_creation_is_private_and_uses_basename_build(self):
+        from scripts.build_paths import ensure_build_root
+        root=self.root/'external/build'
+        created=ensure_build_root(root)
+        self.assertEqual(created,root)
+        self.assertEqual(created.stat().st_mode & 0o777,0o700)
+        with self.assertRaisesRegex(ValueError,'basename'):
+            ensure_build_root(self.root/'external/managed')
 
 
 if __name__ == '__main__': unittest.main()

@@ -23,14 +23,16 @@ import time
 try:
     from scripts.project_activity import inactivity, register, claim_housekeeping, ZONE
     from scripts import build_storage_budget
+    from scripts import build_paths
 except ModuleNotFoundError:
     from project_activity import inactivity, register, claim_housekeeping, ZONE
     import build_storage_budget
+    import build_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = Path.home() / '.config/ghar-sajag/build-retention.json'
-S3_BASE = Path(os.environ.get('GS_PROJECT_BUILD_ROOT',
-    str(Path.home() / 'projects/.ghar_sajag_s3_outbox_lifecycle_build')))
+S3_BASE = build_paths.build_root()
+LEGACY_S3_BASE = build_paths.LEGACY_BUILD_ROOT
 PORTAL_STATE = Path.home() / '.local/state/ghar-sajag/gs117-tc001/firmware-builds'
 GS117_BINDINGS = Path.home() / '.local/state/ghar-sajag/gs117-tc001/development-authorization/s3-app-updates'
 MARKER = '.gs-build-retention-v1.json'
@@ -49,6 +51,155 @@ def plain_dir(path):
     if not stat.S_ISDIR(s.st_mode) or path.resolve() != path or s.st_uid != os.getuid():
         raise ValueError('unsafe directory: ' + str(path))
     return s
+
+
+def canonical_reference(path):
+    """Resolve compatibility aliases without requiring the referenced file to exist."""
+    return Path(path).expanduser().resolve(strict=False)
+
+
+def _migrate_managed_root_locked(old=None, new=None):
+    """Move the existing managed directory without copying and retain its old path as an alias.
+
+    The compatibility symlink keeps absolute CMake, Portal, receipt, and GS-117
+    paths usable. A second invocation completes the alias if interrupted after
+    the same-filesystem rename.
+    """
+    old = LEGACY_S3_BASE if old is None else Path(old).absolute()
+    new = build_paths.DEFAULT_BUILD_ROOT if new is None else Path(new).absolute()
+    if old.name != '.ghar_sajag_s3_outbox_lifecycle_build' or new.name != 'build':
+        raise ValueError('unexpected managed root migration paths')
+    if old.parent.resolve() != old.parent or new.parent.resolve() != new.parent:
+        raise ValueError('managed root migration has a linked parent')
+    new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    parent_info = new.parent.lstat()
+    if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.getuid() or parent_info.st_mode & 0o022:
+        raise ValueError('unsafe destination parent')
+    if old.is_symlink():
+        if old.resolve(strict=True) != new or not new.is_dir() or new.is_symlink():
+            raise ValueError('legacy root is a different symlink')
+        return 'ALREADY_MIGRATED'
+    if not old.exists():
+        if new.is_dir() and not new.is_symlink():
+            old.symlink_to(new, target_is_directory=True)
+            return 'RECOVERED_ALIAS'
+        raise ValueError('neither old nor destination managed root exists')
+    old_info = old.lstat()
+    if not stat.S_ISDIR(old_info.st_mode) or old_info.st_uid != os.getuid():
+        raise ValueError('legacy root is not an owner directory')
+    if old_info.st_dev != parent_info.st_dev:
+        raise ValueError('managed root migration must remain on one filesystem')
+    bootstrap = new.exists() or new.is_symlink()
+    if new.is_symlink():
+        raise ValueError('destination is a symlink; no merge or overwrite is allowed')
+    if bootstrap:
+        info = new.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
+                info.st_dev != parent_info.st_dev or info.st_mode & 0o077 or
+                {path.name for path in new.iterdir()} != {'.locks'}):
+            raise ValueError('destination contains non-scaffold data; no merge or overwrite is allowed')
+
+    # These locks cover the live shared producers. The host lock is in the Git
+    # directory and stays outside the moved tree; in-root locks are acquired
+    # without creating missing locks. All descriptors remain held through rename.
+    held = []
+    try:
+        try:
+            from scripts import host_cache_retention
+        except ModuleNotFoundError:
+            import host_cache_retention
+        host_cm = host_cache_retention.lease(ROOT)
+        host_cm.__enter__()
+        held.append(host_cm)
+        target_locks = old / '.locks'
+        if target_locks.exists() and (target_locks.is_symlink() or not target_locks.is_dir()):
+            raise ValueError('unsafe target build lock directory')
+        target_locks.mkdir(mode=0o700, exist_ok=True)
+        target_info = target_locks.lstat()
+        if (not stat.S_ISDIR(target_info.st_mode) or target_info.st_uid != os.getuid() or
+                target_info.st_mode & 0o077):
+            raise ValueError('unsafe target build lock directory')
+        for target in ('c3', 's3'):
+            path = target_locks / (target + '.lock')
+            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                os.close(fd)
+                raise ValueError('unsafe target build lock: ' + str(path))
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                os.close(fd)
+                raise ValueError('managed build root is in use: ' + str(path)) from error
+            held.append(fd)
+        for path in (old / 'engineering/.gs-s3-build.lock',
+                     old / 'engineering/.gs-managed-retention.lock',
+                     old / 'c3/validation_targets/.gs116-current.lock'):
+            if not path.exists() and not path.is_symlink():
+                continue
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                os.close(fd)
+                raise ValueError('unsafe active build lock: ' + str(path))
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                os.close(fd)
+                raise ValueError('managed build root is in use: ' + str(path))
+            held.append(fd)
+        if bootstrap:
+            lock_dir = new / '.locks'
+            lock_info = lock_dir.lstat()
+            if (not stat.S_ISDIR(lock_info.st_mode) or lock_info.st_uid != os.getuid() or
+                    lock_info.st_mode & 0o077):
+                raise ValueError('unsafe empty destination lock directory')
+            lock_files = list(lock_dir.iterdir())
+            if any(path.name not in {'c3.lock', 's3.lock'} for path in lock_files):
+                raise ValueError('destination lock directory contains unexpected data')
+            for path in sorted(lock_files):
+                fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
+                        info.st_nlink != 1 or info.st_size != 0):
+                    os.close(fd)
+                    raise ValueError('destination is not an empty first-use lock scaffold')
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as error:
+                    os.close(fd)
+                    raise ValueError('new managed build root is in use: ' + str(path)) from error
+                held.append(fd)
+            for path in lock_files:
+                path.unlink()
+            lock_dir.rmdir()
+            new.rmdir()
+        os.rename(old, new)
+        try:
+            old.symlink_to(new, target_is_directory=True)
+        except BaseException:
+            # Safe recovery point: the complete directory is already at the
+            # destination and the next invocation can recreate the alias.
+            raise
+        for folder in (new.parent, old.parent):
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        return 'MIGRATED'
+    finally:
+        for item in reversed(held):
+            if isinstance(item, int):
+                os.close(item)
+            else:
+                item.__exit__(None, None, None)
+
+
+def migrate_managed_root(old=None, new=None):
+    """Migrate under the shared first-use/root-transition lease."""
+    with build_paths.root_transition_lease():
+        return _migrate_managed_root_locked(old, new)
 
 
 def mounts():
@@ -158,8 +309,9 @@ def policy(path=None, *, include_disabled=False):
         raise ValueError('invalid retention policy schema')
     for name in result['pins']:
         if (not isinstance(name, str) or not Path(name).is_absolute() or
-                Path(name).resolve() != Path(name)):
+                Path(name) != Path(os.path.normpath(name)) or Path(name).is_symlink()):
             raise ValueError('pin must be a canonical absolute path')
+    result['pins'] = [str(canonical_reference(name)) for name in result['pins']]
     if any(not isinstance(h, str) or not HEX.fullmatch(h) for h in result['pin_sha256']):
         raise ValueError('invalid pinned SHA-256')
     return result if result['enabled'] or include_disabled else None
@@ -178,16 +330,23 @@ def allowed(root, kind):
     return False
 
 
-def mark(root, kind, *, compatibility='', image_hashes=()):
+def mark(root, kind, *, compatibility='', image_hashes=(), target_images=None):
     root = Path(root)
     if not allowed(root, kind) or (root / MARKER).exists() or (root / MARKER).is_symlink():
         raise ValueError('unexpected or already marked run')
     info, rows = snapshot(root)
     if not rows or any(not HEX.fullmatch(h) for h in image_hashes):
         raise ValueError('empty run or invalid image hash')
+    target_images = {} if target_images is None else dict(target_images)
+    if (any(target not in ('c3', 's3') or not HEX.fullmatch(image)
+            for target, image in target_images.items()) or
+            (target_images and set(target_images.values()) - set(image_hashes))):
+        raise ValueError('invalid target generation image identities')
     record = dict(version=1, kind=kind, compatibility=compatibility,
                   completed_ns=time.time_ns(), compact=False,
                   image_hashes=list(image_hashes), stamp=signature(info, rows))
+    if target_images:
+        record['target_images'] = target_images
     write_marker(root, record)
     return record
 
@@ -205,6 +364,10 @@ def checked(root, kind):
             not isinstance(record.get('compatibility'), str) or
             not isinstance(record.get('image_hashes'), list) or
             any(not isinstance(h, str) or not HEX.fullmatch(h) for h in record['image_hashes']) or
+            ('target_images' in record and (not isinstance(record['target_images'], dict) or
+             any(target not in ('c3', 's3') or not isinstance(image, str) or
+                 not HEX.fullmatch(image) for target, image in record['target_images'].items()) or
+             set(record['target_images'].values()) - set(record['image_hashes']))) or
             not isinstance(record.get('stamp'), str) or not HEX.fullmatch(record['stamp'])):
         raise ValueError('invalid managed tree seal')
     info, rows = snapshot(root)
@@ -214,8 +377,10 @@ def checked(root, kind):
 
 
 def pinned(root, record, settings, protected):
-    return (any(root == p or root in p.parents or p in root.parents for p in
-                [*(Path(s) for s in settings['pins']), *(Path(p) for p in protected)]) or
+    root = canonical_reference(root)
+    refs = [canonical_reference(p) for p in
+            [*(Path(s) for s in settings['pins']), *(Path(p) for p in protected)]]
+    return (any(root == p or root in p.parents or p in root.parents for p in refs) or
             bool(set(record['image_hashes']) & set(settings['pin_sha256'])))
 
 
@@ -255,7 +420,7 @@ def gs117_protected_artifacts(bindings_root=None):
                 not isinstance(value['partition_contract'], str) or
                 not isinstance(value['target'], dict)):
             raise ValueError('invalid GS-117 artifact binding: ' + str(binding))
-        protected.append(Path(value['source_path']))
+        protected.append(canonical_reference(value['source_path']))
     return protected
 
 
@@ -330,6 +495,46 @@ def lock(parent):
         os.close(fd)
 
 
+@contextlib.contextmanager
+def target_build_lease(targets):
+    """Serialize all managed producers that mutate a C3/S3 build workspace.
+
+    Locks are acquired in a stable order and remain held across cleanup,
+    compilation, packaging, and success/failure publication. This prevents a
+    direct, Portal, or validation producer from retiring another live attempt.
+    """
+    targets = sorted(set(targets))
+    if not targets or not set(targets) <= {'c3', 's3'}:
+        raise ValueError('invalid target build lease')
+    root = build_paths.ensure_build_root()
+    lock_dir = root / '.locks'
+    lock_dir.mkdir(mode=0o700, exist_ok=True)
+    info = lock_dir.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
+            info.st_mode & 0o077 or lock_dir.resolve() != lock_dir):
+        raise ValueError('unsafe target build lock directory')
+    held = []
+    try:
+        for target in targets:
+            path = lock_dir / (target + '.lock')
+            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            item = os.fstat(fd)
+            if (not stat.S_ISREG(item.st_mode) or item.st_uid != os.getuid() or
+                    item.st_nlink != 1):
+                os.close(fd)
+                raise ValueError('unsafe target build lock: ' + str(path))
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as error:
+                os.close(fd)
+                raise ValueError('target build already in progress: ' + target) from error
+            held.append(fd)
+        yield
+    finally:
+        for fd in reversed(held):
+            os.close(fd)
+
+
 def sweep(parent, runs, kind, settings, *, by_configuration=False, protected=(),
           apply=False, allow_expiry=False, now_ns=None, proof_guard=ignored_untracked,
           review_generations=False):
@@ -402,11 +607,12 @@ def s3_mark(run, image_sha, compatibility_args):
     # Exact SDK config plus paired image/control/root/rollback settings. A
     # differing configuration is not merged simply because its build succeeded.
     key = hashlib.sha256(json.dumps([digest(run / 'sdkconfig'), *compatibility_args]).encode()).hexdigest()
-    mark(run, 's3', compatibility=key, image_hashes=[image_sha])
+    mark(run, 's3', compatibility=key, image_hashes=[image_sha],
+         target_images={'s3': image_sha})
 
 
 def successful_s3(run, image_sha, compatibility_args):
-    run = Path(run)
+    run = canonical_reference(run)
     if not (run.parent == S3_BASE / 'engineering' or
             (run.parent.name == 'engineering' and JOB.fullmatch(run.parent.parent.name)
              and run.parent.parent.parent == S3_BASE / 'portal-jobs')):
@@ -449,15 +655,15 @@ def release_and_impact_artifacts():
             continue
         for row in report.get('stages', []):
             for name in row.get('artifacts', {}):
-                protected.append((ROOT / name).absolute())
+                protected.append(canonical_reference(ROOT / name))
             if row.get('reused_from'):
-                protected.append((ROOT / row['reused_from']).absolute())
+                protected.append(canonical_reference(ROOT / row['reused_from']))
             if row.get('log'):
-                protected.append((ROOT / row['log']).absolute())
+                protected.append(canonical_reference(ROOT / row['log']))
     return protected
 
 
-def successful_proof(root, kind, image_hashes=(), protected=()):
+def successful_proof(root, kind, image_hashes=(), protected=(), target_images=None):
     root = Path(root)
     settings = policy()
     if settings is None:
@@ -465,8 +671,174 @@ def successful_proof(root, kind, image_hashes=(), protected=()):
     gs117_protected_artifacts()
     if kind in ('target-receipt', 'campaign'):
         release_and_impact_artifacts()
-    mark(root, kind, image_hashes=image_hashes)
+    mark(root, kind, image_hashes=image_hashes, target_images=target_images)
     return []  # Never trigger broad cleanup from a successful validation proof.
+
+
+def _generation_targets(root, kind, record):
+    """Return only image identities backed by the exact sealed package bytes."""
+    saved = record.get('target_images')
+    if saved:
+        targets = dict(saved)
+    elif kind == 's3':
+        image = root / 'build/gs_r1_s3_hub.bin'
+        targets = {'s3': record['image_hashes'][0]} if record['image_hashes'] else {}
+        if not targets or digest(image) != targets['s3']:
+            return {}
+    elif kind == 'target-receipt':
+        report = json_read(root / 'report.json')
+        images = report.get('images') if isinstance(report, dict) else None
+        if not isinstance(images, dict) or not images:
+            return {}
+        targets = {}
+        for target, name in (('c3', 'gs_hw_m1_node.bin'), ('s3', 'gs_r1_s3_hub.bin')):
+            row = images.get(target)
+            if row is None:
+                continue
+            if not isinstance(row, dict) or not HEX.fullmatch(str(row.get('sha256', ''))):
+                return {}
+            build = canonical_reference(Path(row.get('build', '')))
+            image = build / name
+            if not image.is_file() or image.resolve() != image or digest(image) != row['sha256']:
+                return {}
+            targets[target] = row['sha256']
+        if not targets or set(targets.values()) != set(record['image_hashes']):
+            return {}
+    else:
+        return {}
+    if kind == 's3':
+        image = root / 'build/gs_r1_s3_hub.bin'
+        if targets.keys() != {'s3'} or not image.is_file() or digest(image) != targets['s3']:
+            return {}
+    return targets
+
+
+def _verified_target_packages():
+    packages = []
+    engineering = S3_BASE / 'engineering'
+    if engineering.is_dir() and not engineering.is_symlink():
+        for root in engineering.iterdir():
+            if not RUN.fullmatch(root.name) or root.is_symlink() or not root.is_dir():
+                continue
+            try:
+                record, _ = checked(root, 's3')
+                targets = _generation_targets(root, 's3', record)
+                if targets:
+                    packages.append((root, 's3', record, targets, None))
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    state = PORTAL_STATE
+    if state.is_dir() and not state.is_symlink():
+        for job in state.iterdir():
+            if not JOB.fullmatch(job.name) or job.is_symlink() or not job.is_dir():
+                continue
+            try:
+                report = json_read(job / 'report.json')
+                if not isinstance(report, dict) or report.get('status') != 'PASS' or report.get('job_id') != job.name:
+                    continue
+                root = canonical_reference(report['build_root'])
+                expected_parent = canonical_reference(S3_BASE / 'portal-jobs' / job.name / 'engineering')
+                if canonical_reference(root.parent) != expected_parent or not RUN.fullmatch(root.name):
+                    continue
+                record, _ = checked(root, 's3')
+                targets = _generation_targets(root, 's3', record)
+                image = root / 'build/gs_r1_s3_hub.bin'
+                if (not targets or report.get('sha256') != targets.get('s3') or
+                        canonical_reference(report.get('image', '')) != canonical_reference(image)):
+                    continue
+                # A job without its completion seal is unknown history, not a
+                # generation-retirement candidate.
+                checked(job, 'portal-state')
+                packages.append((root, 's3', record, targets, job))
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    receipts = S3_BASE / 'evidence/validation_receipts'
+    if receipts.is_dir() and not receipts.is_symlink():
+        for root in receipts.iterdir():
+            if not RECEIPT.fullmatch(root.name) or root.is_symlink() or not root.is_dir():
+                continue
+            try:
+                record, _ = checked(root, 'target-receipt')
+                targets = _generation_targets(root, 'target-receipt', record)
+                if targets:
+                    packages.append((root, 'target-receipt', record, targets, None))
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    unique = {}
+    for item in packages:
+        unique[item[0]] = item
+    return list(unique.values())
+
+
+def prebuild_target_generations(targets, *, protected=(), settings=None):
+    """Keep one completed success plus the incoming attempt per affected target.
+
+    Paired packages are removed only when every contained target is part of the
+    incoming build and the package is older than each target's latest success.
+    Protected, unsealed, failed and unknown packages remain untouched.
+    """
+    targets = set(targets)
+    if not targets or not targets <= {'c3', 's3'}:
+        raise ValueError('invalid pre-build target set')
+    settings = policy() if settings is None else settings
+    if not settings or settings.get('enabled') is not True:
+        return []
+    plain_dir(S3_BASE)
+    references = [*gs117_protected_artifacts(), *release_and_impact_artifacts(), *protected]
+    actions = []
+    lock_path = S3_BASE / '.gs-target-generations.lock'
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+            raise ValueError('unsafe target-generation lock')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        packages = _verified_target_packages()
+        newest = {}
+        for root, kind, record, image_map, job in packages:
+            for target, image_hash in image_map.items():
+                candidate = (record['completed_ns'], str(root), root)
+                if target not in newest or candidate[:2] > newest[target][:2]:
+                    newest[target] = candidate
+        candidates = []
+        for root, kind, record, image_map, job in packages:
+            package_targets = set(image_map)
+            if (not package_targets or not package_targets <= targets or
+                    any(target not in newest or newest[target][2] == root
+                        for target in package_targets) or
+                    pinned(root, record, settings, references)):
+                continue
+            candidates.append((root, kind, record, job))
+        for root, kind, record, job in candidates:
+            try:
+                current, rows = checked(root, kind)
+                if current != record or pinned(root, current, settings, references):
+                    continue
+                # Portal's report and successful history remain. The marker
+                # records that its binary was retired so history and Flash
+                # selection can distinguish it from a failed build.
+                if job is not None:
+                    portal_record, _ = checked(job, 'portal-state')
+                    write_marker(job, {**portal_record, 'expired_run': str(root),
+                                       'retirement_reason': 'prebuild_generation_limit'})
+                if not shutil.rmtree.avoids_symlink_attacks:
+                    raise ValueError('safe directory cleanup unavailable')
+                shutil.rmtree(root)
+                actions.append(('generation-retire', str(root)))
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                print('GENERATION HOLD:', root, error, file=sys.stderr)
+    finally:
+        os.close(fd)
+    return actions
+
+
+def prebuild_targets_or_hold(targets, *, protected=()):
+    """Keep a cleanup inventory failure local to cleanup, not compilation."""
+    try:
+        return prebuild_target_generations(targets, protected=protected)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+        print('TARGET GENERATION RETENTION HOLD:', error, file=sys.stderr)
+        return []
 
 
 def expire_portal_data(job, run, settings, *, now_ns=None, protected=()):
@@ -500,7 +872,7 @@ def expire_portal_data(job, run, settings, *, now_ns=None, protected=()):
 def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True,
                      claimed=False, review_generations=False, protected=()):
     """Only portal PASS records with exact immutable, hash-matched run paths."""
-    build_root, state = Path(build_root), Path(state)
+    build_root, state = canonical_reference(build_root), Path(state).absolute()
     if build_root != S3_BASE or state != PORTAL_STATE:
         raise ValueError('custom portal root is outside automatic retention namespace')
     parent = build_root / 'portal-jobs'
@@ -530,10 +902,10 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
             report = json_read(job / 'report.json')
             if not isinstance(report, dict):
                 continue
-            root = Path(report['build_root'])
+            root = canonical_reference(report['build_root'])
             if (report.get('status') != 'PASS' or report.get('job_id') != job.name or
                     root.parent != parent / job.name / 'engineering' or
-                    Path(report['image']) != root / 'build/gs_r1_s3_hub.bin'):
+                    canonical_reference(report['image']) != canonical_reference(root / 'build/gs_r1_s3_hub.bin')):
                 continue
             if not root.exists() and not root.is_symlink():
                 metadata, _ = checked(job, 'portal-state')
@@ -545,7 +917,7 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                 continue
             # Seal only the job we have just successfully completed. Never
             # adopt a historical or interrupted job simply because it is old.
-            if apply and current_run and root == Path(current_run) and not (job / MARKER).exists():
+            if apply and current_run and root == canonical_reference(current_run) and not (job / MARKER).exists():
                 try:
                     mark(job, 'portal-state', compatibility=record['compatibility'],
                          image_hashes=record['image_hashes'])
@@ -586,7 +958,7 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
 
 def prebuild_s3(build_root, lock_fd, *, protected=(), rollback_sha=''):
     """Run existing S3 package retention only before an Engineering build."""
-    build_root = Path(build_root)
+    build_root = canonical_reference(build_root)
     if build_root != S3_BASE:
         raise ValueError('custom S3 root is outside automatic retention namespace')
     settings = policy()
@@ -622,13 +994,16 @@ def prebuild_s3(build_root, lock_fd, *, protected=(), rollback_sha=''):
         if not HEX.fullmatch(rollback_sha):
             raise ValueError('invalid pre-build rollback hash')
         settings['pin_sha256'].append(rollback_sha)
-    # Existing per-compatibility/active-day gates stay intact. This is not the
-    # future strict target-wide last-success + current-attempt implementation.
+    # Routine output retention is governed by the verified per-target
+    # last-success/current-attempt policy below. The older active-day sweep
+    # may expire unrelated Portal history, but may never remove an S3 package
+    # immediately before a build and thereby displace the last good image.
     actions = sweep(engineering, list(engineering.iterdir()), 's3', settings,
                     by_configuration=True, protected=references, apply=True,
-                    allow_expiry=True)
+                    allow_expiry=False)
     actions += portal_completed(build_root, PORTAL_STATE, settings=settings,
                                 apply=True, claimed=True, protected=references)
+    actions += prebuild_target_generations({'s3'}, protected=references, settings=settings)
     return actions
 
 
@@ -695,7 +1070,10 @@ def maintenance(settings, *, apply, claimed=False):
                          apply=apply, allow_expiry=True)
     if apply and settings.get('auto_expire'):
         try:
-            from scripts import host_cache_retention
+            try:
+                from scripts import host_cache_retention
+            except ModuleNotFoundError:
+                import host_cache_retention
             with host_cache_retention.lease(ROOT):
                 base = host_cache_retention.cache_root(ROOT)
                 options = host_cache_retention.automatic_prune_options(
@@ -739,6 +1117,7 @@ def main(argv=None):
     prebuild.add_argument('lock_fd', type=int)
     prebuild.add_argument('--protect', type=Path, action='append', default=[])
     prebuild.add_argument('--rollback-sha', default='')
+    sub.add_parser('migrate-root', help='same-filesystem managed-root migration with legacy-path alias')
     sub.add_parser('preview')
     sub.add_parser('generation-preview', help='advisory review of older verified S3 generations; no deletion')
     prune = sub.add_parser('prune')
@@ -751,6 +1130,8 @@ def main(argv=None):
     elif args.command == 'prebuild-s3':
         report_actions(prebuild_s3(args.build_root, args.lock_fd, protected=args.protect,
                                    rollback_sha=args.rollback_sha))
+    elif args.command == 'migrate-root':
+        print('BUILD ROOT', migrate_managed_root())
     elif args.command == 'generation-preview':
         print('Advisory generation review: unsealed, changed and known protected outputs held; no deletion authority.')
         actions = review_generation_limit()

@@ -20,15 +20,17 @@ import time
 try:
     from scripts.project_activity import inactivity, register, claim_housekeeping
     from scripts import build_storage_budget
+    from scripts import build_paths
 except ModuleNotFoundError:
     from project_activity import inactivity, register, claim_housekeeping
     import build_storage_budget
+    import build_paths
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = re.compile(r"[0-9a-f]{16}\Z")
 PRODUCTS = ("base", "ai")
 DAY = 86400
-DEFAULT_MANAGED_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
+DEFAULT_MANAGED_ROOT = build_paths.DEFAULT_BUILD_ROOT
 
 
 def git(root, *args):
@@ -45,10 +47,14 @@ def cache_root(root):
     if root != repo / "code" or not plain_dir(root):
         raise ValueError("expected canonical repository code directory")
     if root == ROOT:
-        shared = Path(os.environ.get("GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT)))
-        owner_path = shared if shared.exists() else shared.parent
-        if (shared.is_symlink() or shared.resolve() != shared or
-                owner_path.owner() != root.owner()):
+        shared = build_paths.configured_root()
+        owner_path = shared
+        while not owner_path.exists() and not owner_path.is_symlink():
+            if owner_path.parent == owner_path:
+                raise ValueError("managed build root has no existing owner ancestor")
+            owner_path = owner_path.parent
+        if (owner_path.is_symlink() or not owner_path.is_dir() or
+                owner_path.resolve() != owner_path or owner_path.owner() != root.owner()):
             raise ValueError("unsafe project build root: " + str(shared))
         base = shared / "host" / "obj"
     else:
@@ -378,8 +384,7 @@ def prebuild_host_cleanup(command, env, args):
     # Pre-build access times cannot identify the incoming normal/sanitizer
     # profile. Reclaim only proven legacy source-keyed profiles, never v2.
     prune(ROOT, **options, apply=True, legacy_only=True)
-    budget = build_storage_budget.inspect(Path(os.environ.get(
-        "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))))
+    budget = build_storage_budget.inspect(build_paths.configured_root())
     print("BUILD STORAGE PRE-BUILD", budget["state"], budget["allocated_bytes"],
           "/", budget["budget_bytes"], "bytes")
     if budget["state"] == "CLEANUP_REQUIRED":
@@ -413,10 +418,12 @@ def main(argv=None):
                     command = command[1:]
                 if not command or command[0] != "make":
                     parser.error("run expects make followed by its original arguments")
+                managed_root = (build_paths.ensure_build_root()
+                                if real_build_arguments(command, os.environ)
+                                else build_paths.configured_root())
                 # Keep the lease through the child and its inherited descriptor.
                 child_env = {**os.environ, "GS_HOST_CACHE_MANAGED": "1",
-                             "GS_PROJECT_BUILD_ROOT": os.environ.get(
-                                 "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))}
+                             "GS_PROJECT_BUILD_ROOT": str(managed_root)}
                 try:
                     prebuild_host_cleanup(command, os.environ, args)
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -429,8 +436,7 @@ def main(argv=None):
             options = dict(days=args.days, keep=args.keep, pins=sorted(set(args.pin)))
             prune(ROOT, **options, apply=args.action != "preview")
             if args.action != "preview":
-                budget = build_storage_budget.inspect(Path(os.environ.get(
-                    "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))))
+                budget = build_storage_budget.inspect(build_paths.configured_root())
                 print("BUILD STORAGE", budget["state"], budget["allocated_bytes"],
                       "/", budget["budget_bytes"], "bytes")
                 if budget["state"] == "CLEANUP_REQUIRED":

@@ -15,6 +15,7 @@ import os
 import shlex
 import subprocess
 from pathlib import Path
+from build_paths import ensure_build_root
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -77,11 +78,12 @@ def prepare(key_dir: Path, generate: bool) -> Path:
         raise RuntimeError("ESP-IDF 6.0.3 activation is unavailable")
     trusted, negative = keys(key_dir, generate)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    output = ROOT / "build/gs114_p9_signed" / stamp
+    managed = ensure_build_root()
+    output = managed / "qualification/gs114_p9_signed" / stamp
     output.mkdir(parents=True, exist_ok=False)
     versions = {label: f"gs114{label}-{stamp[2:15]}" for label in ("A", "B", "N", "R")}
     records: dict[str, dict] = {}
-    build_dir = str(ROOT / "build/gs114_p9_signed_build" / stamp)
+    build_dir = str(managed / "workspaces/c3-signed/gs114-p9")
     for label in ("A", "B", "N", "R"):
         image = output / f"c3-{label.lower()}.signed.bin"
         args = ["python", "scripts/build_signed_c3.py", "--signing-key",
@@ -111,7 +113,7 @@ def prepare(key_dir: Path, generate: bool) -> Path:
     if records["N"]["public_key_fingerprint_sha256"] == records["A"]["public_key_fingerprint_sha256"]:
         raise RuntimeError("negative signer unexpectedly trusted")
     hubs: dict[str, dict] = {}
-    s3_build_name = f"gs114p9N-{stamp[2:15]}"
+    s3_build_name = "gs114-p9-signed-fota"
     for label in ("N", "B", "R"):
         image = output / f"hub-{label.lower()}.bin"
         args = ["python", "scripts/build_secure_fota_hub.py", "--s3-fixture",

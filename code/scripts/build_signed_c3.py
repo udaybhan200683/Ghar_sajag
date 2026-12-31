@@ -17,7 +17,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build_hw_pair import NODE_PROJECT, ROOT, activation_script, run_esptool
+try:
+    from scripts.build_hw_pair import NODE_PROJECT, ROOT, activation_script, run_esptool
+except ModuleNotFoundError:
+    from build_hw_pair import NODE_PROJECT, ROOT, activation_script, run_esptool
+try:
+    from scripts.build_paths import ensure_build_root, workspace_path
+except ModuleNotFoundError:
+    from build_paths import ensure_build_root, workspace_path
 
 
 def run(*args: str) -> None:
@@ -97,7 +104,7 @@ def signed_profile_cmake_options(*, hil_control: bool,
     return options
 
 
-def main() -> int:
+def _main_unlocked() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--signing-key", type=Path, required=True,
                         help="external RSA-3072 private key; never place it in the repository")
@@ -134,10 +141,16 @@ def main() -> int:
     if "IDF_PATH" not in os.environ:
         parser.error("activate ESP-IDF 6.0.3 before running")
 
+    try:
+        build_dir = workspace_path(args.build_dir, default_parent="workspaces/c3-signed")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+
     sdkconfig = NODE_PROJECT / "sdkconfig.signed"
     defaults = "sdkconfig.defaults;sdkconfig.signed.defaults"
     if args.hil_control:
-        profile_build_dir = NODE_PROJECT / args.build_dir
+        profile_build_dir = build_dir
         profile_build_dir.mkdir(parents=True, exist_ok=True)
         sdkconfig = profile_build_dir / "sdkconfig.signed.hil-control"
         existing_signed_config = NODE_PROJECT / "sdkconfig.signed"
@@ -146,7 +159,7 @@ def main() -> int:
                 existing_signed_config.read_text()))
         defaults += ";sdkconfig.hil.defaults"
     elif args.bat_c8_fixture_security:
-        profile_build_dir = NODE_PROJECT / args.build_dir
+        profile_build_dir = build_dir
         profile_build_dir.mkdir(parents=True, exist_ok=True)
         sdkconfig = profile_build_dir / "sdkconfig.signed.c8-fixture"
         base_signed = NODE_PROJECT / "sdkconfig.signed"
@@ -164,7 +177,7 @@ CONFIG_ESP_CONSOLE_UART_NUM=0
 CONFIG_ESP_CONSOLE_ROM_SERIAL_PORT_NUM=0
 """)
         defaults += ";" + str(c8_defaults)
-    build_args = ["-B", args.build_dir, "-DIDF_TARGET=esp32c3", f"-DSDKCONFIG={sdkconfig}",
+    build_args = ["-B", str(build_dir), "-DIDF_TARGET=esp32c3", f"-DSDKCONFIG={sdkconfig}",
                   f"-DSDKCONFIG_DEFAULTS={defaults}", *profile_options]
     if args.version:
         if not args.version.strip() or len(args.version) > 31 or any(ch.isspace() for ch in args.version):
@@ -189,12 +202,11 @@ CONFIG_ESP_CONSOLE_ROM_SERIAL_PORT_NUM=0
     if "CONFIG_SECURE_BOOT=y\n" in config or "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y\n" in config:
         raise RuntimeError("unexpected hardware Secure Boot or build-time signing")
 
-    build_dir = NODE_PROJECT / args.build_dir
     unsigned = build_dir / "gs_hw_m1_node.bin"
     signed = build_dir / "gs_hw_m1_node.signed.bin"
-    run("-B", args.build_dir, "secure-sign-data", "--version", "2", "--keyfile", str(key),
+    run("-B", str(build_dir), "secure-sign-data", "--version", "2", "--keyfile", str(key),
         "--output", str(signed), str(unsigned))
-    run("-B", args.build_dir, "secure-verify-signature", "--keyfile", str(key), str(signed))
+    run("-B", str(build_dir), "secure-verify-signature", "--keyfile", str(key), str(signed))
     if signed.stat().st_size > 0x1E0000:
         raise RuntimeError("signed image exceeds the C3 OTA partition")
     image = signed.read_bytes()
@@ -213,7 +225,7 @@ CONFIG_ESP_CONSOLE_ROM_SERIAL_PORT_NUM=0
         raise RuntimeError("signed BAT-C8 image is missing the ACK-wait trace marker")
     trusted_key = args.trusted_key.resolve() if args.trusted_key else key
     verify = subprocess.run([sys.executable, str(Path(os.environ["IDF_PATH"]) / "tools/idf.py"),
-                             "-B", args.build_dir, "secure-verify-signature", "--keyfile",
+                             "-B", str(build_dir), "secure-verify-signature", "--keyfile",
                              str(trusted_key), str(signed)], cwd=NODE_PROJECT,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if args.trusted_key and trusted_key != key:
@@ -273,6 +285,18 @@ CONFIG_ESP_CONSOLE_ROM_SERIAL_PORT_NUM=0
     print(f"SHA256: {record['sha256']}")
     print(f"SIGNING PUBLIC KEY SHA256: {fingerprint}")
     return 0
+
+
+def main() -> int:
+    # A signed candidate shares the C3 compiler/cache with ordinary and
+    # validation producers. It never retires signed artifacts itself.
+    try:
+        from scripts.managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    except ModuleNotFoundError:
+        from managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    with target_build_lease({'c3'}):
+        prebuild_targets_or_hold({'c3'})
+        return _main_unlocked()
 
 
 if __name__ == "__main__":

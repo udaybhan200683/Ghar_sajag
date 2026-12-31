@@ -666,11 +666,23 @@ class HilInfrastructureTest(unittest.TestCase):
 
     def test_hil_control_accumulates_commands_until_newline(self):
         root = Path(__file__).resolve().parents[2]
-        for role in ("node/target/esp32c3", "hub/target/esp32"):
-            source = (root/f"firmware/{role}/idf/main/hil_control.cpp").read_text()
-            self.assertIn("std::fgetc(stdin)", source)
-            self.assertIn("if (ch == '\\n')", source)
-            self.assertNotIn("std::fgets(command", source)
+        node = root/"firmware/node/target/esp32c3/idf/main"
+        source = (node/"hil_control.cpp").read_text()
+        parser = (node/"hil_command_line.hpp").read_text()
+        self.assertIn("std::fgetc(stdin)", source)
+        self.assertIn("command_line.push(ch)", source)
+        self.assertIn("Result::CommandReady", source)
+        self.assertIn("if (ch == '\\n')", parser)
+        self.assertIn("if (ch == '\\r')", parser)
+        self.assertIn("kMaxCommandLength", parser)
+        self.assertIn("Result::DiscardedLine", source)
+        self.assertNotIn("std::fgets(command", source)
+
+        hub = (root/"firmware/hub/target/esp32/idf/main/hil_control.cpp").read_text()
+        self.assertIn("std::fgetc(stdin)", hub)
+        self.assertIn("if (ch == '\\n')", hub)
+        self.assertIn("command.size() < 511", hub)
+        self.assertNotIn("std::fgets(command", hub)
 
     def test_windows_usb_helper_is_identity_and_fail_closed(self):
         repo = Path(__file__).resolve().parents[3]

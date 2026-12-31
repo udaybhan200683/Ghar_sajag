@@ -2,10 +2,10 @@
 """Clean software-only C3/S3 production-profile build; never opens a serial port."""
 from pathlib import Path
 import csv, fcntl, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 ROOT=Path(__file__).resolve().parents[1]
-DEFAULT_MANAGED_ROOT=Path.home()/"projects/.ghar_sajag_s3_outbox_lifecycle_build"
 sys.path.insert(0,str(ROOT))
+from scripts.build_paths import DEFAULT_BUILD_ROOT, ensure_build_root
 from validation.component_gate import source_fingerprint
 from scripts.build_capability_manifest import make_manifest, write_new as write_capability_manifest
 from scripts import managed_build_retention as retention
@@ -140,7 +140,7 @@ def prepare_workspace(folder,archives):
 @contextmanager
 def validation_workspace(root):
     if root==ROOT:
-        managed=Path(os.environ.get("GS_PROJECT_BUILD_ROOT",str(DEFAULT_MANAGED_ROOT)))
+        managed=ensure_build_root()
         folder=checked_directory(checked_directory(managed/"c3")/"validation_targets")
         archives=checked_directory(checked_directory(managed/"evidence")/"validation_receipts")
     else:
@@ -155,7 +155,13 @@ def validation_workspace(root):
             fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ValueError("GS116 validation workspace already in use") from error
-        yield prepare_workspace(folder,archives),archives,fd
+        lease=(retention.target_build_lease({"c3", "s3"}) if root==ROOT else nullcontext())
+        with lease:
+            if root==ROOT:
+                retention.prebuild_targets_or_hold({"c3", "s3"})
+            persistent=checked_directory(checked_directory(folder/"workspaces")/"gs116-production")
+            build_dirs={name:checked_directory(persistent/name) for name in ("c3","s3")}
+            yield prepare_workspace(folder,archives),archives,fd,build_dirs
     finally:
         os.close(fd)
 
@@ -165,7 +171,7 @@ def copy_evidence(source,destination):
     destination.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(source,destination)
 
-def publish_evidence(work,archives,report):
+def publish_evidence(work,archives,report,build_dirs=None):
     """Keep immutable receipt paths separate from the reusable build tree."""
     run=uuid.uuid4().hex
     archive=archives/run
@@ -178,7 +184,7 @@ def publish_evidence(work,archives,report):
                 continue
             copy_evidence(path,archive/path.relative_to(work))
     for name,binary in (("c3","gs_hw_m1_node"),("s3","gs_r1_s3_hub")):
-        build=work/name
+        build=(build_dirs or {}).get(name,work/name)
         if not stat.S_ISDIR(build.lstat().st_mode):
             raise ValueError("unexpected build output root: "+str(build))
         required=(binary+".bin",binary+".elf","project_description.json",
@@ -210,10 +216,10 @@ def main():
     register_project_activity()
     export=Path(os.environ.get("GS_IDF_EXPORT",str(Path.home()/".espressif/v6.0.3/esp-idf/export.sh")))
     if not export.is_file(): raise ValueError("missing ESP-IDF6.0.3 activation: "+str(export))
-    with validation_workspace(ROOT) as (work,archives,lock_fd):
-        return run_build(export,work,archives,lock_fd)
+    with validation_workspace(ROOT) as (work,archives,lock_fd,build_dirs):
+        return run_build(export,work,archives,lock_fd,build_dirs)
 
-def run_build(export,work,archives,lock_fd):
+def run_build(export,work,archives,lock_fd,build_dirs=None):
     fingerprint=source_fingerprint(extra=["validation/suites.json","validation/component_gate.py",
         "scripts/build_validation_targets.py","scripts/managed_build_retention.py",
         "scripts/build_capability_manifest.py","config/build_capability_profiles.json",
@@ -227,8 +233,10 @@ def run_build(export,work,archives,lock_fd):
               ("s3","esp32s3",ROOT/"firmware/hub/target/esp32s3/idf","gs_r1_s3_hub")]
     asset=work/"assets/node_firmware.bin";asset.parent.mkdir()
     for name,target,project,binary in projects:
-        build=work/name
-        args=["idf.py","-C",str(project),"-B",str(build),"-D","SDKCONFIG="+str(work/(name+"-sdkconfig")),
+        build=(build_dirs or {}).get(name,work/name)
+        build.mkdir(mode=0o700,parents=True,exist_ok=True)
+        sdkconfig=build/"sdkconfig.gs116-production"
+        args=["idf.py","-C",str(project),"-B",str(build),"-D","SDKCONFIG="+str(sdkconfig),
               "-D","IDF_TARGET="+target,"-D","PROJECT_VER="+version,
               "-D","GS_HIL_BUILD=OFF","-D","GS_HIL_CONTROL=OFF"]
         if name=="s3":
@@ -253,15 +261,22 @@ def run_build(export,work,archives,lock_fd):
         if rc or "ESP-IDF v6.0.3" not in log.read_text(): raise ValueError(name+" build/version failed: "+str(log))
         if name=="s3": verify_s3_production_profile(build)
         image=build/(binary+".bin");data=image.read_bytes()
-        capacity=slot_size(project,work/(name+"-sdkconfig"))
+        capacity=slot_size(project,sdkconfig)
         if len(data)>capacity: raise ValueError(name+" application exceeds OTA slot")
         description=json.loads((build/"project_description.json").read_text())
         if description["project_version"]!=version: raise ValueError("stale/wrong target metadata")
         records[name]={"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data),
                        "slot_bytes":capacity,"build":str(build),"version":version,"command":args}
-        if name=="c3": asset.write_bytes(data)
+        if name=="c3":
+            asset.write_bytes(data)
+            if build_dirs:
+                stable_asset=build_dirs["s3"]/"assets/node_firmware.bin"
+                stable_asset.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+                shutil.copy2(asset,stable_asset)
+                asset=stable_asset
+        shutil.copy2(sdkconfig,work/(name+"-sdkconfig"))
         partition_name=re.search(r'^CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="([^"]+)"',
-                                 (work/(name+"-sdkconfig")).read_text(),re.M)
+                                 sdkconfig.read_text(),re.M)
         if not partition_name: raise ValueError(name+" partition table source is not recorded")
         partition_csv=project/partition_name.group(1)
         manifest_dir=work/"capability-manifests"
@@ -271,7 +286,7 @@ def run_build(export,work,archives,lock_fd):
             profile_id=profile_id,source_commit=source_commit,source_tree=source_tree,
             source_fingerprint=fingerprint,image_path=image,
             partition_binary=build/"partition_table/partition-table.bin",
-            partition_csv=partition_csv,sdkconfig=work/(name+"-sdkconfig"),
+            partition_csv=partition_csv,sdkconfig=sdkconfig,
             cmake_cache=build/"CMakeCache.txt",idf_version="ESP-IDF v6.0.3",
             paired_c3=asset if name=="s3" else None)
         manifest_path=manifest_dir/(name+".json")
@@ -282,8 +297,9 @@ def run_build(export,work,archives,lock_fd):
         print(name,"BUILD PASS",len(data),"bytes",flush=True)
     bundle=work/"bundle"
     with (work/"package.log").open("w") as log:
-        subprocess.run([sys.executable,"scripts/package_node_health_firmware.py","--c3-build",str(work/"c3"),
-            "--s3-build",str(work/"s3"),"--output",str(bundle)],cwd=ROOT,check=True,
+        subprocess.run([sys.executable,"scripts/package_node_health_firmware.py","--c3-build",
+            str((build_dirs or {}).get("c3",work/"c3")),"--s3-build",
+            str((build_dirs or {}).get("s3",work/"s3")),"--output",str(bundle)],cwd=ROOT,check=True,
             stdout=log,pass_fds=(lock_fd,))
     report={"source_head":source_commit,
         "source_fingerprint":fingerprint,
@@ -291,10 +307,11 @@ def run_build(export,work,archives,lock_fd):
         "test_only_pathways":"VERIFIED_DISABLED",
         "idf_version":"6.0.3","images":records,"physical_status":"NOT_RUN",
         "hardware_actions":"NONE","qualification":"TARGET_COMPILED_ONLY"}
-    report_path=publish_evidence(work,archives,report)
+    report_path=publish_evidence(work,archives,report,build_dirs)
     try:
         retention.successful_proof(report_path.parent,"target-receipt",
-            [image["sha256"] for image in report["images"].values()])
+            [image["sha256"] for image in report["images"].values()],
+            target_images={name:image["sha256"] for name,image in report["images"].items()})
     except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as error:
         print("RETENTION HOLD:",error,file=sys.stderr)
     print("TARGET REPORT",report_path)

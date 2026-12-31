@@ -13,7 +13,8 @@ __gs_host_cache_managed:
 	@:
 else
 
-BUILD_DIR ?= $(if $(GS_PROJECT_BUILD_ROOT),$(GS_PROJECT_BUILD_ROOT)/host,build)
+GS_PROJECT_BUILD_ROOT ?= $(HOME)/projects/Ghar_sajag_artifacts/build
+BUILD_DIR ?= $(GS_PROJECT_BUILD_ROOT)/host
 CXX ?= g++
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -pedantic
 # ESP-IDF activation can prepend its esp32ulp-elf directory, whose `ld`

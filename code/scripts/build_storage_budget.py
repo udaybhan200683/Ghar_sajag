@@ -14,7 +14,12 @@ import stat
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
+try:
+    from scripts import build_paths
+except ModuleNotFoundError:
+    import build_paths
+DEFAULT_ROOT = build_paths.DEFAULT_BUILD_ROOT
+LEGACY_BUILD_ROOT = build_paths.LEGACY_BUILD_ROOT
 GB = 1_000_000_000
 DEFAULT_BUDGETS = {
     "s3_workspace": 2 * GB,
@@ -91,7 +96,7 @@ def allocated(paths, *, large_file_bytes=LARGE_FILE_BYTES, seen=None, exclude=()
     """
     seen = set() if seen is None else seen
     excluded = {Path(p).absolute() for p in exclude}
-    total = files = directories = 0
+    total = files = directories = symlinks = 0
     large = []
     warnings = []
     stack = []
@@ -136,16 +141,19 @@ def allocated(paths, *, large_file_bytes=LARGE_FILE_BYTES, seen=None, exclude=()
                 large.append({"path": str(path), "logical_bytes": info.st_size,
                               "allocated_bytes": size})
         elif stat.S_ISLNK(info.st_mode):
-            warnings.append(f"symlink counted, target not followed: {path}")
+            symlinks += 1
         else:
             warnings.append(f"non-regular inode counted: {path}")
+    if symlinks:
+        warnings.append(f"{symlinks} symlink entries counted; targets not followed")
     return {"allocated_bytes": total, "files": files, "directories": directories,
             "large_files": large, "warnings": warnings}
 
 
 def inspect(root=DEFAULT_ROOT, *, portal_state=None, budgets=None, low=None, high=None,
-            large_file_bytes=None, windows_free_gb=None, legacy_root=None):
-    root = Path(root)
+            large_file_bytes=None, windows_free_gb=None, legacy_root=None,
+            legacy_managed_root=None):
+    root = build_paths.configured_root(root)
     config = load_config()
     budgets = dict(config["budgets"] if budgets is None else budgets)
     low = config["low"] if low is None else low
@@ -174,6 +182,17 @@ def inspect(root=DEFAULT_ROOT, *, portal_state=None, budgets=None, low=None, hig
     legacy_path = Path(legacy_root) if legacy_root is not None else ROOT / "build"
     legacy = allocated([legacy_path], large_file_bytes=large_file_bytes, seen=seen)
     legacy["root"] = str(legacy_path)
+    if legacy_managed_root is not None:
+        managed_legacy_path = Path(legacy_managed_root)
+    elif root.absolute() == DEFAULT_ROOT.absolute():
+        managed_legacy_path = LEGACY_BUILD_ROOT
+    else:
+        managed_legacy_path = None
+    managed_legacy = (allocated([managed_legacy_path], large_file_bytes=large_file_bytes, seen=seen)
+                      if managed_legacy_path is not None else
+                      {"allocated_bytes": 0, "files": 0, "directories": 0,
+                       "large_files": [], "warnings": []})
+    managed_legacy["root"] = str(managed_legacy_path) if managed_legacy_path is not None else None
     utilization = total / budget
     windows = {"path": "/mnt/c", "free_bytes": None, "state": "UNAVAILABLE"}
     try:
@@ -182,19 +201,20 @@ def inspect(root=DEFAULT_ROOT, *, portal_state=None, budgets=None, low=None, hig
         windows["state"] = free_space_warning(windows["free_bytes"], windows_free_gb)
     except OSError:
         pass
-    complete = not any(w.startswith("unreadable") for area in [*measured.values(), legacy]
+    complete = not any(w.startswith("unreadable") for area in [*measured.values(), legacy, managed_legacy]
                        for w in area["warnings"])
     return {"root": str(root), "budget_bytes": budget, "allocated_bytes": total,
             "utilization": utilization, "inventory_complete": complete,
             "state": utilization_state(total, budget, low=low, high=high),
             "low_water_utilization": low, "high_water_utilization": high,
             "windows_free": windows, "areas": measured, "legacy_build": legacy,
-            "combined_allocated_bytes": total + legacy["allocated_bytes"]}
+            "legacy_managed_root": managed_legacy,
+            "combined_allocated_bytes": total + legacy["allocated_bytes"] + managed_legacy["allocated_bytes"]}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path(os.environ.get("GS_PROJECT_BUILD_ROOT", str(DEFAULT_ROOT))))
+    parser.add_argument("--root", type=Path, default=build_paths.configured_root())
     parser.add_argument("--portal-state", type=Path,
                         default=Path.home() / ".local/state/ghar-sajag/gs117-tc001/firmware-builds")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -216,8 +236,10 @@ def main(argv=None):
                 print(f"{key}: {row['allocated_bytes']} bytes (included in total; no separate budget)")
         legacy = report["legacy_build"]
         print(f"LEGACY BUILD: {legacy['allocated_bytes']} additional allocated bytes at {legacy['root']}")
+        managed_legacy = report["legacy_managed_root"]
+        print(f"LEGACY MANAGED ROOT: {managed_legacy['allocated_bytes']} additional allocated bytes at {managed_legacy['root']}")
         print(f"COMBINED BUILD STORAGE: {report['combined_allocated_bytes']} allocated bytes")
-        for row in [*report["areas"].values(), legacy]:
+        for row in [*report["areas"].values(), legacy, managed_legacy]:
             for item in row["large_files"]:
                 print(f"LARGE GENERATED FILE: {item['path']} ({item['logical_bytes']} bytes)", file=sys.stderr)
             for warning in row["warnings"]:

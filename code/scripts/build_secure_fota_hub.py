@@ -13,7 +13,14 @@ import sys
 import shlex
 from pathlib import Path
 
-from build_hw_pair import HUB_PROJECT, ROOT, activation_script, run_esptool, shlex_quote
+try:
+    from scripts.build_hw_pair import HUB_PROJECT, ROOT, activation_script, run_esptool, shlex_quote
+except ModuleNotFoundError:
+    from build_hw_pair import HUB_PROJECT, ROOT, activation_script, run_esptool, shlex_quote
+try:
+    from scripts.build_paths import ensure_build_root, workspace_path
+except ModuleNotFoundError:
+    from build_paths import ensure_build_root, workspace_path
 
 REPO = ROOT.parent
 S3_PROJECT = ROOT / "firmware/hub/target/esp32s3/idf"
@@ -59,11 +66,12 @@ def build_s3_fixture(image: Path, node_record: dict, args: argparse.Namespace) -
     classic Hub's shared embedded image and HIL profile are never changed.
     """
     activation = activation_script()
-    build_root = (ROOT / "build/gs114_signed_s3").resolve()
-    build_dir = (build_root / (args.build_dir or args.label)).resolve()
-    if not build_dir.is_relative_to(build_root) or (build_dir.exists() and not args.build_dir):
-        raise RuntimeError("S3 fixture label must select a new unique build directory")
-    build_dir.mkdir(parents=True, exist_ok=bool(args.build_dir))
+    requested = Path(args.build_dir) if args.build_dir else Path("gs114-signed-fota")
+    try:
+        build_dir = workspace_path(requested, default_parent="workspaces/secure-fota/s3")
+    except (OSError, ValueError) as error:
+        raise RuntimeError(str(error)) from error
+    build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     asset = build_dir / "assets/node_firmware.bin"
     asset.parent.mkdir(exist_ok=True)
     shutil.copyfile(image, asset)
@@ -127,7 +135,7 @@ def build_s3_fixture(image: Path, node_record: dict, args: argparse.Namespace) -
     return record
 
 
-def main() -> int:
+def _main_unlocked() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--node-image", type=Path, required=True,
                         help="signed C3 image to embed byte-for-byte")
@@ -158,19 +166,17 @@ def main() -> int:
     except ValueError as error:
         parser.error(str(error))
     if args.s3_fixture:
-        if args.build_dir and (Path(args.build_dir).is_absolute() or
-                               any(part in (".", "..") for part in Path(args.build_dir).parts)):
-            parser.error("S3 reuse build directory must be a simple relative name")
         record = build_s3_fixture(image, node_record, args)
         print(json.dumps(record, indent=2, sort_keys=True))
         return 0
 
     activation = activation_script()
-    build_root = (ROOT / "build").resolve()
-    build_dir = ((Path(args.build_dir) if args.build_dir and Path(args.build_dir).is_absolute()
-                  else build_root / (args.build_dir or f"secure_fota_hub_{args.label}")).resolve())
-    if not build_dir.is_relative_to(build_root):
+    build_root = ensure_build_root()
+    requested = Path(args.build_dir) if args.build_dir else Path("workspaces/secure-fota/classic-hub")
+    build_dir = requested.absolute() if requested.is_absolute() else build_root / requested
+    if not build_dir.is_relative_to(build_root) or any(part in (".", "..") for part in requested.parts):
         parser.error("Hub build directory must remain under the product build directory")
+    build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     sdkconfig_path = build_dir / "sdkconfig"
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -229,6 +235,18 @@ def main() -> int:
         json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(record, indent=2, sort_keys=True))
     return 0
+
+
+def main() -> int:
+    if '--s3-fixture' not in sys.argv:
+        return _main_unlocked()
+    try:
+        from scripts.managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    except ModuleNotFoundError:
+        from managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    with target_build_lease({'s3'}):
+        prebuild_targets_or_hold({'s3'})
+        return _main_unlocked()
 
 
 if __name__ == "__main__":

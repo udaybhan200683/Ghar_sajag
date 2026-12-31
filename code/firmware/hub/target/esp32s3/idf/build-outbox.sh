@@ -198,14 +198,42 @@ fi
 # Each run still starts with a clean isolated SDK configuration. Verified
 # Engineering trees are reclaimed at the next pre-build retention boundary;
 # Release and unsuccessful/unmanaged runs are never automatically retired.
-build_base="${GS_PROJECT_BUILD_ROOT:-${GS_S3_OUTBOX_BUILD_ROOT:-/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build}}"
-build_base="$(mkdir -p -- "$build_base" && cd -- "$build_base" && pwd -P)"
+requested_build_base="${GS_PROJECT_BUILD_ROOT:-$HOME/projects/Ghar_sajag_artifacts/build}"
+build_base="$(python3 - "$repo_root/code" "$requested_build_base" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from scripts.build_paths import ensure_build_root
+print(ensure_build_root(sys.argv[2]))
+PY
+)"
 case "$build_base/" in
     "$script_dir/"*)
         echo "Build root must remain outside the S3 source tree." >&2
         exit 2
         ;;
 esac
+lock_dir="$build_base/.locks"
+if [[ -L "$lock_dir" ]]; then
+    echo "Unsafe target build lock directory" >&2
+    exit 2
+fi
+mkdir -m 700 -p -- "$lock_dir"
+lock_uid="$(stat -c '%u' -- "$lock_dir")"
+lock_mode="$(stat -c '%a' -- "$lock_dir")"
+if [[ "$lock_uid" != "$(id -u)" || "$lock_mode" != "700" ]]; then
+    echo "Unsafe target build lock directory ownership or permissions" >&2
+    exit 2
+fi
+if [[ -L "$lock_dir/s3.lock" ]]; then
+    echo "Unsafe S3 build lock" >&2
+    exit 2
+fi
+exec {target_build_lock}>"$lock_dir/s3.lock"
+if ! flock -n "$target_build_lock"; then
+    echo "An S3 build is already in progress" >&2
+    exit 2
+fi
 # Portal receipts live under their immutable job ID; compilation still uses
 # the one fixed source-class workspace below. Direct builds keep the compact
 # engineering package namespace.

@@ -22,12 +22,20 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT.parent
 NODE_PROJECT = ROOT / "firmware/node/target/esp32c3/idf"
 HUB_PROJECT = ROOT / "firmware/hub/target/esp32/idf"
-NODE_BINARY = NODE_PROJECT / "build/gs_hw_m1_node.bin"
+try:
+    from scripts.build_paths import ensure_build_root
+except ModuleNotFoundError:
+    from build_paths import ensure_build_root
+
+BUILD_ROOT = ensure_build_root
+NODE_BUILD = Path.home() / "projects/Ghar_sajag_artifacts/build/workspaces/hw-pair/c3"
+HUB_BUILD = Path.home() / "projects/Ghar_sajag_artifacts/build/workspaces/hw-pair/hub"
+NODE_BINARY = NODE_BUILD / "gs_hw_m1_node.bin"
 HUB_EMBEDDED_NODE = HUB_PROJECT / "main/node_firmware.bin"
-HUB_BINARY = HUB_PROJECT / "build/gs_hw_m1_hub.bin"
-HUB_EMBEDDED_ASM = HUB_PROJECT / (
-    "build/esp-idf/main/CMakeFiles/__idf_main.dir/__/__/node_firmware.bin.S.obj")
-MANIFEST = ROOT / "build/hw_pair/provenance.json"
+HUB_BINARY = HUB_BUILD / "gs_hw_m1_hub.bin"
+HUB_EMBEDDED_ASM = HUB_BUILD / (
+    "esp-idf/main/CMakeFiles/__idf_main.dir/__/__/node_firmware.bin.S.obj")
+MANIFEST = Path.home() / "projects/Ghar_sajag_artifacts/build/qualification/hw_pair/provenance.json"
 RUNTIME_IMPLEMENTATION_COMMIT = "cfcee972dab6045bbb8f7fbfeb51bf66097cfae9"
 RUNTIME_IMPLEMENTATION_SHORT = "cfcee97"
 SCHEMA_VERSION = 1
@@ -118,10 +126,11 @@ def activation_script() -> Path:
     return candidate
 
 
-def run_idf(project: Path, target: str, name: str, activation: Path) -> str:
+def run_idf(project: Path, build_dir: Path, target: str, name: str, activation: Path) -> str:
     command = ["bash", "-lc", f"source {shlex_quote(str(activation))}; "
-               f"idf.py set-target {target} && idf.py build"]
-    log_dir = ROOT / "build/hw_pair"
+               f"idf.py -B {shlex_quote(str(build_dir))} set-target {target} && "
+               f"idf.py -B {shlex_quote(str(build_dir))} build"]
+    log_dir = MANIFEST.parent
     log_dir.mkdir(parents=True, exist_ok=True)
     try:
         result = subprocess.run(command, cwd=project, text=True,
@@ -152,10 +161,10 @@ def run_esptool(path: Path, activation: Path) -> ImageMetadata:
     return parse_image_info(result.stdout)
 
 
-def fresh_build_directory(project: Path) -> None:
-    build = project / "build"
-    if build.exists():
-        shutil.rmtree(build)
+def fresh_build_directory(build: Path) -> None:
+    if build.is_symlink() or (build.exists() and not build.is_dir()):
+        raise PairBuildError(f"unsafe managed build workspace: {build}")
+    build.mkdir(parents=True, exist_ok=True, mode=0o700)
 
 
 def synchronize_node_image(source: Path = NODE_BINARY,
@@ -229,13 +238,21 @@ def write_manifest(state: dict[str, object], c3: dict[str, object], embedded: di
 
 
 def build_pair() -> int:
+    managed = BUILD_ROOT()
+    global NODE_BUILD, HUB_BUILD, NODE_BINARY, HUB_BINARY, HUB_EMBEDDED_ASM, MANIFEST
+    NODE_BUILD = managed / "workspaces/hw-pair/c3"
+    HUB_BUILD = managed / "workspaces/hw-pair/hub"
+    NODE_BINARY = NODE_BUILD / "gs_hw_m1_node.bin"
+    HUB_BINARY = HUB_BUILD / "gs_hw_m1_hub.bin"
+    HUB_EMBEDDED_ASM = HUB_BUILD / "esp-idf/main/CMakeFiles/__idf_main.dir/__/__/node_firmware.bin.S.obj"
+    MANIFEST = managed / "qualification/hw_pair/provenance.json"
     state = git_state()
     require_clean_tree(state)
     expected_short = str(state["commit_short"])
     activation = activation_script()
-    fresh_build_directory(NODE_PROJECT)
-    fresh_build_directory(HUB_PROJECT)
-    run_idf(NODE_PROJECT, "esp32c3", "c3-build", activation)
+    fresh_build_directory(NODE_BUILD)
+    fresh_build_directory(HUB_BUILD)
+    run_idf(NODE_PROJECT, NODE_BUILD, "esp32c3", "c3-build", activation)
     c3_meta = run_esptool(NODE_BINARY, activation)
     validate_version(c3_meta, expected_short, "C3")
     c3 = image_record(NODE_BINARY, c3_meta)
@@ -245,7 +262,7 @@ def build_pair() -> int:
     embedded = image_record(HUB_EMBEDDED_NODE, embedded_meta)
     if c3["sha256"] != embedded["sha256"]:
         raise PairBuildError("standalone C3 and Hub embedding input SHA differ")
-    run_idf(HUB_PROJECT, "esp32", "hub-build", activation)
+    run_idf(HUB_PROJECT, HUB_BUILD, "esp32", "hub-build", activation)
     require_rebuilt(HUB_EMBEDDED_ASM, int(sync["destination_mtime_ns"]), "Hub embedded object")
     require_rebuilt(HUB_BINARY, int(sync["destination_mtime_ns"]), "Hub image")
     hub_meta = run_esptool(HUB_BINARY, activation)
@@ -273,7 +290,13 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args(argv)
     try:
-        return build_pair()
+        try:
+            from scripts.managed_build_retention import target_build_lease, prebuild_targets_or_hold
+        except ModuleNotFoundError:
+            from managed_build_retention import target_build_lease, prebuild_targets_or_hold
+        with target_build_lease({'c3'}):
+            prebuild_targets_or_hold({'c3'})
+            return build_pair()
     except PairBuildError as exc:
         print(f"HW PAIR BUILD: FAIL — {exc}", file=sys.stderr)
         return 1

@@ -87,7 +87,8 @@ class BuildManagerTests(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-m", "fixture")
         self.sha = self.git("rev-parse", "HEAD")
-        self.manager = BuildManager(self.root, self.base / "state", self.base / "output")
+        self.build_root = self.base / "projects/Ghar_sajag_artifacts/build"
+        self.manager = BuildManager(self.root, self.base / "state", self.build_root)
         self.main, self.maintenance = threading.Lock(), threading.Lock()
         # Test the persistent receipt and worker protocol with an independent
         # fake supervisor. This container has no systemd user bus.
@@ -97,6 +98,18 @@ class BuildManagerTests(unittest.TestCase):
         self.manager._launch = self.launch_fake
         self.manager._stop = self.stop_fake
         self.addCleanup(self.join_worker)
+
+    def test_legacy_build_root_alias_is_canonicalized_for_portal_workers(self):
+        from scripts import build_paths
+        parent=self.base/'projects'
+        current=parent/'Ghar_sajag_artifacts/build'
+        legacy=parent/'.ghar_sajag_s3_outbox_lifecycle_build'
+        current.mkdir(parents=True)
+        legacy.symlink_to(current,target_is_directory=True)
+        with patch.object(build_paths,'LEGACY_BUILD_ROOT',legacy), \
+             patch.object(build_paths,'DEFAULT_BUILD_ROOT',current):
+            manager=BuildManager(self.root,self.base/'portal-state',legacy)
+        self.assertEqual(manager.build_root,current)
 
     def launch_fake(self, directory):
         self.unit = "active"
@@ -137,6 +150,7 @@ class BuildManagerTests(unittest.TestCase):
         return self.manager.status()
 
     def test_build_from_committed_snapshot_preserves_dirty_source(self):
+        self.assertFalse(self.build_root.exists())
         script = self.root / SCRIPT
         script.write_text("dirty local edit -- do not execute")
         before = self.git("status", "--porcelain")
@@ -145,6 +159,7 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(job["status"], "RUNNING")
         done = self.wait_done()
         self.assertEqual(done["status"], "PASS", done)
+        self.assertEqual(self.build_root.stat().st_mode & 0o777, 0o700)
         self.assertEqual(done["revision"], self.sha)
         self.assertEqual(done["sha256"], hashlib.sha256(b"synthetic").hexdigest())
         self.assertEqual(Path(done["image"]).read_bytes(), b"synthetic")

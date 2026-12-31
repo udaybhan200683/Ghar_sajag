@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from build_signed_c3 import (signed_hil_control_sdkconfig, signed_profile_cmake_options,
                              signed_uart0_console_sdkconfig)
+from scripts import build_paths
 
 from tools.hil.secure_signed_fota import (NEGATIVE_ENV, SIGNING_ENV,
     SecureCampaign, activated_python_command, hub_flash_command,
@@ -23,6 +24,34 @@ from tools.hil.secure_signed_fota import (NEGATIVE_ENV, SIGNING_ENV,
 
 
 class SecureSignedFotaFixtureTest(unittest.TestCase):
+    def test_signed_and_fota_workspaces_canonicalize_legacy_root_and_reject_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "projects"
+            root = parent / "Ghar_sajag_artifacts/build"
+            legacy = parent / ".ghar_sajag_s3_outbox_lifecycle_build"
+            root.mkdir(parents=True)
+            legacy.symlink_to(root, target_is_directory=True)
+            with mock.patch.object(build_paths, "DEFAULT_BUILD_ROOT", root), \
+                 mock.patch.object(build_paths, "LEGACY_BUILD_ROOT", legacy), \
+                 mock.patch.dict(os.environ, {"GS_PROJECT_BUILD_ROOT": ""}):
+                expected = root / "workspaces/c3-signed/normal"
+                self.assertEqual(build_paths.workspace_path(
+                    "normal", default_parent="workspaces/c3-signed"), expected)
+                self.assertEqual(build_paths.workspace_path(
+                    legacy / "workspaces/secure-fota/s3/candidate",
+                    default_parent="workspaces/secure-fota/s3"),
+                    root / "workspaces/secure-fota/s3/candidate")
+                with self.assertRaisesRegex(ValueError, "parent traversal"):
+                    build_paths.workspace_path("../outside", default_parent="workspaces/c3-signed")
+                with self.assertRaisesRegex(ValueError, "under the product build root"):
+                    build_paths.workspace_path(parent / "outside", default_parent="workspaces/c3-signed")
+                escaped = parent / "escape"
+                escaped.mkdir()
+                (root / "workspaces").mkdir()
+                (root / "workspaces/c3-signed").symlink_to(escaped, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, "under the product build root"):
+                    build_paths.workspace_path("bad", default_parent="workspaces/c3-signed")
+
     def test_ready_version_is_bounded_to_one_log_token(self):
         lines = [
             "HIL_READY role=c3 protocol=1 version=sfA-physical\n",

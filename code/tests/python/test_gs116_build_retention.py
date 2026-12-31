@@ -35,7 +35,7 @@ class RetentionTest(unittest.TestCase):
         return report
 
     def completed(self):
-        with build.validation_workspace(self.root) as (work,archives,fd):
+        with build.validation_workspace(self.root) as (work,archives,fd,build_dirs):
             receipt=build.publish_evidence(work,archives,self.populate(work))
         return work,receipt
 
@@ -44,7 +44,7 @@ class RetentionTest(unittest.TestCase):
         prior=receipt.read_bytes()
         legacy=work.parent/'gs116-old-legacy'
         legacy.mkdir(); (legacy/'keep').write_text('evidence')
-        with build.validation_workspace(self.root) as (next_work,archives,fd):
+        with build.validation_workspace(self.root) as (next_work,archives,fd,build_dirs):
             self.assertEqual(work,next_work)
             self.assertEqual(list(next_work.iterdir()),[])
             second=build.publish_evidence(next_work,archives,self.populate(next_work))
@@ -56,7 +56,7 @@ class RetentionTest(unittest.TestCase):
         self.assertFalse((receipt.parent/'s3/discard.o').exists())
 
     def test_failed_run_retained(self):
-        with build.validation_workspace(self.root) as (work,archives,fd):
+        with build.validation_workspace(self.root) as (work,archives,fd,build_dirs):
             (work/'failure.log').write_text('failure')
         with self.assertRaisesRegex(ValueError,'incomplete/unowned'):
             with build.validation_workspace(self.root): pass
@@ -66,6 +66,20 @@ class RetentionTest(unittest.TestCase):
         with build.validation_workspace(self.root):
             with self.assertRaisesRegex(ValueError,'already in use'):
                 with build.validation_workspace(self.root): pass
+
+    def test_stable_compiler_workspaces_survive_receipt_scratch_replacement(self):
+        with build.validation_workspace(self.root) as (work,archives,fd,build_dirs):
+            object_file=build_dirs['c3']/'component.o'
+            object_file.write_bytes(b'reusable-object')
+            stable_s3=build_dirs['s3']
+            scratch_identity=work.stat().st_ino
+            build.publish_evidence(work,archives,self.populate(work))
+        with build.validation_workspace(self.root) as (next_work,archives,fd,next_dirs):
+            self.assertEqual(work,next_work)
+            self.assertNotEqual(scratch_identity,next_work.stat().st_ino)
+            self.assertEqual(build_dirs,next_dirs)
+            self.assertEqual(object_file.read_bytes(),b'reusable-object')
+            self.assertEqual(stable_s3,next_dirs['s3'])
 
     def test_changed_archive_refuses_cleanup(self):
         work,receipt=self.completed()
@@ -91,7 +105,7 @@ class RetentionTest(unittest.TestCase):
         self.assertTrue((outside/'keep').exists())
 
     def test_wrong_image_never_marks_completed(self):
-        with build.validation_workspace(self.root) as (work,archives,fd):
+        with build.validation_workspace(self.root) as (work,archives,fd,build_dirs):
             report=self.populate(work)
             report['images']['s3']['sha256']='invalid'
             with self.assertRaisesRegex(ValueError,'hash differs'):

@@ -1,0 +1,6 @@
+test_hil_control_accumulates_commands_until_newline (tests.python.test_hil_phase1.HilInfrastructureTest.test_hil_control_accumulates_commands_until_newline) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Build a disposable C3/S3 GS-114 pair; no serial or hardware access."""
 from pathlib import Path
-import argparse, csv, hashlib, json, os, shlex, subprocess, sys, tempfile
+import argparse, csv, hashlib, json, os, shlex, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from validation.component_gate import source_fingerprint
+from scripts.build_paths import ensure_build_root
 
 FIXTURE_PARTITIONS = {
     "ota_0": ("app", "ota_0", 0x20000, 0x400000),
@@ -275,7 +276,8 @@ def validate_s3_fixture_artifact(sdkconfig: Path, cmake_cache: Path,
 
 
 def build(export: Path, project: Path, build_dir: Path, sdkconfig: Path,
-          target: str, name: str, version: str, options: list[str]) -> Path:
+          target: str, name: str, version: str, options: list[str],
+          log_path: Path | None = None) -> Path:
     idf_script = export.parent / "tools/idf.py"
     args = ["idf.py", "-C", str(project), "-B", str(build_dir),
             "-D", "SDKCONFIG=" + str(sdkconfig), "-D", "IDF_TARGET=" + target,
@@ -289,7 +291,7 @@ def build(export: Path, project: Path, build_dir: Path, sdkconfig: Path,
     # IDF may evaluate component requirements before the project's -D cache
     # value is visible. Make the paired C3 image available during discovery.
     build_env = build_environment(options)
-    log = build_dir.parent / (name + ".log")
+    log = log_path or build_dir.parent / (name + ".log")
     build_dir.mkdir(parents=True, exist_ok=True)
     with log.open("w") as output:
         result = subprocess.run(["bash", "-c", shell], cwd=ROOT, stdout=output,
@@ -309,7 +311,7 @@ def idf_image_info(export: Path, image: Path) -> str:
                           capture_output=True, text=True).stdout
 
 
-def main() -> int:
+def _main_unlocked() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--s3-rpf-diagnostic", action="store_true",
@@ -332,14 +334,21 @@ def main() -> int:
     export = Path(os.environ.get("GS_IDF_EXPORT", str(Path.home() / ".espressif/v6.0.3/esp-idf/export.sh")))
     if not export.is_file():
         raise RuntimeError("ESP-IDF 6.0.3 activation missing: " + str(export))
-    out = ROOT / "build/gs114_fixture_pair"
-    out.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="build-", dir=out))
     fingerprint = source_fingerprint(extra=["scripts/build_gs114_fixture_pair.py"])
     head = subprocess.check_output(["git", "rev-parse", "--short=12", "HEAD"], cwd=ROOT, text=True).strip()
     suffix = ("gs114-rpfdiag" if args.s3_rpf_diagnostic else
               "gs114-c8p8" if args.s3_c8_p8_ack_drop else
               "gs114-c8p9" if args.s3_c8_p9_ack_hold else "gs114")
+    managed = ensure_build_root()
+    out = managed / "qualification/gs114_fixture_pair"
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    work = Path(tempfile.mkdtemp(prefix=suffix + "-", dir=out))
+    workspace = managed / "workspaces/gs114-fixture" / suffix
+    c3_build = workspace / "c3"
+    s3_build = workspace / "s3"
+    c3_sdkconfig = c3_build / "sdkconfig.hil"
+    s3_sdkconfig = s3_build / "sdkconfig.fixture"
+    workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
     version = f"{head}-{suffix}-{fingerprint[:8]}"
     c3_project = ROOT / "firmware/node/target/esp32c3/idf"
     s3_project = ROOT / "firmware/hub/target/esp32s3/idf"
@@ -360,15 +369,21 @@ def main() -> int:
         else:
             c3_options.extend(["-D", "GS_HIL_CONTROL=ON",
                                "-D", "GS_BAT_C8_PHYSICAL_WAKE=ON"])
-        c3 = build(export, c3_project, work / "c3", work / "c3-sdkconfig", "esp32c3", "c3", version,
-                   c3_options)
+        c3 = build(export, c3_project, c3_build, c3_sdkconfig, "esp32c3", "c3", version,
+                   c3_options, work / "c3.log")
         c3_profile = (validate_c3_p9_ack_trace_profile(
-            work / "c3-sdkconfig", work / "c3" / "CMakeCache.txt", c3)
+            c3_sdkconfig, c3_build / "CMakeCache.txt", c3)
             if args.s3_c8_p9_ack_hold else None)
         asset, node_asset_report = stage_node_firmware_asset(
             work, c3, require_ack_trace=args.s3_c8_p9_ack_hold)
+    s3_workspace_asset = workspace / "assets/node_firmware.bin"
+    s3_workspace_asset.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    shutil.copy2(asset, s3_workspace_asset)
+    if hashlib.sha256(s3_workspace_asset.read_bytes()).hexdigest() != node_asset_report["sha256"]:
+        raise RuntimeError("stable S3 workspace C3 asset differs from the verified run input")
+    node_asset_report["s3_workspace_path"] = str(s3_workspace_asset)
     fixture_commissioning = not args.s3_c8_p9_ack_hold
-    s3 = build(export, s3_project, work / "s3", work / "s3-sdkconfig", "esp32s3", "s3", version,
+    s3 = build(export, s3_project, s3_build, s3_sdkconfig, "esp32s3", "s3", version,
                ["-D", "GS_HIL_BUILD=OFF", "-D", "GS_HIL_CONTROL=OFF",
                 "-D", "GS_HIL_COMMISSIONING=" + ("ON" if fixture_commissioning else "OFF"),
                 "-D", "GS_S3_DIAGNOSTIC_ONLY=OFF",
@@ -376,17 +391,17 @@ def main() -> int:
                 "-D", "GS_HIL_C8_ACK_HOLD=" + ("ON" if args.s3_c8_p9_ack_hold else "OFF"),
                 "-D", "GS_HIL_SIGNED_FOTA=OFF",
                 "-D", "SDKCONFIG_DEFAULTS=" + str(s3_project / "sdkconfig.defaults") + ";" + str(s3_project / "sdkconfig.defaults.outbox"),
-                "-D", "GS_NODE_FIRMWARE_ASSET=" + str(asset)])
+                "-D", "GS_NODE_FIRMWARE_ASSET=" + str(s3_workspace_asset)], work / "s3.log")
     if args.s3_rpf_diagnostic or args.s3_c8_p8_ack_drop or args.s3_c8_p9_ack_hold:
         partition_csv = s3_project / "partitions.s3-outbox-candidate.csv"
         if not partition_csv.is_file():
             raise RuntimeError("GS-114 outbox/state candidate partition table is missing")
         s3_profile = validate_s3_fixture_artifact(
-            work / "s3-sdkconfig", work / "s3" / "CMakeCache.txt", partition_csv,
+            s3_sdkconfig, s3_build / "CMakeCache.txt", partition_csv,
             s3, asset, c8_ack_drop=args.s3_c8_p8_ack_drop,
             c8_ack_hold=args.s3_c8_p9_ack_hold,
             fixture_commissioning=fixture_commissioning)
-        compiled_table = work / "s3" / "partition_table" / "partition-table.bin"
+        compiled_table = s3_build / "partition_table" / "partition-table.bin"
         idf_path = os.environ.get("IDF_PATH", str(export.parent))
         converter = Path(idf_path or "") / "components/partition_table/gen_esp32part.py"
         if not compiled_table.is_file() or not converter.is_file():
@@ -437,7 +452,7 @@ def main() -> int:
         },
         "node_firmware_asset": node_asset_report,
         "configuration": ({
-            "s3_sdkconfig": str(work / "s3-sdkconfig"),
+            "s3_sdkconfig": str(s3_sdkconfig),
             "sdkconfig_defaults": [str(s3_project / "sdkconfig.defaults"),
                                    str(s3_project / "sdkconfig.defaults.outbox")],
             "partition_csv": str(s3_project / "partitions.s3-outbox-candidate.csv"),
@@ -456,6 +471,16 @@ def main() -> int:
                        "full_device_bundle": "NOT_AUTHORIZED_FOR_DEPLOYMENT"},
     }
     built_images = ([ ("c3", c3) ] if c3 is not None else []) + [("s3", s3)]
+    artifact_dir = work / "artifacts"
+    artifact_dir.mkdir(mode=0o700)
+    preserved_images = []
+    for role, image in built_images:
+        retained = artifact_dir / (role + ".bin")
+        shutil.copy2(image, retained)
+        if hashlib.sha256(retained.read_bytes()).digest() != hashlib.sha256(image.read_bytes()).digest():
+            raise RuntimeError(f"preserved {role} output differs from the verified build image")
+        preserved_images.append((role, retained))
+    built_images = preserved_images
     for role, image in built_images:
         data = image.read_bytes()
         result["artifacts"][role] = {"path": str(image), "bytes": len(data),
@@ -475,6 +500,17 @@ def main() -> int:
     print("C3", result["artifacts"].get("c3", result["node_firmware_asset"]))
     print("S3", result["artifacts"]["s3"])
     return 0
+
+
+def main() -> int:
+    try:
+        from scripts.managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    except ModuleNotFoundError:
+        from managed_build_retention import target_build_lease, prebuild_targets_or_hold
+    targets={'s3'} if '--s3-node-firmware-asset' in sys.argv else {'c3','s3'}
+    with target_build_lease(targets):
+        prebuild_targets_or_hold(targets)
+        return _main_unlocked()
 
 
 if __name__ == "__main__":

@@ -101,7 +101,7 @@ class ComponentGateTest(unittest.TestCase):
             self.assertTrue(stage["fast"] and stage["release"])
             summary=f"{marker} PASS cases={count} physical=NOT_RUN\n"
             extras={
-                "cloudsync-security-unit":"Ran 14 tests\nRan 21 tests\nRan 16 tests\nCLOUDSYNC TEST_ONLY SOFTWARE MTLS PASS cases=5 physical=NOT_RUN\nGS-CLOUD-TRUST-PROVIDER PASS suites=5 physical=NOT_RUN\nGS68-D05-AUTHORITY-PROVIDER PASS\nGS68-D05-CERT-VALIDITY-001 PASS\nGS68-D12-CREDENTIAL-PROVIDER PASS\nGS68-D06-TIME-STATE-MACHINE PASS\nGS68-D06-SIGNED-PROOF-CRYPTO PASS\nGS40-PROVIDER-CLOUDSYNC-INTEGRATION PASS\nGS-CLOUD-MTLS-UT-008 PASS\nGS-CLOUD-MTLS-UT-009 PASS\n",
+                "cloudsync-security-unit":"Ran 14 tests\nRan 21 tests\nRan 16 tests\nCLOUDSYNC TEST_ONLY SOFTWARE MTLS PASS cases=5 physical=NOT_RUN\nGS-CLOUD-TRUST-PROVIDER PASS suites=5 physical=NOT_RUN\nGS68-D05-AUTHORITY-PROVIDER PASS\nGS68-D05-CERT-VALIDITY-001 PASS\nGS68-D12-CREDENTIAL-PROVIDER PASS\nGS68-D06-TIME-STATE-MACHINE PASS\nGS68-D06-SIGNED-PROOF-CRYPTO PASS\nGS68-D06-EXCHANGE-VALIDITY-001 PASS\nGS-D035-TIME-INTERVAL-001 PASS\nGS-D035-INTEGRATED-SOURCE-TIME-001 PASS physical=NOT_RUN\nGS40-PROVIDER-CLOUDSYNC-INTEGRATION PASS\nGS-CLOUD-MTLS-UT-008 PASS\nGS-CLOUD-MTLS-UT-009 PASS\n",
                 "cloudsync-security-sim-hil":'"physical": "NOT_RUN", "status": "PASS"\n',
                 "cloudsync-mtls-integration":'RESULT gs148_worker_api_bridge=PASS completed=1 attempts=2\n"physical": "NOT_RUN", "status": "PASS"\n',
             }[name]
@@ -432,7 +432,7 @@ class ComponentGateTest(unittest.TestCase):
         mk=(ROOT/'Makefile').read_text()
         self.assertIn('$(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp',mk)
         self.assertIn('-include $(HOST_TEST_OBJECTS:.o=.d)',mk)
-        self.assertIn('-MMD -MP',mk)
+        self.assertIn('-MD -MP',mk)
     def test_special_fake_idf_include_recipe_is_not_shared_cached(self):
         mk=(ROOT/'Makefile').read_text()
         recipe=mk[mk.index('p2d-https-channel-host-test:'):].split('\n')[1]

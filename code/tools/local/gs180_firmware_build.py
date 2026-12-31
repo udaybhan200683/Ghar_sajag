@@ -16,12 +16,14 @@ import tarfile
 import threading
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.project_activity import register as register_project_activity
+from scripts.build_paths import configured_root, ensure_build_root
 
 BRANCH = "refs/heads/feature/r1-commercial-baseline"
 SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
 SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
                 "code/backend/ghar_sajag", RETENTION_SCRIPT,
+                "code/scripts/build_paths.py",
                 "code/scripts/project_activity.py", "code/scripts/build_storage_budget.py",
                 "code/scripts/build_capability_manifest.py")
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
@@ -56,7 +58,7 @@ class BuildManager:
     def __init__(self, root, state, build_root):
         self.root = Path(root)
         self.state = Path(state)
-        self.build_root = Path(build_root)
+        self.build_root = configured_root(build_root)
         self.guard = threading.Lock()
 
     def git(self, *args):
@@ -424,6 +426,7 @@ class BuildManager:
 
     def build(self, directory, revision):
         register_project_activity()
+        self.build_root = ensure_build_root(self.build_root)
         # A fixed, managed source export gives CMake a stable source path, so
         # the Portal reuses its compatible incremental S3 workspace.
         source_parent = self.build_root / "sources"
@@ -457,7 +460,6 @@ class BuildManager:
         script = snapshot / SCRIPT
         if not script.is_file():
             raise ValueError("Canonical S3 build script missing in selected source.")
-        self.build_root.mkdir(parents=True, exist_ok=True)
         # Portal jobs share the canonical S3 profile workspace. The build script
         # serializes access and publishes each successful result as a compact,
         # immutable package under build_root/engineering.

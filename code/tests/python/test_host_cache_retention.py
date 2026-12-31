@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import unittest
 from unittest.mock import patch
 from scripts import host_cache_retention as cache
+from scripts import build_paths
 from scripts import project_activity as activity
 from scripts import managed_build_retention as retention
 
@@ -23,6 +24,7 @@ class CacheRetentionTests(unittest.TestCase):
         self.repo = Path(self.temp.name)
         self.root = self.repo / 'code'
         self.root.mkdir()
+        self.managed_root = self.repo / 'projects/Ghar_sajag_artifacts/build'
         subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
         (self.repo / '.gitignore').write_text('/code/build/\n')
         (self.root / 'unit.cpp').write_text('int value(){return 7;}\n')
@@ -72,6 +74,19 @@ class CacheRetentionTests(unittest.TestCase):
         self.prune()
         self.assertEqual(before, f.stat().st_atime_ns)
 
+    def test_legacy_managed_root_alias_is_canonicalized_for_host_cache(self):
+        parent = self.repo / 'projects'
+        parent.mkdir()
+        new = parent / 'Ghar_sajag_artifacts/build'
+        new.mkdir(parents=True)
+        old = parent / '.ghar_sajag_s3_outbox_lifecycle_build'
+        old.symlink_to(new, target_is_directory=True)
+        with patch.object(cache, 'ROOT', self.root), \
+             patch.object(build_paths, 'DEFAULT_BUILD_ROOT', new), \
+             patch.object(build_paths, 'LEGACY_BUILD_ROOT', old), \
+             patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT': str(old)}, clear=True):
+            self.assertEqual(cache.cache_root(self.root), new / 'host/obj')
+
     def test_make_dry_and_nonstandard_options_skip_cleanup(self):
         for args in (['make','-n','all'], ['make','--dry-run','all'],
                      ['make','-q','all'], ['make','-t','all'], ['make','clean'],
@@ -84,7 +99,7 @@ class CacheRetentionTests(unittest.TestCase):
         marker = self.root / 'build-started'
         with patch.object(cache, 'ROOT', self.root), \
                 patch.object(cache, 'prebuild_host_cleanup') as prebuild, \
-                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.managed_root)}, clear=True):
             prebuild.side_effect = lambda *args: self.assertFalse(marker.exists())
             (self.root / 'Makefile').write_text('cpp-test:\n\ttouch build-started\n\tfalse\n')
             self.assertNotEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
@@ -100,7 +115,7 @@ class CacheRetentionTests(unittest.TestCase):
                 patch.object(retention, 'release_and_impact_artifacts', return_value=[]), \
                 patch.object(cache.build_storage_budget, 'inspect', return_value={'state':'NORMAL',
                     'allocated_bytes':0,'budget_bytes':1}), \
-                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.managed_root)}, clear=True):
             prune.side_effect = lambda *args, **kwargs: self.assertFalse(marker.exists())
             (self.root / 'Makefile').write_text('cpp-test:\n\ttouch build-started\n')
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
@@ -109,11 +124,13 @@ class CacheRetentionTests(unittest.TestCase):
             self.assertTrue(prune.call_args.kwargs['legacy_only'])
             self.assertEqual(prune.call_args.kwargs['keep'], 2)
             self.assertTrue(marker.exists())
+            self.assertTrue(self.managed_root.is_dir())
+            self.assertEqual(self.managed_root.stat().st_mode & 0o777, 0o700)
 
     def test_disabled_automatic_retention_never_prunes_before_make(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
                 patch.object(retention, 'policy', return_value=None), \
-                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.managed_root)}, clear=True):
             (self.root / 'Makefile').write_text('cpp-test:\n\ttrue\n')
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
             prune.assert_not_called()
@@ -121,7 +138,7 @@ class CacheRetentionTests(unittest.TestCase):
     def test_prebuild_hold_preserves_build_result(self):
         with patch.object(cache, 'ROOT', self.root), \
                 patch.object(cache, 'prebuild_host_cleanup', side_effect=ValueError('unverified reference')), \
-                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.repo/'managed')}, clear=True):
+                patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.managed_root)}, clear=True):
             (self.root / 'Makefile').write_text('cpp-test:\n\ttrue\n')
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
 

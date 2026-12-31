@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import build_storage_budget as budget
+from scripts import build_paths
 
 
 class BuildStorageBudgetTests(unittest.TestCase):
@@ -109,6 +110,22 @@ class BuildStorageBudgetTests(unittest.TestCase):
             report = self.inspect(budgets={key: 1 for key in budget.DEFAULT_BUDGETS}, low=0.80, high=0.90)
         self.assertTrue(artifact.exists())
         self.assertEqual(report["state"], "CLEANUP_REQUIRED")
+
+    def test_legacy_managed_root_alias_is_canonicalized_for_budget(self):
+        parent = Path(self.temp.name) / 'projects'
+        new = parent / 'Ghar_sajag_artifacts/build'
+        new.mkdir(parents=True)
+        (new / 'host').mkdir()
+        old = parent / '.ghar_sajag_s3_outbox_lifecycle_build'
+        old.symlink_to(new, target_is_directory=True)
+        with patch.object(build_paths, 'DEFAULT_BUILD_ROOT', new), \
+             patch.object(build_paths, 'LEGACY_BUILD_ROOT', old):
+            report = budget.inspect(old, portal_state=None,
+                                    legacy_root=Path(self.temp.name)/'no-legacy-build',
+                                    legacy_managed_root=old)
+        self.assertEqual(report['root'], str(new))
+        self.assertEqual(report['legacy_managed_root']['allocated_bytes'], 0)
+        self.assertEqual(report['combined_allocated_bytes'], report['allocated_bytes'])
 
     def test_windows_free_space_thresholds_escalate_without_actions(self):
         self.assertEqual(budget.free_space_warning(16 * budget.GB), "NORMAL")
