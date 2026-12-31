@@ -718,6 +718,20 @@ extension-based deletion. Existing active-day gates and disabled-policy zero-mut
 remain operative until the new checkpoint path is qualified and explicitly activated.
 See PROJECT_BUILD_RETENTION.md for migration and acceptance.
 
+**Host and validation storage optimization — 2026-12-31 IST.** Reuse normal and required
+sanitizer compilation caches across tests and tasks where exact compiler inputs match.
+Avoid per-test copied objects, redundant executables, redundant signing builds and unnecessary
+clean compatibility builds. Reuse exact verified signed/reader images and bounded managed
+scratch; after required evidence is published, classify and retire obsolete reproducible
+outputs using the existing qualified retention path. Do not reduce mandatory sanitizer
+instrumentation, symbolization, signing, rollback or clean-build qualification. Automatic
+host retention now supports the shared optional `host_keep_profiles` setting (2–8, existing
+default 8); qualify the optimized floor of 2 locally and pin all additional required profiles
+before activation. Existing 14-active-day, regenerability, exclusive lease, known reference
+and disabled-policy safeguards still apply. No routine manual deletion or second cleanup
+framework; the intended checkpoint behavior is automatic after qualification and activation.
+See PROJECT_BUILD_RETENTION.md for exact scope, evidence and remaining implementation.
+
 **Retain by engineering value, not simply by age or historical existence:**
 
 - Keep the exact compatible active incremental workspaces and useful object/dependency caches
