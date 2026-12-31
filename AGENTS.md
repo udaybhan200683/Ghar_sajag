@@ -647,6 +647,31 @@ not a permanent archive of every historical build. Apply this rule to every task
 independent of Jira ownership. Follow `docs/architecture/PROJECT_BUILD_RETENTION.md` and
 the existing GS-180 protection, budget and maintenance mechanisms; no second cleanup framework.
 
+**Owner-approved single build location and reuse — 2026-12-31 IST.** All new R1 generated
+build outputs and reusable caches must use the existing common managed root
+`~/projects/.ghar_sajag_s3_outbox_lifecycle_build` (the configured `GS_PROJECT_BUILD_ROOT`).
+Do not introduce a second root, use repository-local `code/build` for new generated output,
+or create a new feature/ticket/date/patch-specific workspace to avoid contention or rebuild
+unchanged dependencies. An owner-approved relocation must replace, not duplicate, the root.
+Reuse the maintained fixed workspace for each genuinely distinct target/profile, with normal
+incremental dependency tracking and existing locks. Where a compatible workspace is busy,
+serialize the affected build rather than creating another workspace/cache. Independent sessions
+and existing non-conflicting profiles remain permitted under Section 3.1.1. A truly incompatible
+or mandatory clean/rollback qualification uses the existing bounded managed validation scratch
+or documented necessary profile, not an accumulating collection of permanent build trees.
+Preserve exact required outputs and provenance before reusing a workspace.
+
+At successful coherent checkpoints, retain required final/deployed/rollback binaries, necessary
+debug/compatibility assets, exact manifests/receipts and meaningful evidence; reclaim obsolete
+reproducible intermediates and superseded unneeded outputs through qualified existing maintenance.
+Do not keep full historical compilation trees or archive every disposable object by default.
+Reconcile existing legacy directories and references before retirement; retain unresolved failure
+evidence, live dependencies and owner files. The 7 GB managed budget must account for the entire
+root (including unclassified areas and standalone executables, deduplicating hard links), with
+remaining legacy build roots reported separately until retired. Budget gaps are GS-180 work,
+not a reason to interrupt the approved product sequence. No automatic cleanup activation,
+unqualified deletion or acceptance waiver is authorized by this policy clarification.
+
 **Retain by engineering value, not simply by age or historical existence:**
 
 - Keep the exact compatible active incremental workspaces and useful object/dependency caches

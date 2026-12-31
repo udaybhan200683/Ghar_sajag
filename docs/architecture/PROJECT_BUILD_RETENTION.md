@@ -24,6 +24,56 @@ The owner-local default retention policy remains disabled and must produce no fi
 
 Automatic expiry remains disabled until all GS-117 and shared-artifact references and explicit pins are fully reconciled. Legacy and unsealed trees are never adopted for expiry. Host-cache automatic pruning now translates owner-local absolute pins into exact cache-profile pins before cleanup. No historical project directory, GS-117 artifact or F: archive was deleted by automated retention.
 
+### Owner-approved consolidation and bounded reuse — 2026-12-31 IST
+
+This is a required GS-180 lifecycle outcome, not a new product priority or a claim that the
+implementation already enforces it. Keep one active generated-build root, the existing
+`~/projects/.ghar_sajag_s3_outbox_lifecycle_build` configured by `GS_PROJECT_BUILD_ROOT`.
+Use fixed reusable target/profile workspaces under it; no new root or permanent directory
+per feature, patch, commit, validation run or Codex session. Serialize conflicts rather than
+cloning caches. Use existing managed scratch for necessary clean/compatibility runs; preserve
+required output identities before reuse. Existing independent C3/S3/host workspaces and
+qualified profile isolation are valid; source checkout, canonical documentation and F: archives
+are not additional active build roots. No relocation merely to rename the existing root.
+
+The owner-supplied 31 December `du -h --max-depth=2` observation shows managed root 11G,
+repository-local `code/build` 3.8G, managed host 6.0G (objects 3.4G), engineering 1.7G,
+target 711M, gs176_b_profile_validation 618M, workspaces 574M, release 520M,
+wp2_apb_c3_build_20261230 255M, c3 251M and evidence 179M. The repository-local
+gs148_reader_compatibility tree alone is 973M. These are rounded user observations,
+not an independently measured unique-inode inventory or proof of duplicate/obsolete content.
+The maintained budget `areas()` currently includes only fixed categories (host/obj,
+workspaces, c3, engineering/portal-jobs, evidence, sources/Portal state); standalone host
+binaries, target, release, feature/profile scratch and other unclassified areas can be missed.
+The required correction is complete allocated-byte accounting of the managed root, counting
+hard-linked inodes once, including an explicit unclassified category; separately report
+legacy build roots pending retirement. Do not count evidence twice or silently raise the
+existing 7 GB target/80%/90% thresholds. Report protected excess if it cannot be reclaimed.
+
+GS-180 acceptance for this requirement:
+- Inventory actual maintained and ad hoc producers, output locations, profile identities and
+  references. Route future builds through the existing root and bounded workspaces, including
+  direct host/sanitizer, C3/S3, validation and Portal paths; do not invent a parallel framework.
+- Demonstrate incremental reuse across a representative source change and repeat invocation;
+  verify no per-feature/patch/session directory proliferation. Preserve required distinct
+  profiles and exact final build/receipt identity, including required clean/rollback validation.
+- At coherent successful checkpoints, publish and verify needed artifacts/evidence, then
+  compact redundant completed-build intermediates by the qualified existing path. Identify
+  and retire obsolete reproducible outputs and abandoned legacy scratch when actual
+  references, process/lock ownership and restoration/recovery relevance permit. Keep current
+  deployable/rollback images, valid receipts, necessary compatibility/debug assets, source,
+  configuration, unresolved failures and important evidence. Archive only when required for
+  preservation/restoration, not every disposable generated intermediate.
+- Verify complete budget accounting including outside fixed categories, hard-link uniqueness,
+  active dependency/pin and GS-117 reference safety, disabled-policy zero mutation, interrupted
+  cleanup recovery and non-conflicting session behavior. Record measured before/after allocated
+  bytes and exact protected/remaining gaps. No blind age/extension-based deletion.
+- Automatic cleanup remains disabled until the existing qualification/activation conditions are
+  satisfied. Owner-approved one-time pre-28-Dec archival exception (GS-180 #13060/#13062,
+  GS-117 #13061) remains historical and scoped; it does not authorize new automatic deletion.
+  Preserve the GS-147 owner pause and GS-176 priority sequence; execute only at coordinated
+  approved GS-180 maintenance checkpoints, without competing product implementation.
+
 ### Proposed milestone lifecycle improvement — not enabled
 
 Proposal under GS-180: after a successful build has passed its applicable validation and its immutable artifact package and receipt have been published and verified, compact the completed build package immediately. Keep only the required BIN/ELF/MAP, SDK configuration, provenance, hashes, manifests, logs and qualification evidence; remove reproducible compilation intermediates from that completed package. Route later builds through the existing bounded compatible workspace. At milestone completion, classify abandoned temporary builds and remove only those whose process/lock state, references and recovery role are positively established. This proposal does not change acceptance criteria, security controls, evidence or rollback retention. Automatic execution remains disabled until interruption recovery and protected/indirect reference handling pass their affected qualification.
