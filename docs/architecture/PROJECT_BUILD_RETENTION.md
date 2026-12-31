@@ -134,6 +134,31 @@ Additional GS-180 acceptance:
   OPEN. No product scope, rank, release-contract or GS-176 sequence change. Coordinate with
   the active Codex writer; preserve its files and resources.
 
+### GS-180 generation review software checkpoint — 2026-12-31 IST
+
+`python3 code/scripts/managed_build_retention.py generation-preview` is an explicit
+advisory, non-mutating review of older sealed S3 packages in both direct Engineering
+and Portal PASS namespaces. It groups by existing compatibility keys, verifies actual
+application SHA-256 against the seal, keeps the newest two valid generations, excludes
+known path/hash pins, GS-117 bindings, release/impact references and Portal job pins,
+and reports remaining older generations as REVIEW-GENERATION. Missing policy or malformed
+protection inventory holds the review; a validated disabled policy may be inspected
+without activating maintenance. Unsealed or changed outputs are not adopted. The review
+does not create maintenance locks, claim housekeeping, mark packages, compact, expire,
+or bypass existing age gates. It is a live advisory snapshot, not a complete reference
+inventory or deletion approval; quiescence and exact dependencies remain to be reconciled.
+
+Software: bb40eb8233c1e62be3b75b750eab1dadf176e83f; regression fixture additions:
+85aad65a34d1385d326789c2cddffcc56aadfe63. Five isolated Python tests of the exact
+modified sweep function with mocked seal/lock/age dependencies passed (disabled policy
+review, profile grouping and unsealed exclusion, pins, mismatched image, apply rejection
+and unchanged disabled application). The source function was compared with the tested
+excerpt before delivery. Four maintained real-seal/direct/Portal policy fixtures are
+added but NOT_RUN against the complete repository in this session. Full integration,
+strict automatic generation retirement, root migration, legacy producer migration and
+measured reclamation remain OPEN. No local WSL change, firmware rebuild or deletion;
+existing expiry activation stays disabled.
+
 ### GS-180 stable host cache and whole-root accounting checkpoint — 2026-12-31 IST
 
 The previous Makefile hashed the complete source tree into the cache directory identity, so
