@@ -652,7 +652,11 @@ build outputs and reusable caches must use the existing common managed root
 `~/projects/.ghar_sajag_s3_outbox_lifecycle_build` (the configured `GS_PROJECT_BUILD_ROOT`).
 Do not introduce a second root, use repository-local `code/build` for new generated output,
 or create a new feature/ticket/date/patch-specific workspace to avoid contention or rebuild
-unchanged dependencies. An owner-approved relocation must replace, not duplicate, the root.
+unchanged dependencies. An owner-approved relocation must replace, not duplicate, the root. The owner now requires
+one permanent generated-build root with basename `build`; the existing path remains the
+operational default until its reference-safe migration is qualified. Do not simply rename it,
+change defaults in one producer, or create a second active root. Apply this contract to Codex,
+direct scripts and Engineering Portal, including their workers.
 Reuse the maintained fixed workspace for each genuinely distinct target/profile, with normal
 incremental dependency tracking and existing locks. Where a compatible workspace is busy,
 serialize the affected build rather than creating another workspace/cache. Independent sessions
@@ -684,6 +688,23 @@ ABI/configuration or security-profile objects merely because filenames or source
 Reuse the fixed managed workspace instead; required clean/compatibility gates still apply.
 Legacy source-keyed caches and nonconforming producer outputs are migration/reclamation work
 under GS-180, not permission to discard protected artifacts or activate unqualified deletion.
+
+**Two-generation routine build retention — owner direction, 2026-12-31 IST.** For ordinary
+Codex development and Engineering Portal builds, retain the current and immediately previous
+successfully published compatible output generations (BIN/ELF/MAP and necessary package
+assets), per maintained target/profile and source-isolation namespace, not per Jira or source
+revision. Active incomplete output is scratch; failed/interrupted builds must never displace
+either known-good generation. Keep reusable objects, static libraries and dependency metadata
+in fixed compatible compilation workspaces, not in historical packages. Stable host test
+output names supersede old binaries; retain extra variants only for genuine compatibility,
+validation or protected evidence needs. Older routine final outputs become reclamation
+candidates after successful verified publication, reference reconciliation and qualified
+maintenance. Preserve required release/deployed/rollback, recovery, signed, pinned, GS-117-bound,
+compatibility and unresolved evidence regardless of generation count. Preserve truthful
+historical receipts; reclaimed outputs are unavailable, not downloadable. No blanket
+extension-based deletion. Existing active-day gates and disabled-policy zero-mutation behavior
+remain operative until the new checkpoint path is qualified and explicitly activated.
+See PROJECT_BUILD_RETENTION.md for migration and acceptance.
 
 **Retain by engineering value, not simply by age or historical existence:**
 
