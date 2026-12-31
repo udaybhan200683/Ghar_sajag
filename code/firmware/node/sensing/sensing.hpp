@@ -11,10 +11,32 @@
 #pragma once
 
 #include "gs/domain.hpp"
+#include "gs/protocol.hpp"
 
 #include <optional>
 
 namespace gs::node {
+
+struct SensingEvidencePolicy {
+    std::optional<Milliseconds> stabilization_ms;
+    std::optional<Milliseconds> maximum_sample_gap_ms;
+    std::optional<Milliseconds> report_validity_ms;
+};
+// One owner, no timers/writes/network. A qualified electrical sensing path is
+// not proof of optical coverage, occupancy or personal safety.
+class SensingEvidenceProducer {
+public:
+    explicit SensingEvidenceProducer(SensingEvidencePolicy policy = {}) : policy_(policy) {}
+    bool configured() const;
+    void sample(Milliseconds now, bool ready, bool explicit_fault, bool observation_gap);
+    void sleep_completed(Milliseconds entered, Milliseconds woke, bool capture_preserved);
+    SensingEvidenceReport report() const { return report_; }
+private:
+    SensingEvidencePolicy policy_;
+    SensingEvidenceReport report_;
+    Milliseconds last_sample_{-1};
+    Milliseconds ready_since_{-1};
+};
 
 class QualifiedInput {
 public:

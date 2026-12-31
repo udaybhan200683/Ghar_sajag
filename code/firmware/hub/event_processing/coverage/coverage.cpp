@@ -52,7 +52,8 @@ bool CoverageTracker::observe_sensor_evidence(
     const std::string& node_id, const SensorCoverageEvidence& evidence) {
     GS_TRACE(gs::log::Category::Hub, "H04", "observe_sensor_evidence.enter", "-");
     if (node_id.empty() || evidence.source_generation == 0 ||
-        evidence.report_sequence == 0 || evidence.confirmed_at <= 0 ||
+        evidence.report_sequence == 0 || evidence.confirmed_at < 0 ||
+        (evidence.confirmed_at == 0 && evidence.valid_until != 0) ||
         static_cast<unsigned>(evidence.state) >
             static_cast<unsigned>(SensorCoverageEvidenceState::Fault) ||
         static_cast<unsigned>(evidence.reason) >
@@ -71,6 +72,7 @@ bool CoverageTracker::observe_sensor_evidence(
             (evidence.source_generation == prior.source_generation &&
              evidence.report_sequence <= prior.report_sequence) ||
             (evidence.state == SensorCoverageEvidenceState::Covered &&
+             evidence.confirmed_at > 0 && prior.confirmed_at > 0 &&
              evidence.confirmed_at < prior.confirmed_at)) return false;
     }
 
@@ -79,7 +81,7 @@ bool CoverageTracker::observe_sensor_evidence(
         ? node.sensor_evidence->last_good_at : 0;
     accepted.last_good_valid_until = node.sensor_evidence
         ? node.sensor_evidence->last_good_valid_until : 0;
-    if (accepted.state == SensorCoverageEvidenceState::Covered) {
+    if (accepted.state == SensorCoverageEvidenceState::Covered && accepted.confirmed_at > 0) {
         accepted.last_good_at = accepted.confirmed_at;
         accepted.last_good_valid_until = accepted.valid_until;
     }
@@ -138,6 +140,7 @@ CoverageState CoverageTracker::current(EpochSeconds now) const {
         const auto it = health_.find(node);
         if (it == health_.end() || !it->second.sensor_evidence ||
             it->second.sensor_evidence->state != SensorCoverageEvidenceState::Covered ||
+            it->second.sensor_evidence->confirmed_at <= 0 ||
             now < it->second.sensor_evidence->confirmed_at ||
             now > it->second.sensor_evidence->valid_until) {
             return CoverageState::Unknown;
@@ -162,6 +165,9 @@ std::vector<std::string> CoverageTracker::reasons(EpochSeconds now) const {
                      SensorCoverageEvidenceState::Unknown)
             result.push_back(node + ":coverage_" +
                 evidence_reason(it->second.sensor_evidence->reason));
+        else if (it->second.sensor_evidence->state == SensorCoverageEvidenceState::Covered &&
+                 it->second.sensor_evidence->confirmed_at == 0)
+            result.push_back(node + ":coverage_time_unknown");
         else if (it->second.sensor_evidence->state ==
                      SensorCoverageEvidenceState::Covered &&
                  (now < it->second.sensor_evidence->confirmed_at ||

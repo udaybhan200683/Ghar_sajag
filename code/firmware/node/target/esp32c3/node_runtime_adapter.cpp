@@ -44,6 +44,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -1012,6 +1013,13 @@ void owner_task(void*) {
     QualifiedInput pir(EventKind::Motion, std::nullopt, kPirDebounceMs,
                        kPirMinimumRetriggerMs);
     PirNoiseMonitor pir_noise;
+    // Existing startup delay qualifies stabilization. These additional bounds
+    // are disabled until explicitly characterized/selected for the candidate.
+    SensingEvidencePolicy sensing_policy;
+    if (GS_C3_SENSING_SAMPLE_GAP_MS > 0 && GS_C3_SENSING_VALIDITY_MS > 0) {
+        sensing_policy = {0, GS_C3_SENSING_SAMPLE_GAP_MS, GS_C3_SENSING_VALIDITY_MS};
+    }
+    SensingEvidenceProducer sensing_evidence(sensing_policy);
     std::optional<EventKey> in_flight;
     bool health_in_flight = false;
     Milliseconds sent_at_ms = 0;
@@ -1679,6 +1687,10 @@ void owner_task(void*) {
 #endif
         }
         auto sensed = pir.sample(raw_pir, now);
+        // Noise/stuck-HIGH diagnostics alone are not a qualified sensor fault.
+        // Admission loss breaks absence coverage even if GPIO sensing continues.
+        if (sensing_evidence.configured())
+            sensing_evidence.sample(now, !maintenance, false, runtime.gap_marker_required());
 #if GS_HIL_CONTROL && !GS_HIL_BUILD
         // Diagnostic timestamp at the sensing boundary, not at the later
         // log write, durable ACK, or portal stage update.
@@ -2053,6 +2065,29 @@ void owner_task(void*) {
                      static_cast<unsigned long long>(energy.recovery_nvs_commits),
                      static_cast<unsigned>(energy.queue_high_water),
                      static_cast<unsigned long long>(energy.unexpected_resets));
+            if (sensing_evidence.configured())
+                sensing_evidence.sample(now, !maintenance, false, runtime.gap_marker_required());
+            if (sensing_evidence.configured() && (health.health_sequence % 2U) == 0U &&
+                !health.c8_physical_sleep_trace && !health.c8_ack_wait_trace) {
+                auto report = sensing_evidence.report();
+                if (report.state == SensingState::Covered) {
+                    const auto confirmation = runtime.source_occurrence(
+                        static_cast<Milliseconds>(report.confirmed_ms));
+                    const auto expiry = runtime.source_occurrence(
+                        static_cast<Milliseconds>(report.valid_until_ms));
+                    if (confirmation && expiry &&
+                        confirmation->occurred_at <= std::numeric_limits<EpochSeconds>::max() - confirmation->uncertainty_s &&
+                        expiry->occurred_at > expiry->uncertainty_s &&
+                        expiry->occurred_at - expiry->uncertainty_s >=
+                            confirmation->occurred_at + confirmation->uncertainty_s) {
+                        report.confirmed_at = confirmation->occurred_at + confirmation->uncertainty_s;
+                        report.valid_until = expiry->occurred_at - expiry->uncertainty_s;
+                    }
+                }
+                health.schema = NodeHealthSnapshot::sensing_evidence_schema_version;
+                health.uptime_ms = report.confirmed_ms;
+                health.sensing_evidence = report;
+            }
             const auto encoded = transport::encode_node_health(health);
 #if GS_BAT_C8_PHYSICAL_WAKE
             if (c8_physical_trace_due
@@ -2476,6 +2511,10 @@ void owner_task(void*) {
 #else
                                                     nullptr, false);
 #endif
+            // Until GPIO capture through sleep is independently qualified,
+            // conservatively break coverage; never wake solely to repair it.
+            if (sensing_evidence.configured())
+                sensing_evidence.sleep_completed(sleep_now, monotonic_ms(), false);
             radio_restore_pending = outcome.error != ESP_OK;
 #if GS_BAT_C8_PHYSICAL_WAKE
             if (outcome.entered)

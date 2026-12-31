@@ -576,6 +576,25 @@
       "count_kind": "checks"
     },
     {
+      "id": "gs147-sensing-reader-compatibility",
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "node-sensing-reader-compatibility-host-test"],
+      "inputs": ["tests/cpp/node_sensing_reader_validation.cpp", "firmware/common/transport/data_plane_codec.cpp"],
+      "success": "^GS147-SENSING-READER PASS legacy=accepted schema5=rejected activation=OFF$",
+      "required_success": ["GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131"],
+      "timeout": 120,
+      "count_kind": "cases"
+    },
+    {
+      "id": "gs147-sensing-evidence",
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--sensing-evidence"],
+      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/sensing/sensing.cpp", "firmware/common/transport/data_plane_codec.cpp", "firmware/hub/runtime/hub_runtime.cpp"],
+      "success": "^GS147-SENSING-EVIDENCE PASS checks=(\\d+)$",
+      "timeout": 600,
+      "count_kind": "checks"
+    },
+    {
       "id": "gs147-source-time",
       "components": ["node", "hub", "contract"],
       "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time"],

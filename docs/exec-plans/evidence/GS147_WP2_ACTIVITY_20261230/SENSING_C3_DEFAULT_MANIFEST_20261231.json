@@ -1,0 +1,51 @@
+{
+  "qualification": "TARGET_BUILD_ONLY_NOT_DEPLOYMENT_OR_WP2_ACCEPTANCE",
+  "source_identity": "1231cf54744a52dbb4536dd1e87a819afc0d4dd0299098fb194144867b0a6206",
+  "source_files": {
+    "code/firmware/common/shared/include/gs/protocol.hpp": "e91d4127ef8c33249f6393a2f261751b2ce8ebd0f1ee922415467d995ef9b466",
+    "code/firmware/common/transport/data_plane_codec.cpp": "771cd8fdfd59134507e99fcee513aee03b519c823edf9ff3e75e782de4b60823",
+    "code/firmware/node/runtime/node_runtime.hpp": "3f842af910060a6c9141c1f08908c4a90afef7444448ee446a8f4bb8bea766f3",
+    "code/firmware/node/sensing/sensing.cpp": "70384a421e914f961ecd78f2a5810f6b4df3a3a5a07c17186b2e06b945617131",
+    "code/firmware/node/sensing/sensing.hpp": "43d3a49cda9d282d4953b9a4f6adca0a68aafa51f447c469307a61fc60a39a92",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "34a9a042f539b6099dd314f1a46d0d46abbaa1fb590f76e371b28d1a935e4545",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "bdcf494a35fbe7e889c36946c6602a5da790a5003373a5cf43b6b56f45260adc",
+    "code/firmware/node/target/esp32c3/idf/main/CMakeLists.txt": "278020874c6a93500b0b43d9f6e544f331d5c1cf5d15ab7b8ddc0e941126f763"
+  },
+  "artifact_root": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/target/gs147_sensing_artifacts/1231cf54744a52db/default",
+  "profile": {
+    "GS_C3_SENSING_SAMPLE_GAP_MS": 0,
+    "GS_C3_SENSING_VALIDITY_MS": 0,
+    "GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE": false,
+    "GS_C3_FLASH_JOURNAL_CANDIDATE": false
+  },
+  "artifacts": {
+    "gs_hw_m1_node.bin": {
+      "size": 963968,
+      "sha256": "1ebb6017af00a89a9f5a0527579b9e3605b97945dccad3b5997f06896020d4cc"
+    },
+    "gs_hw_m1_node.elf": {
+      "size": 15272828,
+      "sha256": "fb3b1bf3670f57b401f572b2b4414707b83e2d5f0e5c0e8488d3fc9a0eb8cdea"
+    },
+    "gs_hw_m1_node.map": {
+      "size": 8094651,
+      "sha256": "497348e4c390f366d8026c1cd86a4c0b85bd1cee4b0ba79ec491499e40d79b58"
+    },
+    "sdkconfig": {
+      "size": 79031,
+      "sha256": "c8a7e0dcaaf7053acb1bc46db5cdb2fe1c567e5a02e9eb391d011b23a9789986"
+    },
+    "project_description.json": {
+      "size": 255582,
+      "sha256": "8d1d2be6cc2a04fc47144f422e30cd897a2b6d45a2b293abfeb0d261ce2d203e"
+    },
+    "partition_table/partition-table.bin": {
+      "size": 3072,
+      "sha256": "1b86379629900670bd43147c3a873a424695a67765fd1bdb28b1bffc21be137a"
+    },
+    "bootloader/bootloader.bin": {
+      "size": 21408,
+      "sha256": "f2c03c781322900437ba63a77cca37ef03994e649263931472c0c1aeb43cd822"
+    }
+  }
+}

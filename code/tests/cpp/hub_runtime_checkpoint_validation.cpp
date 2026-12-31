@@ -462,6 +462,23 @@ void sensor_coverage_checkpoint_test() {
             restored_fault && restored_fault->source_generation == 10 &&
             restored_fault->report_sequence == 0,
             "selected checkpoint preserves a fault fenced into the replacement generation");
+    gs::hub::SensorCoverageEvidence unknown_time;
+    unknown_time.source_generation = 10; unknown_time.report_sequence = 1;
+    unknown_time.state = gs::hub::SensorCoverageEvidenceState::Covered;
+    unknown_time.reason = gs::hub::SensorCoverageReason::QualifiedSensing;
+    require(runtime.observe_authenticated_sensor_evidence("room", 10, unknown_time),
+        "fresh local recovery can have unknown UTC");
+    Bytes unknown_checkpoint;
+    gs::hub::HubRuntime unknown_recovered;
+    require(gs::hub::HubCheckpointCodec::encode(runtime, unknown_checkpoint) &&
+        gs::hub::HubCheckpointCodec::restore(unknown_recovered, unknown_checkpoint),
+        "checkpoint round-trips independently qualified sensing with unknown UTC");
+    const auto unknown = unknown_recovered.sensor_coverage_evidence("room");
+    require(unknown && unknown->state == gs::hub::SensorCoverageEvidenceState::Covered &&
+        unknown->confirmed_at == 0 && unknown->last_good_at == 100 &&
+        unknown_recovered.sensor_coverage(1000) == gs::CoverageState::Unknown,
+        "restart preserves local state without inventing absolute absence coverage");
+
 }
 
 void checkpoint_tests() {

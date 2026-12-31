@@ -72,9 +72,36 @@ enum class NodeHealthError : std::uint16_t {
     FotaTimeout
 };
 
+// Explicit local sensing-path evidence, independent of link/time readiness.
+enum class SensingState : std::uint8_t { Unknown, Covered, Fault };
+enum class SensingReason : std::uint8_t {
+    Unconfigured, Stabilizing, Qualified, ObservationGap, SensorFault, Restart,
+    ClockDiscontinuity
+};
+struct SensingEvidenceReport {
+    SensingState state{SensingState::Unknown};
+    SensingReason reason{SensingReason::Unconfigured};
+    std::uint64_t continuous_since_ms{0};
+    std::uint64_t confirmed_ms{0};
+    std::uint64_t valid_until_ms{0};
+    // Optional conservative UTC bounds. Zero/zero means absolute time unknown.
+    EpochSeconds confirmed_at{0};
+    EpochSeconds valid_until{0};
+};
+inline bool valid_sensing_report(const SensingEvidenceReport& r) {
+    return static_cast<unsigned>(r.state) <= static_cast<unsigned>(SensingState::Fault) &&
+        static_cast<unsigned>(r.reason) <= static_cast<unsigned>(SensingReason::ClockDiscontinuity) &&
+        r.continuous_since_ms <= r.confirmed_ms && r.confirmed_ms <= r.valid_until_ms &&
+        r.confirmed_at >= 0 && r.valid_until >= r.confirmed_at &&
+        ((r.confirmed_at == 0) == (r.valid_until == 0)) &&
+        (r.state != SensingState::Covered || r.reason == SensingReason::Qualified) &&
+        (r.state != SensingState::Fault || r.reason == SensingReason::SensorFault);
+}
+
 // Best-effort engineering diagnostics. This is not a business event, has its
 // own sequence space, is never retained, and never receives a Durable ACK.
 struct NodeHealthSnapshot {
+    static constexpr std::uint32_t sensing_evidence_schema_version = 5;
     static constexpr std::uint32_t legacy_schema_version = 1;
     static constexpr std::uint32_t schema_version = 2;
     static constexpr std::uint32_t c8_physical_trace_schema_version = 3;
@@ -170,6 +197,7 @@ struct NodeHealthSnapshot {
         std::array<Event, event_capacity> events{};
     };
 
+    std::optional<SensingEvidenceReport> sensing_evidence;
     std::uint32_t schema{schema_version};
     std::string node_id;
     std::uint64_t session_id{0};
@@ -217,6 +245,12 @@ struct NodeHealthSnapshot {
 };
 
 inline bool valid_node_health(const NodeHealthSnapshot& health) {
+    if (health.schema == NodeHealthSnapshot::sensing_evidence_schema_version)
+        return !health.node_id.empty() && health.session_id && health.health_sequence &&
+            health.sensing_evidence && valid_sensing_report(*health.sensing_evidence) &&
+            health.uptime_ms == health.sensing_evidence->confirmed_ms &&
+            !health.c8_physical_sleep_trace && !health.c8_ack_wait_trace;
+    if (health.sensing_evidence) return false;
     const bool supported_schema =
         health.schema == NodeHealthSnapshot::legacy_schema_version ||
         health.schema == NodeHealthSnapshot::schema_version ||

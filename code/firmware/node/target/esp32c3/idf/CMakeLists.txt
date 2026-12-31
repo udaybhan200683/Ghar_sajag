@@ -33,5 +33,9 @@ if(GS_BAT_C8_FIXTURE_SECURITY AND
     message(FATAL_ERROR "GS_BAT_C8_FIXTURE_SECURITY requires physical wake ON and HIL build/control OFF")
 endif()
 
+# Explicit characterized candidate bounds; zero preserves the legacy health writer.
+set(GS_C3_SENSING_SAMPLE_GAP_MS 0 CACHE STRING "Qualified maximum sensing sample gap; 0 disables candidate")
+set(GS_C3_SENSING_VALIDITY_MS 0 CACHE STRING "Qualified sensing report freshness; 0 disables candidate")
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(gs_hw_m1_node)

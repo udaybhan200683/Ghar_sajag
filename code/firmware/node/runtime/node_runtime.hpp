@@ -86,6 +86,7 @@ public:
     // A source-clock policy is usable only when supplied with measured/approved
     // drift and freshness bounds. The default deliberately leaves time unknown.
     void configure_source_clock(NodeSourceClockPolicy policy);
+    std::optional<MappedNodeOccurrence> source_occurrence(Milliseconds at) { return map_occurrence_time(at); }
     bool observe_hub_time_anchor(const transport::NodeTimeAnchor& anchor,
                                  std::uint64_t authenticated_transport_session,
                                  Milliseconds health_request_sent_ms,

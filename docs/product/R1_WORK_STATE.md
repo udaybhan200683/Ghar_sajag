@@ -17172,3 +17172,37 @@ recovery/security/reuse, sleep/FOTA/usable rollback and final C3/S3 builds.
 No new general blocker or owner pause; keep implementing the same approved WP2.
 Production v3/v6/32/raw COMMITTED and inactive candidates preserved; no hardware,
 partition decision, WP3 start or physical/product acceptance.
+
+
+### 2026-12-31 — Owner pause after C3 sensing-evidence software/target checkpoint
+
+The owner requested a pause. See
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS147_SENSING_OWNER_PAUSE_CHECKPOINT_20261231.md`
+and `SENSING_SOURCE_MANIFEST_20261231.json` for exact scope, commands, hashes,
+artifacts, limitations and next action. GS-147 is to be OnHold/High for this
+owner pause; GS-176/GS-68 stay In Progress/Highest. WP2 remains incomplete.
+
+Implemented a RAM-only sensing evidence producer, compact authenticated
+NodeHealth schema 5, C3 owner integration, Hub source/report supersession,
+unknown-UTC/coverage separation and checkpoint recovery. Default writer stays
+legacy (new sampling/freshness parameters both zero); explicit test bounds are
+not production characterization. Sleep capture remains conservatively unknown
+and actual physical fault detection is not qualified. Full source-relative
+coverage history/absence eligibility remains unfinished.
+
+Verified normal and leak-enabled ASan/UBSan GS-40 1,609 checks each; provider
+suites PASS; coverage 17 checks each; sensor checkpoint PASS; focused sensing
+38 sanitizer checks; old decoder accepts legacy/rejects new report in both
+modes. C3 default and test-bound builds PASS, 963,968/964,048 bytes, unchanged
+dual 0x1e0000 OTA slots. Canonical S3 Engineering outbox build/partition checks
+PASS, 2,409,280 bytes. No hardware access, activation or partition change.
+
+Initial/remote base c2add4a; the independent AGENTS policy commit bb86352d was
+reconciled and preserved. Section 3.1.1 applies: exclusive overlapping writes,
+not exclusive sessions; C3/S3 builds used independent stable-input workspaces.
+No task compiler/build remains active. Preserve unrelated changes/stashes and
+all old failure evidence; no cleanup activation. On owner resumption, finish
+source interval/history and qualified sleep/fault semantics, then source-clock/
+summary continuity, AP-E durability/comparison, remaining journal/sleep/FOTA/
+reader qualification and final builds. Do not restart proven work or restore
+obsolete draft files. No full WP2/software/physical acceptance or ticket closure.

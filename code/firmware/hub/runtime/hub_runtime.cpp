@@ -180,13 +180,38 @@ bool HubRuntime::observe_authenticated_health(
     if (found != node_health_.end() &&
         (health.health_sequence <= found->second.snapshot.health_sequence ||
          now_monotonic_ms < found->second.last_seen_monotonic_ms)) return false;
+    if (health.sensing_evidence) {
+        const auto prior = coverage_.sensor_evidence(authenticated_node_id);
+        if (prior && (transport_session < prior->source_generation ||
+            (transport_session == prior->source_generation &&
+             health.health_sequence <= prior->report_sequence))) return false;
+    }
     if (!observe_authenticated_contact(authenticated_node_id, transport_session,
                                        now_monotonic_ms, trusted_contact_at,
                                        CloudContactKind::NodeHealth)) return false;
+    if (health.sensing_evidence) {
+        const auto& report = *health.sensing_evidence;
+        SensorCoverageEvidence evidence;
+        evidence.source_generation = transport_session;
+        evidence.report_sequence = health.health_sequence;
+        evidence.state = report.state == SensingState::Covered ? SensorCoverageEvidenceState::Covered :
+            report.state == SensingState::Fault ? SensorCoverageEvidenceState::Fault :
+            SensorCoverageEvidenceState::Unknown;
+        evidence.reason = report.state == SensingState::Covered ? SensorCoverageReason::QualifiedSensing :
+            report.state == SensingState::Fault ? SensorCoverageReason::SensorFault :
+            SensorCoverageReason::ObservationGap;
+        evidence.confirmed_at = report.confirmed_at;
+        evidence.valid_until = report.valid_until;
+        // Absolute-time-unknown status stays distinct from local sensing state;
+        // it cannot qualify absolute-time absence via contact/receipt substitution.
+        if (!observe_authenticated_sensor_evidence(authenticated_node_id, transport_session, evidence))
+            return false;
+    }
     // The compact C8 ACK trace deliberately omits unrelated health counters.
     // It refreshes the authenticated contact lease but cannot overwrite the
     // last complete NodeHealth snapshot used by operational status views.
-    if (health.schema != NodeHealthSnapshot::c8_ack_wait_trace_schema_version)
+    if (health.schema != NodeHealthSnapshot::c8_ack_wait_trace_schema_version &&
+        health.schema != NodeHealthSnapshot::sensing_evidence_schema_version)
         node_health_[authenticated_node_id] = {health, now_monotonic_ms};
     return true;
 }

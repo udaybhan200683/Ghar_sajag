@@ -558,6 +558,7 @@ EncodeResult encode_node_health(const NodeHealthSnapshot& health) {
     EncodeResult result;
     if (!valid_node_health(health)) {
         const bool supported_schema =
+            health.schema == NodeHealthSnapshot::sensing_evidence_schema_version ||
             health.schema == NodeHealthSnapshot::legacy_schema_version ||
             health.schema == NodeHealthSnapshot::schema_version ||
             health.schema == NodeHealthSnapshot::c8_physical_trace_schema_version ||
@@ -571,6 +572,21 @@ EncodeResult encode_node_health(const NodeHealthSnapshot& health) {
         return result;
     }
 
+    if (health.schema == NodeHealthSnapshot::sensing_evidence_schema_version) {
+        const auto& evidence = *health.sensing_evidence;
+        Writer writer(result.frame);
+        if (!writer.reserve_header() || !writer.u32(health.schema) ||
+            !writer.string8(health.node_id, kMaxSourceIdBytes) ||
+            !writer.u64(health.session_id) || !writer.u64(health.health_sequence) ||
+            !writer.u64(health.uptime_ms) ||
+            !writer.u8(static_cast<std::uint8_t>(evidence.state)) ||
+            !writer.u8(static_cast<std::uint8_t>(evidence.reason)) ||
+            !writer.u64(evidence.continuous_since_ms) || !writer.u64(evidence.confirmed_ms) ||
+            !writer.u64(evidence.valid_until_ms) || !writer.i64(evidence.confirmed_at) ||
+            !writer.i64(evidence.valid_until) || !writer.finish(FrameType::NodeHealth))
+            result.error = CodecError::BufferTooSmall;
+        return result;
+    }
     if (health.schema == NodeHealthSnapshot::c8_ack_wait_trace_schema_version) {
         const auto& trace = *health.c8_ack_wait_trace;
         Writer writer(result.frame);
@@ -678,6 +694,26 @@ DecodeResult<NodeHealthSnapshot> decode_node_health(const std::uint8_t* data,
     std::uint8_t last_owner_resumed = 0;
     if (!reader.u32(health.schema)) {
         result.error = CodecError::Truncated;
+        return result;
+    }
+    if (health.schema == NodeHealthSnapshot::sensing_evidence_schema_version) {
+        SensingEvidenceReport evidence;
+        std::uint8_t state = 0, reason = 0;
+        if (!reader.string8(health.node_id, kMaxSourceIdBytes) ||
+            !reader.u64(health.session_id) || !reader.u64(health.health_sequence) ||
+            !reader.u64(health.uptime_ms) || !reader.u8(state) || !reader.u8(reason) ||
+            !reader.u64(evidence.continuous_since_ms) || !reader.u64(evidence.confirmed_ms) ||
+            !reader.u64(evidence.valid_until_ms) || !reader.i64(evidence.confirmed_at) ||
+            !reader.i64(evidence.valid_until)) {
+            result.error = CodecError::Truncated;
+            return result;
+        }
+        evidence.state = static_cast<SensingState>(state);
+        evidence.reason = static_cast<SensingReason>(reason);
+        health.sensing_evidence = evidence;
+        if (!reader.at_end()) result.error = CodecError::LengthMismatch;
+        else if (!valid_node_health(health)) result.error = CodecError::InvalidValue;
+        else result.value = health;
         return result;
     }
     if (health.schema == NodeHealthSnapshot::c8_ack_wait_trace_schema_version) {

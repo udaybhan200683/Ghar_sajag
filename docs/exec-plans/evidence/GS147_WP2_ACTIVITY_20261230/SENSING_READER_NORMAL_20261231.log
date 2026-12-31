@@ -1,0 +1,12 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+git -C .. show c2add4aaae01d0499fff84560be9c3ca8e16404c:code/firmware/common/transport/data_plane_codec.cpp > /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_pinned_codec.cpp
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security -Ifirmware/common/transport -DGS147_SENSING_WRITER firmware/common/transport/data_plane_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_writer
+/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_writer /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_fixture
+GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131
+g++ -B/usr/bin -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security -Ifirmware/common/transport /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_pinned_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_reader
+/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_reader /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/gs147_sensing_fixture
+GS147-SENSING-READER PASS legacy=accepted schema5=rejected activation=OFF
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: automatic retention disabled; no cache removed
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

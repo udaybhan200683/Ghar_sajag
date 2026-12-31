@@ -188,6 +188,16 @@ gs40-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES)) tests/cpp/gs40_node_health_validation.cpp -lcrypto -o $(BUILD_DIR)/gs40_node_health_validation
 	$(BUILD_DIR)/gs40_node_health_validation $(GS40_TEST_ARGS)
 
+# Pin the actual pre-schema-5 codec, compiled against current scalar headers.
+# This proves decoder rejection/legacy acceptance, not whole-image rollback.
+.PHONY: node-sensing-reader-compatibility-host-test
+node-sensing-reader-compatibility-host-test: build
+	git -C .. show c2add4aaae01d0499fff84560be9c3ca8e16404c:code/firmware/common/transport/data_plane_codec.cpp > $(BUILD_DIR)/gs147_sensing_pinned_codec.cpp
+	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport -DGS147_SENSING_WRITER firmware/common/transport/data_plane_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_writer
+	$(BUILD_DIR)/gs147_sensing_writer $(BUILD_DIR)/gs147_sensing_fixture
+	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport $(BUILD_DIR)/gs147_sensing_pinned_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_reader
+	$(BUILD_DIR)/gs147_sensing_reader $(BUILD_DIR)/gs147_sensing_fixture
+
 gs40-test-only-bootstrap-test: build
 	$(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) \
 		firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp \

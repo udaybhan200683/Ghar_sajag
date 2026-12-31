@@ -68,7 +68,7 @@ bool valid_sensor_evidence(const SensorCoverageEvidence& evidence,
     const bool valid_fenced_fault =
         evidence.state == SensorCoverageEvidenceState::Fault &&
         evidence.reason == SensorCoverageReason::SensorFault &&
-        evidence.report_sequence == 0 && evidence.confirmed_at > 0 &&
+        evidence.report_sequence == 0 && evidence.confirmed_at >= 0 &&
         evidence.valid_until == 0;
     if (static_cast<unsigned>(evidence.state) >
             static_cast<unsigned>(SensorCoverageEvidenceState::Fault) ||
@@ -77,7 +77,8 @@ bool valid_sensor_evidence(const SensorCoverageEvidence& evidence,
         evidence.source_generation == 0 || evidence.reason == SensorCoverageReason::None ||
         (evidence.report_sequence == 0 && !valid_restart_marker &&
          !valid_fenced_fault) ||
-        (evidence.report_sequence != 0 && evidence.confirmed_at <= 0) ||
+        evidence.confirmed_at < 0 ||
+        (evidence.confirmed_at == 0 && evidence.valid_until != 0) ||
         (evidence.state == SensorCoverageEvidenceState::Covered &&
          (evidence.reason != SensorCoverageReason::QualifiedSensing ||
           evidence.valid_until < evidence.confirmed_at)) ||

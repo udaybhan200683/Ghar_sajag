@@ -23,3 +23,10 @@ inline constexpr std::uint32_t kPirDebounceMs = 150;
 inline constexpr std::uint32_t kPirMinimumRetriggerMs = 1000;
 
 }  // namespace gs::node::target
+
+#ifndef GS_C3_SENSING_SAMPLE_GAP_MS
+#define GS_C3_SENSING_SAMPLE_GAP_MS 0
+#endif
+#ifndef GS_C3_SENSING_VALIDITY_MS
+#define GS_C3_SENSING_VALIDITY_MS 0
+#endif

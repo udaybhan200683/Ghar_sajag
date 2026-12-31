@@ -147,15 +147,114 @@ void source_time_matrix() {
     require(!expired.next_message(2200)->occurred_at.has_value(), "expired mapping remains unknown");
 }
 
+void sensing_evidence_matrix() {
+    SensingEvidenceProducer unconfigured;
+    unconfigured.sample(100, true, false, false);
+    require(unconfigured.report().state == SensingState::Unknown,
+        "missing characterization never fabricates sensing coverage");
+    SensingEvidenceProducer producer({100, 50, 500}); // Test-only timing bounds.
+    producer.sample(0, true, false, false);
+    producer.sample(50, true, false, false);
+    require(producer.report().state == SensingState::Unknown, "stabilization is independent of contact");
+    producer.sample(100, true, false, false);
+    require(producer.report().state == SensingState::Covered &&
+        producer.report().continuous_since_ms == 0, "qualified sample continuity reaches exact stabilization");
+    producer.sample(151, true, false, false);
+    require(producer.report().state == SensingState::Unknown &&
+        producer.report().reason == SensingReason::ObservationGap, "missed sample invalidates absence coverage");
+    producer.sample(201, true, false, false);
+    producer.sample(251, true, false, false);
+    producer.sample(301, true, false, false);
+    require(producer.report().state == SensingState::Covered &&
+        producer.report().continuous_since_ms == 201, "recovery starts a new continuous interval");
+    producer.sample(350, true, true, false);
+    require(producer.report().state == SensingState::Fault, "explicit source fault supersedes good immediately");
+    producer.sample(400, true, false, false);
+    require(producer.report().state == SensingState::Fault, "unqualified recovery cannot clear fault");
+    producer.sample(450, true, false, false);
+    producer.sample(500, true, false, false);
+    require(producer.report().state == SensingState::Covered, "qualified recovery can clear fault");
+    producer.sleep_completed(500, 1500, false);
+    require(producer.report().state == SensingState::Unknown, "unqualified sleep capture creates an observation gap");
+    producer.sample(1550, true, false, false);
+    producer.sample(1600, true, false, false);
+    producer.sample(1650, true, false, false);
+    producer.sleep_completed(1650, 2650, true);
+    producer.sample(2650, true, false, false);
+    require(producer.report().state == SensingState::Covered, "explicitly qualified sleep capture preserves continuity");
+    producer.sample(100, true, false, false);
+    require(producer.report().state == SensingState::Unknown &&
+        producer.report().reason == SensingReason::ClockDiscontinuity, "source clock rollback does not preserve coverage");
+
+    Pair p;
+    auto deliver = [&](SensingEvidenceReport report, std::uint64_t sequence, Milliseconds at) {
+        NodeHealthSnapshot health;
+        health.schema = NodeHealthSnapshot::sensing_evidence_schema_version;
+        health.node_id = "room"; health.session_id = p.session;
+        health.health_sequence = sequence; health.uptime_ms = report.confirmed_ms;
+        health.sensing_evidence = report;
+        const auto encoded = transport::encode_node_health(health);
+        SecureFrame protected_health;
+        transport::EncodedFrame plain;
+        require(encoded && encoded.frame.size + kSecureFrameOverhead <= 250 &&
+            p.nf->seal(RuntimeDirection::Uplink, encoded.frame, protected_health) &&
+            p.hf->open(RuntimeDirection::Uplink, protected_health, plain),
+            "source sensing evidence uses authenticated existing health transport");
+        const auto decoded = transport::decode_node_health(plain.bytes.data(), plain.size);
+        require(decoded && decoded.value->sensing_evidence &&
+            decoded.value->sensing_evidence->confirmed_at == report.confirmed_at,
+            "compact status codec preserves source time including unknown");
+        return p.hub->observe_authenticated_health(*decoded.value, "room", p.session, at, 2000);
+    };
+    SensingEvidenceReport report{SensingState::Covered, SensingReason::Qualified, 100, 200, 700, 2000, 2100};
+    require(deliver(report, 1, 500), "authenticated qualified sensing report reaches Hub");
+    require(p.hub->sensor_coverage(2050) == CoverageState::Covered,
+        "explicit source evidence qualifies coverage at eligible absolute time");
+    report.state = SensingState::Fault; report.reason = SensingReason::SensorFault;
+    report.confirmed_at = report.valid_until = 0;
+    require(deliver(report, 3, 600) && p.hub->sensor_coverage(2050) == CoverageState::Fault,
+        "unknown UTC cannot hide an authoritative sensing fault");
+    auto evidence = p.hub->sensor_coverage_evidence("room");
+    require(evidence && evidence->last_good_at == 2000 && evidence->last_good_valid_until == 2100,
+        "fault preserves historical last good without reusing its validity");
+    report.state = SensingState::Covered; report.reason = SensingReason::Qualified;
+    require(!deliver(report, 2, 700) && p.hub->sensor_coverage(2050) == CoverageState::Fault,
+        "delayed recovery cannot supersede newer fault");
+    require(deliver(report, 4, 800), "fresh source recovery does not require absolute time");
+    evidence = p.hub->sensor_coverage_evidence("room");
+    require(evidence && evidence->state == hub::SensorCoverageEvidenceState::Covered &&
+        evidence->confirmed_at == 0 && p.hub->sensor_coverage(2050) == CoverageState::Unknown,
+        "local sensing can recover while absolute absence eligibility remains unknown");
+    require(!p.hub->node_health("room"), "compact status does not overwrite complete health diagnostics");
+    RoutineConfig absence;
+    absence.window_id = "sensing-evidence-absence";
+    absence.start_at = 1900; absence.end_at = 2000; absence.grace_end_at = 2001;
+    require(p.hub->start_window(absence, HomeMode::Home), "absence fixture uses actual routine owner");
+    const auto decision = p.hub->deadline(2050, true);
+    require(!decision.create && decision.reason == "coverage_unknown",
+        "unknown absolute coverage cannot create missing-activity conclusion");
+
+    auto malformed = NodeHealthSnapshot{};
+    malformed.schema = NodeHealthSnapshot::sensing_evidence_schema_version;
+    require(!transport::encode_node_health(malformed), "missing sensing payload rejected");
+    const auto legacy = transport::encode_node_health(NodeHealthSnapshot{});
+    require(!legacy, "legacy invalid identity is still rejected");
+}
+
 int main(int argc, char** argv) {
     try {
+        if (argc == 2 && std::string(argv[1]) == "--sensing-evidence") {
+            sensing_evidence_matrix();
+            std::cout << "GS147-SENSING-EVIDENCE PASS checks=" << checks << '\n';
+            return 0;
+        }
         if (argc == 2 && std::string(argv[1]) == "--source-time") {
             source_time_matrix();
             std::cout << "GS-D035-SOURCE-TIME PASS checks=" << checks << '\n';
             return 0;
         }
         if (argc != 1) return 2;
-        health_matrix(); policy_matrix(); authenticated_matrix(); source_time_matrix();
+        health_matrix(); policy_matrix(); authenticated_matrix(); source_time_matrix(); sensing_evidence_matrix();
         std::ofstream csv("build/gs40_metrics.csv");
         csv<<"scenario,interval_s,loops,sleeps,timer_wakes,gpio_wakes,awake_ms,listen_ms,event_tx,retries,ack,missed_ack,rejoin,admitted,retired,durable_writes,logical_effects,standalone_health,event_contacts,first_tx_latency_ms,first_ack_latency_ms,hub_return_contact_ms,drain_ms,false_offline_samples\n";
         std::vector<Scenario> cases;

@@ -1,0 +1,81 @@
+{
+  "checkpoint": "Owner-requested pause after sensing-evidence software candidate and target builds",
+  "qualification": "INTERMEDIATE_WP2_NOT_FULL_ACCEPTANCE",
+  "implementation_base": "c2add4aaae01d0499fff84560be9c3ca8e16404c",
+  "policy_head_at_capture": "bb86352d22db0a09341bf454cd5c9cb6f36ec664",
+  "context_version": "2026-12-31.001",
+  "files": [
+    {
+      "path": "code/Makefile",
+      "sha256": "915eb39a3e62d55ba69f6491c9d326d0a85158cb5f8e9e9101ae0d40d6615ae3"
+    },
+    {
+      "path": "code/firmware/common/shared/include/gs/protocol.hpp",
+      "sha256": "e91d4127ef8c33249f6393a2f261751b2ce8ebd0f1ee922415467d995ef9b466"
+    },
+    {
+      "path": "code/firmware/common/transport/data_plane_codec.cpp",
+      "sha256": "771cd8fdfd59134507e99fcee513aee03b519c823edf9ff3e75e782de4b60823"
+    },
+    {
+      "path": "code/firmware/hub/event_processing/coverage/coverage.cpp",
+      "sha256": "05bae7d2c1d5850f6ba823bf1c298947d4b2f9d017d10044826797bec655ffdf"
+    },
+    {
+      "path": "code/firmware/hub/runtime/hub_checkpoint_codec.cpp",
+      "sha256": "28f9e48b1bea2a44560f0a40ef2281f19cb9abcc4a8d87bab168334736f96d18"
+    },
+    {
+      "path": "code/firmware/hub/runtime/hub_runtime.cpp",
+      "sha256": "214249324475355759befcb3c488b354616162808a47277fcd730ab9145a22e2"
+    },
+    {
+      "path": "code/firmware/node/runtime/node_runtime.hpp",
+      "sha256": "3f842af910060a6c9141c1f08908c4a90afef7444448ee446a8f4bb8bea766f3"
+    },
+    {
+      "path": "code/firmware/node/sensing/sensing.cpp",
+      "sha256": "70384a421e914f961ecd78f2a5810f6b4df3a3a5a07c17186b2e06b945617131"
+    },
+    {
+      "path": "code/firmware/node/sensing/sensing.hpp",
+      "sha256": "43d3a49cda9d282d4953b9a4f6adca0a68aafa51f447c469307a61fc60a39a92"
+    },
+    {
+      "path": "code/firmware/node/target/esp32c3/idf/CMakeLists.txt",
+      "sha256": "bdcf494a35fbe7e889c36946c6602a5da790a5003373a5cf43b6b56f45260adc"
+    },
+    {
+      "path": "code/firmware/node/target/esp32c3/idf/main/CMakeLists.txt",
+      "sha256": "278020874c6a93500b0b43d9f6e544f331d5c1cf5d15ab7b8ddc0e941126f763"
+    },
+    {
+      "path": "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp",
+      "sha256": "34a9a042f539b6099dd314f1a46d0d46abbaa1fb590f76e371b28d1a935e4545"
+    },
+    {
+      "path": "code/firmware/node/target/esp32c3/node_target_config.hpp",
+      "sha256": "049365752e7219439bd8f4acfdf1cd951c674c0fc6d98f7f61917a9aced151b0"
+    },
+    {
+      "path": "code/tests/cpp/gs40_node_health_validation.cpp",
+      "sha256": "a26cc70ef3cdc472d735fa661fb1be3f251cc5199392f124bf9e174e0d834e82"
+    },
+    {
+      "path": "code/tests/cpp/hub_runtime_checkpoint_validation.cpp",
+      "sha256": "12601e296f31de59dbac02bcc786c17094b6fb64ba5709c8aca9088c496c44d1"
+    },
+    {
+      "path": "code/tests/cpp/node_sensing_reader_validation.cpp",
+      "sha256": "4c72faa1005ddfe6b518318d483a0316608ddf2c01e0971a58e02e32ccb52978"
+    },
+    {
+      "path": "code/validation/suites.json",
+      "sha256": "48f09d00ebe04226701b45613d7d61e2f561bbcc77a22b357ac598604a7a0807"
+    },
+    {
+      "path": "docs/validation/MASTER_TRACEABILITY.csv",
+      "sha256": "0da9a739bbd30dc8fb9ed81704ff83625c1af1bff98da43dd9b7f2f3250af669"
+    }
+  ]
+}
