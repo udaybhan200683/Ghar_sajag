@@ -14,9 +14,9 @@ Examples: five vacation dates with no project work add zero inactivity days. Wor
 
 The ledger and expiry calculations are implemented and covered by focused tests. The default managed root is `~/projects/.ghar_sajag_s3_outbox_lifecycle_build`; `GS_PROJECT_BUILD_ROOT` selects another owner-local root. Fixed compatible subdirectories are `workspaces/s3-engineering-direct`, `workspaces/s3-engineering-portal`, `c3/validation_targets/gs116-current`, `host/obj/<product>/<compiler-flags-toolchain-profile> (legacy source-keyed profiles remain on disk pending qualified retirement)`, `engineering`, `portal-jobs`, and `evidence/validation_receipts`. The Portal build manager, canonical S3 build script, paired C3/S3 validation builder, and direct `make -C code <target>` route use this root. Host cache cleanup and direct Make execution share the exclusive Git-directory lock. C3/S3 validation reuses one managed clean scratch location and publishes immutable, hash-manifested receipts separately.
 
-When the owner-local retention policy is enabled, successful S3 output packages are compacted by removing only known generated object/dependency/static-library paths after a sealed successful build; BIN, ELF, MAP, bootloader, partition table, SDK configuration, trust input, paired C3 asset, logs and provenance remain. The two latest compatible Engineering packages and two latest compatible Portal packages retain stable image paths and verified hashes. Failed, interrupted, unsealed and changed outputs are held. With policy disabled, producers do not seal or sweep packages. S3 workspace identities include profile, source class, ESP-IDF identity, SDK defaults, partition table, trust-root and paired-image identities. CMake/Ninja dependency tracking handles source changes within a compatible workspace; identity changes perform `fullclean` under the profile lock.
+When the owner-local retention policy is enabled, sealed successful S3 output packages can be compacted at the next pre-build boundary by removing only known generated object/dependency/static-library paths; BIN, ELF, MAP, bootloader, partition table, SDK configuration, trust input, paired C3 asset, logs and provenance remain. The two latest compatible Engineering packages and two latest compatible Portal packages retain stable image paths and verified hashes. Failed, interrupted, unsealed and changed outputs are held. With policy disabled, producers do not seal or sweep packages. S3 workspace identities include profile, source class, ESP-IDF identity, SDK defaults, partition table, trust-root and paired-image identities. CMake/Ninja dependency tracking handles source changes within a compatible workspace; identity changes perform `fullclean` under the profile lock.
 
-The common-root budget inventory uses allocated bytes and counts hard-linked inodes once across categories. Default category caps total 7 GB: S3 workspace 2 GB; C3/paired validation 1.5 GB; host object cache 1.5 GB; verified packages 1 GB; routine evidence 0.5 GB; temporary/Portal data 0.5 GB. At 80% it reports candidate identification; at 90% it reports cleanup-required. A successful build/validation housekeeping pass runs only the existing qualified active-day sweeps; it never shortens the 14/15 active-day limits or deletes protected, unknown, unresolved, or unexpired data. It reports unresolved overage when eligible items cannot bring usage toward 80%. Owner-local `storage-budget.json` can tune category bytes, utilization thresholds, large-file warning size (10 MiB default), and Windows free-space warnings (15/10/5 GB). The budget report and 10 MiB warning are not deletion authority. Run `python3 code/scripts/build_storage_budget.py` for an inventory; this command is read-only and does not register activity.
+The common-root budget inventory uses allocated bytes and counts hard-linked inodes once across categories. Default category caps total 7 GB: S3 workspace 2 GB; C3/paired validation 1.5 GB; host object cache 1.5 GB; verified packages 1 GB; routine evidence 0.5 GB; temporary/Portal data 0.5 GB. At 80% it reports candidate identification; at 90% it reports cleanup-required. Routine pre-build retention runs only the applicable existing qualified active-day sweeps; it never shortens the 14/15 active-day limits or deletes protected, unknown, unresolved, or unexpired data. It reports unresolved overage when eligible items cannot bring usage toward 80%. Owner-local `storage-budget.json` can tune category bytes, utilization thresholds, large-file warning size (10 MiB default), and Windows free-space warnings (15/10/5 GB). The budget report and 10 MiB warning are not deletion authority. Run `python3 code/scripts/build_storage_budget.py` for an inventory; this command is read-only and does not register activity.
 
 The direct host Make entry point and common S3/C3/host root are integrated. Actual clean paired C3/S3 production-profile compilation completed in the common C3 validation scratch and published receipt `3ae9b55c0efb407ba2d4f4750c51c11d`; its C3 and S3 images are 946,544 and 2,254,176 bytes with immutable SHA-256 values in that receipt. A live loopback Portal build passed before the latest source edits. Its first request exposed an omitted `project_activity.py` dependency in the selected-source archive and failed before compilation; the snapshot allowlist was corrected. Repeated Portal builds against the latest committed Portal source, compact package routing, and clean-source archive qualification remain pending.
 
@@ -203,9 +203,10 @@ setting is two after local qualification and activation. This is a minimum recen
 floor, not a hard maximum: existing 14-active-day expiry, regenerability proof, exclusive
 workspace lease, unknown/changed cache holds, explicit pins, known GS-117 and release/impact
 path references still apply. Pin all additionally required active normal/sanitizer or
-incompatible profiles; recency alone cannot establish profile relevance. Successful managed
-Make retains its existing daily housekeeping claim and failed/dry-run/disabled-policy
-behavior; no standalone deletion service or new automatic activation. Direct and managed
+incompatible profiles; recency alone cannot establish profile relevance. At that historical checkpoint successful managed
+Make retained its daily housekeeping claim and failed/dry-run/disabled-policy behavior.
+The later pre-build trigger below supersedes that timing; no standalone deletion service
+or new automatic activation. Direct and managed
 hooks now share the policy selection and known reference protection.
 
 Five isolated Python tests of exact automatic_prune_options and configured_profile_pins
@@ -220,6 +221,69 @@ of obsolete executables and signed/compatibility scratch through existing protec
 retention; all producer/root migrations; target-wide pre-build two-slot enforcement;
 interrupted cleanup/recovery qualification. Do not enable automatic deletion until the
 existing gates are met. No product scope, priority or acceptance waiver.
+
+### GS-180 pre-build retention checkpoint — owner-approved 2026-12-31 IST
+
+This later decision supersedes earlier routine post-success/daily housekeeping triggers:
+automatic reclamation must be invoked by the actual maintained build script before starting
+the new binary, inside its resource lock. Successful publication/sealing remains a
+post-build action, not cleanup. Keep explicit maintenance/preview available for coordinated
+recovery. No scheduled cleanup is needed for the implemented routine paths.
+
+Source checkpoint 2ad738bb83257113895173ec1c6da560236c867a:
+- Managed host Make wrapper now calls the pre-build retention hook before launching the
+  actual child make while holding its Git-directory lease. No post-success/failure prune
+  or daily claim in this route. Skip non-build goals, dry/question/touch, alternate Makefile,
+  custom cache overrides and ambiguous invocation options. Pre-build cleanup errors HOLD
+  affected reclamation, without replacing the child build/test result.
+- Pre-build host reclamation requires exact historical .o.tmp dependency target identity
+  for all object/dependency pairs, absence of the stable-v2 marker, existing tracked-source/
+  ELF relocatable regenerability proof, unchanged metadata, age and path pins. Keep stable
+  v2 and unknown profiles irrespective of recency: the incoming normal/sanitizer profile
+  must not be evicted because it has not been used lately. The optional 2–8 recent-profile
+  floor and 14-active-day gate still apply. Explicit maintenance remains a separate reviewed
+  path for other obsolete profiles. This is not a hard two-profile cap.
+- Canonical S3 Engineering build-outbox.sh invokes prebuild-s3 after obtaining its shared
+  Engineering flock and before mktemp/current workspace preparation or idf.py. Direct and
+  Portal use the same helper; Portal worker passes the canonical live helper path rather
+  than using its selected-source export for release/impact reference inventory. Verify
+  canonical branch/checkout, exact managed root and inherited lock inode; collect GS-117,
+  release/impact, incoming C3 asset/config-root paths and rollback SHA protection. Apply
+  existing sealed package checks and per-compatibility two-successful-package floor, with
+  existing 15-active-day expiry/auto_expire gate, and known Portal report/job pins. No global
+  daily housekeeping claim on this pre-build route. Unknown/failed/changed packages HOLD.
+  Protected Portal data paths remain protected even after package retirement.
+- successful-s3, successful_proof and portal-completed for the current run now only seal
+  verified output/receipt; no automatic sweep or global maintenance at completion. Paired
+  GS116 validation already validates its prior completed scratch and exact immutable receipt
+  before reusing scratch; receipt/campaign expiry remains available through explicit
+  maintenance but is not newly wired to automatic pre-build retirement in this checkpoint.
+
+Validation at candidate 027f86158bd45f14d3f1be8d3bb82b6fc39fafbe: 13 isolated Linux
+fixture tests PASS on the exact modified function excerpts (matched length/FNV-1a),
+using real temporary Git repositories, GNU Make 4.4.1, g++ 14.2.0, file locks and sealed
+artifact trees with controlled policy/age/reference inputs. Real GCC old .o.tmp recipe
+identified and one disposable 12,288 allocated-byte fixture profile reclaimed; pinned,
+stable-v2, unknown and recent profiles preserved. Make success/failure ordering, real
+inherited Make flags, disabled/bad-reference HOLD, non-build/dry-run guards; direct S3
+pre-build expiry with latest two and incoming input preserved, Portal pre-build expiry
+and PASS receipt retained, seal-only completion, rollback-hash protection, wrong/contended
+lock, protected expired Portal log PASS. Exact shell hook bash -n and real Bash-to-Python
+inherited flock before mktemp PASS. Tested excerpt fingerprints:
+host selection 7258/24631546, host wrapper 4876/23881f3c, S3 prebuild 2701/caff6995,
+S3 success 973/bb3491ee, proof success 400/b3ad7383, Portal completion 4704/dce8b05b,
+Portal data expiry 1260/dea670c6, shell hook 1090/52a7cb9c (length/FNV-1a).
+Maintained Python fixtures updated; full repository suites, live Portal HTTP, target SDK
+and WSL integration NOT_RUN. No firmware/hardware operation, owner-local deletion, actual
+disk savings or activation. Canonical local worktree and active locks are unavailable.
+
+Remaining: strict physical-target two-slot generation enforcement across producers, C3/host
+final output reclamation, signed/FOTA/compatibility and other legacy producer migration,
+canonical build basename migration, proof archive/campaign pre-build retirement, full
+reference reconciliation and interruption-recovery qualification, before/after measured
+storage. Existing active-day and disabled-policy safeguards stay operative; do not enable
+automatic deletion before qualified local integration. Existing 7 GB budget unchanged.
+GS-180 remains In Progress; no change to GS-176 sequence or GS-147 product work.
 
 ### GS-180 stable host cache and whole-root accounting checkpoint — 2026-12-31 IST
 

@@ -732,6 +732,23 @@ and disabled-policy safeguards still apply. No routine manual deletion or second
 framework; the intended checkpoint behavior is automatic after qualification and activation.
 See PROJECT_BUILD_RETENTION.md for exact scope, evidence and remaining implementation.
 
+**Automatic reclamation trigger — owner decision, 2026-12-31 IST.** Routine automated
+cleanup belongs inside maintained build entry points before allocating/compiling the next
+binary, under the existing exclusive resource lock. Do not rely on daily scheduled cleanup
+or invoke global reclamation after successful/failed builds; completion publishes/verifies
+and seals required artifacts and evidence only. Preserve the last known-good C3/S3,
+incoming input/cache identities and all required protection. Existing manual preview and
+explicit coordinated recovery/maintenance remain available; they are not routine triggers.
+Host pre-build cleanup is conservatively restricted to proven obsolete legacy source-keyed
+object profiles; retain stable v2 normal/sanitizer profiles irrespective of recent access
+until safe incoming-profile and obsolete-profile identity is qualified. Direct/Portal S3
+uses the existing Engineering lock and shared pre-build retention hook, with the canonical
+live reference inventory even for selected-source Portal exports. Current age gates,
+per-compatibility retention and disabled activation are unchanged until strict target-wide
+two-slot enforcement qualifies. Paired validation already verifies/cleans its script-owned
+scratch before compiling; receipt and other legacy producer reclamation still needs explicit
+qualified pre-build integration. Do not silently bypass required acceptance or protection.
+
 **Retain by engineering value, not simply by age or historical existence:**
 
 - Keep the exact compatible active incremental workspaces and useful object/dependency caches

@@ -278,5 +278,21 @@ class CacheRetentionTests(unittest.TestCase):
         self.assertTrue(pinned.exists() and recent.exists() and latest.exists())
 
 
+    @unittest.skipUnless(shutil.which('g++'), 'fixture compiler missing')
+    def test_prebuild_legacy_filter_recognizes_real_old_recipe(self):
+        old = self.profile(1)
+        self.profile(2, True); self.profile(3, True)
+        subprocess.run(['g++','-MMD','-MP','-MF',str(old/'unit.d.tmp'),
+                        '-c','unit.cpp','-o',str(old/'unit.o.tmp')],
+                       cwd=self.root, check=True)
+        os.replace(old/'unit.d.tmp',old/'unit.d')
+        os.replace(old/'unit.o.tmp',old/'unit.o')
+        self.assertTrue(cache.legacy_source_keyed_profile(old,cache.snapshot(old)))
+        with patch.object(cache,'inactivity',return_value=40):
+            self.assertEqual(cache.prune(self.root,now=self.now,keep=2,
+                                         apply=True,legacy_only=True)[:2],(1,1))
+        self.assertFalse(old.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

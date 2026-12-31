@@ -463,4 +463,22 @@ class ManagedRetentionTests(unittest.TestCase):
             os.close(wrong); os.close(actual)
 
 
+    def test_expired_portal_data_holds_dynamic_protected_log(self):
+        job = self.root/'firmware-builds'/'job-20261221T120001Z-0123456789ab'
+        job.mkdir(parents=True)
+        (job/'report.json').write_text('{"status":"PASS"}')
+        (job/'build.log').write_text('protected evidence')
+        run = self.parent/'20261221T120001Z-1-ABC123'
+        retention.mark(job, 'portal-state')
+        record,_ = retention.checked(job,'portal-state')
+        retention.write_marker(job,{**record,'expired_run':str(run)})
+        with patch.object(retention,'inactivity',return_value=40):
+            self.assertFalse(retention.expire_portal_data(job,run,self.settings,
+                             protected=[job/'build.log']))
+            self.assertTrue((job/'build.log').exists())
+            self.assertTrue(retention.expire_portal_data(job,run,self.settings))
+        self.assertTrue((job/'report.json').exists())
+        self.assertFalse((job/'build.log').exists())
+
+
 if __name__ == '__main__': unittest.main()
