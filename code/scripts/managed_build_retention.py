@@ -150,7 +150,8 @@ def policy(path=None, *, include_disabled=False):
         raise ValueError('unsafe retention policy')
     result = json_read(path)
     if (not isinstance(result, dict) or not {'enabled', 'auto_expire', 'pins', 'pin_sha256'} <= set(result) or
-            set(result) - {'enabled', 'auto_expire', 'pins', 'pin_sha256', 'evidence_days'} or
+            set(result) - {'enabled', 'auto_expire', 'pins', 'pin_sha256', 'evidence_days', 'host_keep_profiles'} or
+            ('host_keep_profiles' in result and (type(result['host_keep_profiles']) is not int or not 2 <= result['host_keep_profiles'] <= 8)) or
             type(result['enabled']) is not bool or type(result['auto_expire']) is not bool or
             ('evidence_days' in result and (type(result['evidence_days']) is not int or not 1 <= result['evidence_days'] <= 365)) or
             not isinstance(result['pins'], list) or not isinstance(result['pin_sha256'], list)):
@@ -663,10 +664,13 @@ def maintenance(settings, *, apply, claimed=False):
             from scripts import host_cache_retention
             with host_cache_retention.lease(ROOT):
                 base = host_cache_retention.cache_root(ROOT)
-                pins = host_cache_retention.configured_profile_pins(
-                    base, settings.get('pins', []))
+                options = host_cache_retention.automatic_prune_options(
+                    base, settings,
+                    protected=[*gs117_protected, *release_and_impact_artifacts()])
+                if options is None:
+                    raise ValueError('automatic host cache retention disabled')
                 count, removed, bytes_ = host_cache_retention.prune(
-                    ROOT, days=14, keep=8, pins=sorted(pins), apply=True)
+                    ROOT, **options, apply=True)
                 if count and not removed:
                     print('HOST CACHE RETENTION: eligible profiles held during application.')
                 print('HOST CACHE RETENTION:', removed, 'profiles removed;', bytes_,
