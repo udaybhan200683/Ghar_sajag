@@ -502,3 +502,19 @@ consolidated C3/S3 builds until related source changes are complete.
 ## 2026-12-31 IST — Owner-approved GS-D035 architecture (documentation freeze, latest governing continuation)
 
 Read [GS-D035](../../../product/GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md), DECISION_LOG, canonical context 2026-12-31.001, GS-147/68/176 latest comments. Owner approved the consolidated time/status design; earlier unresolved *direction* and refusal/tolerance proposals are superseded, not the still-open production D06 parameters and measurement gates. Existing authenticated backend UTC → S3 authority → bounded C3 mapping, uncertainty never alone gates valid admission, interval-qualified rules, separate coverage/time/two-link/commit evidence with independent source-specific freshness and authoritative supersession. Reuse D06, maintain unknown time when continuity/proof is missing, never substitute receipt. Complete mapping, open-episode and outage-visit preservation, full journal/sleep/FOTA/compatibility and consolidated builds under same writer; continue independent approved work when production parameters remain unresolved. No new production authority, numeric selection, hardware, activation, priority change or WP3 start. Last validated source d7ae62437; earlier NVS compile and pause instructions historical, passing evidence retained. Documentation-only remote commit does not invalidate unchanged firmware evidence. Verify local/remote and protect owner edits/stash/cache before resuming.
+
+### 2026-12-31 — Active WP2 GS-D035 D06 validity correction
+
+The maintained authenticated-time provider now charges challenge/response elapsed
+time against signed validity and expires readiness at the exact exclusive
+deadline. A response consuming its full lifetime is rejected before a floor
+commit. Normal and leak-enabled ASan/UBSan `cloud-trust-provider-test` each PASS,
+including the new registered `GS68-D06-EXCHANGE-VALIDITY-001` regression and
+existing authority, certificate, nonce/reboot/floor and CloudSync integration
+cases. See `GS_D035_D06_EXCHANGE_VALIDITY_20261231.md` and matching raw logs in
+the WP2 evidence directory. No wire/persistent format, production trust policy,
+activation or hardware operation changed. Target builds remain deferred to the
+consolidated feature boundary. This does not complete source-clock mapping,
+open-episode/visit preservation, independent evidence or remaining WP2 gates.
+Coverage fault/contact-ordering correction is under separate focused validation;
+no sanitizer PASS for that correction is claimed in this entry. Work is active.

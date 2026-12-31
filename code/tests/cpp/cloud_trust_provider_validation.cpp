@@ -895,6 +895,43 @@ void test_same_boot_clock_rollback_latches_fail_closed() {
           "monotonic rollback remains fail-closed for the boot");
 }
 
+void test_signed_time_exchange_consumes_validity() {
+    TestTimeAuthority authority;
+    S3AuthenticatedTimeRandomSource random;
+    FakeClock clock;
+    MemoryTimeStore store;
+    AuthenticatedHubTimeProvider time(store, authority.verifier(), random,
+                                     clock, kTestTimePolicy);
+    check(time.start(), "exchange validity provider starts");
+    AuthenticatedTimeChallenge challenge;
+    check(time.create_challenge(challenge), "exchange validity challenge created");
+    const auto started = clock.now.load();
+    const AuthenticatedTimeStatement statement{
+        1'900'000'000, 1'900'000'000, 1'900'000'002};
+    const auto proof = authority.sign(challenge, statement);
+    clock.now = started + 1000;
+    check(time.accept_authenticated_time(proof),
+          "fresh delayed signed response is accepted within remaining validity");
+    TrustedHubTimeSnapshot snapshot;
+    clock.now = started + 1999;
+    check(time.trusted_hub_time(clock.now_ms(), snapshot),
+          "remaining signed lifetime is usable before its boundary");
+    clock.now = started + 2000;
+    check(!time.trusted_hub_time(clock.now_ms(), snapshot),
+          "round trip does not extend signed authority lifetime from receipt");
+
+    MemoryTimeStore expired_store;
+    AuthenticatedHubTimeProvider expired(expired_store, authority.verifier(), random,
+                                         clock, kTestTimePolicy);
+    check(expired.start() && expired.create_challenge(challenge),
+          "expired exchange fixture starts");
+    const auto expired_proof = authority.sign(challenge, statement);
+    clock.now += 2000;
+    check(!expired.accept_authenticated_time(expired_proof) &&
+          expired_store.floor == 0,
+          "exchange consuming whole validity is rejected before floor mutation");
+}
+
 void test_provider_to_nodehealth_cloudsync_path() {
     FakeClock clock;
     MemoryTimeStore store;
@@ -1034,6 +1071,8 @@ int main() {
         test_signed_time_proof_cryptography_and_replay();
         test_signed_time_boot_recovery_rollback_and_storage_failure();
         std::cout << "GS68-D06-SIGNED-PROOF-CRYPTO PASS\n";
+        test_signed_time_exchange_consumes_validity();
+        std::cout << "GS68-D06-EXCHANGE-VALIDITY-001 PASS\n";
         test_provider_to_nodehealth_cloudsync_path();
         std::cout << "GS40-PROVIDER-CLOUDSYNC-INTEGRATION PASS\n";
         std::cout << "GS-CLOUD-TRUST-PROVIDER PASS suites=5 physical=NOT_RUN\n";

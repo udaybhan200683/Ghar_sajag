@@ -17081,3 +17081,19 @@ no target build, hardware operation, partition change or WP3 start occurred.
 Owner approved the consolidated edge-first time authority and monitoring evidence architecture. See docs/product/GS_D035_EDGE_TIME_AUTHORITY_AND_MONITORING_FRESHNESS_20261231.md (LOCKED behavior, context 2026-12-31.001), DECISION_LOG and canonical index. Existing backend authenticated UTC → S3 household authority → bounded C3 mapping via authenticated exchanges where feasible; uncertainty never alone rejects valid events; interval eligibility; separate coverage/time/two-link/commit evidence, per-dimension confirmation/last-good/expiry/provenance/reason and supersession. Reuse GS-68 D06 and Option A; production authority/bootstrap/floor/validity and measured clock/freshness/sync policy remain OPEN. Preserve original source time and accepted obligations, no fabricated receipt or freshness.
 
 Latest verified implementation source d7ae62437ab3ec9e338e24c920809b9dd8af3ef5; GS-147 #13070, GS-176 #13069. Activity 27 normal/sanitizer, six-source burst planning witness 2,412 reconciled, NVS 257 both modes. No source/test/hardware change or new qualification from this documentation freeze. GS-147 In Progress/High; GS-68 and GS-176 In Progress/Highest. Continue the existing single writer: reconcile new context revision and actual local/remote state, source-clock mapping and AP-E open episode/visit preservation; continue unblocked journal capacity/recovery/sleep/FOTA/reader/rollback, final consolidated target gates. No restart of completed work, parallel writer, rank change, production partition/migration/activation or WP3 start. WP3–WP8 retain assigned interface/delivery/projection/physical obligations. Local dirty files/stash/cache not touched by remote documentation delivery; reconcile safely before implementation depends on the new context.
+
+### 2026-12-31 — Active WP2 GS-D035 D06 validity correction
+
+The maintained authenticated-time provider now charges challenge/response elapsed
+time against signed validity and expires readiness at the exact exclusive
+deadline. A response consuming its full lifetime is rejected before a floor
+commit. Normal and leak-enabled ASan/UBSan `cloud-trust-provider-test` each PASS,
+including the new registered `GS68-D06-EXCHANGE-VALIDITY-001` regression and
+existing authority, certificate, nonce/reboot/floor and CloudSync integration
+cases. See `GS_D035_D06_EXCHANGE_VALIDITY_20261231.md` and matching raw logs in
+the WP2 evidence directory. No wire/persistent format, production trust policy,
+activation or hardware operation changed. Target builds remain deferred to the
+consolidated feature boundary. This does not complete source-clock mapping,
+open-episode/visit preservation, independent evidence or remaining WP2 gates.
+Coverage fault/contact-ordering correction is under separate focused validation;
+no sanitizer PASS for that correction is claimed in this entry. Work is active.

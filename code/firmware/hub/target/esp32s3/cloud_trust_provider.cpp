@@ -605,7 +605,13 @@ bool AuthenticatedHubTimeProvider::accept_authenticated_time(
     if (validity_seconds >
         (std::numeric_limits<Milliseconds>::max() - now_ms) / 1000)
         return false;
-    const auto expires_ms = now_ms + validity_seconds * 1000;
+    // The statement can have been issued anywhere within this challenge's
+    // authenticated exchange. Charge the entire measured round trip against
+    // its remaining validity; receipt must never restart the signed lifetime.
+    const auto exchange_age_ms = now_ms - challenge.created_monotonic_ms;
+    const auto validity_ms = validity_seconds * 1000;
+    if (exchange_age_ms >= validity_ms) return false;
+    const auto expires_ms = now_ms + (validity_ms - exchange_age_ms);
     const auto new_floor = std::max(utc_floor_, statement.issued_at_utc);
     if (!store_.commit_floor(new_floor)) {
         ready_ = false;
@@ -639,7 +645,7 @@ bool AuthenticatedHubTimeProvider::trusted_hub_time(
     highest_monotonic_ms_ = actual_now_ms;
     if (!ready_ || monotonic_ms < accepted_monotonic_ms_ ||
         actual_now_ms < accepted_monotonic_ms_ ||
-        actual_now_ms > expires_monotonic_ms_) return false;
+        actual_now_ms >= expires_monotonic_ms_) return false;
 
     const auto elapsed_seconds =
         static_cast<EpochSeconds>((monotonic_ms - accepted_monotonic_ms_) / 1000);
