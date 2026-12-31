@@ -6,7 +6,7 @@ import argparse, csv, hashlib, json, os, shlex, shutil, subprocess, sys, tempfil
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from validation.component_gate import source_fingerprint
-from scripts.build_paths import ensure_build_root
+from scripts.build_paths import ensure_build_root, repair_moved_cmake_response_files
 
 FIXTURE_PARTITIONS = {
     "ota_0": ("app", "ota_0", 0x20000, 0x400000),
@@ -293,6 +293,7 @@ def build(export: Path, project: Path, build_dir: Path, sdkconfig: Path,
     build_env = build_environment(options)
     log = log_path or build_dir.parent / (name + ".log")
     build_dir.mkdir(parents=True, exist_ok=True)
+    repair_moved_cmake_response_files(build_dir)
     with log.open("w") as output:
         result = subprocess.run(["bash", "-c", shell], cwd=ROOT, stdout=output,
                                  stderr=subprocess.STDOUT, timeout=1800, env=build_env)

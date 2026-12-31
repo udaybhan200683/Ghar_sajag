@@ -18,9 +18,9 @@ try:
 except ModuleNotFoundError:
     from build_hw_pair import HUB_PROJECT, ROOT, activation_script, run_esptool, shlex_quote
 try:
-    from scripts.build_paths import ensure_build_root, workspace_path
+    from scripts.build_paths import ensure_build_root, repair_moved_cmake_response_files, workspace_path
 except ModuleNotFoundError:
-    from build_paths import ensure_build_root, workspace_path
+    from build_paths import ensure_build_root, repair_moved_cmake_response_files, workspace_path
 
 REPO = ROOT.parent
 S3_PROJECT = ROOT / "firmware/hub/target/esp32s3/idf"
@@ -72,6 +72,7 @@ def build_s3_fixture(image: Path, node_record: dict, args: argparse.Namespace) -
     except (OSError, ValueError) as error:
         raise RuntimeError(str(error)) from error
     build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    repair_moved_cmake_response_files(build_dir)
     asset = build_dir / "assets/node_firmware.bin"
     asset.parent.mkdir(exist_ok=True)
     shutil.copyfile(image, asset)
@@ -177,6 +178,7 @@ def _main_unlocked() -> int:
     if not build_dir.is_relative_to(build_root) or any(part in (".", "..") for part in requested.parts):
         parser.error("Hub build directory must remain under the product build directory")
     build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    repair_moved_cmake_response_files(build_dir)
     sdkconfig_path = build_dir / "sdkconfig"
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

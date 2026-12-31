@@ -6,6 +6,7 @@ import fcntl
 from contextlib import contextmanager
 from pathlib import Path
 import stat
+import tempfile
 
 DEFAULT_BUILD_ROOT = Path.home() / "projects/Ghar_sajag_artifacts/build"
 LEGACY_BUILD_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
@@ -81,6 +82,101 @@ def workspace_path(path: str | os.PathLike[str], *, default_parent: str) -> Path
         if cursor.exists() and not cursor.is_dir():
             raise ValueError("managed workspace path contains a non-directory")
     return resolved
+
+
+def repair_moved_cmake_response_files(
+        build_dir: str | os.PathLike[str], *,
+        managed_root: str | os.PathLike[str] | None = None) -> tuple[Path, ...]:
+    """Repair only stale moved-root references in existing ESP-IDF flag files.
+
+    A same-filesystem managed-root migration preserves CMake response files,
+    but a response file can still include its old absolute path. The legacy
+    compatibility symlink then resolves that include back to the same file,
+    which GCC rejects as nested response files. Drop only self-includes and
+    canonicalize other references; leave all compiler objects and archives in
+    place.
+    """
+    root = build_root(managed_root)
+    build = Path(build_dir).expanduser().absolute().resolve(strict=False)
+    if not build.is_relative_to(root):
+        raise ValueError("CMake build directory must remain under the managed root")
+    cursor = root
+    for part in build.relative_to(root).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ValueError("CMake build directory cannot pass through a symbolic link")
+    old_root = LEGACY_BUILD_ROOT
+    if old_root.is_symlink() and old_root.resolve(strict=True) != root:
+        raise ValueError("legacy managed root points to a different destination")
+    names = ("cflags", "cxxflags", "asmflags", "ldflags")
+    changed: list[Path] = []
+    # ESP-IDF keeps a separate toolchain response set in the bootloader
+    # sub-build. Root migration affects both sets; do not rebuild compatible
+    # objects merely to refresh their path metadata.
+    for toolchain in (build / "toolchain", build / "bootloader/toolchain"):
+        if not toolchain.exists():
+            continue
+        info = toolchain.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
+                info.st_mode & 0o022):
+            raise ValueError("unsafe CMake response-file directory")
+        for name in names:
+            path = toolchain / name
+            if not path.exists() and not path.is_symlink():
+                continue
+            file_info = path.lstat()
+            if (not stat.S_ISREG(file_info.st_mode) or file_info.st_uid != os.getuid() or
+                    file_info.st_nlink != 1 or path.is_symlink() or file_info.st_mode & 0o022):
+                raise ValueError("unsafe CMake response file: " + str(path))
+            original = path.read_text(encoding="utf-8")
+            output: list[str] = []
+            seen_specs: set[str] = set()
+            for line in original.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("@"):
+                    referenced = stripped[1:].strip()
+                    if (len(referenced) >= 2 and referenced[0] == referenced[-1] and
+                            referenced[0] in "\"'"):
+                        referenced = referenced[1:-1]
+                    target = Path(referenced).expanduser()
+                    if target.is_absolute() and target.resolve(strict=False) == path.resolve(strict=False):
+                        continue
+                if str(old_root) in line:
+                    if not old_root.is_symlink() or old_root.resolve(strict=True) != root:
+                        raise ValueError("stale CMake reference has no verified managed-root alias")
+                    line = line.replace(str(old_root), str(root))
+                flag = line.strip()
+                if len(flag) >= 2 and flag[0] == flag[-1] and flag[0] in "\"'":
+                    flag = flag[1:-1]
+                if flag.startswith("-specs="):
+                    if flag in seen_specs:
+                        continue
+                    seen_specs.add(flag)
+                output.append(line)
+            repaired = "\n".join(output) + ("\n" if original.endswith("\n") else "")
+            if repaired == original:
+                continue
+            descriptor, temporary = tempfile.mkstemp(prefix="." + name + ".root-repair-", dir=toolchain)
+            try:
+                os.fchmod(descriptor, stat.S_IMODE(file_info.st_mode))
+                with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
+                    stream.write(repaired)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, path)
+                directory_fd = os.open(toolchain, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except BaseException:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
+                raise
+            changed.append(path)
+    return tuple(changed)
 
 
 def build_root(path: str | os.PathLike[str] | None = None) -> Path:

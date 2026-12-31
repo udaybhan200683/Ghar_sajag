@@ -5,7 +5,7 @@ import csv, fcntl, hashlib, json, os, re, shlex, shutil, stat, subprocess, sys, 
 from contextlib import contextmanager, nullcontext
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from scripts.build_paths import DEFAULT_BUILD_ROOT, ensure_build_root
+from scripts.build_paths import DEFAULT_BUILD_ROOT, ensure_build_root, repair_moved_cmake_response_files
 from validation.component_gate import source_fingerprint
 from scripts.build_capability_manifest import make_manifest, write_new as write_capability_manifest
 from scripts import managed_build_retention as retention
@@ -252,6 +252,7 @@ def run_build(export,work,archives,lock_fd,build_dirs=None):
     for name,target,project,binary in projects:
         build=(build_dirs or {}).get(name,work/name)
         build.mkdir(mode=0o700,parents=True,exist_ok=True)
+        repair_moved_cmake_response_files(build)
         sdkconfig=build/"sdkconfig.gs116-production"
         args=["idf.py","-C",str(project),"-B",str(build),"-D","SDKCONFIG="+str(sdkconfig),
               "-D","IDF_TARGET="+target,"-D","PROJECT_VER="+version,

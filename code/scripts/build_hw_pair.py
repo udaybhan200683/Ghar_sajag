@@ -23,9 +23,9 @@ REPO_ROOT = ROOT.parent
 NODE_PROJECT = ROOT / "firmware/node/target/esp32c3/idf"
 HUB_PROJECT = ROOT / "firmware/hub/target/esp32/idf"
 try:
-    from scripts.build_paths import ensure_build_root
+    from scripts.build_paths import ensure_build_root, repair_moved_cmake_response_files
 except ModuleNotFoundError:
-    from build_paths import ensure_build_root
+    from build_paths import ensure_build_root, repair_moved_cmake_response_files
 
 BUILD_ROOT = ensure_build_root
 NODE_BUILD = Path.home() / "projects/Ghar_sajag_artifacts/build/workspaces/hw-pair/c3"
@@ -127,6 +127,7 @@ def activation_script() -> Path:
 
 
 def run_idf(project: Path, build_dir: Path, target: str, name: str, activation: Path) -> str:
+    repair_moved_cmake_response_files(build_dir)
     command = ["bash", "-lc", f"source {shlex_quote(str(activation))}; "
                f"idf.py -B {shlex_quote(str(build_dir))} set-target {target} && "
                f"idf.py -B {shlex_quote(str(build_dir))} build"]

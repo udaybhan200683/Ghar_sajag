@@ -22,13 +22,17 @@ try:
 except ModuleNotFoundError:
     from build_hw_pair import NODE_PROJECT, ROOT, activation_script, run_esptool
 try:
-    from scripts.build_paths import ensure_build_root, workspace_path
+    from scripts.build_paths import ensure_build_root, repair_moved_cmake_response_files, workspace_path
 except ModuleNotFoundError:
-    from build_paths import ensure_build_root, workspace_path
+    from build_paths import ensure_build_root, repair_moved_cmake_response_files, workspace_path
 
 
 def run(*args: str) -> None:
     idf_py = Path(os.environ["IDF_PATH"]) / "tools/idf.py"
+    for index, value in enumerate(args[:-1]):
+        if value == "-B":
+            repair_moved_cmake_response_files(args[index + 1])
+            break
     subprocess.run((sys.executable, str(idf_py), *args), cwd=NODE_PROJECT, check=True)
 
 

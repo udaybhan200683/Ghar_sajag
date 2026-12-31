@@ -14,14 +14,14 @@ try:
         NODE_BINARY, NODE_PROJECT, PairBuildError, activation_script,
         image_record, parse_image_info, require_rebuilt, run_esptool, sha256,
         shlex_quote, synchronize_node_image, validate_pair)
-    from scripts.build_paths import ensure_build_root
+    from scripts.build_paths import ensure_build_root, repair_moved_cmake_response_files
 except ModuleNotFoundError:
     from build_hw_pair import (
         HUB_BINARY, HUB_EMBEDDED_ASM, HUB_EMBEDDED_NODE, HUB_PROJECT, MANIFEST,
         NODE_BINARY, NODE_PROJECT, PairBuildError, activation_script,
         image_record, parse_image_info, require_rebuilt, run_esptool, sha256,
         shlex_quote, synchronize_node_image, validate_pair)
-    from build_paths import ensure_build_root
+    from build_paths import ensure_build_root, repair_moved_cmake_response_files
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
@@ -42,6 +42,7 @@ def build(project: Path, build_dir: Path, target: str, label: str, version: str,
     if build_dir.is_symlink() or (build_dir.exists() and not build_dir.is_dir()):
         raise PairBuildError(f"unsafe HIL managed workspace: {build_dir}")
     build_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    repair_moved_cmake_response_files(build_dir)
     config_args = ""
     if target == "esp32c3":
         config_args = (f"-DSDKCONFIG={shlex_quote(str(build_dir / 'sdkconfig.hil'))} "

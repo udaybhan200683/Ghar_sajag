@@ -52,6 +52,42 @@ class SecureSignedFotaFixtureTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "under the product build root"):
                     build_paths.workspace_path("bad", default_parent="workspaces/c3-signed")
 
+    def test_moved_root_response_file_self_include_is_removed_without_touching_objects(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary) / "projects"
+            root = parent / "Ghar_sajag_artifacts/build"
+            legacy = parent / ".ghar_sajag_s3_outbox_lifecycle_build"
+            build = root / "workspaces/s3-engineering-direct/build"
+            toolchain = build / "toolchain"
+            toolchain.mkdir(parents=True)
+            legacy.symlink_to(root, target_is_directory=True)
+            response = toolchain / "cflags"
+            response.write_text(
+                f"-specs={legacy}/workspaces/s3-engineering-direct/build/specs/picolibc.specs\n"
+                f'"-specs={root}/workspaces/s3-engineering-direct/build/specs/picolibc.specs"\n'
+                f'@"{legacy}/workspaces/s3-engineering-direct/build/toolchain/cflags"\n'
+                "-mlongcalls\n")
+            bootloader_toolchain = build / "bootloader/toolchain"
+            bootloader_toolchain.mkdir(parents=True)
+            bootloader_response = bootloader_toolchain / "cflags"
+            bootloader_response.write_text(
+                f'@"{legacy}/workspaces/s3-engineering-direct/build/bootloader/toolchain/cflags"\n'
+                "-fno-stack-protector\n")
+            object_file = build / "main.o"
+            object_file.write_bytes(b"keep this compatible object")
+            with mock.patch.object(build_paths, "DEFAULT_BUILD_ROOT", root), \
+                 mock.patch.object(build_paths, "LEGACY_BUILD_ROOT", legacy):
+                repaired = build_paths.repair_moved_cmake_response_files(build)
+            self.assertEqual(repaired, (response, bootloader_response))
+            for path in (response, bootloader_response):
+                contents = path.read_text()
+                self.assertNotIn(str(legacy), contents)
+                self.assertNotIn("@", contents)
+            self.assertIn(f"-specs={root}/workspaces/s3-engineering-direct/build/specs/picolibc.specs",
+                          response.read_text())
+            self.assertEqual(response.read_text().count("-specs="), 1)
+            self.assertEqual(object_file.read_bytes(), b"keep this compatible object")
+
     def test_ready_version_is_bounded_to_one_log_token(self):
         lines = [
             "HIL_READY role=c3 protocol=1 version=sfA-physical\n",

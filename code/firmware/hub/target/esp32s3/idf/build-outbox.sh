@@ -279,6 +279,15 @@ if [[ -L "$build_base/workspaces" || -L "$workspace_root" ]]; then
 fi
 mkdir -p -- "$workspace_root/assets"
 build_dir="$workspace_root/build"
+python3 - "$repo_root/code" "$build_base" "$build_dir" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from scripts.build_paths import repair_moved_cmake_response_files
+repaired = repair_moved_cmake_response_files(sys.argv[3], managed_root=sys.argv[2])
+if repaired:
+    print("CMAKE_ROOT_RESPONSE_FILES_REPAIRED=" + ",".join(path.name for path in repaired), flush=True)
+PY
 staged_node_asset="$workspace_root/assets/node_firmware.bin"
 cp -- "$node_asset" "$staged_node_asset"
 if [[ "$(sha256sum "$staged_node_asset" | cut -d ' ' -f 1)" != "$node_asset_sha" ]]; then
