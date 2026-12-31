@@ -9,6 +9,7 @@
 #include "event_processing/coverage/coverage.hpp"
 #include "runtime/ui/resident_ui.hpp"
 #include "gs/rules.hpp"
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 using namespace gs;
@@ -95,6 +96,19 @@ void ingest_boundaries(){
  queue.discard_source("node");require(queue.size()==0,"source removal clears queued processing");
 }
 void coverage_boundaries(){
+ hub::CoverageTracker fault;fault.require_node("a-unknown");fault.require_node("z-failed");
+ fault.set_sensor_fault("z-failed",true);
+ require(fault.current(100)==CoverageState::Fault,"explicit fault without UTC/contact supersedes unknown connectivity");
+ const auto reasons=fault.reasons(100);
+ require(std::find(reasons.begin(),reasons.end(),"z-failed:sensor_fault")!=reasons.end(),"fault reason survives absent contact");
+ fault.observe("z-failed",100);fault.observe("z-failed",1);
+ fault.set_sensor_fault("z-failed",false);fault.forget_node("a-unknown");
+ require(fault.current(291)==CoverageState::Unknown,"stale contact cannot refresh or extend evidence");
+ fault.observe("z-failed",300);fault.observe("z-failed",1);
+ require(fault.current(300)==CoverageState::Covered,"delayed contact cannot regress newer confirmation");
+ fault.set_sensor_fault("z-failed",true);
+ require(fault.current(10000)==CoverageState::Fault,"expired contact cannot erase an unresolved sensing fault");
+
  hub::CoverageTracker coverage;coverage.require_node("old");coverage.require_node("new");
  coverage.set_node_lease("old",190);coverage.set_node_lease("new",910);
  require(coverage.current(100)==CoverageState::Unknown,"unknown identity/contact cannot establish coverage");
@@ -214,7 +228,13 @@ void recovery_boundaries(){
  for(unsigned attempt=0;attempt<20;++attempt){auto delay=P::retry_delay(attempt,7);require(delay>0&&delay<=60100,"retry delay stays bounded including saturated stage");}
 }
 }
-int main(){try{
+int main(int argc,char** argv){try{
+ if(argc>2)return 2;
+ if(argc==2){
+  if(std::string(argv[1])!="coverage")return 2;
+  coverage_boundaries();std::cout<<"HUB-TC-130-003 PASS checks="<<checks<<"\n";return 0;
+ }
+
  sensing_boundaries();std::cout<<"NODE-TC-130-001 PASS\n";
  store_boundaries();std::cout<<"NODE-TC-130-002 PASS\n";
  node_config_boundaries();std::cout<<"NODE-TC-130-003 PASS\n";

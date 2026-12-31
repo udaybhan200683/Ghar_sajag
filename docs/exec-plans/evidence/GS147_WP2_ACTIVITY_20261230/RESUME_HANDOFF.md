@@ -518,3 +518,25 @@ consolidated feature boundary. This does not complete source-clock mapping,
 open-episode/visit preservation, independent evidence or remaining WP2 gates.
 Coverage fault/contact-ordering correction is under separate focused validation;
 no sanitizer PASS for that correction is claimed in this entry. Work is active.
+
+### 2026-12-31 — Active WP2 local fault precedence and contact ordering
+
+CoverageTracker now preserves an explicit sensing fault independently of stale
+contact and other unknown Nodes, reports its fault reason, and ignores older
+or nonpositive contact timestamps. Normal and leak-enabled ASan/UBSan focused
+coverage selection each PASS 13 checks; invalid selector exits 2. The full
+maintained boundary suite remains the default. No checkpoint or wire format
+changed. Evidence: GS_D035_COVERAGE_SUPERSESSION_20261231.md and matching logs.
+D06 validity correction was pushed at b48d91dbed95e0bf4957453f061d63c8334ce6d1;
+GS-68 progress comment #13075 records its normal/sanitizer PASS.
+
+These are bounded corrections, not full GS-D035 or WP2 acceptance. Next work
+continues bounded source-clock mapping/uncertainty through the existing owners,
+open-episode and visit preservation, and independent source evidence/freshness.
+In particular HubRuntime still refreshes legacy coverage from contact/received
+events; this remains an explicit gap. Preserve the complete journal, sleep,
+FOTA, compatibility, capacity and consolidated target acceptance gates in the
+owner continuation. Production trust/numeric clock parameters remain OPEN;
+unknown time must preserve otherwise valid events. No activation, partition
+change, physical operation, optional feature or WP3 start occurred. Work remains
+active; this entry supersedes only the prior coverage-validation-pending state.

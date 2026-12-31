@@ -734,7 +734,7 @@ FEATURE_BOUNDARY_OBJECTS := $(call host_objects,firmware/hub/storage/durable_eve
 HOST_TEST_OBJECTS += $(FEATURE_BOUNDARY_OBJECTS)
 feature-boundary-host-test: build $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS)
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) tests/cpp/feature_boundary_validation.cpp -o $(BUILD_DIR)/feature_boundary_validation
-	$(BUILD_DIR)/feature_boundary_validation
+	$(BUILD_DIR)/feature_boundary_validation $(FEATURE_BOUNDARY_CASE)
 
 factory-node-reset-host-test:
 	python3 scripts/build_portable_psa_reset.py
