@@ -91,11 +91,17 @@ sealed evidence or copy live caches to enable migration. Hold irreplaceable hist
 as protected legacy storage, not an additional active compilation root. Validate all migrated
 producers and Portal artifact picker/download behavior before switching defaults.
 
-Retain current and immediately previous successfully published routine final generations
-(BIN, ELF, MAP and required associated package assets) per compatible target/profile and
-maintained source-isolation namespace, not per Jira or revision. Do not rotate on failure or
-interruption. Older routine generations become reclamation candidates at the next coherent
-successful checkpoint after verified publication and reference reconciliation. Required
+Owner clarification, 2026-12-31 IST: two generations means two routine output slots, not
+two historical successful packages plus a third active build. Per compatible target/profile
+and maintained source-isolation namespace, reserve one slot for the last verified successful
+build and one for the current build attempt (including an attempt about to start). Before a
+new build, identify the older completed generation for qualified reclamation while preserving
+the last known-good build. On success, publish/verify the current output; the previous latest
+may occupy the other slot until the next attempt. On failure/interruption, never displace the
+last known-good build; preserve required failure evidence separately. Reconcile references and
+locks before reclamation, and report any excess when protected or unqualified outputs cannot
+safely be reclaimed. This clarifies and supersedes the earlier two-successful-generation
+wording; it does not activate deletion or waive protection/qualification gates. Required
 release, deployed, signed, rollback/recovery, compatibility, pinned, GS-117-bound and
 irreplaceable/unresolved evidence are exempt. Keep truthful historical receipts and required
 logs; distinguish reclaimed outputs from failed or missing outputs in Portal history, download
@@ -123,7 +129,8 @@ Additional GS-180 acceptance:
   FOTA, canonical S3, host Make, validation and Portal. Eliminate permanent ticket/revision/
   session-named compilation trees; verify one active build root and exact artifact identities.
 - Test unchanged/selective source rebuilds, incompatible profiles, and required clean/recovery
-  gates; test at least three successful compatible generations, failed/interrupted publication,
+  gates; test at least three consecutive build attempts (including pre-build slot accounting,
+  success promotion and failure/interruption preservation of the last known-good build),
   protected/missing/malformed references, disabled policy, concurrency, restart reconciliation
   and insufficient eligible space. Verify equivalent direct/Portal retention and availability
   reporting without auto-flash. Verify migrated absolute references and hashes.
@@ -147,6 +154,9 @@ without activating maintenance. Unsealed or changed outputs are not adopted. The
 does not create maintenance locks, claim housekeeping, mark packages, compact, expire,
 or bypass existing age gates. It is a live advisory snapshot, not a complete reference
 inventory or deletion approval; quiescence and exact dependencies remain to be reconciled.
+The owner clarification above requires a future pre-build check reserving one slot for the
+incoming attempt and one for the last verified success. This existing advisory retains two
+completed successes, so it does not yet implement the clarified pre-build two-slot limit.
 
 Software: bb40eb8233c1e62be3b75b750eab1dadf176e83f; regression fixture additions:
 85aad65a34d1385d326789c2cddffcc56aadfe63. Five isolated Python tests of the exact
