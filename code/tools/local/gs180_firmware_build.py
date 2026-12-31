@@ -410,8 +410,8 @@ class BuildManager:
             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
             self._save(directory, {**report, "status": "FAIL", "reason": reason, "completed_at": now()})
         else:
-            # Retention across completed portal jobs uses exact verified PASS
-            # receipts, not the job's directory timestamp or requested revision.
+            # Seal the exact verified PASS receipt. Reclamation is performed
+            # only by the next build's pre-build hook.
             # Never rewrite a successful build receipt because maintenance held.
             retention_script = self.root / RETENTION_SCRIPT
             if result.get("build_root") and retention_script.is_file():
@@ -467,6 +467,7 @@ class BuildManager:
         env.update(GS_PROJECT_BUILD_ROOT=str(self.build_root),
                    GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
                    GS_S3_OUTBOX_JOB_ID=directory.name,
+                   GS_S3_OUTBOX_RETENTION_SCRIPT=str(self.root / RETENTION_SCRIPT),
                    GS_S3_OUTBOX_PROJECT_VER="gs180-" + revision[:12] + "-engineering")
         log_path = directory / "build.log"
         with log_path.open("wb") as log:

@@ -419,15 +419,9 @@ def successful_s3(run, image_sha, compatibility_args):
     # owner-local pins and protection classification first.
     if settings is None:
         return []
-    protected = gs117_protected_artifacts()
+    gs117_protected_artifacts()
     s3_mark(run, image_sha, compatibility_args)
-    claimed = bool(settings.get('auto_expire') and claim_housekeeping())
-    if claimed:
-        report_actions(maintenance(settings, apply=True, claimed=True))
-    else:
-        report_actions(sweep(run.parent, run.parent.iterdir(), 's3', settings,
-                             by_configuration=True, protected=protected,
-                             apply=True, allow_expiry=False))
+    return []  # Publication only; reclamation belongs to the next pre-build boundary.
 
 
 def release_and_impact_artifacts():
@@ -468,21 +462,14 @@ def successful_proof(root, kind, image_hashes=(), protected=()):
     settings = policy()
     if settings is None:
         return []
-    protected = [*protected, *gs117_protected_artifacts()]
-    mark(root, kind, image_hashes=image_hashes)
+    gs117_protected_artifacts()
     if kind in ('target-receipt', 'campaign'):
-        protected = [*protected, *release_and_impact_artifacts()]
-    claimed = bool(settings.get('auto_expire') and claim_housekeeping())
-    if claimed:
-        actions = maintenance(settings, apply=True, claimed=True)
-    else:
-        actions = sweep(root.parent, root.parent.iterdir(), kind, settings,
-                        protected=[root, *protected], apply=True, allow_expiry=False)
-    report_actions(actions)
-    return actions
+        release_and_impact_artifacts()
+    mark(root, kind, image_hashes=image_hashes)
+    return []  # Never trigger broad cleanup from a successful validation proof.
 
 
-def expire_portal_data(job, run, settings, *, now_ns=None):
+def expire_portal_data(job, run, settings, *, now_ns=None, protected=()):
     """Drop only the generated snapshot and job log; keep the historical report.
 
     Requires a managed external expiry, not simply a missing/moved image.
@@ -490,8 +477,8 @@ def expire_portal_data(job, run, settings, *, now_ns=None):
     """
     record, rows = checked(job, 'portal-state')
     if (record.get('expired_run') != str(run) or run.exists() or run.is_symlink() or
-            record.get('portal_data_expired') or pinned(job, record, settings, ()) or
-            pinned(run, record, settings, ())):
+            record.get('portal_data_expired') or pinned(job, record, settings, protected) or
+            pinned(run, record, settings, protected)):
         return False
     data_rows = {n:s for n,s in rows.items() if n == 'build.log' or n.startswith('source/') or n == 'source'}
     if not old_enough(job, record, data_rows, time.time_ns() if now_ns is None else now_ns):
@@ -511,7 +498,7 @@ def expire_portal_data(job, run, settings, *, now_ns=None):
 
 
 def portal_completed(build_root, state, current_run=None, *, settings=None, apply=True,
-                     claimed=False, review_generations=False):
+                     claimed=False, review_generations=False, protected=()):
     """Only portal PASS records with exact immutable, hash-matched run paths."""
     build_root, state = Path(build_root), Path(state)
     if build_root != S3_BASE or state != PORTAL_STATE:
@@ -529,10 +516,10 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
         # Keep them intact until the configured protection pins have been
         # reviewed and automatic retention is explicitly enabled.
         return []
-    gs117_protected = gs117_protected_artifacts()
-    if review_generations:
-        gs117_protected += release_and_impact_artifacts()
-    allow_expiry = bool(apply and settings.get('auto_expire') and
+    gs117_protected = [*gs117_protected_artifacts(), *release_and_impact_artifacts(), *protected]
+    # The worker's completion hook seals only the exact just-published PASS.
+    # Do not claim housekeeping or traverse the expiry path after a build.
+    allow_expiry = bool(current_run is None and apply and settings.get('auto_expire') and
                         (claimed or claim_housekeeping()))
     runs, job_by_run, expired = [], {}, []
     for job in state.iterdir():
@@ -564,15 +551,14 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                          image_hashes=record['image_hashes'])
                 except (OSError, ValueError) as error:
                     print('RETENTION HOLD: portal job state', job, error, file=sys.stderr)
-            if review_generations and pinned(job, record, settings, gs117_protected):
+            if pinned(job, record, settings, gs117_protected):
                 gs117_protected.append(root)
             runs.append(root)
             job_by_run[root] = job
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    # The current package is retained by the newest-two rule and still needs
-    # generated-intermediate compaction. Protecting the whole run here would
-    # leave the just-built Portal artifact unnecessarily uncompact.
+    if current_run is not None:
+        return []  # No compaction, expiry or other reclamation at completion.
     actions = sweep(parent, runs, 's3', settings, by_configuration=True,
                     protected=gs117_protected, apply=apply, allow_expiry=allow_expiry,
                     review_generations=review_generations)
@@ -591,10 +577,58 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                     print('RETENTION HOLD: portal expiry record', job, error, file=sys.stderr)
             for job, root in expired:
                 try:
-                    if expire_portal_data(job, root, settings):
+                    if expire_portal_data(job, root, settings, protected=gs117_protected):
                         actions.append(('expire-portal-data', str(job)))
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     print('RETENTION HOLD: portal job data', job, error, file=sys.stderr)
+    return actions
+
+
+def prebuild_s3(build_root, lock_fd, *, protected=(), rollback_sha=''):
+    """Run existing S3 package retention only before an Engineering build."""
+    build_root = Path(build_root)
+    if build_root != S3_BASE:
+        raise ValueError('custom S3 root is outside automatic retention namespace')
+    settings = policy()
+    if settings is None or not settings.get('enabled'):
+        return []
+    # An isolated historical/Portal source export cannot supply the canonical
+    # release/impact reference inventory. The Portal must use the live helper.
+    repo = Path(subprocess.check_output(
+        ['git', '-C', str(ROOT), 'rev-parse', '--show-toplevel'], text=True).strip())
+    branch = subprocess.check_output(
+        ['git', '-C', str(ROOT), 'symbolic-ref', 'HEAD'], text=True).strip()
+    if repo / 'code' != ROOT or branch != 'refs/heads/feature/r1-commercial-baseline':
+        raise ValueError('canonical checkout required for pre-build retention')
+    plain_dir(build_root)
+    engineering = build_root / 'engineering'
+    plain_dir(engineering)
+    lock_path = engineering / '.gs-s3-build.lock'
+    actual, held = lock_path.lstat(), os.fstat(lock_fd)
+    if (not stat.S_ISREG(actual.st_mode) or actual.st_uid != os.getuid() or actual.st_nlink != 1 or
+            (actual.st_dev, actual.st_ino) != (held.st_dev, held.st_ino)):
+        raise ValueError('invalid inherited Engineering build lock')
+    # Reacquire on the inherited open file description, keeping the parent's
+    # lock until its build completes. A different holder fails closed.
+    fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    references = [*gs117_protected_artifacts(), *release_and_impact_artifacts()]
+    for value in protected:
+        path = Path(value)
+        if not path.is_absolute():
+            raise ValueError('pre-build input reference must be absolute')
+        references.extend((path, path.resolve(strict=True)))
+    settings = {**settings, 'pin_sha256': list(settings['pin_sha256'])}
+    if rollback_sha:
+        if not HEX.fullmatch(rollback_sha):
+            raise ValueError('invalid pre-build rollback hash')
+        settings['pin_sha256'].append(rollback_sha)
+    # Existing per-compatibility/active-day gates stay intact. This is not the
+    # future strict target-wide last-success + current-attempt implementation.
+    actions = sweep(engineering, list(engineering.iterdir()), 's3', settings,
+                    by_configuration=True, protected=references, apply=True,
+                    allow_expiry=True)
+    actions += portal_completed(build_root, PORTAL_STATE, settings=settings,
+                                apply=True, claimed=True, protected=references)
     return actions
 
 
@@ -700,6 +734,11 @@ def main(argv=None):
     portal.add_argument('build_root', type=Path)
     portal.add_argument('state', type=Path)
     portal.add_argument('current_run', type=Path)
+    prebuild = sub.add_parser('prebuild-s3')
+    prebuild.add_argument('build_root', type=Path)
+    prebuild.add_argument('lock_fd', type=int)
+    prebuild.add_argument('--protect', type=Path, action='append', default=[])
+    prebuild.add_argument('--rollback-sha', default='')
     sub.add_parser('preview')
     sub.add_parser('generation-preview', help='advisory review of older verified S3 generations; no deletion')
     prune = sub.add_parser('prune')
@@ -709,6 +748,9 @@ def main(argv=None):
         successful_s3(args.run, args.sha256, args.compatibility)
     elif args.command == 'portal-completed':
         report_actions(portal_completed(args.build_root, args.state, args.current_run))
+    elif args.command == 'prebuild-s3':
+        report_actions(prebuild_s3(args.build_root, args.lock_fd, protected=args.protect,
+                                   rollback_sha=args.rollback_sha))
     elif args.command == 'generation-preview':
         print('Advisory generation review: unsealed, changed and known protected outputs held; no deletion authority.')
         actions = review_generation_limit()

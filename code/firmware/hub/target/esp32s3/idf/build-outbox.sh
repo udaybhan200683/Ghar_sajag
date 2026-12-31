@@ -196,7 +196,7 @@ if [[ ! -f "$IDF_PATH/export.sh" ]]; then
 fi
 
 # Each run still starts with a clean isolated SDK configuration. Verified
-# Engineering trees are compacted by the retention helper after success;
+# Engineering trees are reclaimed at the next pre-build retention boundary;
 # Release and unsuccessful/unmanaged runs are never automatically retired.
 build_base="${GS_PROJECT_BUILD_ROOT:-${GS_S3_OUTBOX_BUILD_ROOT:-/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build}}"
 build_base="$(mkdir -p -- "$build_base" && cd -- "$build_base" && pwd -P)"
@@ -221,7 +221,7 @@ else
 fi
 mkdir -p -- "$build_parent" "$build_base/engineering"
 # Serialize all Engineering builds sharing the managed root. Keep this
-# separate from the post-build metadata/retention lock.
+# separate from the package metadata/retention lock.
 if [[ "$profile" == engineering ]]; then
     lock_parent="$build_base/engineering"
     if [[ -L "$lock_parent" || -L "$lock_parent/.gs-s3-build.lock" ]]; then
@@ -230,6 +230,17 @@ if [[ "$profile" == engineering ]]; then
     fi
     exec {s3_build_lock}>>"$lock_parent/.gs-s3-build.lock"
     flock -x "$s3_build_lock"
+    # The Portal source snapshot uses the canonical live retention helper
+    # for reference inventory, not its historical isolated source tree.
+    retention_script="$repo_root/code/scripts/managed_build_retention.py"
+    if [[ "$source_class" == portal ]]; then
+        retention_script="${GS_S3_OUTBOX_RETENTION_SCRIPT:-$retention_script}"
+    fi
+    if ! python3 "$retention_script" prebuild-s3 "$build_base" "$s3_build_lock" \
+        --protect "$node_asset" --protect "$config_root" \
+        --rollback-sha "${GS_F09_ROLLBACK_IMAGE_SHA256:-}"; then
+        echo "BUILD RETENTION PRE-BUILD HOLD: protected outputs preserved; continuing build" >&2
+    fi
 fi
 run_stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 build_root="$(mktemp -d "$build_parent/$run_stamp-XXXXXX")"

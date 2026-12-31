@@ -11,6 +11,7 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -159,7 +160,33 @@ def stable_identity(rows):
     return {n: v if stat.S_ISREG(v[2]) else v[:6] + v[7:] for n, v in rows.items()}
 
 
-def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None):
+def legacy_source_keyed_profile(path, rows):
+    """Only the old .o.tmp dependency recipe, never a stable v2 cache."""
+    deps = [name for name, info in rows.items()
+            if stat.S_ISREG(info[2]) and name.endswith(".d")]
+    if not deps:
+        return False
+    for name in deps:
+        dep = path / name
+        fd = os.open(dep, os.O_RDONLY | os.O_NOFOLLOW | os.O_NOATIME)
+        with os.fdopen(fd, "r") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+                return False
+            content = stream.read()
+        if "gs-host-cache-v2" in content:
+            return False
+        first = content.replace("\\\n", " ").splitlines()
+        if not first:
+            return False
+        lhs, colon, rhs = first[0].partition(":")
+        expected = str((path / name).with_suffix(".o")) + ".tmp"
+        if not colon or lhs.strip() != expected or not rhs.strip():
+            return False
+    return True
+
+
+def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None, legacy_only=False):
     base = cache_root(root)
     today = __import__('datetime').datetime.fromtimestamp(time.time() if now is None else now,
         __import__('datetime').timezone.utc).astimezone(__import__('zoneinfo').ZoneInfo('Asia/Kolkata')).date()
@@ -191,6 +218,8 @@ def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None):
             if index < keep or age is None or age < days or product + "/" + path.name in pins:
                 continue
             try:
+                if legacy_only and not legacy_source_keyed_profile(path, rows):
+                    continue
                 prove_regenerable(root, path, rows)
                 if not plain_dir(path) or stable_identity(snapshot(path)) != stable_identity(rows):
                     raise ValueError("cache changed during review")
@@ -202,6 +231,8 @@ def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None):
             bytes_ += size
             print("REMOVE" if apply else "CANDIDATE", product + "/" + path.name, size)
             if apply:
+                if not shutil.rmtree.avoids_symlink_attacks:
+                    raise ValueError("safe directory cleanup unavailable")
                 # This path is confined to an exact validated cache profile.
                 # All producers must honor the exclusive workspace boundary.
                 shutil.rmtree(path)
@@ -211,40 +242,77 @@ def prune(root, *, days=14, keep=8, pins=(), apply=False, now=None):
 
 
 def real_build_arguments(command, env):
-    # Only a small unambiguous subset of make options is eligible for automatic
-    # removal. Other invocations still execute normally without pruning.
-    # MAKELEVEL is expected because supported direct Make entry points route
-    # through this wrapper. Jobserver/silent flags are harmless; dry-run,
-    # question and touch modes are not real successful builds.
-    flags = " ".join(env.get(k, "") for k in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS"))
-    if re.search(r"(?:^|\s|-)\s*[nqt](?:\s|$)", flags):
+    """Only supported real build requests may trigger pre-build reclamation."""
+    if not command or command[0] != "make" or env.get("MAKEFILES"):
         return False
-    if len(command) <= 1:
+    forbidden = {"MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKELEVEL", "MAKEFILES",
+                 "HOST_BUILD_PROFILE", "CPP_OBJECT_DIR", "BUILD_DIR",
+                 "GS_HOST_CACHE_MANAGED", "GS_PROJECT_BUILD_ROOT"}
+    if any(env.get(name) for name in ("HOST_BUILD_PROFILE", "CPP_OBJECT_DIR", "BUILD_DIR")):
         return False
-    args = command[1:]
-    i = 0
-    while i < len(args):
-        x = args[i]
-        if x == "clean" or re.match(r"(?:MAKEFLAGS|MFLAGS|GNUMAKEFLAGS|MAKELEVEL)\s*[:+?]?=", x):
+
+    def assignment(token):
+        return re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)[:+?]?=.*", token, re.DOTALL)
+
+    def harmless_flag(token):
+        return bool(re.fullmatch(r"-j[0-9]*|--jobs=[1-9][0-9]*|-[swk]+", token)
+                    or token in ("--silent", "--no-print-directory", "--print-directory",
+                                 "--keep-going")
+                    or token.startswith(("--jobserver-auth=", "--jobserver-fds=")))
+
+    # Reject dry-run, question, touch, alternate makefiles and ambiguous
+    # inherited options. GNU make's initial compact flag word has no dash.
+    for key in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS"):
+        try:
+            flags = shlex.split(env.get(key, ""))
+        except ValueError:
             return False
-        if x == "-C":
-            if i + 1 >= len(args):
+        for i, token in enumerate(flags):
+            if token == "--":
+                if any(not assignment(x) or assignment(x)[1] in forbidden
+                       for x in flags[i + 1:]):
+                    return False
+                break
+            match = assignment(token)
+            if match:
+                if match[1] in forbidden:
+                    return False
+            elif not (harmless_flag(token) or (i == 0 and re.fullmatch(r"[swkj]+", token))):
                 return False
-            i += 2
+
+    goals = []
+    args = iter(command[1:])
+    for token in args:
+        if token == "-C" or token.startswith("--directory="):
+            directory = next(args, None) if token == "-C" else token.split("=", 1)[1]
+            if not directory or (ROOT / directory).resolve() != ROOT.resolve():
+                return False
+        elif harmless_flag(token):
             continue
-        if (x.startswith("--directory=") or
-                re.fullmatch(r"-j[1-9][0-9]*|--jobs=[1-9][0-9]*|-s|--silent", x) or
-                not x.startswith("-")):
-            i += 1
-            continue
-        return False
-    return True
+        elif (match := assignment(token)):
+            if match[1] in forbidden:
+                return False
+        elif token.startswith("-"):
+            return False
+        else:
+            goals.append(token)
+    # Composite sanitizer invocations may use multiple stable profiles; those
+    # profiles are all held by the legacy-only automatic filter.
+    build_goals = {"all", "verify", "cpp-test", "simulator", "lab-build",
+                   "master-validation", "master-validation-self-test", "product-test",
+                   "verify-products", "verify-trace", "verify-sanitize",
+                   "validation-sanitize", "hub-storage-correctness-sanitize",
+                   "validation-build", "gs178-host-build", "gs148-littlefs-objects",
+                   "gs40-test-only-bootstrap-test", "python-test",
+                   "validation-fast", "validation-coverage", "gs178-software-e2e",
+                   "gs179-postgres-e2e"}
+    return all(goal in build_goals or goal.endswith("-host-test") for goal in goals)
 
 
 def automatic_retention_enabled():
     # Host caches share the same owner-local activation and age policy as all
-    # other generated evidence. A successful Make invocation is project
-    # activity, but it cannot authorize cleanup while retention is disabled.
+    # other generated evidence. A build request cannot authorize cleanup
+    # while retention is disabled.
     try:
         from scripts.managed_build_retention import policy
     except ModuleNotFoundError:
@@ -286,6 +354,38 @@ def automatic_prune_options(base, settings, *, pins=(), protected=(), default_ke
     return dict(days=14, keep=keep, pins=sorted(set(pins) | configured))
 
 
+def prebuild_host_cleanup(command, env, args):
+    """Called inside the existing exclusive Make lease, before launching Make."""
+    if not real_build_arguments(command, env):
+        print("HOST CACHE: pre-build cleanup skipped for non-build or nonstandard make options")
+        return
+    try:
+        from scripts import managed_build_retention as retention
+    except ModuleNotFoundError:
+        import managed_build_retention as retention
+    settings = retention.policy()
+    if not settings or not settings.get("auto_expire"):
+        print("HOST CACHE: automatic retention disabled; no cache removed")
+        return
+    options = automatic_prune_options(
+        cache_root(ROOT), settings, pins=args.pin,
+        protected=[*retention.gs117_protected_artifacts(),
+                   *retention.release_and_impact_artifacts()],
+        default_keep=args.keep)
+    if options is None:
+        return
+    options["days"] = max(args.days, options["days"])
+    # Pre-build access times cannot identify the incoming normal/sanitizer
+    # profile. Reclaim only proven legacy source-keyed profiles, never v2.
+    prune(ROOT, **options, apply=True, legacy_only=True)
+    budget = build_storage_budget.inspect(Path(os.environ.get(
+        "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))))
+    print("BUILD STORAGE PRE-BUILD", budget["state"], budget["allocated_bytes"],
+          "/", budget["budget_bytes"], "bytes")
+    if budget["state"] == "CLEANUP_REQUIRED":
+        print("BUILD STORAGE overage: protected and unqualified data held.", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=14)
@@ -296,7 +396,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("preview")
     sub.add_parser("prune")
-    run = sub.add_parser("run", help="prune automatically after a successful managed make")
+    run = sub.add_parser("run", help="reclaim eligible legacy cache before a real managed build")
     run.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if args.days < 1 or args.keep < 2 or any(not re.fullmatch(r"(?:base|ai)/[0-9a-f]{16}", p) for p in args.pin):
@@ -317,39 +417,16 @@ def main(argv=None):
                 child_env = {**os.environ, "GS_HOST_CACHE_MANAGED": "1",
                              "GS_PROJECT_BUILD_ROOT": os.environ.get(
                                  "GS_PROJECT_BUILD_ROOT", str(DEFAULT_MANAGED_ROOT))}
+                try:
+                    prebuild_host_cleanup(command, os.environ, args)
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                    print("HOST CACHE PRE-BUILD HOLD:", error, file=sys.stderr)
                 rc = subprocess.run(command, cwd=ROOT, env=child_env,
                                     pass_fds=(fd,)).returncode
-                if rc:
-                    print("Build failed; no cache removal", file=sys.stderr)
-                    return rc if rc > 0 else 128 - rc
-                if not real_build_arguments(command, os.environ):
-                    print("HOST CACHE: automatic removal skipped for nonstandard make options")
-                    return 0
-                if not automatic_retention_enabled():
-                    print("HOST CACHE: automatic retention disabled; no cache removed")
-                    return 0
-                if not claim_housekeeping():
-                    print("HOST CACHE: daily housekeeping already completed or no active day")
-                    return 0
+                # Publication/test result belongs to the child. No automatic
+                # cleanup is performed after success or failure.
+                return rc if rc >= 0 else 128 - rc
             options = dict(days=args.days, keep=args.keep, pins=sorted(set(args.pin)))
-            if args.action == "run":
-                try:
-                    from scripts import managed_build_retention as retention
-                except ModuleNotFoundError:
-                    import managed_build_retention as retention
-                settings = retention.policy()
-                if not settings or not settings.get("auto_expire"):
-                    print("HOST CACHE: automatic retention disabled; no cache removed")
-                    return 0
-                options = automatic_prune_options(
-                    cache_root(ROOT), settings, pins=args.pin,
-                    protected=[*retention.gs117_protected_artifacts(),
-                               *retention.release_and_impact_artifacts()],
-                    default_keep=args.keep)
-                if options is None:
-                    return 0
-                # Preserve a caller's stricter minimum age.
-                options["days"] = max(args.days, options["days"])
             prune(ROOT, **options, apply=args.action != "preview")
             if args.action != "preview":
                 budget = build_storage_budget.inspect(Path(os.environ.get(
