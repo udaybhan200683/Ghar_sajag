@@ -1,0 +1,36 @@
+LEGACY HOST OUTPUT MANIFEST HOLD gs148_wp1_capacity_sanitized no single exact retained PASS log
+LEGACY HOST OUTPUT MANIFEST HOLD gs148_wp1_semantic_snapshot_refresh_sanitized no single exact retained PASS log
+LEGACY HOST OUTPUT MANIFEST HOLD gs148_wp1_temporal_weighted_sanitized_20261228 interrupted or missing PASS marker
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_compact_identity_sanitized 66875392
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_gsi11_sanitized 68468736
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_independent_doors_san 69550080
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_m1_live_compaction_checkpoint_sanitized_20261228 58363904
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_m2_temporal_sanitized 66764800
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_m5_context_reference_candidate_sanitized 57847808
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_m5_source_ordinal_lifetime_sanitized 58126336
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_max_authority_identity_sanitized 66809856
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_semantic_input_proof_san 68444160
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_catchup_metric_delimiter_sanitized 67923968
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_catchup_metric_final_sanitized 67928064
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_cloudsync_catchup_stream_sanitized_20261228 67514368
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_context_reuse_final_sanitized 66932736
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_context_reuse_temporal_sanitized 66936832
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_m1_live_compaction_all_door_sanitized_20261228 67178496
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_m1_live_compaction_capacity_sanitized 67153920
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_m3_m4_capacity_sanitized 68296704
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_m3_m4_semantic_sanitized 68218880
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_mixed_intent_catchup_sanitized 67903488
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_mixed_intent_lost_reply_sanitized 67923968
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_mixed_temporal_final_sanitized 67731456
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_mixed_temporal_sanitized 67731456
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_mixed_temporal_single_policy_sanitized 67735552
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_proof_advance_sanitized 66605056
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_repeated_lifecycle_stream_sanitized_20261228 67346432
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_semantic_completion_sanitized 66576384
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_semantic_sanitized 66879488
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_semantic_stale_reply_sanitized 66744320
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_sustained_arrival_sanitized 68005888
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_temporal_cadence_sanitized_20261228 67518464
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_temporal_full_population_sanitized 66895872
+RETIRE /home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_weighted_bound_sanitized_20261228 67571712
+LEGACY HOST OUTPUTS: verified=32 removed=32 missing=0 held=0 allocated_bytes=2132504576

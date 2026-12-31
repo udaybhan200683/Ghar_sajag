@@ -1,0 +1,308 @@
+{
+  "classification": "completed unreferenced one-off sanitizer executable; exact PASS log retained; stable Make normal/sanitizer slots and reusable object/dependency caches preserved",
+  "entries": [
+    {
+      "allocated_bytes": 66875392,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_COMPACT_IDENTITY_MIXED_COMPACTION_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "4506d6cb15493c86ff0a1472e253f15c1fdb09ecb6f2e1af1e9f18c13932aa4b",
+      "logical_bytes": 66874800,
+      "name": "gs148_compact_identity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "7e5114f319613a9d8182883377669493a0bc1e6019892bd34cb20f9b7d63fce3"
+    },
+    {
+      "allocated_bytes": 68468736,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_GSI11_SAN_20261228.log",
+      "evidence_sha256": "bb8222de92c8f92cecaf8604f871ec36d852bf6d919f4e0488e1d7870c719e11",
+      "logical_bytes": 68463832,
+      "name": "gs148_gsi11_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "2b0ed183c4d158a2d23439fc1cb399ccae92d32f042a1899a8e3d5b106dd78bb"
+    },
+    {
+      "allocated_bytes": 69550080,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_INDEPENDENT_DOOR_SAN_20261228.log",
+      "evidence_sha256": "d4b13667b0822f0e408bc764f61b1f168a60ca38402799b6e229816567e32eeb",
+      "logical_bytes": 69548576,
+      "name": "gs148_independent_doors_san",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "6a14d25b2bb9a5c8eb5fe95af7427069e7b7d4258124829d59fb76de15e02d62"
+    },
+    {
+      "allocated_bytes": 58363904,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M1_LIVE_COMPACTION_CHECKPOINT_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "855fda3133fc926519c86c7b21cb5ceadcea553d91a6423fad966d4dbff5d18d",
+      "logical_bytes": 58362544,
+      "name": "gs148_m1_live_compaction_checkpoint_sanitized_20261228",
+      "pass_marker": "PASS: runtime checkpoint, replay, exact identity, crash boundaries",
+      "sha256": "e2c8d05b2574febf2c7a14ded9a65e95b5132c12bfb22ce92592098407fd94ca"
+    },
+    {
+      "allocated_bytes": 66764800,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_TEMPORAL_IDENTITY_BOUND_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "17db370ae0568ae014cc371103ca1c1ad8f20780bdaa39073cacb8df419a1907",
+      "logical_bytes": 66760856,
+      "name": "gs148_m2_temporal_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "1b4f54d6e277a4a4cc0bef6fc4f98874d7111740ca9754e0f31d17a078446b53"
+    },
+    {
+      "allocated_bytes": 57847808,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CONTEXT_ORDINAL_CANDIDATE_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "d4331e9f0036567f2f5467794dd1582a886497f6faccca752fc192ebfe05bdff",
+      "logical_bytes": 57843960,
+      "name": "gs148_m5_context_reference_candidate_sanitized",
+      "pass_marker": "PASS: runtime checkpoint, replay, exact identity, crash boundaries",
+      "sha256": "d635b40e1fbd8c66f0b2d10c92dd2285939c136dc87603af47f239c8243cb15b"
+    },
+    {
+      "allocated_bytes": 58126336,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_SOURCE_ORDINAL_LIFETIME_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "cbaa4a5905508ea506e4419fd610b237f1657cb31684d9d7f35e38f60dc987c0",
+      "logical_bytes": 58124488,
+      "name": "gs148_m5_source_ordinal_lifetime_sanitized",
+      "pass_marker": "PASS: runtime checkpoint, replay, exact identity, crash boundaries",
+      "sha256": "1be6084f8f70c627855db250b930193316ec9871c6581e6063e00016f5cca56d"
+    },
+    {
+      "allocated_bytes": 66809856,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MAX_AUTHORITY_IDENTITY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "6dc97ec1fa6e8b6bf42a386efac7f452d9a9e74648cf784658f4374910332104",
+      "logical_bytes": 66807976,
+      "name": "gs148_max_authority_identity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "49c3f21ca5e0213ac87a706946eaae278698ab6a83b4acfb2d3b13ca9dc3c2ca"
+    },
+    {
+      "allocated_bytes": 68444160,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_PERSISTENT_INPUT_PROOF_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "2e2db352861c1cda89fba29b49bc4c65d6c35fb6b9db406367587e21d2220939",
+      "logical_bytes": 68441736,
+      "name": "gs148_semantic_input_proof_san",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "dc68cf382822bf5d767bb8aa398c9d3aada9d52c085f6289832145d16487abf3"
+    },
+    {
+      "allocated_bytes": 67923968,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_HOST_CATCHUP_METRIC_DELIMITER_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "5553fd9c8b76cc588e98427a3cab34258afb09bc2af91886475d0721b8e6a888",
+      "logical_bytes": 67921720,
+      "name": "gs148_wp1_catchup_metric_delimiter_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "e9f4fab6c7debb0118bbfde26f6815c64919928a5cbd69668e02d593317167c0"
+    },
+    {
+      "allocated_bytes": 67928064,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_HOST_CATCHUP_METRIC_FINAL_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "2c75d697d2b33c339013d061ce3b928b696d2c3cdc330b13355ebc67058da860",
+      "logical_bytes": 67922448,
+      "name": "gs148_wp1_catchup_metric_final_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "94f9f81ccf8399f91a300876f32167e1b4a65104011f331a166b5283fb404ef3"
+    },
+    {
+      "allocated_bytes": 67514368,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CLOUDSYNC_CATCHUP_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "f3f5db19ba1b4d33fe9c3227739b7f22bd1dc5893ebda45c4e1de220fed407bf",
+      "logical_bytes": 67509920,
+      "name": "gs148_wp1_cloudsync_catchup_stream_sanitized_20261228",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "7e761340a383576b0030ae60c23af9e62b16e373c2854ee62e3e2ad2de45d737"
+    },
+    {
+      "allocated_bytes": 66932736,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_AUTHORITY_CONTEXT_REUSE_FINAL_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "452551726e6e5381fcfcbc4dd4a2380324119d7cd64174929f45b4c55f172712",
+      "logical_bytes": 66932312,
+      "name": "gs148_wp1_context_reuse_final_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "6dc9f067fa3d80ab5af45bfb7156fcbaa621d14731a73c6f08e615f9c2867c58"
+    },
+    {
+      "allocated_bytes": 66936832,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_AUTHORITY_CONTEXT_REUSE_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "fb2f790f982df0dd610f07a63e28b2fcad774e507fcf317cde84ccc8668bc974",
+      "logical_bytes": 66932152,
+      "name": "gs148_wp1_context_reuse_temporal_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "07585e2104dea1bdeb5310cb23301d8b386997a2fc121e777799accb104e6f9f"
+    },
+    {
+      "allocated_bytes": 67178496,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M1_LIVE_COMPACTION_ALL_DOOR_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "e3d8615ff31e044103ce3bf6e12a2e06d02488df9db4eb1cc56a20509a6f0acf",
+      "logical_bytes": 67172072,
+      "name": "gs148_wp1_m1_live_compaction_all_door_sanitized_20261228",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "99cc6ee94708c9170662aa97b8fdbb653243a768854c3a0ffff7da61b1d0846f"
+    },
+    {
+      "allocated_bytes": 67153920,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M1_LIVE_COMPACTION_CAPACITY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "96602df4e143395b665783f91ff34be8ff30b9d131722984533be4c76430d462",
+      "logical_bytes": 67152864,
+      "name": "gs148_wp1_m1_live_compaction_capacity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "127c9d5690cde595e82792e0d9c9b86fc2facdd6b4d9df29acc809fc0732650c"
+    },
+    {
+      "allocated_bytes": 68296704,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M3_M4_CAPACITY_RECOVERY_FINAL_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "f916b93b9ea2068e1165ae4c8a237ac2415da08b83788a8a3c4390f58eeb079a",
+      "logical_bytes": 68289920,
+      "name": "gs148_wp1_m3_m4_capacity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "9b1a11b99398ce4a13cb77dd4bb301544d460f94195cf839da09daa0813dd6c1"
+    },
+    {
+      "allocated_bytes": 68218880,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M3_M4_DURABLE_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "6c69f95069d4ac968551b45c8bf5b36ab2e52807dc4dc131d5dedf734ed0f749",
+      "logical_bytes": 68214808,
+      "name": "gs148_wp1_m3_m4_semantic_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "b625a09dd2fbf54c481b464ea7cf0e05deed17246928c9c2eae06b7926ef3dfd"
+    },
+    {
+      "allocated_bytes": 67903488,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M3_MIXED_INTENT_CLOUDSYNC_CATCHUP_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "50c0e9351372e0bd65a0c7744e0dbc3cc9b9a650f0a3a24f97c782cf33b7f82e",
+      "logical_bytes": 67899128,
+      "name": "gs148_wp1_mixed_intent_catchup_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "857e11e0fc045ce0d2ff4d8dc338950a004fd1e560fbed8263bc4a9c5e93fd4a"
+    },
+    {
+      "allocated_bytes": 67923968,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M3_MIXED_INTENT_CLOUDSYNC_LOST_REPLY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "31866a7a6e3d87ea9d56ea54cc715b002d2f7495c2dba6201bec3447bafcf178",
+      "logical_bytes": 67922960,
+      "name": "gs148_wp1_mixed_intent_lost_reply_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "5df623c6900fe61e554d48b21eedaffee353a6d5ce5e819f2fa276c83e91f3d6"
+    },
+    {
+      "allocated_bytes": 67731456,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_FINAL_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "4fb32a2db6e26de1ba8851adab2900a9ade0bc1879977311bc90edc3b39c075b",
+      "logical_bytes": 67728512,
+      "name": "gs148_wp1_mixed_temporal_final_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "2c58ff69810ba51d789289db723f1218fd2ff6c3a4443fa8134885a2a072d0c3"
+    },
+    {
+      "allocated_bytes": 67731456,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "608d15123746477cca3f55c4a6d621c1239807e732fab3a35de58ae46d9edbc3",
+      "logical_bytes": 67726424,
+      "name": "gs148_wp1_mixed_temporal_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "024b35b7487b6c4a82a5ff365cafd482b588dc69fe2b6ea8c39d07ac3e6de461"
+    },
+    {
+      "allocated_bytes": 67735552,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_FINAL2_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "a490f6eac365f755be125459a4c9fad39f5647306f393b4979eb3a90df750813",
+      "logical_bytes": 67728512,
+      "name": "gs148_wp1_mixed_temporal_single_policy_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "04cc5a4be2fc0dd9a0ccf47fb4254e91fe70df70dfeced525a626d61fde4f3f8"
+    },
+    {
+      "allocated_bytes": 66605056,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_PROOF_ADVANCE_SEMANTIC_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "a90b1eeb38e33351e557082ffce007653f0d123975d5114c85dae60da947247b",
+      "logical_bytes": 66604240,
+      "name": "gs148_wp1_proof_advance_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "e5a0bb1af1d9daaa3a00003054f9bbfb6054fdca4787dae6df6fdd0cb4de797c"
+    },
+    {
+      "allocated_bytes": 67346432,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_REPEATED_INTENT_LIFECYCLE_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "e8f4b6e1229a5c9f6333d75961c40fe63b4390775f311391bb23b45d656f9ebb",
+      "logical_bytes": 67339160,
+      "name": "gs148_wp1_repeated_lifecycle_stream_sanitized_20261228",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "a254409210e7d00d98c51c3a1dfe1747f644a516faa65a998c5e30142ed19ad1"
+    },
+    {
+      "allocated_bytes": 66576384,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M3_SEMANTIC_LOCAL_COMPLETION_ASAN_UBSAN_20261227.log",
+      "evidence_sha256": "334597b9cc82b9efca2e86ca6f28c6867b1a00ad8e84b4214bbbfd7d1df66390",
+      "logical_bytes": 66576040,
+      "name": "gs148_wp1_semantic_completion_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "4ed8c99eccdb7b9b9b91c755352eddc56c38b34bca892a9241cc8006a5c72a75"
+    },
+    {
+      "allocated_bytes": 66879488,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_PROOF_DIGEST_TAMPER_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "abc6def0c1944092c9a449bda38f7dca6331613b4ef0eb4cc98cba39a98e780f",
+      "logical_bytes": 66875728,
+      "name": "gs148_wp1_semantic_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "82a17a66c4920c3e07175da456c81c28af5044ab7593b74e637410fbadf8ec8e"
+    },
+    {
+      "allocated_bytes": 66744320,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_STALE_PROOF_LOST_REPLY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "43c6260b7b3b87b9d36dd758982d436741ffd8c68e10eac8f9513fb3f366be5b",
+      "logical_bytes": 66743048,
+      "name": "gs148_wp1_semantic_stale_reply_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "9be1b20a4534d2c5262175ee32cd12edecb0d9818b0aeebf9f084411ba3e5d1f"
+    },
+    {
+      "allocated_bytes": 68005888,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M5_SUSTAINED_ARRIVAL_CATCHUP_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "adf070edbea9922fcbf907744aa8d1ad65c396bbde26eea9aaccce1043a3a753",
+      "logical_bytes": 67999616,
+      "name": "gs148_wp1_sustained_arrival_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "972378acaed2eb1177bb9e17508dbf3e4c88f9f130c6fd0f3dba07bea5ab9ff5"
+    },
+    {
+      "allocated_bytes": 67518464,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_HUB_RUNTIME_TEMPORAL_CADENCE_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "93da713c60e765231fea5b0ae98ecdabc099668bd964e32bec347b3d3f158469",
+      "logical_bytes": 67517008,
+      "name": "gs148_wp1_temporal_cadence_sanitized_20261228",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "a853e1938ad15aee23e40cdb8da23c257eed72ca834a648407f1b25f11e444b3"
+    },
+    {
+      "allocated_bytes": 66895872,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_TEMPORAL_POPULATION_HOST_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "e88c41c656f04ee5a991206c351039e91bf9e6c00fdcf5594905a3d80ce63b3f",
+      "logical_bytes": 66889200,
+      "name": "gs148_wp1_temporal_full_population_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "87a782184a6488c7f12c0161b3c8c941365815887ae053ca15994776c159a0e1"
+    },
+    {
+      "allocated_bytes": 67571712,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M2_SOURCE_WEIGHTED_BOUND_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "fb500a04bb75c5d84abc72c7c74e48b6e8129a4c663c477b537f243493373607",
+      "logical_bytes": 67565568,
+      "name": "gs148_wp1_weighted_bound_sanitized_20261228",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "d8087e443b42bb1f7fd40219579eb3fc7abe2d8cd8cda5603b3fd0161eb82e85"
+    }
+  ],
+  "held": [
+    {
+      "name": "gs148_wp1_capacity_sanitized",
+      "reason": "no single exact retained PASS log"
+    },
+    {
+      "name": "gs148_wp1_semantic_snapshot_refresh_sanitized",
+      "reason": "no single exact retained PASS log"
+    },
+    {
+      "name": "gs148_wp1_temporal_weighted_sanitized_20261228",
+      "reason": "interrupted or missing PASS marker"
+    }
+  ],
+  "version": 1
+}

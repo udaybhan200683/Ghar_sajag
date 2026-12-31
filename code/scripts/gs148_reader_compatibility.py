@@ -5,12 +5,13 @@ No Git ref/worktree operations, hardware, migration or on-device writes.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import argparse, hashlib, json, os, re, subprocess, tempfile
+import argparse, hashlib, json, os, re, subprocess, sys, tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 REPO=ROOT.parent
-BUILD_DIR=(Path(os.environ['GS_PROJECT_BUILD_ROOT'])/'host'
-           if os.environ.get('GS_PROJECT_BUILD_ROOT') else ROOT/'build')
+sys.path.insert(0,str(ROOT))
+from scripts import build_paths
+BUILD_DIR=build_paths.configured_root()/'host'
 BASELINE='371a560f04b99bce8fd86e58739a75184b555b55'
 PHASE2_READER='de8b33c6400377361271bf4c4c215e66c7df4cc3'
 
@@ -82,7 +83,8 @@ def main():
         parser.error('--semantic-identity-root-probe requires a pinned GIC2/GIC3/GIC4 semantic writer')
     if args.software_rollback_probe and baseline_gsi_checkpoint_type not in (5,6):
         parser.error('--software-rollback-probe requires a pinned type-5/type-6 reader/writer')
-    folder=ROOT/'build/gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
+    build_paths.ensure_build_root()
+    folder=BUILD_DIR/'gs148_reader_compatibility';folder.mkdir(parents=True,exist_ok=True)
     work=Path(tempfile.mkdtemp(prefix='reader-',dir=folder));source=work/'baseline';source.mkdir()
     # Direct invocations must use the current dependency-tracked reader too.
     # The make target also reaches this script, where this check is a no-op
@@ -411,10 +413,20 @@ def main():
         print('COMPATIBLE_SOFTWARE_ROLLBACK=PASS_HOST_EXACT_STATE_AND_PENDING_RESULTS')
         print('COMPATIBLE_SOFTWARE_ROLLBACK_PENDING_DIGEST='+updated_digest.group(1))
     (work/'report.json').write_text(json.dumps(report,indent=2)+'\n')
-    print('GS148_READER_REPORT='+str((work/'report.json').relative_to(ROOT)))
+    print('GS148_READER_REPORT='+str((work/'report.json').relative_to(BUILD_DIR)))
     return 0
 
 if __name__=='__main__':
-    try: raise SystemExit(main())
+    try:
+        if os.environ.get('GS_HOST_CACHE_MANAGED') == '1':
+            raise SystemExit(main())
+        # Direct test invocations participate in the same exclusive workspace
+        # lease as Make/Portal runs before touching generated reader scratch.
+        from scripts import host_cache_retention
+        build_paths.ensure_build_root()
+        with host_cache_retention.lease(ROOT):
+            os.environ['GS_HOST_CACHE_MANAGED']='1'
+            os.environ['GS_PROJECT_BUILD_ROOT']=str(build_paths.configured_root())
+            raise SystemExit(main())
     except (RuntimeError,OSError,subprocess.SubprocessError) as error:
         print('GS148 reader compatibility FAIL: '+str(error));raise SystemExit(1)

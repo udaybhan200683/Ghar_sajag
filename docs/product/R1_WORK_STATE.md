@@ -17317,3 +17317,59 @@ legacy, paired, and referenced evidence was retained. Exact before/after values,
 test/build identities and limits are in
 `docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/FINAL_CHECKPOINT_20261231.json`.
 GS-180 remains In Progress; no closure or full WP2 completion is claimed.
+
+### 2026-12-31 — GS-180 verified host and legacy-output reclamation
+
+Continued the active storage-maintenance task without changing GS-176 sequencing
+or removing/activating any GS-147 target or product artifact. Reused the existing
+single managed root, retention policy and host lease. The host Make pre-build path
+now applies a reviewed managed-host output manifest in addition to the existing
+legacy host-output and verified reader-scratch compaction. It holds changed hashes,
+missing/changed PASS evidence, active source/configuration references, protected
+references, live executables and ambiguous records. Stable host outputs, compatible
+object/dependency caches, historical logs and pinned reader binaries remain.
+
+Actual deletion removed sixteen unreferenced managed sanitizer/test executables
+for **1,215,426,560 bytes**. Earlier in this follow-on, 32 legacy test executables
+and 40 verified reader source/object scratch sets reclaimed **2,327,470,080 bytes**
+from `code/build`. Combined `code/build` allocation is **1,733,177,344 bytes**.
+Since the previous whole-root inventory, actual deletion reclaimed
+**3,542,896,640 bytes**. The latest maintained inventory is
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/STORAGE_AFTER_MANAGED_HOST_RECLAMATION_20261231.json`:
+11,377,491,968 bytes managed and 13,110,669,312 bytes combined. The managed root
+remains above the unchanged 7 GB budget and the 2–3 GiB working-storage objective
+remains unmet.
+
+Final-source focused managed host-retention cases passed (4 tests); the prior
+complete host-cache suite passed (37 tests), and managed build retention passed
+(44 tests). Exact output manifests, deletion logs and source/test logs are in
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/`. No target firmware
+was rebuilt for cleanup. The host-cache category still contains compatible normal,
+sanitizer and NVS workspaces; the activity ledger has only seven registered dates,
+so existing 14/15-active-day expiry does not yet qualify most caches/packages.
+Fifteen managed executables and fifteen legacy outputs remain held for source
+references, unresolved reader/output identity or absent exact PASS evidence.
+Current/paired and GS-176/GS-147 profile artifacts and exact validation receipts
+remain protected. Generation retirement remains on the existing qualified real
+pre-build path; there was no post-build or scheduled cleanup.
+
+Owner decision GS-180 #13109 adds clean-clone/independent-machine build
+reproducibility as deferred future work after this storage checkpoint and product
+priority review. No such build or hardware action was performed. The canonical
+scope and acceptance are recorded in
+`docs/architecture/PROJECT_BUILD_RETENTION.md`. GS-180 remains In Progress/Medium;
+GS-147's owner pause and GS-176 priority are preserved.
+
+The exact retained-byte reasons are recorded in
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/RETAINED_STORAGE_REASONS_20261231.json`.
+The remaining `code/build` allocation is held as pinned-reader assets/evidence
+(824,971,264 bytes), target validation workspaces including GS-117-bound outputs
+(561,184,768), exact receipts (93,474,816), three sanitizer binaries without
+unambiguous exact PASS evidence (201,084,928), and other stable outputs/metadata
+without an independently qualified removal set (52,371,456), plus small generated
+directories/metadata without a separately qualified removal set (90,112).
+The external root retains 5,165,846,528 bytes of host data, including compatible
+object/dependency profiles and the reusable NVS/Ruby toolchain, plus fifteen held
+executables. No existing age gate, protected reference or product/evidence
+binding was bypassed.
+No additional target build or broad regression was run for this cleanup.

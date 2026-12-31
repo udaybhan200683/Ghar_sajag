@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -108,7 +109,13 @@ class CacheRetentionTests(unittest.TestCase):
 
     def test_successful_managed_build_calls_prune_before_make(self):
         marker = self.root / 'build-started'
+        manifest = self.repo / 'managed-host-manifest.json'
+        manifest.write_text('{}\n')
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
+                patch.object(cache, 'compact_all_reader_workspaces') as compact, \
+                patch.object(cache, 'compact_verified_legacy_host_outputs') as legacy, \
+                patch.object(cache, 'compact_verified_managed_host_outputs') as managed, \
+                patch.object(cache, 'MANAGED_HOST_OUTPUT_MANIFEST', manifest), \
                 patch.object(retention, 'policy', return_value=dict(enabled=True, auto_expire=True,
                              pins=[], pin_sha256=[], host_keep_profiles=2)), \
                 patch.object(retention, 'gs117_protected_artifacts', return_value=[]), \
@@ -123,17 +130,26 @@ class CacheRetentionTests(unittest.TestCase):
             self.assertTrue(prune.call_args.kwargs['apply'])
             self.assertTrue(prune.call_args.kwargs['legacy_only'])
             self.assertEqual(prune.call_args.kwargs['keep'], 2)
+            compact.assert_called_once_with(apply=True)
+            legacy.assert_called_once_with(apply=True)
+            managed.assert_called_once_with(manifest, apply=True)
             self.assertTrue(marker.exists())
             self.assertTrue(self.managed_root.is_dir())
             self.assertEqual(self.managed_root.stat().st_mode & 0o777, 0o700)
 
     def test_disabled_automatic_retention_never_prunes_before_make(self):
         with patch.object(cache, 'ROOT', self.root), patch.object(cache, 'prune') as prune, \
+                patch.object(cache, 'compact_all_reader_workspaces') as compact, \
+                patch.object(cache, 'compact_verified_legacy_host_outputs') as legacy, \
+                patch.object(cache, 'compact_verified_managed_host_outputs') as managed, \
                 patch.object(retention, 'policy', return_value=None), \
                 patch.dict(os.environ, {'GS_PROJECT_BUILD_ROOT':str(self.managed_root)}, clear=True):
             (self.root / 'Makefile').write_text('cpp-test:\n\ttrue\n')
             self.assertEqual(cache.main(['--exclusive-workspace','run','--','make','cpp-test']), 0)
             prune.assert_not_called()
+            compact.assert_not_called()
+            legacy.assert_not_called()
+            managed.assert_not_called()
 
     def test_prebuild_hold_preserves_build_result(self):
         with patch.object(cache, 'ROOT', self.root), \
@@ -309,6 +325,198 @@ class CacheRetentionTests(unittest.TestCase):
             self.assertEqual(cache.prune(self.root,now=self.now,keep=2,
                                          apply=True,legacy_only=True)[:2],(1,1))
         self.assertFalse(old.exists())
+
+    def reader_workspace(self, name='reader-abcdefgh'):
+        source = self.repo / 'code/firmware/compat.cpp'
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text('int compatibility_reader_source(){return 9;}\n')
+        subprocess.run(['git','-C',str(self.repo),'add','code/firmware/compat.cpp'],check=True)
+        subprocess.run(['git','-C',str(self.repo),'-c','user.name=GS fixture',
+                        '-c','user.email=gs-fixture@example.invalid','commit','-qm','reader source'],check=True)
+        commit=subprocess.check_output(['git','-C',str(self.repo),'rev-parse','HEAD'],text=True).strip()
+        baseline_source=source.read_bytes()
+        old_reader=b'pinned compatibility reader image'
+        old_hash=hashlib.sha256(old_reader).hexdigest()
+        work=self.root/'build/gs148_reader_compatibility'/name
+        (work/'baseline/firmware').mkdir(parents=True)
+        (work/'baseline/firmware/compat.cpp').write_bytes(baseline_source)
+        (work/'objects').mkdir()
+        (work/'objects/compat.o').write_bytes(b'compiler object scratch')
+        (work/'old_reader').write_bytes(old_reader)
+        (work/'FIX-published.bin').write_bytes(b'qualification snapshot')
+        (work/'old-build.log').write_text('successful compatibility run\n')
+        report={
+            'software_compatibility':'PASS',
+            'baseline':commit,
+            'baseline_source_sha256':{
+                'firmware/compat.cpp':hashlib.sha256(baseline_source).hexdigest()},
+            'reader_binary_sha256':{'OLD':old_hash},
+        }
+        report_path=work/'report.json'
+        report_path.write_text(json.dumps(report,sort_keys=True)+'\n')
+        return work, report, old_hash
+
+    def test_reader_compaction_preserves_reports_logs_snapshots_and_pinned_binary(self):
+        work, _, old_hash=self.reader_workspace()
+        with patch.object(cache,'ROOT',self.root), contextlib.redirect_stdout(io.StringIO()):
+            candidates, compacted, _=cache.compact_reader_workspaces(
+                work.parent,apply=True)
+        self.assertEqual((candidates,compacted),(1,1))
+        self.assertFalse((work/'baseline').exists())
+        self.assertFalse((work/'objects').exists())
+        self.assertEqual(hashlib.sha256((work/'old_reader').read_bytes()).hexdigest(),old_hash)
+        self.assertTrue((work/'report.json').is_file())
+        self.assertTrue((work/'old-build.log').is_file())
+        self.assertTrue((work/'FIX-published.bin').is_file())
+
+    def test_reader_compaction_holds_source_or_binary_mismatch(self):
+        work, report, _=self.reader_workspace()
+        report['baseline_source_sha256']['firmware/compat.cpp']='0'*64
+        (work/'report.json').write_text(json.dumps(report,sort_keys=True)+'\n')
+        with patch.object(cache,'ROOT',self.root), contextlib.redirect_stdout(io.StringIO()):
+            candidates, compacted, _=cache.compact_reader_workspaces(
+                work.parent,apply=True)
+        self.assertEqual((candidates,compacted),(0,0))
+        self.assertTrue((work/'baseline').is_dir() and (work/'objects').is_dir())
+        self.assertTrue((work/'old_reader').is_file())
+
+    def test_reader_compaction_recovers_prepared_interruption(self):
+        work, _, old_hash=self.reader_workspace()
+        report_path=work/'report.json'
+        report_hash=hashlib.sha256(report_path.read_bytes()).hexdigest()
+        (work/'baseline').rename(work/'baseline.saved')
+        shutil.rmtree(work/'baseline.saved')
+        (work/'.gs-reader-compaction.json').write_text(json.dumps({
+            'version':1,'state':'PREPARED','report_sha256':report_hash,
+            'old_reader_sha256':old_hash,'payloads':['baseline','objects']}))
+        with patch.object(cache,'ROOT',self.root), contextlib.redirect_stdout(io.StringIO()):
+            candidates, compacted, _=cache.compact_reader_workspaces(
+                work.parent,apply=True)
+        self.assertEqual((candidates,compacted),(1,1))
+        self.assertFalse((work/'objects').exists())
+        self.assertTrue((work/'old_reader').is_file())
+        marker=json.loads((work/'.gs-reader-compaction.json').read_text())
+        self.assertEqual(marker['state'],'COMPLETE')
+
+    def test_reader_fixture_uses_external_root_and_shared_lock(self):
+        source=(cache.ROOT/'scripts/gs148_reader_compatibility.py').read_text()
+        self.assertIn("folder=BUILD_DIR/'gs148_reader_compatibility'",source)
+        self.assertIn('host_cache_retention.lease(ROOT)',source)
+        self.assertIn("relative_to(BUILD_DIR)",source)
+
+    def legacy_output_manifest(self, name='gs148_fixture_sanitized'):
+        binary=self.root/'build'/name
+        binary.parent.mkdir(parents=True,exist_ok=True)
+        binary.write_bytes(b'\x7fELF'+bytes(64))
+        binary.chmod(0o700)
+        evidence=self.repo/'docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/fixture.log'
+        evidence.parent.mkdir(parents=True,exist_ok=True)
+        pass_marker='PASS: focused legacy host output fixture'
+        evidence.write_text(f'command output={name}\n{pass_marker}\n')
+        manifest=self.repo/'docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/fixture.json'
+        manifest.write_text(json.dumps({'version':1,'entries':[{
+            'name':name,
+            'sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),
+            'evidence':str(evidence.relative_to(self.repo)),
+            'evidence_sha256':hashlib.sha256(evidence.read_bytes()).hexdigest(),
+            'pass_marker':pass_marker,
+        }]},sort_keys=True)+'\n')
+        return binary,evidence,manifest
+
+    def test_legacy_host_output_compaction_preserves_pass_evidence_and_is_idempotent(self):
+        binary,evidence,manifest=self.legacy_output_manifest()
+        allocated=binary.stat().st_blocks*512
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(cache,'_active_code_references',return_value=set()), \
+                patch.object(cache,'_running_executable_inodes',return_value=set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_legacy_host_outputs(manifest,apply=True)
+            missing=cache.compact_verified_legacy_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(1,1,0,0,allocated))
+        self.assertEqual(missing,(0,0,1,0,0))
+        self.assertFalse(binary.exists())
+        self.assertTrue(evidence.is_file())
+
+    def test_legacy_host_output_compaction_holds_changed_evidence_and_live_reference(self):
+        binary,evidence,manifest=self.legacy_output_manifest()
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(cache,'_active_code_references',return_value={binary.name}), \
+                patch.object(cache,'_running_executable_inodes',return_value=set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_legacy_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(0,0,0,1,0))
+        self.assertTrue(binary.exists())
+        evidence.write_text(evidence.read_text()+'changed\n')
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(cache,'_active_code_references',return_value=set()), \
+                patch.object(cache,'_running_executable_inodes',return_value=set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_legacy_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(0,0,0,1,0))
+        self.assertTrue(binary.exists())
+
+    def test_legacy_host_output_compaction_holds_running_binary(self):
+        binary,_,manifest=self.legacy_output_manifest()
+        info=binary.stat()
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(cache,'_active_code_references',return_value=set()), \
+                patch.object(cache,'_running_executable_inodes',return_value={(info.st_dev,info.st_ino)}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_legacy_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(0,0,0,1,0))
+        self.assertTrue(binary.exists())
+
+    def managed_output_manifest(self, name='hub_storage_old_sanitized'):
+        host = self.managed_root / 'host'
+        host.mkdir(parents=True, exist_ok=True)
+        binary = host / name
+        binary.write_bytes(b'\x7fELF' + bytes(128))
+        binary.chmod(0o700)
+        evidence = self.repo / 'docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/managed_fixture.log'
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        pass_marker = 'PASS: focused managed host output fixture'
+        evidence.write_text(f'command output={name}\n{pass_marker}\n')
+        manifest = self.repo / 'docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/managed_fixture.json'
+        manifest.write_text(json.dumps({'version':1,'scope':'managed-host','entries':[{
+            'name':name,
+            'sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),
+            'evidence':str(evidence.relative_to(self.repo)),
+            'evidence_sha256':hashlib.sha256(evidence.read_bytes()).hexdigest(),
+            'pass_marker':pass_marker,
+        }]},sort_keys=True)+'\n')
+        return binary,evidence,manifest
+
+    def test_managed_host_output_compaction_is_hash_fenced_and_preserves_evidence(self):
+        binary,evidence,manifest=self.managed_output_manifest()
+        allocated=binary.stat().st_blocks*512
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(build_paths,'configured_root',return_value=self.managed_root), \
+                patch.object(cache,'_active_code_references',return_value=set()), \
+                patch.object(cache,'_running_executable_inodes',return_value=set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_managed_host_outputs(manifest,apply=True)
+            missing=cache.compact_verified_managed_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(1,1,0,0,allocated))
+        self.assertEqual(missing,(0,0,1,0,0))
+        self.assertFalse(binary.exists())
+        self.assertTrue(evidence.is_file())
+
+    def test_managed_host_output_compaction_holds_live_reference_and_wrong_scope(self):
+        binary,_,manifest=self.managed_output_manifest()
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(build_paths,'configured_root',return_value=self.managed_root), \
+                patch.object(cache,'_active_code_references',return_value={binary.name}), \
+                patch.object(cache,'_running_executable_inodes',return_value=set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            result=cache.compact_verified_managed_host_outputs(manifest,apply=True)
+        self.assertEqual(result,(0,0,0,1,0))
+        self.assertTrue(binary.exists())
+        manifest.write_text(json.dumps({'version':1,'scope':'legacy-code-build','entries':[]})+'\n')
+        with patch.object(cache,'ROOT',self.root), \
+                patch.object(build_paths,'configured_root',return_value=self.managed_root), \
+                self.assertRaises(ValueError):
+            cache.compact_verified_managed_host_outputs(manifest,apply=True)
+        self.assertTrue(binary.exists())
 
 
 if __name__ == '__main__':

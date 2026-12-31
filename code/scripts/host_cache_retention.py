@@ -8,6 +8,10 @@ exclusive workspace window. The lock cannot stop legacy direct make callers.
 import argparse
 import contextlib
 import fcntl
+import functools
+import hashlib
+import io
+import json
 import os
 from pathlib import Path
 import re
@@ -16,6 +20,8 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
+import tempfile
 import time
 try:
     from scripts.project_activity import inactivity, register, claim_housekeeping
@@ -27,7 +33,15 @@ except ModuleNotFoundError:
     import build_paths
 
 ROOT = Path(__file__).resolve().parents[1]
+LEGACY_HOST_OUTPUT_MANIFEST = (ROOT.parent / "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231"
+                               / "LEGACY_HOST_OUTPUTS_20261231.json")
+MANAGED_HOST_OUTPUT_MANIFEST = (ROOT.parent / "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231"
+                                / "MANAGED_HOST_OUTPUTS_20261231.json")
 PROFILE = re.compile(r"[0-9a-f]{16}\Z")
+READER_WORKSPACE = re.compile(r"reader-[A-Za-z0-9_]{8}\Z")
+READER_PAYLOADS = ("baseline", "objects")
+LEGACY_HOST_OUTPUT = re.compile(r"gs148_[A-Za-z0-9_]+_(?:san|sanitized)(?:_[0-9]{8})?\Z")
+MANAGED_HOST_OUTPUT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 PRODUCTS = ("base", "ai")
 DAY = 86400
 DEFAULT_MANAGED_ROOT = build_paths.DEFAULT_BUILD_ROOT
@@ -360,6 +374,479 @@ def automatic_prune_options(base, settings, *, pins=(), protected=(), default_ke
     return dict(days=14, keep=keep, pins=sorted(set(pins) | configured))
 
 
+def reader_workspace_roots():
+    """Return the legacy and managed locations used by the pinned-reader fixture."""
+    candidates = (
+        ROOT / "build" / "gs148_reader_compatibility",
+        build_paths.configured_root() / "host" / "gs148_reader_compatibility",
+    )
+    result = []
+    seen = set()
+    for path in candidates:
+        absolute = path.absolute()
+        if str(absolute) not in seen:
+            seen.add(str(absolute))
+            result.append(absolute)
+    return result
+
+
+def _owned_plain_tree(path, root_device, owner):
+    """Reject links, mounts, foreign files and multiply-linked files in scratch."""
+    if path.is_symlink() or not path.is_dir() or path.resolve() != path or path.is_mount():
+        raise ValueError("unsafe compatibility scratch directory")
+    total = 0
+    def fail(error):
+        raise error
+    for folder, dirs, files in os.walk(path, followlinks=False, onerror=fail):
+        current = Path(folder)
+        current_stat = current.lstat()
+        if current_stat.st_dev != root_device or current_stat.st_uid != owner:
+            raise ValueError("compatibility scratch owner/device changed")
+        total += current_stat.st_blocks * 512
+        for name in dirs:
+            child = current / name
+            info = child.lstat()
+            if (child.is_symlink() or not stat.S_ISDIR(info.st_mode) or
+                    info.st_dev != root_device or info.st_uid != owner or child.is_mount()):
+                raise ValueError("linked or mounted compatibility scratch content")
+        for name in files:
+            child = current / name
+            info = child.lstat()
+            if (child.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                    info.st_dev != root_device or info.st_uid != owner):
+                raise ValueError("linked or non-regular compatibility scratch content")
+            total += info.st_blocks * 512
+    return total
+
+
+def _read_regular_json(path, *, maximum=32 * 1024 * 1024):
+    info = path.lstat()
+    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid() or info.st_size > maximum):
+        raise ValueError("unsafe compatibility report")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NOATIME", 0))
+    with os.fdopen(fd, "rb") as stream:
+        if os.fstat(stream.fileno()).st_ino != info.st_ino:
+            raise ValueError("compatibility report changed during open")
+        data = stream.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("compatibility report grew during read")
+    return json.loads(data), hashlib.sha256(data).hexdigest()
+
+
+def _sha256_regular_file(path):
+    info = path.lstat()
+    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid()):
+        raise ValueError("unsafe compatibility evidence file")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NOATIME", 0))
+    digest = hashlib.sha256()
+    with os.fdopen(fd, "rb") as stream:
+        if os.fstat(stream.fileno()).st_ino != info.st_ino:
+            raise ValueError("compatibility evidence changed during open")
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+@functools.lru_cache(maxsize=8)
+def _pinned_reader_source_manifest(commit):
+    """Rebuild the reader's exact source hash set from its immutable Git commit."""
+    names = subprocess.check_output(
+        ["git", "-C", str(ROOT.parent), "ls-tree", "-r", "--name-only", commit,
+         "--", "code/firmware", "code/tests/support"], text=True).splitlines()
+    paths = [directory for directory in ("code/firmware", "code/tests/support")
+             if any(name.startswith(directory + "/") for name in names)]
+    if not paths:
+        raise ValueError("pinned-reader commit has no source directories")
+    archive = subprocess.check_output(
+        ["git", "-C", str(ROOT.parent), "archive", "--format=tar", commit, *paths],
+        stderr=subprocess.PIPE)
+    result = {}
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as bundle:
+        for member in bundle.getmembers():
+            if not member.isfile() or Path(member.name).suffix not in {".hpp", ".h", ".cpp", ".c"}:
+                continue
+            try:
+                relative = Path(member.name).relative_to("code").as_posix()
+            except ValueError as error:
+                raise ValueError("pinned-reader archive contains an unexpected path") from error
+            stream = bundle.extractfile(member)
+            if stream is None:
+                raise ValueError("pinned-reader source is unavailable in Git archive")
+            result[relative] = hashlib.sha256(stream.read()).hexdigest()
+    if not result:
+        raise ValueError("pinned-reader commit has no source manifest")
+    return result
+
+
+def _baseline_source_manifest(path, root_device):
+    _owned_plain_tree(path, root_device, os.getuid())
+    result = {}
+    for folder, _, files in os.walk(path, followlinks=False):
+        current = Path(folder)
+        for name in files:
+            file = current / name
+            relative = file.relative_to(path).as_posix()
+            result[relative] = _sha256_regular_file(file)
+    if not result:
+        raise ValueError("pinned-reader source scratch is empty")
+    return result
+
+
+def _validate_reader_payloads(work, report, report_baseline, payload_names):
+    root_device = work.stat().st_dev
+    manifest = report.get("baseline_source_sha256")
+    if not isinstance(manifest, dict) or not manifest:
+        raise ValueError("report lacks exact pinned-reader source hashes")
+    if any(not isinstance(name, str) or name.startswith("/") or ".." in Path(name).parts or
+           not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+           for name, digest in manifest.items()):
+        raise ValueError("report contains an unsafe pinned-reader source manifest")
+    if "baseline" in payload_names:
+        expected = _pinned_reader_source_manifest(report_baseline)
+        if manifest != expected:
+            raise ValueError("report source manifest does not match pinned Git commit")
+        if _baseline_source_manifest(work / "baseline", root_device) != manifest:
+            raise ValueError("extracted baseline source does not match report")
+    if "objects" in payload_names:
+        objects = work / "objects"
+        _owned_plain_tree(objects, root_device, os.getuid())
+        found = [p for p in objects.rglob("*") if p.is_file()]
+        if not found or any(p.suffix != ".o" for p in found):
+            raise ValueError("reader object scratch contains unclassified files")
+
+
+def _write_reader_marker(path, marker):
+    payload = (json.dumps(marker, sort_keys=True, indent=2) + "\n").encode()
+    fd, temporary = tempfile.mkstemp(prefix=".gs-reader-compaction.tmp-", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def compact_reader_workspaces(parent, *, apply=False):
+    """Compact verified GS-148 run scratch while retaining every report and log.
+
+    Only PASS reports that bind the exact generated pinned-reader binary are
+    eligible. Failure/unsealed workspaces and all report/log files are held.
+    A small marker precedes removal so an interrupted compaction can resume.
+    """
+    parent = Path(parent).absolute()
+    if not parent.exists():
+        return 0, 0, 0
+    if (parent.is_symlink() or not parent.is_dir() or parent.resolve() != parent or
+            parent.owner() != Path(ROOT).owner()):
+        raise ValueError("unsafe compatibility workspace parent")
+    candidates = removed = bytes_ = 0
+    held = {}
+    for work in sorted(parent.iterdir()):
+        if not READER_WORKSPACE.fullmatch(work.name):
+            continue
+        try:
+            if (work.is_symlink() or not work.is_dir() or work.resolve() != work or
+                    work.owner() != parent.owner() or work.is_mount()):
+                raise ValueError("unsafe compatibility run directory")
+            report_path = work / "report.json"
+            report, report_hash = _read_regular_json(report_path)
+            old_hash = (report.get("reader_binary_sha256") or {}).get("OLD")
+            if (report.get("software_compatibility") != "PASS" or
+                    not isinstance(report.get("baseline"), str) or
+                    not re.fullmatch(r"[0-9a-f]{40}", report["baseline"]) or
+                    not isinstance(old_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", old_hash)):
+                raise ValueError("report does not prove a completed pinned-reader PASS")
+            marker_path = work / ".gs-reader-compaction.json"
+            if marker_path.exists() or marker_path.is_symlink():
+                marker, _ = _read_regular_json(marker_path, maximum=1024 * 1024)
+                if (marker.get("version") != 1 or marker.get("report_sha256") != report_hash or
+                        marker.get("old_reader_sha256") != old_hash or
+                        marker.get("payloads") != list(READER_PAYLOADS)):
+                    raise ValueError("compaction marker does not match immutable report")
+                payload_names = list(marker["payloads"])
+                if marker.get("state") == "COMPLETE":
+                    if any((work / name).exists() or (work / name).is_symlink()
+                           for name in payload_names):
+                        raise ValueError("completed compaction unexpectedly has generated payloads")
+                    continue
+                if marker.get("state") != "PREPARED":
+                    raise ValueError("unknown compaction marker state")
+            else:
+                old_reader = work / "old_reader"
+                if _sha256_regular_file(old_reader) != old_hash:
+                    raise ValueError("pinned-reader binary does not match report")
+                payload_names = [name for name in READER_PAYLOADS if (work / name).exists()]
+                if set(payload_names) != set(READER_PAYLOADS):
+                    raise ValueError("completed run is missing generated reader inputs")
+            old_reader = work / "old_reader"
+            if _sha256_regular_file(old_reader) != old_hash:
+                raise ValueError("required pinned-reader binary changed")
+            root_stat = work.stat()
+            planned = []
+            for name in payload_names:
+                child = work / name
+                if not child.exists() and not child.is_symlink():
+                    # A prior PREPARED marker makes deletion restartable.
+                    if marker_path.exists():
+                        continue
+                    raise ValueError("generated reader payload disappeared before cleanup")
+                if child.is_dir():
+                    allocated = _owned_plain_tree(child, root_stat.st_dev, os.getuid())
+                    if name in READER_PAYLOADS:
+                        _validate_reader_payloads(work, report, report["baseline"], [name])
+                else:
+                    info = child.lstat()
+                    if (child.is_symlink() or not stat.S_ISREG(info.st_mode) or
+                            info.st_nlink != 1 or info.st_uid != os.getuid() or
+                            info.st_dev != root_stat.st_dev):
+                        raise ValueError("unsafe generated reader payload")
+                    allocated = info.st_blocks * 512
+                planned.append((name, allocated))
+            candidates += 1
+            planned_bytes = sum(size for _, size in planned)
+            print("COMPACT" if apply else "CANDIDATE", work, planned_bytes)
+            if not apply:
+                bytes_ += planned_bytes
+                continue
+            if not marker_path.exists():
+                marker = {"version": 1, "state": "PREPARED", "report_sha256": report_hash,
+                          "old_reader_sha256": old_hash,
+                          "payloads": [name for name, _ in planned],
+                          "allocated_bytes_before": planned_bytes}
+                _write_reader_marker(marker_path, marker)
+            else:
+                marker["payloads"] = payload_names
+            if not shutil.rmtree.avoids_symlink_attacks:
+                raise ValueError("safe compatibility scratch removal unavailable")
+            for name, _ in planned:
+                child = work / name
+                if not child.exists() and not child.is_symlink():
+                    continue
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+            marker.update({"state": "COMPLETE", "allocated_bytes_before": planned_bytes})
+            _write_reader_marker(marker_path, marker)
+            removed += 1
+            bytes_ += planned_bytes
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError,
+                json.JSONDecodeError) as error:
+            reason = ("missing report or generated payload" if isinstance(error, FileNotFoundError)
+                      else str(error).split(":", 1)[0])
+            held[reason] = held.get(reason, 0) + 1
+    for reason, count in sorted(held.items()):
+        print(f"COMPATIBILITY SCRATCH HOLD {count}: {reason}")
+    print(f"COMPATIBILITY SCRATCH: candidates={candidates} compacted={removed} estimated_bytes={bytes_}")
+    return candidates, removed, bytes_
+
+
+def compact_all_reader_workspaces(*, apply=False):
+    totals = [0, 0, 0]
+    for parent in reader_workspace_roots():
+        result = compact_reader_workspaces(parent, apply=apply)
+        totals = [left + right for left, right in zip(totals, result)]
+    return tuple(totals)
+
+
+def _active_code_references(names):
+    """Find exact historical output names in maintained code/configuration without atime writes."""
+    wanted = {name.encode("utf-8"): name for name in names}
+    found = set()
+    text_suffixes = {".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".cmake", ".json",
+                     ".mk", ".py", ".sh", ".txt", ".yml", ".yaml"}
+    roots = [ROOT / "Makefile", ROOT / "scripts", ROOT / "tests", ROOT / "validation",
+             ROOT / "firmware"]
+    for top in roots:
+        if not top.exists():
+            continue
+        paths = [top] if top.is_file() else []
+        if top.is_dir():
+            for folder, dirs, files in os.walk(top, followlinks=False):
+                if any((Path(folder) / name).is_symlink() for name in dirs):
+                    raise ValueError("active-source reference scan encountered a directory link")
+                dirs[:] = [name for name in dirs
+                           if name not in {"build", "__pycache__", ".git", ".venv"}]
+                paths.extend(Path(folder) / name for name in files)
+        for path in paths:
+            if path.is_symlink() or (path.suffix not in text_suffixes and path.name != "Makefile"):
+                continue
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
+                raise ValueError("active-source reference scan encountered unclassified file")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NOATIME", 0))
+            with os.fdopen(fd, "rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    for needle, name in wanted.items():
+                        if needle in chunk:
+                            found.add(name)
+            if len(found) == len(wanted):
+                return found
+    return found
+
+
+def _running_executable_inodes():
+    """Return device/inode identities currently executing on this Linux host."""
+    result = set()
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return result
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            info = (entry / "exe").stat()
+        except (OSError, PermissionError):
+            continue
+        if stat.S_ISREG(info.st_mode):
+            result.add((info.st_dev, info.st_ino))
+    return result
+
+
+def _read_evidence_bytes(path, maximum=8 * 1024 * 1024):
+    info = path.lstat()
+    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            info.st_uid != os.getuid() or info.st_size > maximum):
+        raise ValueError("unsafe historical validation evidence")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NOATIME", 0))
+    with os.fdopen(fd, "rb") as stream:
+        if os.fstat(stream.fileno()).st_ino != info.st_ino:
+            raise ValueError("validation evidence changed during open")
+        data = stream.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("historical validation evidence grew during read")
+    return data
+
+
+def _compact_verified_host_outputs(manifest_path, candidate_root, *, scope, name_pattern,
+                                   apply=False):
+    """Retire only reviewed, unreferenced host executables with retained evidence."""
+    manifest_path = Path(manifest_path).absolute()
+    manifest, _ = _read_regular_json(manifest_path, maximum=8 * 1024 * 1024)
+    recorded_scope = manifest.get("scope", "legacy-code-build" if scope == "legacy-code-build" else None)
+    if (manifest.get("version") != 1 or recorded_scope != scope or
+            not isinstance(manifest.get("entries"), list) or
+            not isinstance(manifest.get("held", []), list)):
+        raise ValueError("unsupported host-output manifest")
+    candidate_root = Path(candidate_root).absolute()
+    if not plain_dir(candidate_root):
+        raise ValueError("host output directory is not a plain directory")
+    entries = manifest["entries"]
+    names = []
+    for row in entries:
+        if (not isinstance(row, dict) or not isinstance(row.get("name"), str) or
+                not name_pattern.fullmatch(row["name"]) or
+                not isinstance(row.get("sha256"), str) or
+                not re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) or
+                not isinstance(row.get("evidence"), str) or
+                not isinstance(row.get("evidence_sha256"), str) or
+                not re.fullmatch(r"[0-9a-f]{64}", row["evidence_sha256"]) or
+                not isinstance(row.get("pass_marker"), str) or not row["pass_marker"]):
+            raise ValueError("malformed legacy host-output manifest entry")
+        names.append(row["name"])
+    if len(names) != len(set(names)):
+        raise ValueError("duplicate legacy host-output manifest entry")
+    for row in manifest.get("held", []):
+        if (not isinstance(row, dict) or not isinstance(row.get("name"), str) or
+                not isinstance(row.get("reason"), str)):
+            raise ValueError("malformed held legacy host-output record")
+        print("HOST OUTPUT MANIFEST HOLD", row["name"], row["reason"])
+    references = _active_code_references(names)
+    running = _running_executable_inodes()
+    try:
+        from scripts import managed_build_retention as retention
+    except ModuleNotFoundError:
+        import managed_build_retention as retention
+    protected = {Path(path).resolve(strict=False) for path in
+                 [*retention.gs117_protected_artifacts(), *retention.release_and_impact_artifacts()]}
+    checked = removed = bytes_ = held = missing = 0
+    reasons = {}
+    for row in entries:
+        name = row["name"]
+        path = candidate_root / name
+        try:
+            if not path.exists() and not path.is_symlink():
+                missing += 1
+                continue
+            info = path.lstat()
+            if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                    info.st_uid != os.getuid() or info.st_dev != candidate_root.stat().st_dev or
+                    not info.st_mode & stat.S_IXUSR):
+                raise ValueError("binary ownership/link/type changed")
+            if path.resolve(strict=True) in protected:
+                raise ValueError("protected GS-117/release reference")
+            if name in references:
+                raise ValueError("active source/configuration reference")
+            if (info.st_dev, info.st_ino) in running:
+                raise ValueError("binary is currently executing")
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NOATIME", 0))
+            with os.fdopen(fd, "rb") as stream:
+                if os.fstat(stream.fileno()).st_ino != info.st_ino or stream.read(4) != b"\x7fELF":
+                    raise ValueError("binary identity/type changed")
+            if _sha256_regular_file(path) != row["sha256"]:
+                raise ValueError("binary hash differs from reviewed manifest")
+            evidence = ROOT.parent / row["evidence"]
+            if not evidence.resolve(strict=True).is_relative_to(ROOT.parent / "docs/exec-plans/evidence"):
+                raise ValueError("validation evidence path escapes evidence directory")
+            data = _read_evidence_bytes(evidence)
+            if (hashlib.sha256(data).hexdigest() != row["evidence_sha256"] or
+                    name.encode() not in data or row["pass_marker"].encode() not in data):
+                raise ValueError("retained PASS evidence does not match reviewed binary")
+            checked += 1
+            allocated = info.st_blocks * 512
+            print("RETIRE" if apply else "CANDIDATE", path, allocated)
+            if not apply:
+                bytes_ += allocated
+                continue
+            current = path.lstat()
+            if ((current.st_dev, current.st_ino) != (info.st_dev, info.st_ino) or
+                    _sha256_regular_file(path) != row["sha256"] or
+                    (current.st_dev, current.st_ino) in _running_executable_inodes()):
+                raise ValueError("binary changed or became active before retirement")
+            path.unlink()
+            removed += 1
+            bytes_ += allocated
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+            held += 1
+            reason = str(error).split(":", 1)[0]
+            reasons[reason] = reasons.get(reason, 0) + 1
+    for reason, count in sorted(reasons.items()):
+        print(f"LEGACY HOST OUTPUT HOLD {count}: {reason}")
+    print(f"HOST OUTPUTS {scope}: verified={checked} removed={removed} missing={missing} held={held} allocated_bytes={bytes_}")
+    return checked, removed, missing, held, bytes_
+
+
+def compact_verified_legacy_host_outputs(manifest_path=LEGACY_HOST_OUTPUT_MANIFEST, *, apply=False):
+    """Retire reviewed obsolete test executables from repository-local code/build."""
+    return _compact_verified_host_outputs(
+        manifest_path, ROOT / "build", scope="legacy-code-build",
+        name_pattern=LEGACY_HOST_OUTPUT, apply=apply)
+
+
+def compact_verified_managed_host_outputs(manifest_path, *, apply=False):
+    """Retire reviewed unreferenced managed host executables, retaining all caches."""
+    managed_root = build_paths.configured_root()
+    if not plain_dir(managed_root):
+        raise ValueError("managed build root is not a plain directory")
+    host_root = managed_root / "host"
+    return _compact_verified_host_outputs(
+        manifest_path, host_root, scope="managed-host",
+        name_pattern=MANAGED_HOST_OUTPUT, apply=apply)
+
+
 def prebuild_host_cleanup(command, env, args):
     """Called inside the existing exclusive Make lease, before launching Make."""
     if not real_build_arguments(command, env):
@@ -384,6 +871,10 @@ def prebuild_host_cleanup(command, env, args):
     # Pre-build access times cannot identify the incoming normal/sanitizer
     # profile. Reclaim only proven legacy source-keyed profiles, never v2.
     prune(ROOT, **options, apply=True, legacy_only=True)
+    compact_all_reader_workspaces(apply=True)
+    compact_verified_legacy_host_outputs(apply=True)
+    if MANAGED_HOST_OUTPUT_MANIFEST.exists():
+        compact_verified_managed_host_outputs(MANAGED_HOST_OUTPUT_MANIFEST, apply=True)
     budget = build_storage_budget.inspect(build_paths.configured_root())
     print("BUILD STORAGE PRE-BUILD", budget["state"], budget["allocated_bytes"],
           "/", budget["budget_bytes"], "bytes")
@@ -401,6 +892,13 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("preview")
     sub.add_parser("prune")
+    sub.add_parser("compact-readers", help="compact verified pinned-reader run scratch before a build")
+    legacy = sub.add_parser("compact-legacy-host", help="retire reviewed obsolete host validation binaries")
+    legacy.add_argument("manifest", nargs="?", type=Path, default=LEGACY_HOST_OUTPUT_MANIFEST)
+    legacy.add_argument("--preview", action="store_true")
+    managed = sub.add_parser("compact-managed-host", help="retire reviewed unreferenced managed host executables")
+    managed.add_argument("manifest", type=Path)
+    managed.add_argument("--preview", action="store_true")
     run = sub.add_parser("run", help="reclaim eligible legacy cache before a real managed build")
     run.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -433,6 +931,42 @@ def main(argv=None):
                 # Publication/test result belongs to the child. No automatic
                 # cleanup is performed after success or failure.
                 return rc if rc >= 0 else 128 - rc
+            if args.action == "compact-readers":
+                try:
+                    from scripts import managed_build_retention as retention
+                except ModuleNotFoundError:
+                    import managed_build_retention as retention
+                settings = retention.policy()
+                if not settings or settings.get("enabled") is not True or settings.get("auto_expire") is not True:
+                    print("COMPATIBILITY SCRATCH: automatic retention disabled; no output compacted")
+                    return 0
+                compact_all_reader_workspaces(apply=True)
+                budget = build_storage_budget.inspect(build_paths.configured_root())
+                print("BUILD STORAGE", budget["state"], budget["allocated_bytes"],
+                      "/", budget["budget_bytes"], "bytes")
+                return 0
+            if args.action == "compact-legacy-host":
+                try:
+                    from scripts import managed_build_retention as retention
+                except ModuleNotFoundError:
+                    import managed_build_retention as retention
+                settings = retention.policy()
+                if not settings or settings.get("enabled") is not True or settings.get("auto_expire") is not True:
+                    print("LEGACY HOST OUTPUTS: automatic retention disabled; no output removed")
+                    return 0
+                compact_verified_legacy_host_outputs(args.manifest, apply=not args.preview)
+                return 0
+            if args.action == "compact-managed-host":
+                try:
+                    from scripts import managed_build_retention as retention
+                except ModuleNotFoundError:
+                    import managed_build_retention as retention
+                settings = retention.policy()
+                if not settings or settings.get("enabled") is not True or settings.get("auto_expire") is not True:
+                    print("MANAGED HOST OUTPUTS: automatic retention disabled; no output removed")
+                    return 0
+                compact_verified_managed_host_outputs(args.manifest, apply=not args.preview)
+                return 0
             options = dict(days=args.days, keep=args.keep, pins=sorted(set(args.pin)))
             prune(ROOT, **options, apply=args.action != "preview")
             if args.action != "preview":

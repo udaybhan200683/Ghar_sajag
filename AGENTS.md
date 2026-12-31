@@ -812,6 +812,21 @@ if no eligible candidates exist. No new broad infrastructure project, conflictin
 unscheduled destructive action or priority change. Independent non-conflicting maintenance may
 proceed under Section 3.1.1. Preserve the active approved implementation.
 
+**Later verified checkpoint — 31 December 2026:** this dated 28 December policy snapshot was
+superseded by the owner-authorized GS-180 external-root and automatic pre-build checkpoint.
+The active private root is `~/projects/Ghar_sajag_artifacts/build`; the owner-local policy is
+`enabled=true`, `auto_expire=true`, `host_keep_profiles=2`, with the 14/15 registered-active-day,
+reference, compatibility and lock safeguards intact. Verified follow-on reclamation removed
+32 exact-PASS legacy sanitizer executables, 40 compatibility-reader source/object scratch sets,
+and 16 exact-PASS unreferenced managed host test executables. Current measurements and hold
+reasons are recorded in `docs/architecture/PROJECT_BUILD_RETENTION.md` and
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/`.
+
+GS-180 #13109 separately records a future clean-clone/independent-machine reproducibility
+requirement. It is deferred until the active storage-maintenance checkpoint and approved
+product-priority review; it does not authorize a new build or deletion of protected artifacts
+in this storage checkpoint.
+
 ---
 
 ## 7. Commercial Engineering Design Principles

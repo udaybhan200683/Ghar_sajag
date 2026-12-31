@@ -1,0 +1,32 @@
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_d035_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_clock_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_time_interval_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_final_reader_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_mixed_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_nvs_runtime_m8_post_lineage_sanitized.elf no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_semantic_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_runtime_checkpoint_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_storage_correctness_sanitized active source/configuration reference
+HOST OUTPUT MANIFEST HOLD hub_storage_semantic_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD node_flash_journal_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD node_recovery_persistence_validation active source/configuration reference
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_semantic_capacity_sanitized 72192000
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_ap_e_sanitized 78823424
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_semantic_retirement_sanitized 76857344
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_littlefs_sanitized 78958592
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_post_lineage_sanitized 79331328
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_root_bind_sanitized 79380480
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m7_sanitized 73535488
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_littlefs_full_sanitized 78954496
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_sanitized 75563008
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_enrollment_churn_sanitized 76988416
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_identity_sanitized 70660096
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_semantic_retirement_sanitized 72011776
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_ap_e_night_sanitized 78823424
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m6_sanitized 73474048
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_m8_littlefs_4m_sanitized 79196160
+RETIRE /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_identity_repeat_sanitized 70676480
+HOST OUTPUTS managed-host: verified=16 removed=16 missing=0 held=0 allocated_bytes=1215426560

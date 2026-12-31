@@ -156,6 +156,7 @@
         "scripts/build_storage_budget.py",
         "scripts/build_validation_targets.py",
         "scripts/host_cache_retention.py",
+        "scripts/gs148_reader_compatibility.py",
         "scripts/host_build_profile.py",
         "firmware/hub/target/esp32s3/idf/build-outbox.sh",
         "Makefile",

@@ -436,3 +436,172 @@ Exact manifests, source identities, commands/results and output inventories are 
 `docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/FINAL_CHECKPOINT_20261231.json`
 and the sibling logs/byte manifests. GS-180 remains In Progress; no ticket closure or change
 to the GS-176 product sequence is claimed.
+
+## 2026-12-31 — Verified host-output reclamation and remaining storage
+
+The owner-authorized follow-on retained the single private external build root, stable host
+outputs, object/dependency caches, active-day limits and existing shared locks. Under the
+host-cache lease, one-off generated executables were classified separately from reusable
+object profiles. An exact manifest binds every reviewed candidate's current SHA-256 and
+allocated bytes to a tracked historical log containing its compile output path, invocation
+and PASS marker. The compactor rechecks the hash, inode, active source/configuration
+references, protected artifact references and running-process identity immediately before
+unlink. The retained logs and all compiled object/dependency caches remain intact.
+
+Sixteen unreferenced managed host sanitizer/test executables were removed, reclaiming
+**1,215,426,560 allocated bytes**. Fifteen other large host executables remain: four have
+live source/configuration references; eleven lack a tracked exact compile/run PASS record or
+have unresolved output/reader identity. Their names and reasons are in
+`MANAGED_HOST_OUTPUTS_20261231.json`; the existing generated artifacts were not changed.
+The existing host Make pre-build hook now invokes this same compactor when its reviewed
+manifest exists. Disabled automatic retention remains a zero-mutation path. No standalone
+build or new target validation binary was produced for this cleanup.
+
+Earlier in this follow-on, 40 completed pinned-reader runs with exact source and retained
+reader identity had only their verified baseline source/object scratch removed; all old
+reader binaries, reports, snapshots and logs remain. Thirty-two one-off legacy sanitizer
+executables with tracked exact PASS evidence were removed. These reclaimed 194,965,504 and
+2,132,504,576 bytes respectively. A further fifteen legacy outputs were held, including
+three sanitizer binaries without unambiguous PASS evidence. Combined legacy `code/build`
+allocation is now **1,733,177,344 bytes**.
+
+The maintained whole-root inventory after these changes is in
+`STORAGE_AFTER_MANAGED_HOST_RECLAMATION_20261231.json`:
+
+| Area | Allocated bytes |
+|---|---:|
+| Managed root | 11,377,491,968 |
+| Host cache | 5,165,846,528 |
+| Verified packages | 2,705,825,792 |
+| Unclassified target/profile outputs | 1,808,429,056 |
+| C3 validation workspaces | 822,247,424 |
+| S3 workspaces | 608,751,616 |
+| Routine evidence/receipts | 190,889,984 |
+| Temporary/Portal data | 75,501,568 |
+| Repository-local `code/build` | 1,733,177,344 |
+| **Combined** | **13,110,669,312** |
+
+The measured package and host categories break down as follows. Values use the
+same allocated-block inventory helper as the root report; each row is scoped to
+one disjoint subtree.
+
+| Retained area | Allocated bytes | Current reason |
+|---|---:|---|
+| `engineering/` | 1,967,398,912 | Recent sealed direct builds and qualified next-build generation candidates; release/impact/GS-117 references remain protected |
+| `portal-jobs/` | 193,568,768 | Successful job provenance, current history and referenced or unexpired build data |
+| `release/` | 544,858,112 | Existing release, deployed, rollback and recovery package classes |
+| `host/obj/` | 3,814,649,856 | Compatible normal/sanitizer object and dependency profiles; age/pin/floor checks remain active |
+| `host/nvs_m8/` | 445,247,488 | Reusable ESP-IDF NVS host workspace and dependencies |
+| `host/ruby_local/` | 41,930,752 | The only available Ruby installation required by that toolchain workspace |
+| Fifteen held large host executables | 781,602,816 | 156,930,048 have active source references; 624,672,768 lack tracked exact compile/run PASS evidence or have ambiguous output/reader identity |
+| `c3/validation_targets/` | 822,243,328 | Current GS-116 build/validation workspaces and paired target evidence |
+| `workspaces/` | 608,751,616 | Reusable direct/Portal S3 incremental workspaces |
+| `evidence/` | 190,889,984 | Exact paired target validation receipts and their required package contents |
+| `~/.local/state/.../firmware-builds/` | 66,674,688 | Portal job history and source/build state; existing 15-active-day expiry plus references applies |
+| `sources/` | 8,826,880 | Portal source snapshots retained with their job identities |
+
+Since the previous official inventory, verified actual deletion reclaimed
+**3,542,896,640 bytes**: 1,215,426,560 from managed host outputs and 2,327,470,080 from
+reader scratch plus repository-local legacy outputs. The earlier two S3 package rotations
+reclaimed another 106,844,160 bytes before that inventory. Compared with the owner-supplied
+15,970,492,416-byte baseline, current combined storage is lower by 2,859,823,104 bytes;
+intervening output and evidence creation accounts for the difference between gross deletion
+and net reduction. The 7 GB managed budget remains exceeded and the 2–3 GiB working-storage
+aim is not met.
+
+Remaining cache space is primarily compatible normal/sanitizer and NVS host workspaces. The
+registered activity ledger contains seven dates (22, 23, and 27–31 December), so existing
+14/15-active-day expiry does not yet qualify most recent profiles or packages. The exact
+host generation preview had no removable older, sealed compatible generation: valid groups
+retain their required successes, while malformed/unsealed or ambiguous image identity and
+reference records are held. The existing C3/S3 target-wide pre-build policy remains the
+qualified reclamation point for newly superseded outputs; it does not run after a build or
+through a scheduled cleaner. The 1,808,429,056-byte unclassified area contains current and
+owner-paused WP2 artifacts and GS-176 profile validation; those trees remain protected.
+Large identified entries include `target/c3_apf_gsnr4` (417,284,096 bytes),
+`target/c3_flash_journal_recovery_candidate` (267,939,840),
+`target/gs147_sensing_artifacts` (49,446,912),
+`gs176_b_profile_validation` (647,933,952), and
+`wp2_apb_c3_build_20261230` (267,177,984). The last has retained AP-B C3 build
+logs; the other roots contain current WP2 default/candidate images, required
+compatibility or recovery evidence, and GS-176 validation inputs. Their recent
+active-day histories and product/evidence bindings remain in force. In the host
+area, `host/nvs_m8` accounts for 445,247,488 bytes of the active ESP-IDF NVS
+workspace and dependencies; `host/ruby_local` accounts for 41,930,752 bytes used
+by that compatible toolchain environment. No system Ruby is installed in the
+current shell. `host/ruby_shim/ruby` is a symlink to the single extracted
+`ruby_local/usr/bin/ruby3.3` installation, not a second runtime. The retained Ruby
+and libruby package archives sit beside that installation; they were preserved
+with the active toolchain because offline reinstall/recovery is not separately
+qualified. No NVS or Ruby dependencies were consolidated without matching SDK/
+toolchain identity.
+No age gate was shortened, and signed/release/deployed/rollback assets, GS-117 bindings,
+paired receipts, unresolved failure evidence, pinned readers or active dependencies were
+removed. Exact held legacy and managed host outputs are listed in the corresponding
+manifests. GS-180 remains In Progress.
+
+### Deferred clean-clone reproducibility — owner decision #13109
+
+This future qualification is explicitly deferred until the active storage-maintenance
+checkpoint and approved product-priority review. It is not an instruction to repeat current
+builds. At its later approved stage, a fresh supported WSL/Linux environment must resolve an
+exact commit/tag to immutable SHA, provision pinned SDK/toolchain/dependency identities and
+authorized non-Git inputs, and build C3, S3 and host validation with empty generated storage
+and no machine-specific paths or imported caches. Direct and Portal paths, applicable paired,
+signed and release paths, effective configuration, partitions, image hashes and provenance
+must be recorded. Private signing keys, credentials and device secrets remain outside Git;
+missing or incorrect authorized assets must fail closed, with no hardware action. Compare
+direct/Portal output hashes and investigate differences separately; do not claim bit-identical
+reproducibility without evidence. Preserve deployed/signed/rollback artifacts that cannot be
+reproduced. Clean-clone qualification is **NOT_RUN** in this storage checkpoint.
+
+### Exact retained-byte reason ledger — 2026-12-31
+
+The complete reason and byte ledger is
+`docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/RETAINED_STORAGE_REASONS_20261231.json`.
+It uses the latest whole-root allocated-byte inventory and keeps legacy
+`code/build` separate from the external managed budget. The managed root totals
+11,377,491,968 bytes; repository-local `code/build` adds 1,733,177,344 bytes;
+combined allocated storage is 13,110,669,312 bytes.
+
+The remaining legacy tree is measured as 824,971,264 bytes of pinned-reader
+executables/reports/snapshots/logs, 561,184,768 bytes of target validation
+workspaces (including GS-117-bound outputs whose per-file retirement has not
+been qualified), 93,474,816 bytes of exact validation receipts, 201,084,928
+bytes in three sanitizer executables without unambiguous exact PASS evidence,
+52,371,456 bytes of other stable outputs/metadata, and 90,112 bytes of small
+generated directories without a positively qualified removal set. These buckets
+sum to the measured legacy tree. No
+remaining legacy directory was deleted because its exact target/evidence or
+reader role has not passed the existing protection and recovery checks.
+
+The remaining managed host category is 5,165,846,528 bytes: 3,814,649,856 in
+compatible object/dependency profiles; 445,247,488 in the reusable NVS host
+workspace; 41,930,752 for the only available Ruby runtime; 8,192 for its
+non-duplicating symlink; 1,458,176 for the retained gcov/NVS compatibility
+workspace; 781,602,816 across fifteen held executables; and 80,949,248 of other
+host metadata. Of the held executables, 156,930,048 bytes have live
+source/configuration references and 624,672,768 bytes lack exact compile/run
+PASS evidence or have ambiguous reader/output identity. No object/dependency
+cache was removed in this follow-on.
+
+The 2,705,825,792-byte package category is 1,967,398,912 bytes in Engineering,
+193,568,768 in Portal job packages and 544,858,112 in release packages. Existing
+last-success/current-generation, provenance, exact-reference, release/deployed,
+signed, rollback and recovery protections remain in effect. The
+1,808,429,056-byte unclassified area includes 1,649,782,784 bytes in the five
+identified WP2/GS-176 roots listed above and 158,646,272 residual bytes lacking
+enough independent provenance classification. Exact category totals and hold
+reasons are preserved in the reason ledger; no existing age or reference gate
+was shortened to reduce the measured number.
+
+This storage checkpoint reclaimed 3,542,896,640 allocated bytes since the
+previous official inventory. Gross verified deletions over the complete task
+sequence are 3,649,740,800 bytes including the earlier S3 package rotations.
+Compared with the owner-supplied baseline, the current combined inventory is
+lower by 2,859,823,104 bytes after accounting for intervening outputs and
+evidence. The managed inventory still exceeds the unchanged 7 GB budget by
+4,377,491,968 bytes, and the 2–3 GiB working-storage objective remains unmet.
+Further reclamation must occur only through an existing qualified path when its
+current age, reference, compatibility, provenance and recovery checks establish
+eligibility; no target build was run just to invoke cleanup.

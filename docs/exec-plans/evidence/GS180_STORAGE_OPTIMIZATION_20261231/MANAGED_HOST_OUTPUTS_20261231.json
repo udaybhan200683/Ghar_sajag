@@ -1,0 +1,265 @@
+{
+  "application": {
+    "after_inventory": "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/STORAGE_AFTER_MANAGED_HOST_RECLAMATION_20261231.json",
+    "allocated_bytes_removed": 1215426560,
+    "command": "PYTHONPATH=code python3 code/scripts/host_cache_retention.py --exclusive-workspace compact-managed-host docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/MANAGED_HOST_OUTPUTS_20261231.json",
+    "evidence_log": "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/GS180_MANAGED_HOST_OUTPUT_COMPACTION_20261231.log",
+    "historical_pass_evidence_removed": false,
+    "policy": {
+      "auto_expire": true,
+      "enabled": true,
+      "host_keep_profiles": 2
+    },
+    "removed_entries": 16,
+    "reusable_object_dependency_caches_removed": false,
+    "status": "APPLIED",
+    "target_firmware_rebuilt": false
+  },
+  "base_remote_head": "4d5c391a274a8b96f3fb2e483995b64196452516",
+  "entries": [
+    {
+      "allocated_bytes": 72192000,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CAPACITY_CARRYIN_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "dd0b42c3c9f489d7f2bdb432be09683b745631d4fb4f65929e521c66c62cb3ee",
+      "name": "hub_storage_correctness_semantic_capacity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "2ae6b66168a94d33de1df7f7b6ca3840aad136ad0b4ba5c2ce1f7b39509c913c"
+    },
+    {
+      "allocated_bytes": 78823424,
+      "evidence": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RETIREMENT_INTERVAL_ITERATOR_FIX_ASAN_UBSAN_20261230.log",
+      "evidence_sha256": "197d435b9d8c570b2d196f9a50e7178336406cec69e64de3506afc272216aa24",
+      "name": "hub_storage_correctness_ap_e_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "21e0e02911ce6716c9e40e17b5bec5f4cbc4763560e43d5939004d3d68fe4b56"
+    },
+    {
+      "allocated_bytes": 76857344,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_SEMANTIC_RETIREMENT_ASAN_UBSAN_PASS_20261229.log",
+      "evidence_sha256": "8f87d26e698b21f7ecd3e5fadcbd9726a9a9a40654dff9638193ba7208705b84",
+      "name": "hub_storage_correctness_m8_semantic_retirement_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "6de928d179e5e4fffd57ba2b5d7f35343127bdfb5f86e2d21824a1ffc58c1cf6"
+    },
+    {
+      "allocated_bytes": 78958592,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_LITTLEFS_ASAN_UBSAN_PASS_20261229.log",
+      "evidence_sha256": "ddb41503d1065bf769cb81162e77fb1125faee365db778f22e3e4f77f47b0d6e",
+      "name": "hub_storage_correctness_m8_littlefs_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "73c7f61a9c0c9467bf5aed86b52259f09b37c82e0a7cfce7309a313f8f908cdc"
+    },
+    {
+      "allocated_bytes": 79331328,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_POST_LINEAGE_HOST_ALL_ASAN_UBSAN_20261230.log",
+      "evidence_sha256": "1950c608c8c21ec4ccca33ad90fb9e5184e7a5bc41aa2e8a4530198e42fd9e80",
+      "name": "hub_storage_correctness_m8_post_lineage_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "d373a288f971c399c47b16639682e2339e252e6dc57401fa17d0699da8b56177"
+    },
+    {
+      "allocated_bytes": 79380480,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_ROOT_BIND_HOST_ALL_ASAN_UBSAN_20261230.log",
+      "evidence_sha256": "f75af9f118f55231afb9889ee7f7d52770bcc482bd49cc95eb2daa747c657dbe",
+      "name": "hub_storage_correctness_m8_root_bind_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "d73288637b42c4b0c93fa518e4116459bca4df13e2ca90f78fbf5753e6c3a697"
+    },
+    {
+      "allocated_bytes": 73535488,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M7_DURATION_ASAN_UBSAN_20261229.log",
+      "evidence_sha256": "58065438b960ac653a84a305affa8795a24c172885ef80d503a6d3451ba24093",
+      "name": "hub_storage_correctness_m7_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "f38ade61911a8714b515109cf171e80d0623e9618e4e223352accccaacd90577"
+    },
+    {
+      "allocated_bytes": 78954496,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_LITTLEFS_FULL_ASAN_UBSAN_RESUME2_20261229.log",
+      "evidence_sha256": "bb1bfac18758a1a848f520cc8832804eba0d1877d242b719b269fab59e368e96",
+      "name": "hub_storage_correctness_m8_littlefs_full_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "0c00c98c77af7debf51fd3b67f6f2b3feae1bc0eda072d355c49ac4dbd8236ed"
+    },
+    {
+      "allocated_bytes": 75563008,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_CONTEXT_ASAN_UBSAN_RESUME_20261229.log",
+      "evidence_sha256": "6750d5cf20b2ff395f4a5a02f7e593c00c13293201734170e2c7ec3e5124319e",
+      "name": "hub_storage_correctness_m8_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "90e15bd0490a3aaa373a4b1be2c5dc6008ebc7baa7392d205061841693a22db7"
+    },
+    {
+      "allocated_bytes": 76988416,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC4_ENROLLMENT_REPLACEMENT_ASAN_UBSAN_FIX1_20261229.log",
+      "evidence_sha256": "b3cb5b9aba7f4ed134833eeb4d6f5375046307904e3b39d496f9e8ce290f4b38",
+      "name": "hub_storage_correctness_m8_enrollment_churn_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "b80f4a7c2e7a0ef895075653c6789c4fb01a1ea8dc7f65cb2843d771b2000eec"
+    },
+    {
+      "allocated_bytes": 70660096,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_IDENTITY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "c247efd2020a072f2158e7e3d6207a566d8b71bab028e8f28b500c281781a037",
+      "name": "hub_storage_identity_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "404097e3a359c36c88b7812a5e75ee4edbce19ed8b6f1e9a047c6013f031f213"
+    },
+    {
+      "allocated_bytes": 72011776,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_RETIREMENT_OPTIMIZED_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "768ebafd940c976effb49679a7565485b69626e6d8cc3b56ca8d74d83dd381d5",
+      "name": "hub_storage_correctness_semantic_retirement_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "6a17ca2be9938cb7035a9e498e9f903e68ada9abfa43fe6023dc8c3007d20db0"
+    },
+    {
+      "allocated_bytes": 78823424,
+      "evidence": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_NIGHT_ASAN_UBSAN_20261230.log",
+      "evidence_sha256": "983e52d9841d75e070543cdafd95c3bbb79ae92fb4a2077e051c15d0b2c52735",
+      "name": "hub_storage_ap_e_night_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "21b82b00806041660a3dcdc83ab98440fd618ca6393a623c09ee94a40b6a4718"
+    },
+    {
+      "allocated_bytes": 73474048,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M6_SEMANTIC_CAPACITY_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "1b171176a0f98e3565f297ab90a94bf5392946a7cf282bdb888a4233e762d12d",
+      "name": "hub_storage_correctness_m6_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "0dbaf4b397310912451575fe3ce0d967c03641489b9833aac7cb082b1032bcb2"
+    },
+    {
+      "allocated_bytes": 79196160,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_LITTLEFS_FULL_4M_BACKPRESSURE_ASAN_UBSAN_20261229.log",
+      "evidence_sha256": "470c10f06cb894f5ea191d4357ea99faae529bbf87fd11ad330177040126edcd",
+      "name": "hub_storage_correctness_m8_littlefs_4m_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "e6d78d01544c1c8d45b83ecedcb82222d0f54bb616fabdc9cfd5b124c7f51b1e"
+    },
+    {
+      "allocated_bytes": 70676480,
+      "evidence": "docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_IDENTITY_REPEAT_ASAN_UBSAN_20261228.log",
+      "evidence_sha256": "68fe1033458f88e8c87c124e88d119c5fc2d4872e0e6eb4354894abefc35a22b",
+      "name": "hub_storage_identity_repeat_sanitized",
+      "pass_marker": "PASS: GS148 bounded admission and recovery correctness",
+      "sha256": "92d952d9e63a8bc64d480e5dcfd423b6f35ac34c7f70cbaf26c2a77877b354a9"
+    }
+  ],
+  "held": [
+    {
+      "allocated_bytes": 54661120,
+      "name": "cloud_trust_provider_validation",
+      "reason": "active source/configuration reference"
+    },
+    {
+      "allocated_bytes": 54026240,
+      "name": "cloud_trust_provider_validation_d035_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 53972992,
+      "name": "cloud_trust_provider_validation_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 49451008,
+      "name": "feature_boundary_clock_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 49463296,
+      "name": "feature_boundary_time_interval_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 49975296,
+      "name": "feature_boundary_validation_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 68923392,
+      "name": "gs148_final_reader_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 58785792,
+      "name": "gs148_mixed_retirement_san",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 37466112,
+      "name": "gs148_nvs_runtime_m8_post_lineage_sanitized.elf",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 69783552,
+      "name": "gs148_semantic_retirement_san",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 64770048,
+      "name": "hub_runtime_checkpoint_validation_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 79646720,
+      "name": "hub_storage_correctness_sanitized",
+      "reason": "active source/configuration reference"
+    },
+    {
+      "allocated_bytes": 68055040,
+      "name": "hub_storage_semantic_sanitized",
+      "reason": "no tracked exact compile/run PASS record or identity remains ambiguous"
+    },
+    {
+      "allocated_bytes": 11128832,
+      "name": "node_flash_journal_validation",
+      "reason": "active source/configuration reference"
+    },
+    {
+      "allocated_bytes": 11493376,
+      "name": "node_recovery_persistence_validation",
+      "reason": "active source/configuration reference"
+    }
+  ],
+  "remaining_host_hold_allocated_bytes": {
+    "active_source_configuration_references": 156930048,
+    "no_tracked_exact_pass_or_ambiguous_output_reader_identity": 624672768
+  },
+  "review": "One-off unreferenced generated host executables. Kept all object/dependency caches, stable outputs, evidence and unresolved/pinned reader outputs. Evidence records command output, invocation and PASS; file SHA freezes only the exact reviewed deletion candidate.",
+  "scope": "managed-host",
+  "source_and_test_sha256": {
+    "code/scripts/gs148_reader_compatibility.py": "d7bd8b9087c4b6f09e40d97a6db9b1347c48c2ff0f0b071a28768e5a60f75a6e",
+    "code/scripts/host_cache_retention.py": "2c8285ec0c40bacb663e67ed11f45c8d436e15601035d96a004830f934e9a30d",
+    "code/tests/python/test_host_cache_retention.py": "2258180e16c4bfad5cb368659a87a3c1eebe575e3224d8c77920603e183dc883",
+    "code/validation/suites.json": "fd1399dfc3dd483f7aaad370a8a9b9fbcaf4d616d34ad331dbc34a8858c466e1"
+  },
+  "validation": [
+    {
+      "log": "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/GS180_MANAGED_HOST_OUTPUT_RETENTION_TESTS_20261231.log",
+      "name": "host-cache-retention-full",
+      "note": "Full suite ran before a final diagnostics-label-only message change; final-source integration and compactor selectors passed below.",
+      "result": "PASS",
+      "tests": 37
+    },
+    {
+      "log": "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/GS180_MANAGED_HOST_OUTPUT_FOCUSED_TESTS_20261231.log",
+      "name": "host-cache-retention-focused-final-source",
+      "result": "PASS",
+      "tests": 4
+    },
+    {
+      "log": "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/GS180_MANAGED_BUILD_RETENTION_TESTS_20261231.log",
+      "name": "managed-build-retention",
+      "result": "PASS",
+      "tests": 44
+    },
+    {
+      "name": "python-compilation-json-diff-check",
+      "result": "PASS",
+      "scope": "changed Python files, validation registry JSON, changed diff whitespace"
+    }
+  ],
+  "version": 1
+}

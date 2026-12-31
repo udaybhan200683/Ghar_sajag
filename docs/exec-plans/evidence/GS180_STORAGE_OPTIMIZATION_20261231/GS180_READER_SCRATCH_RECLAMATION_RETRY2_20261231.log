@@ -1,0 +1,52 @@
+test_active_day_expiry_13_14_boundary (__main__.CacheRetentionTests.test_active_day_expiry_13_14_boundary) ... ok
+test_configured_absolute_pin_maps_to_cache_profile (__main__.CacheRetentionTests.test_configured_absolute_pin_maps_to_cache_profile) ... ok
+test_direct_make_entry_uses_managed_lock_wrapper (__main__.CacheRetentionTests.test_direct_make_entry_uses_managed_lock_wrapper) ... ok
+test_disabled_automatic_retention_never_prunes_before_make (__main__.CacheRetentionTests.test_disabled_automatic_retention_never_prunes_before_make) ... true
+ok
+test_failed_managed_build_prebuild_only (__main__.CacheRetentionTests.test_failed_managed_build_prebuild_only) ... touch build-started
+false
+make: *** [Makefile:3: cpp-test] Error 1
+ok
+test_hardlink (__main__.CacheRetentionTests.test_hardlink) ... ok
+test_legacy_managed_root_alias_is_canonicalized_for_host_cache (__main__.CacheRetentionTests.test_legacy_managed_root_alias_is_canonicalized_for_host_cache) ... ok
+test_lock_excludes_other_maintenance (__main__.CacheRetentionTests.test_lock_excludes_other_maintenance) ... ok
+test_lower_floor_retains_recent_and_protected_profiles (__main__.CacheRetentionTests.test_lower_floor_retains_recent_and_protected_profiles) ... ok
+test_make_dry_and_nonstandard_options_skip_cleanup (__main__.CacheRetentionTests.test_make_dry_and_nonstandard_options_skip_cleanup) ... ok
+test_missing_dependency (__main__.CacheRetentionTests.test_missing_dependency) ... ok
+test_non_relocatable (__main__.CacheRetentionTests.test_non_relocatable) ... ok
+test_pin (__main__.CacheRetentionTests.test_pin) ... ok
+test_prebuild_hold_preserves_build_result (__main__.CacheRetentionTests.test_prebuild_hold_preserves_build_result) ... HOST CACHE PRE-BUILD HOLD: unverified reference
+true
+ok
+test_prebuild_legacy_filter_recognizes_real_old_recipe (__main__.CacheRetentionTests.test_prebuild_legacy_filter_recognizes_real_old_recipe) ... ok
+test_prebuild_legacy_only_holds_stable_unknown_and_pinned_profiles (__main__.CacheRetentionTests.test_prebuild_legacy_only_holds_stable_unknown_and_pinned_profiles) ... ok
+test_prebuild_skip_inherited_dry_run_and_nonbuild_targets (__main__.CacheRetentionTests.test_prebuild_skip_inherited_dry_run_and_nonbuild_targets) ... ok
+test_preview_does_not_refresh_object_atime (__main__.CacheRetentionTests.test_preview_does_not_refresh_object_atime) ... ok
+test_preview_then_apply_keep_recent (__main__.CacheRetentionTests.test_preview_then_apply_keep_recent) ... ok
+test_reader_compaction_holds_source_or_binary_mismatch (__main__.CacheRetentionTests.test_reader_compaction_holds_source_or_binary_mismatch) ... ok
+test_reader_compaction_preserves_reports_logs_snapshots_and_pinned_binary (__main__.CacheRetentionTests.test_reader_compaction_preserves_reports_logs_snapshots_and_pinned_binary) ... ok
+test_reader_compaction_recovers_prepared_interruption (__main__.CacheRetentionTests.test_reader_compaction_recovers_prepared_interruption) ... ok
+test_reader_fixture_uses_external_root_and_shared_lock (__main__.CacheRetentionTests.test_reader_fixture_uses_external_root_and_shared_lock) ... ok
+test_real_object_rebuild (__main__.CacheRetentionTests.test_real_object_rebuild) ... ok
+test_recent_access (__main__.CacheRetentionTests.test_recent_access) ... ok
+test_shared_automatic_options_default_opt_in_and_disabled (__main__.CacheRetentionTests.test_shared_automatic_options_default_opt_in_and_disabled) ... ok
+test_shared_automatic_options_merge_protected_path_and_explicit_pins (__main__.CacheRetentionTests.test_shared_automatic_options_merge_protected_path_and_explicit_pins) ... ok
+test_shared_policy_validates_host_floor (__main__.CacheRetentionTests.test_shared_policy_validates_host_floor) ... ok
+test_successful_managed_build_calls_prune_before_make (__main__.CacheRetentionTests.test_successful_managed_build_calls_prune_before_make) ... touch build-started
+ok
+test_symlink (__main__.CacheRetentionTests.test_symlink) ... ok
+test_tracked (__main__.CacheRetentionTests.test_tracked) ... ok
+test_unexpected_file (__main__.CacheRetentionTests.test_unexpected_file) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.865s
+
+OK
+HOST CACHE: automatic retention disabled; no cache removed
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+REMOVE base/0000000000000001 8192
+HOST CACHE: candidates=1 removed=1 estimated_bytes=8192
+BUILD STORAGE PRE-BUILD NORMAL 0 / 1 bytes

@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-31",
+  "basis_inventory": "STORAGE_AFTER_MANAGED_HOST_RECLAMATION_20261231.json",
+  "measurement": "allocated filesystem bytes; repository-local legacy values reconciled against du -x -B1 -d1 code/build",
+  "build_root": "/home/udaybhan/projects/Ghar_sajag_artifacts/build",
+  "managed_allocated_bytes": 11377491968,
+  "legacy_code_build_allocated_bytes": 1733177344,
+  "combined_allocated_bytes": 13110669312,
+  "budget_bytes": 7000000000,
+  "budget_overage_bytes": 4377491968,
+  "working_storage_goal_bytes": {
+    "minimum": 2147483648,
+    "maximum": 3221225472,
+    "met": false
+  },
+  "actual_reclamation": {
+    "since_previous_official_inventory_bytes": 3542896640,
+    "by_action": {
+      "verified_pinned_reader_source_object_scratch": 194965504,
+      "legacy_sanitizer_executables_with_exact_retained_pass": 2132504576,
+      "managed_host_executables_with_exact_retained_pass": 1215426560
+    },
+    "earlier_s3_package_rotations_in_this_task_sequence_bytes": 106844160,
+    "gross_all_verified_deletions_in_task_sequence_bytes": 3649740800,
+    "net_reduction_vs_owner_supplied_baseline_bytes": 2859823104
+  },
+  "managed_root_areas": [
+    {
+      "name": "host_cache",
+      "allocated_bytes": 5165846528,
+      "retained_reasons": [
+        {"name": "compatible_object_and_dependency_profiles", "allocated_bytes": 3814649856, "reason": "incremental normal/sanitizer profiles remain compatible and no existing active-day/profile selection qualifies them for reclamation"},
+        {"name": "active_nvs_m8_workspace", "allocated_bytes": 445247488, "reason": "reusable ESP-IDF NVS test workspace and dependencies"},
+        {"name": "only_available_ruby_runtime", "allocated_bytes": 41930752, "reason": "required by the compatible host toolchain; no system Ruby is installed"},
+        {"name": "ruby_shim_symlink", "allocated_bytes": 8192, "reason": "points to ruby_local; not a duplicate runtime"},
+        {"name": "gcov_nvs_gic4_compatibility_workspace", "allocated_bytes": 1458176, "reason": "retained compatibility validation workspace"},
+        {"name": "held_large_host_executables", "allocated_bytes": 781602816, "reason": "see source-reference and identity/evidence split below"},
+        {"name": "other_host_metadata", "allocated_bytes": 80949248, "reason": "no positively qualified removal set"}
+      ],
+      "held_large_host_executable_split": {
+        "live_source_or_configuration_references_bytes": 156930048,
+        "missing_exact_compile_run_pass_or_ambiguous_identity_bytes": 624672768
+      }
+    },
+    {
+      "name": "verified_packages",
+      "allocated_bytes": 2705825792,
+      "retained_reasons": [
+        {"name": "engineering_packages", "allocated_bytes": 1967398912, "reason": "last-success/current-generation protection, exact references and existing expiry qualification"},
+        {"name": "portal_job_packages", "allocated_bytes": 193568768, "reason": "successful job provenance, active history/references or unexpired artifacts"},
+        {"name": "release_packages", "allocated_bytes": 544858112, "reason": "release, deployed, signed, rollback and recovery protections"}
+      ]
+    },
+    {"name": "unclassified", "allocated_bytes": 1808429056, "reason": "current/owner-paused WP2 and GS-176 validation trees plus residual data without sufficient provenance/reference classification; no qualified deletion"},
+    {"name": "c3_validation", "allocated_bytes": 822247424, "reason": "current GS-116 workspaces and paired target evidence"},
+    {"name": "s3_workspace", "allocated_bytes": 608751616, "reason": "reusable direct and Portal S3 incremental workspaces"},
+    {"name": "routine_evidence", "allocated_bytes": 190889984, "reason": "exact paired C3/S3 validation receipts and required package contents"},
+    {"name": "temporary_portal", "allocated_bytes": 75501568, "reason": "Portal source/job state under existing 15-active-day expiry and reference protections"}
+  ],
+  "unclassified_large_tree_split": {
+    "target/c3_apf_gsnr4": 417284096,
+    "target/c3_flash_journal_recovery_candidate": 267939840,
+    "target/gs147_sensing_artifacts": 49446912,
+    "gs176_b_profile_validation": 647933952,
+    "wp2_apb_c3_build_20261230": 267177984,
+    "other_unclassified_residual_bytes": 158646272
+  },
+  "legacy_code_build_reasons": [
+    {"name": "gs148_pinned_reader_runs", "allocated_bytes": 824971264, "reason": "old reader binaries, exact reports, snapshots and logs; required compatibility populations and unresolved evidence remain protected"},
+    {"name": "validation_target_workspaces", "allocated_bytes": 561184768, "reason": "includes GS-117-bound target outputs and historical target paths whose exact artifact role is not qualified for safe compaction"},
+    {"name": "validation_receipts", "allocated_bytes": 93474816, "reason": "retained exact validation receipt assets"},
+    {"name": "three_legacy_sanitizer_executables", "allocated_bytes": 201084928, "reason": "no unambiguous exact compile/run PASS evidence"},
+    {"name": "other_stable_outputs_and_metadata", "allocated_bytes": 52371456, "reason": "no exact independent qualification that the remaining small outputs/metadata are disposable"},
+    {"name": "small_generated_directories", "allocated_bytes": 90112, "reason": "retained small generated outputs/metadata without a separately qualified removal set"}
+  ],
+  "existing_safeguards_preserved": {
+    "policy_enabled": true,
+    "auto_expire": true,
+    "host_keep_profiles": 2,
+    "active_day_expiry_shortened": false,
+    "protected_references_bypassed": false,
+    "cleanup_framework_added": false,
+    "firmware_rebuilt_for_cleanup": false,
+    "hardware_access": "NONE"
+  },
+  "next_reclamation_boundary": "Use the existing locked pre-build retention path when its exact reference, compatibility, provenance, age, and recovery checks qualify an incoming real build. Do not run a build only to trigger cleanup or force-expire unqualified storage."
+}

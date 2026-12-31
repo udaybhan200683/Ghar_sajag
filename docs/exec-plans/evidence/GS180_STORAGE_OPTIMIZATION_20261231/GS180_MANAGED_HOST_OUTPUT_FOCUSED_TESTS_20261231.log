@@ -1,0 +1,13 @@
+test_successful_managed_build_calls_prune_before_make (test_host_cache_retention.CacheRetentionTests.test_successful_managed_build_calls_prune_before_make) ... touch build-started
+ok
+test_disabled_automatic_retention_never_prunes_before_make (test_host_cache_retention.CacheRetentionTests.test_disabled_automatic_retention_never_prunes_before_make) ... true
+ok
+test_managed_host_output_compaction_is_hash_fenced_and_preserves_evidence (test_host_cache_retention.CacheRetentionTests.test_managed_host_output_compaction_is_hash_fenced_and_preserves_evidence) ... ok
+test_managed_host_output_compaction_holds_live_reference_and_wrong_scope (test_host_cache_retention.CacheRetentionTests.test_managed_host_output_compaction_holds_live_reference_and_wrong_scope) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.381s
+
+OK
+BUILD STORAGE PRE-BUILD NORMAL 0 / 1 bytes
+HOST CACHE: automatic retention disabled; no cache removed
