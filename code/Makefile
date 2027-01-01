@@ -125,9 +125,19 @@ BATTERY_C8_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(BATTERY_C8_SOURCE
 
 all: verify
 
+# Run the cheap content-addressed generator at each real build boundary. Make's
+# mtime-only prerequisite test misses source/config edits that preserve mtimes;
+# the generator writes only when the rendered header actually changes, so
+# dependent objects are invalidated only when their generated input changes.
+.PHONY: gs40-config-check
+gs40-config-check:
+	@python3 scripts/generate_node_health_config.py --output $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp >/dev/null
+
 $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp: config/node_health.json scripts/generate_node_health_config.py backend/ghar_sajag/node_health_policy.py
 	python3 scripts/generate_node_health_config.py --output $@
 	touch $@
+
+build: gs40-config-check
 
 build: $(BUILD_DIR)
 $(BUILD_DIR): $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
