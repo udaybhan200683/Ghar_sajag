@@ -1037,3 +1037,21 @@ Phase 1/WP2 remain incomplete. Next finish owner-level recovery/sleep/health
 checks and initial-load I/O recovery, then immutable historical provenance and
 reader/rollback, NVS cost and loss bounds. Continue approved visit-policy and
 layout phases thereafter; no additional development approval is needed.
+
+### 2027-01-01 — owner-requested pause after startup/reconciliation and NVS cost
+
+GS-147 is OnHold/High solely for the owner's pause; WP2 remains incomplete.
+Resume from OWNER_PAUSE_RESUME_HANDOFF_20270101.md and
+OWNER_PAUSE_SOURCE_MANIFEST_20270101.json. New work includes candidate startup
+I/O retry, exact frozen-snapshot reconciliation before changed gap publication,
+retry helper/sleep tests, durable diagnostic gating, verified-NVS-write readback
+reuse and actual Linux NVS operation instrumentation. Repository and GS150
+normal/ASan checks passed before the last verified-store optimization; GS150
+1587 checks per mode. Final normal Linux NVS PASS: 24 assertions, nine
+checkpoints, 243 reads/90 programs/2520 programmed bytes/zero erases. No physical
+latency, endurance or energy claim. Current post-optimization sanitizer/generic
+repository/final target gates are explicitly deferred. Preserved legacy-v3 and
+NVS fixture failure logs; no weakened assertions. Registry retains separate
+known failures. No owned builds remain active at pause. No firmware activation,
+hardware or partition change. Exact delivery commit is recorded in Jira/final
+report; preserve all unrelated changes and protected stash.

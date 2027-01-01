@@ -428,11 +428,20 @@ bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
     return ready() && flash_journal_ && flash_journal_->load_metadata(metadata) &&
         runtime.restore_flash_inventory(metadata,now_ms);
 #else
-    if (!ready() || !binding_ || recovery_repository_) return false;
-    recovery_repository_ = std::make_unique<node::NodeRecoveryRepository>(
-        crypto_, recovery_store_, recovery_key_, binding_->home_id,
-        binding_->hub_id, binding_->logical_id, kNodeRecoveryFormat);
+    if (!ready() || !binding_) return false;
+    if (!recovery_repository_) {
+        recovery_repository_ = std::make_unique<node::NodeRecoveryRepository>(
+            crypto_, recovery_store_, recovery_key_, binding_->home_id,
+            binding_->hub_id, binding_->logical_id, kNodeRecoveryFormat);
+    }
     const auto loaded = recovery_repository_->load();
+    recovery_load_retryable_ = false;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    if (loaded.status == node::NodeRecoveryLoadStatus::IoError) {
+        recovery_load_retryable_ = true;
+        return false;
+    }
+#endif
     if (loaded.status == node::NodeRecoveryLoadStatus::Ready) {
         crypto_.secure_zero(recovery_key_.data(), recovery_key_.size());
         if (!loaded.state || !runtime.restore_recovery(*loaded.state, now_ms)) {

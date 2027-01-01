@@ -1,0 +1,84 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+BUILD STORAGE overage: protected and unqualified data held.
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8
+Executing "ninja all"...
+[1/34] Try to find ruby. If this fails, you need to install ruby
+ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]
+[2/27] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/partition_table && /usr/bin/cmake -E echo "Partition table binary generated. Contents:" && /usr/bin/cmake -E echo "*******************************************************************************" && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/gen_esp32part.py -q --offset 0x8000 --primary-bootloader-offset 0 --disable-md5sum -- /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/partition_table/partition-table.bin && /usr/bin/cmake -E echo "*******************************************************************************"
+Partition table binary generated. Contents:
+*******************************************************************************
+# ESP-IDF Partition Table
+# Name, Type, SubType, Offset, Size, Flags
+nvs,data,nvs,0x9000,24K,
+gs_state,data,nvs,0xf000,256K,
+gs_node_journal,data,64,0x4f000,384K,
+*******************************************************************************
+[3/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/commissioning/registry/node_registry.cpp.o
+[4/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/journal.cpp.o
+[5/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/hub_durability_owner.cpp.o
+[6/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/time/clock.cpp.o
+[7/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/commissioning/registry/registry_persistence.cpp.o
+[8/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_journal_slot_store.cpp.o
+[9/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/routines/routine_service.cpp.o
+[10/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/event_processing/coverage/coverage.cpp.o
+[11/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/ui/resident_ui.cpp.o
+[12/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/lifecycle/configuration/config_service.cpp.o
+[13/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/security.cpp.o
+[14/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/common/security/nvs_association_blob_store.cpp.o
+[15/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_checkpoint_codec.cpp.o
+[16/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/cloud_sync/cloud_sync.cpp.o
+[17/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/node_retirement_snapshot.cpp.o
+[18/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_runtime.cpp.o
+[19/27] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs_util.c.o
+[20/27] Building C object CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/project_elf_src_linux.c.o
+[21/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/tests/support/host/security/openssl_commissioning_crypto.cpp.o
+[22/27] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/managed_components/joltwallet__littlefs/src/littlefs/lfs.c.o
+[23/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/runtime_state_store.cpp.o
+[24/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_transition.cpp.o
+[25/27] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o
+[26/27] Linking C static library esp-idf/main/libmain.a
+[27/27] Linking CXX executable gs148_nvs_runtime_host_test.elf; Checking ioctl definition overlaps
+FAILED: [code=1] gs148_nvs_runtime_host_test.elf 
+: && /usr/bin/c++ -I/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu -Wl,--cref -Wl,--defsym=IDF_TARGET_LINUX=0 -Wl,--Map=/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test.map -Wl,--no-warn-rwx-segments -fno-rtti -fno-lto -Wl,--gc-sections -Wl,--warn-common -Wl,--dependency-file=CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/link.d CMakeFiles/gs148_nvs_runtime_host_test.elf.dir/project_elf_src_linux.c.o -o gs148_nvs_runtime_host_test.elf -L/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/deps/root/usr/lib/x86_64-linux-gnu -Wl,-rpath,/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/deps/root/usr/lib/x86_64-linux-gnu  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/espressif__catch2/libespressif__catch2.a  -Wl,--whole-archive  esp-idf/main/libmain.a  -Wl,--no-whole-archive  esp-idf/espressif__catch2/libespressif__catch2.a  esp-idf/espressif__catch2/Catch2/src/libCatch2Main.a  esp-idf/espressif__catch2/Catch2/src/libCatch2.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  esp-idf/linux/liblinux.a  esp-idf/spi_flash/libspi_flash.a  esp-idf/esp_system/libesp_system.a  esp-idf/esp_rom/libesp_rom.a  esp-idf/hal/libhal.a  esp-idf/log/liblog.a  esp-idf/heap/libheap.a  esp-idf/esp_hw_support/libesp_hw_support.a  esp-idf/esp_common/libesp_common.a  esp-idf/unity/libunity.a  esp-idf/cmock/libcmock.a  esp-idf/freertos/libfreertos.a  esp-idf/efuse/libefuse.a  esp-idf/esp_partition/libesp_partition.a  esp-idf/nvs_flash/libnvs_flash.a  -lbsd  -u __assert_func  --coverage  -lcrypto && cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8 && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/tools/check_ioctl_overlap.py --compiler /usr/bin/cc --include-dir /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include --include-dir /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_common/include --include-dir /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/config --files /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_blockdev/include/esp_blockdev.h
+/usr/bin/x86_64-linux-gnu-ld.bfd: esp-idf/main/libmain.a(test_nvs_runtime.cpp.o): in function `CATCH2_INTERNAL_TEST_26()':
+/home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1569:(.text._ZL23CATCH2_INTERNAL_TEST_26v+0x51f): undefined reference to `gs::node::NodeRuntime::NodeRuntime(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, unsigned long, unsigned long, unsigned long, gs::node::NodeInventoryMode, gs::node::NodeInventory*)'
+/usr/bin/x86_64-linux-gnu-ld.bfd: /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1570:(.text._ZL23CATCH2_INTERNAL_TEST_26v+0x5d7): undefined reference to `gs::node::NodeRuntime::record(gs::EventKind, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, long, long, unsigned int, unsigned short, bool, gs::SensorType, short, std::optional<gs::DomainEvent::MotionAggregate>)'
+/usr/bin/x86_64-linux-gnu-ld.bfd: /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1575:(.text._ZL23CATCH2_INTERNAL_TEST_26v+0x8f4): undefined reference to `gs::node::NodeRuntime::recovery_snapshot() const'
+/usr/bin/x86_64-linux-gnu-ld.bfd: /home/udaybhan/projects/Ghar_sajag_r1/code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp:1586:(.text._ZL23CATCH2_INTERNAL_TEST_26v+0xd45): undefined reference to `gs::node::NodeRuntime::recovery_snapshot() const'
+/usr/bin/x86_64-linux-gnu-ld.bfd: esp-idf/main/libmain.a(node_recovery_persistence.cpp.o): in function `gs::node::NodeRecoveryRepository::valid(gs::node::NodeRuntimeRecoveryState const&) const':
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_recovery_persistence.cpp:449:(.text._ZNK2gs4node22NodeRecoveryRepository5validERKNS0_24NodeRuntimeRecoveryStateE+0x522): undefined reference to `gs::node::NodeRuntime::NodeRuntime(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, unsigned long, unsigned long, unsigned long, gs::node::NodeInventoryMode, gs::node::NodeInventory*)'
+/usr/bin/x86_64-linux-gnu-ld.bfd: /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/storage/node_recovery_persistence.cpp:450:(.text._ZNK2gs4node22NodeRecoveryRepository5validERKNS0_24NodeRuntimeRecoveryStateE+0x597): undefined reference to `gs::node::NodeRuntime::restore_recovery(gs::node::NodeRuntimeRecoveryState const&, long)'
+collect2: error: ld returned 1 exit status
+ninja: build stopped: subcommand failed.
+ninja failed with exit code 1, output of the command is in the /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/log/idf_py_stderr_output_39954 and /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/log/idf_py_stdout_output_39954
+make[1]: *** [Makefile:381: nvs-journal-host-test] Error 2
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: candidates=0 removed=0 estimated_bytes=0
+COMPATIBILITY SCRATCH HOLD 55: missing report or generated payload
+COMPATIBILITY SCRATCH HOLD 80: report does not prove a completed pinned-reader PASS
+COMPATIBILITY SCRATCH: candidates=0 compacted=0 estimated_bytes=0
+HOST OUTPUT MANIFEST HOLD gs148_wp1_capacity_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_semantic_snapshot_refresh_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_temporal_weighted_sanitized_20261228 interrupted or missing PASS marker
+HOST OUTPUTS legacy-code-build: verified=0 removed=0 missing=32 held=0 allocated_bytes=0
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_d035_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_clock_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_time_interval_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_final_reader_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_mixed_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_nvs_runtime_m8_post_lineage_sanitized.elf no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_semantic_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_runtime_checkpoint_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_storage_correctness_sanitized active source/configuration reference
+HOST OUTPUT MANIFEST HOLD hub_storage_semantic_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD node_flash_journal_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD node_recovery_persistence_validation active source/configuration reference
+HOST OUTPUTS managed-host: verified=0 removed=0 missing=16 held=0 allocated_bytes=0
+BUILD STORAGE PRE-BUILD CLEANUP_REQUIRED 11910516736 / 7000000000 bytes
+make: *** [Makefile:9: __gs_host_cache_managed] Error 2
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

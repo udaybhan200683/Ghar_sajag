@@ -24,6 +24,7 @@ void require(bool okay, const char* message) {
 class MemoryBlob final : public gs::security::SecurityBlobStore {
 public:
     bool read(Bytes& out, bool& found) override {
+        ++read_calls;
         if (read_error || fail_one_read) { fail_one_read = false; return false; }
         found = present;
         out = bytes;
@@ -47,6 +48,7 @@ public:
         present = true;
         return true;
     }
+    std::size_t read_calls{0};
     std::size_t write_calls{0};
     std::size_t write_bytes{0};
     Bytes bytes;
@@ -362,6 +364,72 @@ void classified_publication_recovery(OpenSslCommissioningCrypto& crypto, const K
             "authentication failure must preserve evidence and refuse overwrite");
 }
 
+void changed_state_after_uncertain_publication(OpenSslCommissioningCrypto& crypto,
+                                                const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime runtime("frozen", 120, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(runtime.record(EventKind::Motion, "hall", 1000, 0).has_value(), "frozen setup");
+    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "frozen",
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    const auto original = runtime.recovery_snapshot();
+    store.fail_next_write = true;
+    require(!repo.save(original), "pre-publication fault retains original candidate");
+    runtime.note_observation_gap();
+    const auto changed = runtime.recovery_snapshot();
+    require(repo.save(changed), "original candidate reconciles before changed gap publication");
+    const auto result = repo.load();
+    require(result.state && result.generation == 2 && result.state->gap_marker_required &&
+            result.state->pending[0].event.key.str() == original.pending[0].event.key.str(),
+            "original publication and separate gap update require distinct ordered generations");
+    require(store.write_calls == 3, "one failed original plus original and gap writes accounted separately");
+
+    MemoryBlob lost;
+    NodeRecoveryRepository lost_repo(crypto, lost, key, "home-a", "hub-a", "frozen",
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    lost.persist_then_fail = true; lost.lose_readback = true;
+    require(!lost_repo.save(original), "unknown successful publication setup");
+    require(lost_repo.save(changed) && lost.write_calls == 2 && lost_repo.load().generation == 2,
+            "lost-response original must reconcile without republishing before separate gap update");
+}
+
+void default_publication_operation_cost(OpenSslCommissioningCrypto& crypto, const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime runtime("default-cost", 130);
+    require(runtime.record(EventKind::Motion, "hall", 1000, 0).has_value(), "default cost setup");
+    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "default-cost");
+    const auto state = runtime.recovery_snapshot();
+    require(repo.save(state) && store.read_calls == 2 && store.write_calls == 1,
+            "default commit uses selected-state read plus authenticated readback");
+    const auto bytes = store.write_bytes;
+    require(repo.save(state) && store.read_calls == 3 && store.write_calls == 1,
+            "default identical retry reads once and does not write");
+    std::cout << "DEFAULT_V3_IO new_commit_reads=2 writes=1 submitted_bytes=" << bytes
+              << " identical_retry_reads=1 writes=0 target_latency_energy=NOT_MEASURED\n";
+}
+
+void persistence_owner_retry_schedule() {
+    gs::node::PersistenceRecoverySchedule owner;
+    require(!owner.pending() && owner.deadline() == -1, "healthy owner has no retry work");
+    gs::Milliseconds now = 0;
+    for (const auto interval : {1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000}) {
+        owner.defer(now);
+        require(owner.pending() && owner.deadline() == now + interval &&
+                !owner.due(now + interval - 1) && owner.due(now + interval),
+                "owner failure retains gate and bounded non-polling retry deadline");
+        now += interval;
+    }
+    owner.committed();
+    require(!owner.pending() && !owner.due(now) && owner.deadline() == -1,
+            "successful reconciled commit clears pending gate without another observation");
+    owner.defer(now);
+    require(owner.deadline() == now + 1000, "new failure resets bounded retry sequence");
+    owner.committed();
+    owner.defer(std::numeric_limits<gs::Milliseconds>::max() - 10);
+    require(owner.deadline() == std::numeric_limits<gs::Milliseconds>::max(),
+            "retry deadline addition saturates instead of wrapping to an immediate retry loop");
+}
+
 void checkpoint_schedule_validation() {
     gs::node::ActivityCheckpointSchedule schedule(1000);
     gs::activity::ActivityEpisode::Checkpoint checkpoint;
@@ -657,6 +725,9 @@ int main() {
         independent_inventory_and_window(crypto, wrapping_key);
         activity_checkpoint_candidate(crypto, wrapping_key);
         classified_publication_recovery(crypto, wrapping_key);
+        changed_state_after_uncertain_publication(crypto, wrapping_key);
+        default_publication_operation_cost(crypto, wrapping_key);
+        persistence_owner_retry_schedule();
         checkpoint_schedule_validation();
         checkpoint_cadence_persistence(crypto, wrapping_key);
         default_activity_summary_durability(crypto, wrapping_key);

@@ -5,6 +5,26 @@
 #include <limits>
 
 namespace gs::node {
+// Bounded retry state used by the existing target owner. No task or storage
+// ownership lives here. Terminal failures never enter this schedule.
+class PersistenceRecoverySchedule {
+public:
+    bool pending() const { return pending_; }
+    Milliseconds deadline() const { return next_ms_; }
+    bool due(Milliseconds now) const { return pending_ && now >= next_ms_; }
+    void defer(Milliseconds now) {
+        pending_ = true;
+        const auto maximum = std::numeric_limits<Milliseconds>::max();
+        next_ms_ = now > maximum - delay_ms_ ? maximum : now + delay_ms_;
+        delay_ms_ = std::min<Milliseconds>(60000, delay_ms_ * 2);
+    }
+    void committed() { pending_ = false; next_ms_ = -1; delay_ms_ = 1000; }
+private:
+    bool pending_{false};
+    Milliseconds next_ms_{-1};
+    Milliseconds delay_ms_{1000};
+};
+
 // Scheduling only: authenticated persistence remains owned by NodeSecurityLink.
 // A positive interval is an explicit candidate input, never a production value.
 class ActivityCheckpointSchedule {

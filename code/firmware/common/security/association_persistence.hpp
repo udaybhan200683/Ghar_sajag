@@ -23,6 +23,9 @@ public:
     virtual ~SecurityBlobStore() = default;
     virtual bool read(Bytes& blob, bool& found) = 0;
     virtual bool write(const Bytes& blob) = 0;
+    // True only when successful write already durably commits and reads back
+    // the exact submitted bytes. False/uncertain writes still need reconciliation.
+    virtual bool verifies_committed_bytes() const { return false; }
 };
 
 using AssociationBlobStore = SecurityBlobStore;

@@ -1,7 +1,24 @@
 // Shared fixture retains existing GS-150 assertions.
 #include "../support/authenticated_pair.hpp"
+#include "firmware/node/storage/activity_checkpoint_schedule.hpp"
 namespace {
 void policy_matrix() {
+    gs::node::PersistenceRecoverySchedule persistence;
+    persistence.defer(12000);
+    auto storage_wait = observation(12000);
+    storage_wait.next_maintenance_ms = persistence.deadline();
+    AckListeningWindow storage_idle;
+    observe_retained_delivery(storage_wait, storage_idle,
+        !persistence.pending(), !persistence.pending());
+    require(evaluate_light_sleep(storage_wait).eligible,
+            "uncertain publication freezes transport while sleeping to bounded storage retry");
+    storage_wait.now_ms = persistence.deadline();
+    storage_wait.recovery_work = persistence.due(storage_wait.now_ms);
+    require(!evaluate_light_sleep(storage_wait).eligible,
+            "due persistence retry is executed before another sleep");
+    persistence.committed();
+    require(!persistence.pending() && persistence.deadline() == -1,
+            "reconciliation clears storage gate without motion or manual intervention");
     auto summary_wait = observation(12000);
     observe_summary_admission(summary_wait, true, 20000);
     require(evaluate_light_sleep(summary_wait).eligible &&

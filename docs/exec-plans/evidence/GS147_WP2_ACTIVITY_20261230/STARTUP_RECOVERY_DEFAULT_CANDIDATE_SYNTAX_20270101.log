@@ -1,0 +1,8 @@
+node_security_link.cpp candidate=0 SYNTAX_ONLY
+PASS
+node_security_link.cpp candidate=1 SYNTAX_ONLY
+PASS
+node_runtime_adapter.cpp candidate=0 SYNTAX_ONLY
+PASS
+node_runtime_adapter.cpp candidate=1 SYNTAX_ONLY
+PASS

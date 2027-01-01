@@ -78,8 +78,9 @@ public:
     bool restore_recovery(node::NodeRuntime& runtime, Milliseconds now_ms);
     bool persist_recovery(node::NodeRuntime& runtime);
     bool persistence_retryable() const {
-        return recovery_repository_ && recovery_repository_->last_save_status() ==
-            node::NodeRecoverySaveStatus::RetryableIo;
+        return !faulted() && (recovery_load_retryable_ ||
+            (recovery_repository_ && recovery_repository_->last_save_status() ==
+                node::NodeRecoverySaveStatus::RetryableIo));
     }
     bool retirement_report_key(security::Key32& out);
     bool fragment_retirement_report(
@@ -87,6 +88,7 @@ public:
         transport::RetirementFragmentSet& fragments);
 
 private:
+    bool recovery_load_retryable_{false};
     enum class Phase { Uninitialized, Commissioning, Rejoining, Ready, Fault };
     std::optional<Outbound> begin_rejoin();
     std::optional<Outbound> reply(const Mac& destination,

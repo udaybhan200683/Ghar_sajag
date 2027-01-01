@@ -17486,3 +17486,22 @@ Phase 1/WP2 remain incomplete: owner-level recovery and startup I/O handling,
 immutable restart provenance, reader/rollback, NVS cost/loss bounds, versioned
 visit policy and complete layout feasibility remain. No further development
 approval needed, no hardware, activation or partition change.
+
+### 2027-01-01 — owner-requested GS-147 WP2 pause
+
+GS-147 OnHold/High solely for owner-requested pause; GS-176/GS-68 retain
+In Progress/Highest. Startup retry, exact uncertain-state reconciliation and
+durable diagnostic gating are implemented in the inactive candidate; retry
+helper/GS150/repository checks pass in the recorded scoped modes (GS150 1587
+per mode). The final normal Linux NVS cost test passes 24 assertions: nine
+TEST_ONLY checkpoints, 243 reads, 90 programs, 2520 programmed bytes, zero
+erases in this short trace. Final verified-store optimization avoids duplicate
+readback only when the existing store guarantees committed-byte verification.
+Current post-optimization generic/sanitizer/final target gates remain deferred.
+No production X, physical latency/energy/endurance or complete WP2 acceptance
+is claimed. No hardware, activation or migration. No owned build remains active.
+Resume via docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_PAUSE_RESUME_HANDOFF_20270101.md
+and OWNER_PAUSE_SOURCE_MANIFEST_20270101.json. Complete deferred validation and
+owner recovery/provenance first, then approved visit-policy/layout phases.
+Preserve unrelated owner edits and stash; no additional design approval needed
+for the already approved candidate development after owner resumes execution.

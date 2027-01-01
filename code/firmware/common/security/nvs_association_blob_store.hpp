@@ -13,6 +13,7 @@ public:
                                 std::size_t maximum_blob);
     bool read(Bytes& blob, bool& found) override;
     bool write(const Bytes& blob) override;
+    bool verifies_committed_bytes() const override { return true; }
 
 private:
     const char* storage_namespace_;

@@ -1,3 +1,6 @@
+#include "firmware/node/storage/node_recovery_persistence.hpp"
+#include "firmware/node/storage/activity_checkpoint_schedule.hpp"
+#include "esp_private/partition_linux.h"
 #include "firmware/node/target/esp32c3/node_journal_partition.hpp"
 #include "firmware/common/security/nvs_association_blob_store.hpp"
 #include "firmware/common/transport/node_retirement_protocol.hpp"
@@ -1551,4 +1554,59 @@ TEST_CASE("C3 journal recovers exact inventory with actual NVS selected root",
              <<" partition_bytes="<<partition->size
              <<" selected_bytes="<<recovered.selected_bytes()<<"\n";
     REQUIRE(nvs_flash_deinit()==ESP_OK);
+}
+
+TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations",
+          "[gs147][nvs][checkpoint-cost]") {
+    REQUIRE(nvs_flash_erase() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+    OpenSslCommissioningCrypto crypto;
+    Key32 key{}; key.fill(0x47);
+    gs::security::NvsBoundedSecurityBlobStore store("wp2_cp_cost", "snapshot", 8192);
+    gs::node::NodeRecoveryRepository repo(crypto, store, key, "home", "hub", "cost",
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    gs::node::NodeRuntime runtime("cost", 1, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const auto first = runtime.record(gs::EventKind::Motion, "hall", 0, 0);
+    REQUIRE(first.has_value());
+    gs::activity::ActivityEpisode::Checkpoint cp;
+    cp.room = "hall"; cp.started_ms = cp.last_ms = 0;
+    runtime.set_activity_episode_checkpoint(cp);
+    REQUIRE(repo.save(runtime.recovery_snapshot()));
+    gs::node::ActivityCheckpointSchedule schedule(1000); // TEST_ONLY
+    schedule.committed(cp);
+    esp_partition_clear_stats();
+    unsigned commits = 0;
+    for (gs::Milliseconds at = 100; at <= 10000; at += 100) {
+        if (!cp.repeats) cp.first_repeat_ms = at;
+        ++cp.repeats; cp.last_ms = at;
+        schedule.observe(cp, at);
+        if (schedule.due(at)) {
+            runtime.set_activity_episode_checkpoint(cp);
+            REQUIRE(repo.save(runtime.recovery_snapshot()));
+            schedule.committed(cp); ++commits;
+        }
+    }
+    REQUIRE(commits == 9);
+    const auto reads = esp_partition_get_read_ops();
+    const auto programs = esp_partition_get_write_ops();
+    const auto erases = esp_partition_get_erase_ops();
+    const auto written = esp_partition_get_write_bytes();
+    REQUIRE(programs > 0);
+    std::cout << "WP2_NVS_CHECKPOINT TEST_ONLY commits=" << commits
+              << " reads=" << reads << " programs=" << programs << " erases=" << erases
+              << " programmed_bytes=" << written
+              << " emulated_time_estimate_ms=" << esp_partition_get_total_time()
+              << " physical_energy_endurance=NOT_MEASURED\n";
+    const auto selected = repo.load();
+    REQUIRE(selected.state.has_value());
+    REQUIRE(selected.state->activity_episode->repeats == 99);
+    REQUIRE(selected.state->retained[0].key.str() == first->str());
+    const auto before_retry = esp_partition_get_write_ops();
+    REQUIRE(repo.save(*selected.state));
+    REQUIRE(esp_partition_get_write_ops() == before_retry);
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
+    REQUIRE(nvs_flash_init() == ESP_OK);
+    REQUIRE(repo.load().state->activity_episode->last_ms == 9900);
+    REQUIRE(nvs_flash_deinit() == ESP_OK);
 }

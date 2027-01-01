@@ -615,6 +615,30 @@
       "count_kind": "assertions"
     },
     {
+      "id": "gs147-nvs-checkpoint-cost",
+      "components": [
+        "node",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "nvs-journal-host-test",
+        "GS147_NVS_CASE=[gs147][nvs][checkpoint-cost]"
+      ],
+      "inputs": [
+        "tests/host/nvs_runtime/main/test_nvs_runtime.cpp",
+        "firmware/node/storage/node_recovery_persistence.cpp",
+        "firmware/node/storage/activity_checkpoint_schedule.hpp",
+        "firmware/common/security/nvs_association_blob_store.cpp"
+      ],
+      "success": "^All tests passed \\((\\d+) assertions in 1 test case\\)$",
+      "required_success": [
+        "^WP2_NVS_CHECKPOINT TEST_ONLY commits=9 .*physical_energy_endurance=NOT_MEASURED$"
+      ],
+      "timeout": 1800,
+      "count_kind": "assertions"
+    },
+    {
       "id": "gs147-sensing-evidence",
       "components": ["node", "hub", "contract"],
       "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--sensing-evidence"],

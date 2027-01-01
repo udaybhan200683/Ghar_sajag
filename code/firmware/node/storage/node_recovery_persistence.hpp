@@ -76,6 +76,10 @@ public:
         const std::string& previous_hub_id);
 
 private:
+    // At most one bounded snapshot. Resolve it before accepting a changed
+    // publication after an uncertain storage response.
+    std::optional<NodeRuntimeRecoveryState> uncertain_publication_;
+    bool save_once(const NodeRuntimeRecoveryState& state);
     NodeRecoverySaveStatus last_save_status_{NodeRecoverySaveStatus::Rejected};
     bool valid(const NodeRuntimeRecoveryState& state) const;
     security::CommissioningCrypto& crypto_;

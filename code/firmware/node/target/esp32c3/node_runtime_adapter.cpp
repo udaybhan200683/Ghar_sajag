@@ -724,7 +724,8 @@ bool send_rejoin_message(const NodeSecurityLink::Outbound& outbound,
 #endif
 
 void owner_task(void*) {
-    bool persistence_pending = false;
+    gs::node::PersistenceRecoverySchedule persistence_recovery;
+    std::optional<EventKey> deferred_admission_diagnostic;
     ESP_LOGI(kTag, "GS40 config=%s heartbeat=%u offline=%u", deployment::sha256,
              deployment::policy.heartbeat_seconds, deployment::policy.offline_seconds);
     PowerPolicy power_policy;
@@ -977,8 +978,13 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
     // Restore retained identities only after the new boot session has been
     // authenticated. A corrupt or unreadable record must not start sensing.
-    if (!security_link.restore_recovery(runtime, monotonic_ms())) {
-        ESP_LOGE(kTag, "Node recovery restore failed; refusing event admission");
+    bool recovery_loaded = security_link.restore_recovery(runtime, monotonic_ms());
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    if (!recovery_loaded && security_link.persistence_retryable())
+        persistence_recovery.defer(monotonic_ms());
+#endif
+    if (!recovery_loaded && !persistence_recovery.pending()) {
+        ESP_LOGE(kTag, "Node recovery restore rejected; refusing event admission");
         vTaskDelete(nullptr);
         return;
     }
@@ -998,43 +1004,48 @@ void owner_task(void*) {
         return;
     }
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
-    if (runtime.activity_episode_checkpoint() &&
+    if (recovery_loaded && runtime.activity_episode_checkpoint() &&
         !activity_episode.restore_after_restart(*runtime.activity_episode_checkpoint())) {
         ESP_LOGE(kTag, "Authenticated activity checkpoint is malformed; refusing admission");
         vTaskDelete(nullptr);
         return;
     }
-    runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+    if (recovery_loaded) runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
 #endif
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
     gs::node::ActivityCheckpointSchedule checkpoint_schedule(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS);
 #endif
-    Milliseconds persistence_retry_at = -1;
-    Milliseconds persistence_retry_delay = 1000;
     const auto persist_activity_recovery = [&]() {
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (!recovery_loaded) {
+            recovery_loaded = security_link.restore_recovery(runtime, monotonic_ms());
+            if (recovery_loaded) {
+                if (runtime.activity_episode_checkpoint() &&
+                    !activity_episode.restore_after_restart(*runtime.activity_episode_checkpoint())) {
+                    // Authenticated but structurally unusable state is not I/O.
+                    return false;
+                }
+                runtime.note_observation_gap();
+            }
+        }
         const auto snapshot = activity_episode.checkpoint();
-        runtime.set_activity_episode_checkpoint(snapshot);
+        if (recovery_loaded) runtime.set_activity_episode_checkpoint(snapshot);
 #endif
-        const bool ok = security_link.persist_recovery(runtime);
+        const bool ok = recovery_loaded && security_link.persist_recovery(runtime);
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
         if (ok) {
             checkpoint_schedule.committed(snapshot);
-            persistence_pending = false;
-            persistence_retry_at = -1;
-            persistence_retry_delay = 1000;
+            persistence_recovery.committed();
         } else if (security_link.persistence_retryable()) {
-            persistence_pending = true;
+            persistence_recovery.defer(monotonic_ms());
             runtime.note_observation_gap();
-            persistence_retry_at = monotonic_ms() + persistence_retry_delay;
-            persistence_retry_delay = std::min<Milliseconds>(60000, persistence_retry_delay * 2);
         }
 #endif
         return ok;
     };
-    if (!persist_activity_recovery()) {
+    if (recovery_loaded && !persist_activity_recovery()) {
         ESP_LOGE(kTag, "Node recovery boot generation commit failed; deferring retryable I/O, rejecting integrity failure");
-        if (!persistence_pending) { vTaskDelete(nullptr);
+        if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
         return; }
     }
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
@@ -1153,10 +1164,20 @@ void owner_task(void*) {
 #endif
         const Milliseconds now = monotonic_ms();
 #if !GS_HIL_BUILD
-        if (persistence_pending && now >= persistence_retry_at) {
+        if (persistence_recovery.due(now)) {
             if (persist_activity_recovery()) {
-                if (!persistence_pending) energy.record_recovery_commit();
+                if (!persistence_recovery.pending()) energy.record_recovery_commit();
                 ESP_LOGI(kTag, "Activity persistence recovered automatically");
+                if (deferred_admission_diagnostic) {
+#if GS_GS68_NODE_OBSERVER
+                    gs::node::target::gs68::publish_event_admitted(
+                        *deferred_admission_diagnostic, security_link.binding()->device_id.c_str());
+#endif
+                    ESP_LOGI(kTag, "Deferred durable admission recovered session=%llu seq=%llu",
+                        static_cast<unsigned long long>(deferred_admission_diagnostic->session_id),
+                        static_cast<unsigned long long>(deferred_admission_diagnostic->sequence));
+                    deferred_admission_diagnostic.reset();
+                }
             } else if (!security_link.persistence_retryable()) {
                 ESP_LOGE(kTag, "Activity persistence integrity/contract failure; refusing mutation");
                 vTaskDelete(nullptr);
@@ -1369,7 +1390,7 @@ void owner_task(void*) {
         ReceivedFrame ack_frame;
         while (xQueueReceive(g_ack_queue, &ack_frame, 0) == pdTRUE) {
 #if !GS_HIL_BUILD
-            if (!security_link.ready() || persistence_pending) continue;
+            if (!security_link.ready() || persistence_recovery.pending()) continue;
             if (ack_frame.source_mac != security_link.hub_mac()) continue;
             security::SecureFrame protected_ack;
             protected_ack.size = ack_frame.size;
@@ -1445,7 +1466,7 @@ void owner_task(void*) {
                 if (prior_epoch != *epoch.value) {
                     if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Hub epoch persistence failed; stopping owner");
-                        if (!persistence_pending) { vTaskDelete(nullptr);
+                        if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                         return; }
                     }
                     acknowledged_retirement_generation = 0;
@@ -1523,26 +1544,26 @@ void owner_task(void*) {
                  runtime.persisted() != retained_before) &&
                 !persist_activity_recovery()) {
                 ESP_LOGE(kTag, "Node recovery ACK retirement commit failed; deferring retryable I/O, rejecting integrity failure");
-                if (!persistence_pending) { vTaskDelete(nullptr);
+                if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                 return; }
             }
             if (runtime.pending_generation() != report_state_before ||
                 runtime.pending() != pending_before ||
                 runtime.persisted() != retained_before)
-                if (!persistence_pending) energy.record_recovery_commit();
+                if (!persistence_recovery.pending()) energy.record_recovery_commit();
 #endif
 #if GS_GS68_NODE_OBSERVER
             const auto* observed_binding = security_link.binding();
             gs::node::target::gs68::publish_hub_ack(
                 key, observed_binding == nullptr ? nullptr : observed_binding->device_id.c_str(),
-                decoded.value->ack_type, true, matched_pending, retired,
-                matched_pending && retired && decoded.value->ack_type == AckClass::Durable);
+                decoded.value->ack_type, true, matched_pending, retired && !persistence_recovery.pending(),
+                !persistence_recovery.pending() && matched_pending && retired && decoded.value->ack_type == AckClass::Durable);
 #endif
-            breadcrumb = retired ? NodeBreadcrumb::EventRetired : NodeBreadcrumb::AppAck;
+            breadcrumb = (retired && !persistence_recovery.pending()) ? NodeBreadcrumb::EventRetired : NodeBreadcrumb::AppAck;
             GS_NODE_PROGRESS_LOG(kTag, "Application ACK session=%llu seq=%llu class=%d retired=%d",
                      static_cast<unsigned long long>(key.session_id),
                      static_cast<unsigned long long>(key.sequence),
-                     static_cast<int>(decoded.value->ack_type), retired);
+                     static_cast<int>(decoded.value->ack_type), retired && !persistence_recovery.pending());
         }
 
 #if !GS_HIL_BUILD
@@ -1660,11 +1681,11 @@ void owner_task(void*) {
             first_event_attempt_ms = -1;
             completed_event_attempts = 0;
         }
-        const bool idle_contact_expired = !persistence_pending && security_link.ready() &&
+        const bool idle_contact_expired = !persistence_recovery.pending() && security_link.ready() &&
             SessionRecoveryPolicy::idle_expired(
                 security_link.health_ack_supported(), now,
                 last_authenticated_contact_ms);
-        const bool active_contact_expired = !persistence_pending && security_link.ready() &&
+        const bool active_contact_expired = !persistence_recovery.pending() && security_link.ready() &&
             SessionRecoveryPolicy::active_expired(now, first_event_attempt_ms,
                 completed_event_attempts, last_authenticated_contact_ms);
         if (idle_contact_expired || active_contact_expired) {
@@ -1745,7 +1766,7 @@ void owner_task(void*) {
         // Noise/stuck-HIGH diagnostics alone are not a qualified sensor fault.
         // Admission loss breaks absence coverage even if GPIO sensing continues.
         if (sensing_evidence.configured())
-            sensing_evidence.sample(now, (!maintenance && !persistence_pending), false, runtime.gap_marker_required());
+            sensing_evidence.sample(now, (!maintenance && !persistence_recovery.pending()), false, runtime.gap_marker_required());
 #if GS_HIL_CONTROL && !GS_HIL_BUILD
         // Diagnostic timestamp at the sensing boundary, not at the later
         // log write, durable ACK, or portal stage update.
@@ -1772,9 +1793,9 @@ void owner_task(void*) {
             // snapshot is advisory and can become stale.
             const bool eligible = security_link.ready() &&
                 !g_security_phase.load(std::memory_order_acquire) &&
-                !radio_restore_pending && (!maintenance && !persistence_pending) && runtime.can_admit_motion();
+                !radio_restore_pending && (!maintenance && !persistence_recovery.pending()) && runtime.can_admit_motion();
 #else
-            const bool eligible = (!maintenance && !persistence_pending);
+            const bool eligible = (!maintenance && !persistence_recovery.pending());
 #endif
             if (eligible) {
                 sensed = EventKind::Motion;
@@ -1798,7 +1819,7 @@ void owner_task(void*) {
                                  kLedActiveLow ? 0 : 1);
             led_off_at_ms = now + 200;
 #endif
-            if ((!maintenance && !persistence_pending)) {
+            if ((!maintenance && !persistence_recovery.pending())) {
 #if !GS_HIL_BUILD
                 const auto& motion_room = security_link.binding()->room;
                 const gs::activity::ActivityObservation observation{
@@ -1873,12 +1894,13 @@ void owner_task(void*) {
                     // bounded episode checkpoint before any ESP-NOW send.
                     if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Node recovery event commit failed; deferring retryable I/O, rejecting integrity failure");
-                        if (!persistence_pending) { vTaskDelete(nullptr);
+                        if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                         return; }
                     }
-                    if (!persistence_pending) energy.record_recovery_commit();
+                    if (persistence_recovery.pending()) deferred_admission_diagnostic = *key;
+                    if (!persistence_recovery.pending()) energy.record_recovery_commit();
 #if GS_GS68_NODE_OBSERVER
-                    gs::node::target::gs68::publish_event_admitted(
+                    if (!persistence_recovery.pending()) gs::node::target::gs68::publish_event_admitted(
                         *key, security_link.binding()->device_id.c_str());
 #endif
 #endif
@@ -1887,7 +1909,7 @@ void owner_task(void*) {
                     // Report only a successfully persisted standalone motion.
                     // Do not claim a real PIR origin when both sources were
                     // consumed in the same owner iteration. No wire change.
-                    if (*sensed == EventKind::Motion) {
+                    if (!persistence_recovery.pending() && *sensed == EventKind::Motion) {
                         const char* origin = pending != 0U
                             ? (physical_motion_sampled ? "AMBIGUOUS" : "HIL_INJECTED")
                             : "PHYSICAL_PIR";
@@ -1899,13 +1921,13 @@ void owner_task(void*) {
                                  static_cast<long long>(motion_accepted_ms));
                     }
 #endif
-                    if (pending != 0U)
+                    if (!persistence_recovery.pending() && pending != 0U)
                         ESP_LOGI(kTag, "HIL_MOTION outcome=standalone session=%llu seq=%llu",
                                  static_cast<unsigned long long>(key->session_id),
                                  static_cast<unsigned long long>(key->sequence));
 #endif
-                    breadcrumb = NodeBreadcrumb::EventRecordOk;
-                    GS_NODE_PROGRESS_LOG(kTag, "PIR -> NodeRuntime session=%llu seq=%llu",
+                    if (!persistence_recovery.pending()) breadcrumb = NodeBreadcrumb::EventRecordOk;
+                    if (!persistence_recovery.pending()) GS_NODE_PROGRESS_LOG(kTag, "PIR -> NodeRuntime session=%llu seq=%llu",
                              static_cast<unsigned long long>(key->session_id),
                              static_cast<unsigned long long>(key->sequence));
                 } else {
@@ -1922,11 +1944,11 @@ void owner_task(void*) {
                     if (!gap_was_required && runtime.gap_marker_required() &&
                         !persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Node recovery gap commit failed; deferring retryable I/O, rejecting integrity failure");
-                        if (!persistence_pending) { vTaskDelete(nullptr);
+                        if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                         return; }
                     }
                     if (!gap_was_required && runtime.gap_marker_required())
-                        if (!persistence_pending) energy.record_recovery_commit();
+                        if (!persistence_recovery.pending()) energy.record_recovery_commit();
 #endif
                 }
 #if !GS_HIL_BUILD
@@ -1943,7 +1965,7 @@ void owner_task(void*) {
         // marker; suppressing the attempt would leave that known refusal only
         // in volatile ActivityEpisode state. The v4 journal can additionally
         // retain it behind a full TX window, but does not change this owner.
-        if ((!maintenance && !persistence_pending) && now >= next_summary_attempt_ms &&
+        if ((!maintenance && !persistence_recovery.pending()) && now >= next_summary_attempt_ms &&
             activity_episode.pending()) {
             const auto summary = *activity_episode.pending();
             const bool gap_before_summary = runtime.gap_marker_required();
@@ -1957,19 +1979,20 @@ void owner_task(void*) {
 #endif
                 if (!persist_activity_recovery()) {
                     ESP_LOGE(kTag, "Node recovery summary commit failed; deferring retryable I/O, rejecting integrity failure");
-                    if (!persistence_pending) { vTaskDelete(nullptr);
+                    if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                     return; }
                 }
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
                 pending_activity_checkpoint_persisted = false;
 #endif
-                if (!persistence_pending) energy.record_recovery_commit();
+                if (persistence_recovery.pending()) deferred_admission_diagnostic = *key;
+                if (!persistence_recovery.pending()) energy.record_recovery_commit();
 #if GS_GS68_NODE_OBSERVER
-                gs::node::target::gs68::publish_event_admitted(
+                if (!persistence_recovery.pending()) gs::node::target::gs68::publish_event_admitted(
                     *key, security_link.binding()->device_id.c_str());
 #endif
 #if GS_HIL_CONTROL
-                if (hil_repeat_ms && summary.aggregate.first_ms <= *hil_repeat_ms &&
+                if (!persistence_recovery.pending() && hil_repeat_ms && summary.aggregate.first_ms <= *hil_repeat_ms &&
                     summary.aggregate.last_ms >= *hil_repeat_ms) {
                     if (activity_episode.omitted() == hil_repeat_omitted)
                         ESP_LOGI(kTag, "HIL_MOTION_SUMMARY stimulus_ms=%lld session=%llu seq=%llu",
@@ -1979,7 +2002,7 @@ void owner_task(void*) {
                     hil_repeat_ms.reset();
                 }
 #endif
-                ESP_LOGD(kTag, "Motion summary committed count=%u coalesced=%llu omitted=%llu",
+                if (!persistence_recovery.pending()) ESP_LOGD(kTag, "Motion summary committed count=%u coalesced=%llu omitted=%llu",
                          static_cast<unsigned>(summary.aggregate.additional_count),
                          static_cast<unsigned long long>(activity_episode.coalesced()),
                          static_cast<unsigned long long>(activity_episode.omitted()));
@@ -1992,16 +2015,16 @@ void owner_task(void*) {
                 if (checkpoint_commit_needed) {
                     if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag,"Node recovery summary checkpoint commit failed; deferring retryable I/O, rejecting integrity failure");
-                        if (!persistence_pending) { vTaskDelete(nullptr); return; }
+                        if (!persistence_recovery.pending()) { vTaskDelete(nullptr); return; }
                     }
                     pending_activity_checkpoint_persisted = true;
-                    if (!persistence_pending) energy.record_recovery_commit();
+                    if (!persistence_recovery.pending()) energy.record_recovery_commit();
                 }
 #else
                 if (!gap_before_summary && runtime.gap_marker_required() &&
                     !persist_activity_recovery()) {
                     ESP_LOGE(kTag,"Node recovery summary gap commit failed; deferring retryable I/O, rejecting integrity failure");
-                    if (!persistence_pending) { vTaskDelete(nullptr); return; }
+                    if (!persistence_recovery.pending()) { vTaskDelete(nullptr); return; }
                 }
 #endif
                 next_summary_attempt_ms = now + 60000;
@@ -2046,10 +2069,10 @@ void owner_task(void*) {
         const bool c8_physical_trace_due = false;
 #else
         const bool c8_physical_trace_due = c8_physical_trace_report_pending &&
-            runtime.pending() == 0 && !runtime.outage_profile() && (!maintenance && !persistence_pending);
+            runtime.pending() == 0 && !runtime.outage_profile() && (!maintenance && !persistence_recovery.pending());
 #endif
 #endif
-        if (!in_flight && !health_in_flight && (!maintenance && !persistence_pending) && !application_due &&
+        if (!in_flight && !health_in_flight && (!maintenance && !persistence_recovery.pending()) && !application_due &&
 #if !GS_HIL_BUILD
             security_link.ready() && !radio_restore_pending &&
             !retirement_fragment_in_flight &&
@@ -2148,7 +2171,7 @@ void owner_task(void*) {
                      static_cast<unsigned>(energy.queue_high_water),
                      static_cast<unsigned long long>(energy.unexpected_resets));
             if (sensing_evidence.configured())
-                sensing_evidence.sample(now, (!maintenance && !persistence_pending), false, runtime.gap_marker_required());
+                sensing_evidence.sample(now, (!maintenance && !persistence_recovery.pending()), false, runtime.gap_marker_required());
             if (sensing_evidence.configured() && (health.health_sequence % 2U) == 0U &&
                 !health.c8_physical_sleep_trace && !health.c8_ack_wait_trace) {
                 auto report = sensing_evidence.report();
@@ -2217,7 +2240,7 @@ void owner_task(void*) {
         if (security_link.ready() && !radio_restore_pending &&
             !g_security_phase.load(std::memory_order_acquire) &&
             !in_flight && !health_in_flight &&
-            !retirement_fragment_in_flight && (!maintenance && !persistence_pending) &&
+            !retirement_fragment_in_flight && (!maintenance && !persistence_recovery.pending()) &&
             runtime.retirement_population() <= 32 &&
             !g_control_plane_active.load(std::memory_order_acquire)) {
             const auto recovery = runtime.recovery_snapshot();
@@ -2275,7 +2298,7 @@ void owner_task(void*) {
             }
         }
 
-        if (!in_flight && !health_in_flight && !retirement_fragment_in_flight && (!maintenance && !persistence_pending)
+        if (!in_flight && !health_in_flight && !retirement_fragment_in_flight && (!maintenance && !persistence_recovery.pending())
 #if !GS_HIL_BUILD
             && security_link.ready() && !radio_restore_pending &&
             !g_security_phase.load(std::memory_order_acquire)
@@ -2360,7 +2383,8 @@ void owner_task(void*) {
 #if GS_HIL_CONTROL
         g_hil_event_results.store(runtime.radio_stats().transport_results, std::memory_order_relaxed);
         g_hil_event_retries.store(runtime.radio_stats().retries, std::memory_order_relaxed);
-        g_hil_durable_acks.store(runtime.stats().durable_acks, std::memory_order_relaxed);
+        if (!persistence_recovery.pending())
+            g_hil_durable_acks.store(runtime.stats().durable_acks, std::memory_order_relaxed);
 #if !GS_HIL_BUILD
         g_hil_last_hub_contact_ms.store(last_authenticated_contact_ms, std::memory_order_relaxed);
 #endif
@@ -2370,6 +2394,9 @@ void owner_task(void*) {
         if (g_security_phase.load(std::memory_order_acquire)) motion_blocks |= NodeRuntime::SecurityPhaseActive;
         if (radio_restore_pending) motion_blocks |= NodeRuntime::RadioRestorePending;
         if (maintenance) motion_blocks |= NodeRuntime::MaintenanceActive;
+        // Candidate diagnostic bit: unavailable durable storage, independent
+        // of authenticated radio readiness and FOTA maintenance.
+        if (persistence_recovery.pending() || !recovery_loaded) motion_blocks |= 1U << 8;
 #else
         motion_blocks |= 1U << 0;
 #endif
@@ -2417,7 +2444,7 @@ void owner_task(void*) {
         power_input.now_ms = now;
         power_input.next_retry_ms = retry_due.value_or(-1);
         power_input.next_health_ms =
-            (!suppress_for_pending && !suppress_for_outage && (!maintenance && !persistence_pending)) ||
+            (!suppress_for_pending && !suppress_for_outage && (!maintenance && !persistence_recovery.pending())) ||
                 boot_health_probe
                 ? health_cadence.next_due_ms() : -1;
 #if !GS_HIL_BUILD
@@ -2505,7 +2532,7 @@ void owner_task(void*) {
             g_ota_sensing_ready.load(std::memory_order_acquire);
         sleep_observation.event_in_flight = in_flight.has_value() || health_in_flight ||
             retirement_fragment_in_flight;
-        sleep_observation.retry_due = !persistence_pending && security_link.ready() && sleep_retry_deadline &&
+        sleep_observation.retry_due = !persistence_recovery.pending() && security_link.ready() && sleep_retry_deadline &&
             *sleep_retry_deadline <= sleep_now;
         // A selected, persisted coverage-gap flag is historical fault state,
         // not unfinished flash work. Every failed synchronous persistence
@@ -2514,32 +2541,32 @@ void owner_task(void*) {
         sleep_observation.recovery_work = false;
 #if !GS_HIL_BUILD
         observe_summary_admission(sleep_observation,
-            !persistence_pending && activity_episode.pending().has_value(),
+            !persistence_recovery.pending() && activity_episode.pending().has_value(),
             next_summary_attempt_ms);
 #endif
 #if !GS_HIL_BUILD && GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
         checkpoint_schedule.observe(activity_episode.checkpoint(), now);
-        if (!persistence_pending && checkpoint_schedule.due(now)) {
+        if (!persistence_recovery.pending() && checkpoint_schedule.due(now)) {
             const auto age = checkpoint_schedule.oldest_uncommitted_age(now);
             if (!persist_activity_recovery()) {
                 ESP_LOGE(kTag, "Activity checkpoint persistence failed age_ms=%lld; retry pending if recoverable", static_cast<long long>(age));
-                if (!persistence_pending) { vTaskDelete(nullptr);
+                if (!persistence_recovery.pending()) { vTaskDelete(nullptr);
                 return; }
             }
-            if (!persistence_pending) energy.record_recovery_commit();
+            if (!persistence_recovery.pending()) energy.record_recovery_commit();
         }
-        const auto checkpoint_deadline = persistence_pending ? persistence_retry_at : checkpoint_schedule.deadline();
+        const auto checkpoint_deadline = persistence_recovery.pending() ? persistence_recovery.deadline() : checkpoint_schedule.deadline();
         if (checkpoint_deadline >= 0 && (sleep_observation.next_maintenance_ms < 0 ||
             checkpoint_deadline < sleep_observation.next_maintenance_ms))
             sleep_observation.next_maintenance_ms = checkpoint_deadline;
 #endif
-        if (persistence_pending) {
+        if (persistence_recovery.pending()) {
             // Dirty RAM is deliberately frozen, with a bounded retry deadline;
             // it does not require awake residency between attempts.
             sleep_observation.next_retry_ms = -1;
             sleep_observation.next_security_ms = -1;
             sleep_observation.next_radio_ms = -1;
-            sleep_observation.next_maintenance_ms = persistence_retry_at;
+            sleep_observation.next_maintenance_ms = persistence_recovery.deadline();
             sleep_observation.recovery_work = false;
         }
         sleep_observation.persistence_clean = true;
@@ -2578,8 +2605,8 @@ void owner_task(void*) {
             led_policy.active(sleep_now);
         sleep_observation.outage_active = security_link.ready() && runtime.outage_profile();
         observe_retained_delivery(sleep_observation, ack_listening,
-            !persistence_pending && runtime.pending() != 0,
-            !persistence_pending && runtime.persisted() != 0);
+            !persistence_recovery.pending() && runtime.pending() != 0,
+            !persistence_recovery.pending() && runtime.persisted() != 0);
         const auto sleep_decision = evaluate_light_sleep(sleep_observation);
 #if GS_BAT_C8_ACK_TRACE
         const auto ack_trace_key = in_flight

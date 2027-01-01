@@ -1,0 +1,90 @@
+{
+  "status": "OWNER_REQUESTED_PAUSE_INTERMEDIATE_NOT_WP2_COMPLETE",
+  "date": "2027-01-01",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "source_parent_head": "7248b9e50f8b595004d22b7725b62d86c850633e",
+  "direct_remote_parent_head": "7248b9e50f8b595004d22b7725b62d86c850633e",
+  "context": "2026-12-31.001",
+  "jira": {
+    "GS-147": "OnHold/High solely owner pause",
+    "GS-176": "In Progress/Highest",
+    "GS-68": "In Progress/Highest"
+  },
+  "protected_stash": "173cdc838156b7f2abc41e23beee86cade580693",
+  "source_sha256": {
+    "code/firmware/common/security/association_persistence.hpp": "1d4b62228ede35b873fe5ff2e075b34ca4e2ee1b6086107de9679a76aa33de08",
+    "code/firmware/common/security/nvs_association_blob_store.hpp": "39506261f301fa4448a6b73a8387c7178bf5faef0b0aa988dc08f5f14d3b01ad",
+    "code/firmware/node/storage/activity_checkpoint_schedule.hpp": "3fe1383f6fe7c2ecd5dfc221b6bb8b5968f6e2a47257ee7f2218942beb92a6af",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "cfe8430d7f9bbad8cdbe104ef1bf7d459f101da68c9e308fb816383da24c766a",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "45fc4736f478e4af677b7e709fc25f0ee965ab3bc24536f506c37da791e8ad2d",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "18456e9220f58464ade22d7e8dab4729eeadd19769f014906817128be32d5fd2",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "1079aec005e9c2216bde783e40ce1730cc92bcf99f31fadbc2030621de94509e",
+    "code/firmware/node/target/esp32c3/node_security_link.hpp": "e226e24fd2a9611d42f6bb94c85fd69d8d10040fc9403504191f2840f22a0476",
+    "code/tests/cpp/gs150_offline_sleep_validation.cpp": "dc351ee30a476826625d9ecadfa957602e489c6f5fbd916402247017745a268a",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "0e2f7a49fd7b686d0d10508ef308ad6d887b79eb1a5c0cc4654d98a98305389e",
+    "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "a361925b7c9597b396a8a68d81c85134cee3a694f67cdc8790b44df366c8e81f",
+    "code/tests/host/nvs_runtime/main/CMakeLists.txt": "7b88037265f7d122cf0aa9d01ca3d6e2eed83c840b91b5ddfd39220844406588",
+    "code/validation/suites.json": "9c021d36399807d18232661274b30588df6f605f3fb08e96aef5f910da3da09d",
+    "docs/validation/MASTER_TRACEABILITY.csv": "23d5335e3ba6037cc5dcfef8060f8f8d35f2d13e7c8b5a3f2b0a1cf1073f5a57",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "1baf02b1f9caf5bbee6f9886ee8cbc0f1f24ec4a6c8826acd2945649f434db38"
+  },
+  "raw_log_sha256": {
+    "EXACT_UNCERTAIN_SNAPSHOT_NORMAL_20270101.log": "b080ff4abd74022a739c8ebc05e6fe3e953499deceff945da22c35e4d118b512",
+    "RECOVERY_OWNER_STATE_NORMAL_20270101.log": "be530d3062edf65bad3f5ebf4e9f3eac2204e2dc13dbb72c94bd0eaa00ad49b8",
+    "STARTUP_RECONCILIATION_OWNER_SLEEP_ASAN_UBSAN_20270101.log": "6e5be9a3a956e1acb6ac517068ccdae6cb3e282c8bfa7975ec39cdc7fc7aa831",
+    "RECOVERY_OWNER_SLEEP_NORMAL_20270101.log": "09cec491bd7cca2fd7f34c20f96897ea6bb158dca0791fa6047528926f460842",
+    "STARTUP_RECOVERY_DEFAULT_CANDIDATE_SYNTAX_20270101.log": "775728cb6a650b954dc98b4fae1dec43a5c716e8718a725a691e6f50fe598d13",
+    "RECOVERY_DIAGNOSTIC_REVIEWED_SYNTAX_20270101.log": "a92351c929fa3d1c58920f79b5c43a5894fc1ee9b677b444162c4350d08af770",
+    "CHECKPOINT_NVS_OPERATION_COST_NORMAL_20270101.log": "75ac91dec5311c87467b54881c113076ddaa5cccf9789f72c4770ed29b531466",
+    "CHECKPOINT_NVS_OPERATION_COST_REVIEWED_NORMAL_20270101.log": "3461c612921763d823775f3ddb4cd55dcda2f11b4d51bcf80838f1af2078d947",
+    "CHECKPOINT_NVS_OPERATION_COST_LINKED_NORMAL_20270101.log": "0e23858bc95a9de4ad54d240060ab5294d17af1355879941f9ae16876dfac902",
+    "OWNER_PAUSE_FINAL_REGISTRY_20270101.log": "ebff1049dac188981562007202381dba7051979fc5259040b3b8c20b951ac6ec"
+  },
+  "validation": {
+    "repository_normal": "PASS before final verified-NVS-store optimization",
+    "repository_asan_ubsan": "PASS before final verified-NVS-store optimization",
+    "gs150_normal_checks": 1587,
+    "gs150_asan_ubsan_checks": 1587,
+    "linux_nvs_normal": {
+      "result": "PASS",
+      "assertions": 24,
+      "test_cases": 1,
+      "test_only_checkpoint_ms": 1000,
+      "commits": 9,
+      "read_operations": 243,
+      "program_operations": 90,
+      "programmed_bytes": 2520,
+      "erase_operations": 0,
+      "sdk_synthetic_time_estimate_ms": 6588,
+      "physical_latency_energy_endurance": "NOT_MEASURED"
+    },
+    "linux_nvs_asan_current": "NOT_RUN at owner pause",
+    "generic_repository_normal_asan_after_last_optimization": "NOT_RUN at owner pause; scope prior results explicitly",
+    "cross_compiler_syntax": "PASS for earlier recorded source stages; latest shared-capability/guard edits require consolidated validation",
+    "registry": "FAIL: known GS117 requirement/command and stale GS148 rows",
+    "current_default_candidate_target_binaries": "NOT_RUN",
+    "physical": "NOT_RUN"
+  },
+  "production_X": "OPEN; no production numeric interval approved",
+  "candidate_activation": "NONE",
+  "partition_change": "NONE",
+  "next_action": "On owner resume complete deferred current-source validation, owner-level recovery qualification and immutable restart provenance, then approved policy and layout phases",
+  "active_task_builds_at_pause": "NONE after Linux NVS completion",
+  "preserve_unrelated_work": true,
+  "linux_nvs_artifact": {
+    "workspace": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8",
+    "elf": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test.elf",
+    "sha256": "0fe3ba67e468f0c26952b61ea5d7244ff56063829f70b1aa961c50d027c6a321",
+    "cmake_cache_sha256": "2c99b0720ec2b91aa5ba924a731bfb8907c76117bceed63b987a6ecf3a2691c9",
+    "sanitizer_option": [
+      "GS148_NVS_SANITIZE:UNINITIALIZED=OFF"
+    ],
+    "qualification": "NORMAL_HOST_ONLY; not target firmware"
+  },
+  "pause_jira_comments": {
+    "GS-147": "13129",
+    "GS-176": "13130",
+    "GS-68": "13131"
+  }
+}

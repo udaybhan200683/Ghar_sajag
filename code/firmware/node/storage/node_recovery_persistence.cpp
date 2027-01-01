@@ -489,6 +489,21 @@ NodeRecoveryLoad NodeRecoveryRepository::load() {
 }
 
 bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
+    // Only the inactive retrying owner permits a changed request after I/O.
+    // Legacy callers retain their existing single-publication behavior.
+    if (format_ != NodeRecoveryFormat::IndependentInventoryActivityV5)
+        return save_once(state);
+    if (uncertain_publication_) {
+        if (!save_once(*uncertain_publication_)) return false;
+        uncertain_publication_.reset();
+    }
+    const bool committed = save_once(state);
+    if (!committed && last_save_status_ == NodeRecoverySaveStatus::RetryableIo)
+        uncertain_publication_ = state;
+    return committed;
+}
+
+bool NodeRecoveryRepository::save_once(const NodeRuntimeRecoveryState& state) {
     last_save_status_ = NodeRecoverySaveStatus::Rejected;
     if (!valid(state)) return false;
     const auto current = load();
@@ -572,7 +587,10 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
     blob.insert(blob.end(), cipher.begin(), cipher.end());
     blob.insert(blob.end(), tag.begin(), tag.end());
     const bool write_reported_success = store_.write(blob);
-    (void)write_reported_success;
+    if (write_reported_success && store_.verifies_committed_bytes()) {
+        last_save_status_ = NodeRecoverySaveStatus::Committed;
+        return true;
+    }
 
     // Resolve atomic write APIs that may persist successfully but return a
     // late error. The authenticated payload must match the whole candidate.
