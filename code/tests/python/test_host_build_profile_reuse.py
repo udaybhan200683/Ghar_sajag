@@ -4,6 +4,13 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import json
+import time
+import hashlib
+import sys
+import io
+import contextlib
+from unittest.mock import patch
 
 from scripts import host_build_profile as cache
 
@@ -14,10 +21,73 @@ CODE = Path(__file__).resolve().parents[2]
 @unittest.skipUnless(shutil.which("g++") and shutil.which("make") and shutil.which("git"),
                      "host fixture tools unavailable")
 class StableHostCacheTests(unittest.TestCase):
+    external_inputs = {}
+
+    def fixture_call(self, function, *args):
+        output=io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result=function(*args)
+        for line in output.getvalue().splitlines():
+            print('FIXTURE '+line if line.startswith('HOST ') else line)
+        return result
+
+    def capture_external_inputs(self):
+        for dep in self.root.rglob('*.d'):
+            try:
+                first=dep.read_text().replace('\\\n',' ').splitlines()[0]
+                for name in first.partition(':')[2].split():
+                    path=Path(name)
+                    if path.is_absolute() and path.is_file() and not path.is_relative_to(self.root):
+                        self.external_inputs[str(path.resolve())]=hashlib.sha256(path.read_bytes()).hexdigest()
+            except (OSError,UnicodeError,IndexError):
+                continue
+        for receipt in self.root.rglob('*.link.json'):
+            record=json.loads(receipt.read_text())
+            for name,digest in record['link_inputs'].items():
+                if not Path(name).is_relative_to(self.root):
+                    self.external_inputs[name]=digest
+
+    @classmethod
+    def tearDownClass(cls):
+        for module in tuple(sys.modules.values()):
+            name=getattr(module,'__file__',None)
+            if name and Path(name).is_file() and not str(name).startswith('/tmp/'):
+                cls.external_inputs[str(Path(name).resolve())]=hashlib.sha256(Path(name).read_bytes()).hexdigest()
+        for tool in ('g++','gcc','make','git','python3','ld','as'):
+            name=shutil.which(tool)
+            if name:
+                cls.external_inputs[str(Path(name).resolve())]=hashlib.sha256(Path(name).read_bytes()).hexdigest()
+                result=subprocess.run(['ldd',name],capture_output=True,text=True)
+                for word in result.stdout.split():
+                    if word.startswith('/') and Path(word).is_file():
+                        cls.external_inputs[str(Path(word).resolve())]=hashlib.sha256(Path(word).read_bytes()).hexdigest()
+        for tool in ('cc1','cc1plus','collect2'):
+            name=subprocess.check_output(['g++','-print-prog-name='+tool],text=True).strip()
+            if Path(name).is_file():cls.external_inputs[str(Path(name).resolve())]=hashlib.sha256(Path(name).read_bytes()).hexdigest()
+        cache_file=Path('/etc/ld.so.cache')
+        if cache_file.is_file():cls.external_inputs[str(cache_file)]=hashlib.sha256(cache_file.read_bytes()).hexdigest()
+        for name in tuple(cls.external_inputs):
+            if name.endswith('.so'):
+                result=subprocess.run(['ldd',name],capture_output=True,text=True)
+                for word in result.stdout.split():
+                    if word.startswith('/') and Path(word).is_file():
+                        cls.external_inputs[str(Path(word).resolve())]=hashlib.sha256(Path(word).read_bytes()).hexdigest()
+        print('VALIDATION DEPENDENCIES '+json.dumps(cls.external_inputs,sort_keys=True))
+        directories={'/usr/include','/usr/local/include',
+            subprocess.check_output(['g++','-print-file-name=include'],text=True).strip()}
+        for key in ('CPATH','CPLUS_INCLUDE_PATH','C_INCLUDE_PATH','COMPILER_PATH','LIBRARY_PATH','LD_LIBRARY_PATH'):
+            directories.update(p for p in os.environ.get(key,'').split(os.pathsep) if p)
+        print('VALIDATION DIRECTORIES '+json.dumps({str(Path(p).absolute()):cache.directory_identity(p) for p in directories},sort_keys=True))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.addCleanup(self.capture_external_inputs)
+        template=self.root/'git-template';template.mkdir()
+        environment=patch.dict(os.environ,{'GIT_CONFIG_GLOBAL':'/dev/null','GIT_CONFIG_SYSTEM':'/dev/null',
+                                          'GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_COUNT':'0','GIT_TEMPLATE_DIR':str(template)})
+        environment.start();self.addCleanup(environment.stop)
         (self.root / "scripts").mkdir()
         shutil.copyfile(CODE / "scripts/host_build_profile.py", self.root / "scripts/host_build_profile.py")
         makefile = (CODE / "Makefile").read_text()
@@ -55,6 +125,11 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         result = subprocess.run(["make", "fixture", *args], cwd=self.root,
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
+        for line in result.stdout.splitlines():
+            if line.startswith('VALIDATION DEPENDENCIES '):
+                for name,digest in json.loads(line.removeprefix('VALIDATION DEPENDENCIES ')).items():
+                    if not Path(name).is_relative_to(self.root):
+                        self.external_inputs[name]=digest
         return result
 
     def profile(self):
@@ -96,9 +171,13 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         profile = self.profile()
         objects = sorted(profile.rglob("*.o"))
         before = {path: self.identity(path) for path in objects}
+        guard = cache.source_guard(self.root)
+        broad = cache.source_guard(self.root, full=True)
         unrelated = self.root / "scripts/host_build_profile.py"
         unrelated.write_text(unrelated.read_text() + "\n# unrelated helper-only edit\n")
         subprocess.run(["git", "add", "scripts/host_build_profile.py"], cwd=self.root, check=True)
+        self.assertEqual(cache.source_guard(self.root), guard)
+        self.assertNotEqual(cache.source_guard(self.root, full=True), broad)
         self.make()
         self.assertEqual({path: self.identity(path) for path in objects}, before)
 
@@ -125,6 +204,7 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.make()
         self.assertNotEqual(self.identity(a), old[0])
         self.assertEqual(self.identity(b), old[1])
+
         previous = self.identity(a)
         a.with_suffix(".d").unlink()
         self.make()
@@ -152,6 +232,9 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.assertEqual(len(list(profile.parent.iterdir())), 2)
         self.make()
         self.assertEqual(self.identity(a), before)
+        wrapper=self.root/'ccache';wrapper.write_text('unqualified wrapper');wrapper.chmod(0o700)
+        with self.assertRaisesRegex(ValueError,'underlying compiler identity'):
+            cache.stable_profile([str(wrapper),'-O2'],self.root)
 
     def test_link_profile_and_interrupted_pair_are_not_reused(self):
         binary = self.root / "test.bin"
@@ -163,6 +246,167 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         temp.write_bytes(b"second")
         os.replace(temp, binary)
         self.assertFalse(cache.link_reusable(binary, "profile-one"))
+
+    def test_incremental_link_reuse_selectors_and_changed_object(self):
+        self.make()
+        profile = self.profile()
+        main = self.root / 'main.cpp'
+        main.write_text('int value(); int main(int argc,char**){return argc>0 && value()==1 ? 0 : 1;}\n')
+        main_object = self.root / 'main.o'
+        subprocess.run(['g++', '-c', str(main), '-o', str(main_object)], check=True)
+        binary = self.root / 'fixture.bin'
+        command = ['g++', str(main_object), str(next(profile.rglob('rules.o')))]
+        self.assertEqual(self.fixture_call(cache.link_objects, binary, 'normal', command), 0)
+        before = self.identity(binary)
+        self.assertEqual(self.fixture_call(cache.link_objects, binary, 'normal', command), 0)
+        self.assertEqual(self.identity(binary), before)
+        subprocess.run([str(binary), 'selector-one'], check=True)
+        subprocess.run([str(binary), 'selector-two'], check=True)
+        receipt = json.loads(Path(str(binary) + '.link.json').read_text())
+        self.assertTrue(receipt['link_inputs'])
+        self.replace_preserving_mtime(self.a, '#include "value.h"\nint value(){return V+1;}\n')
+        self.make()
+        self.assertEqual(self.fixture_call(cache.link_objects, binary, 'normal', command), 0)
+        self.assertNotEqual(self.identity(binary), before)
+        good = binary.read_bytes()
+        self.assertNotEqual(self.fixture_call(cache.link_objects, binary, 'invalid', ['g++', str(main_object)]), 0)
+        self.assertEqual(binary.read_bytes(), good)
+
+    def test_generated_configuration_content_parallel_order_and_no_rewrite(self):
+        for name in ('scripts/generate_node_health_config.py', 'backend/ghar_sajag/node_health_policy.py',
+                     'config/node_health.json', 'firmware/common/shared/include/gs/node_health_policy.hpp'):
+            destination = self.root / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(CODE / name, destination)
+        mk = (CODE / 'Makefile').read_text()
+        rule = mk[mk.index('.PHONY: gs40-config-force'):mk.index('build: $(BUILD_DIR)')]
+        rule=rule.replace('generate_node_health_config.py --output','generate_node_health_config.py --dependency-report --output')
+        makefile = self.root / 'Makefile'
+        makefile.write_text(makefile.read_text() + '\n' + rule)
+        self.a.write_text('#include "gs/node_health_config.hpp"\nint value(){return gs::deployment::policy.heartbeat_seconds;}\n')
+        generated = self.root / 'build/gs40_generated/gs/node_health_config.hpp'
+        generated.unlink()
+        self.make('-j4')
+        a = next(self.profile().rglob('rules.o'))
+        b = next(self.profile().rglob('activity_episode.o'))
+        old = self.identity(a), self.identity(b), self.identity(generated)
+        self.make('-j4')
+        self.assertEqual((self.identity(a), self.identity(b), self.identity(generated)), old)
+        config = self.root / 'config/node_health.json'
+        data = json.loads(config.read_text())
+        data['node_health']['heartbeat_interval_seconds'] = 120
+        self.replace_preserving_mtime(config, json.dumps(data))
+        self.make('-j4')
+        self.assertNotEqual(self.identity(generated), old[2])
+        self.assertNotEqual(self.identity(a), old[0])
+        self.assertEqual(self.identity(b), old[1])
+
+        # A same-size helper edit with an old timestamp must not load stale
+        # bytecode. Deliberately make the derived policy incompatible with the
+        # C++ invariant: a fresh compile must fail, retaining the prior object.
+        import py_compile
+        policy=self.root/'backend/ghar_sajag/node_health_policy.py'
+        py_compile.compile(str(policy),doraise=True)
+        previous=self.identity(a)
+        self.replace_preserving_mtime(policy,policy.read_text().replace(
+            '3 * self.heartbeat_seconds + 10','3 * self.heartbeat_seconds + 11'))
+        result=self.make('-j4',succeeds=False)
+        self.assertIn('static assertion failed',result.stderr)
+        self.assertEqual(self.identity(a),previous)
+
+    def test_make_incremental_compiler_and_linker_invocation_counts(self):
+        wrapper = self.root / 'compiler'
+        log = self.root / 'build/compiler.jsonl'
+        wrapper.write_text('#!/usr/bin/env python3\nimport os,sys,json\n'
+                          + 'with open(' + repr(str(log)) + ',"a") as stream: stream.write(json.dumps(sys.argv[1:])+"\\n")\n'
+                          + 'os.execv("/usr/bin/g++",["g++",*sys.argv[1:]])\n')
+        wrapper.chmod(0o700)
+        self.a.write_text('int main(int,char**){return 0;}\n')
+        mk=self.root/'Makefile'
+        mk.write_text(mk.read_text() + '\nfixture:\n\tpython3 scripts/host_build_profile.py --link-objects build/app "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(CPP_OBJECTS)\n\tbuild/app $(CASE)\n')
+        def run(case, *flags):
+            log.write_text('')
+            started=time.monotonic()
+            self.make('CXX='+str(wrapper),'CASE='+case,*flags)
+            rows=[json.loads(line) for line in log.read_text().splitlines()]
+            return {'compile':sum('-c' in row for row in rows),
+                    'link':sum('-Wl,-t' in row for row in rows),
+                    'seconds':round(time.monotonic()-started,3)}
+        cold=run('first'); warm=run('second')
+        self.assertEqual((cold['compile'],cold['link']),(2,1))
+        self.assertEqual((warm['compile'],warm['link']),(0,0))
+        sanitized=run('instrumented','CXXFLAGS=-std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer')
+        restored=run('normal-again')
+        self.assertEqual((sanitized['compile'],sanitized['link']),(2,1))
+        self.assertEqual((restored['compile'],restored['link']),(0,1))
+        allocated=sum(p.stat().st_blocks*512 for p in (self.root/'build/obj').rglob('*') if p.is_file())
+        print('GS180_MEASUREMENT',json.dumps({'cold':cold,'unchanged_selector':warm,
+              'asan_ubsan':sanitized,'restored_normal':restored,'profile_files_allocated_bytes':allocated},sort_keys=True))
+
+    def test_nvs_profiles_share_dependencies_and_keep_compilation_separate(self):
+        text=(CODE/'Makefile').read_text()
+        config=text[text.index('GS147_NVS_BASE_DIR ?='):text.index('GS147_NVS_CASE ?=')]
+        mk=self.root/'nvs.mk'
+        mk.write_text(config+'\nprint:\n\t@echo $(GS147_NVS_BUILD_DIR) $(GS147_NVS_DEPS_DIR)\n')
+        def plan(profile):
+            return subprocess.check_output(['make','-s','-f',str(mk),'print',
+                'GS_PROJECT_BUILD_ROOT='+str(self.root/'build'),'GS147_NVS_SANITIZE='+profile],text=True).split()
+        normal=plan('OFF'); sanitized=plan('ON')
+        self.assertNotEqual(normal[0],sanitized[0])
+        self.assertEqual(normal[1],sanitized[1])
+        self.assertEqual(plan('OFF'),normal)
+        legacy=self.root/'build/host/nvs_m8';legacy.mkdir(parents=True)
+        (legacy/'CMakeCache.txt').write_text('GS148_NVS_SANITIZE:UNINITIALIZED=ON\n')
+        self.assertEqual(plan('ON')[0],str(legacy))
+        self.assertEqual(plan('OFF'),normal)
+
+    def test_special_flag_sources_use_separate_sealed_objects(self):
+        main = self.root / 'special.cpp'
+        main.write_text('#include "value.h"\n#ifndef SPECIAL\n#error required profile\n#endif\nint main(){return V==1?0:1;}\n')
+        binary = self.root/'build/special'
+        command=['g++','-DSPECIAL=1','-I'+str(self.header.parent),str(main),'-o',str(binary)]
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        before=self.identity(binary)
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        self.assertEqual(self.identity(binary),before)
+        self.replace_preserving_mtime(self.header,'#define V 2\n')
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        self.assertNotEqual(self.identity(binary),before)
+
+    def test_c_compilation_profiles_publish_reusable_aliases(self):
+        source=self.root/'fixture.c';source.write_text('int fixture(void){return 1;}\n')
+        target=self.root/'build/fixture.o'
+        command=['gcc','-std=c99','-c',str(source),'-o',str(target)]
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        original=target.resolve();before=self.identity(original)
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        self.assertEqual(self.identity(original),before)
+        instrumented=['gcc','-std=c99','-fsanitize=address,undefined','-c',str(source),'-o',str(target)]
+        self.assertEqual(self.fixture_call(cache.build_executable, instrumented,self.root),0)
+        self.assertNotEqual(target.resolve(),original)
+        self.assertEqual(self.fixture_call(cache.build_executable, command,self.root),0)
+        self.assertEqual(target.resolve(),original)
+        self.assertEqual(self.identity(original),before)
+
+    def test_s3_paired_asset_staging_preserves_identical_input_and_rejects_links(self):
+        script=(CODE/'firmware/hub/target/esp32s3/idf/build-outbox.sh').read_text()
+        stage=script[script.index('staged_node_asset='):script.index('export GS_NODE_FIRMWARE_ASSET=')]
+        workspace=self.root/'workspace';(workspace/'assets').mkdir(parents=True)
+        incoming=self.root/'paired.bin';incoming.write_bytes(b'original paired image')
+        import hashlib
+        def run():
+            return subprocess.run(['bash','-eu','-c',stage],env={**os.environ,
+                'workspace_root':str(workspace),'node_asset':str(incoming),
+                'node_asset_sha':hashlib.sha256(incoming.read_bytes()).hexdigest()},capture_output=True)
+        self.assertEqual(run().returncode,0)
+        staged=workspace/'assets/node_firmware.bin';before=self.identity(staged)
+        self.assertEqual(run().returncode,0)
+        self.assertEqual(self.identity(staged),before)
+        incoming.write_bytes(b'updated paired image')
+        self.assertEqual(run().returncode,0)
+        self.assertEqual(staged.read_bytes(),incoming.read_bytes())
+        staged.unlink();staged.symlink_to(incoming)
+        self.assertNotEqual(run().returncode,0)
 
 
 if __name__ == "__main__":

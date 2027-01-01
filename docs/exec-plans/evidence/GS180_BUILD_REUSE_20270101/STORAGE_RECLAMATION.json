@@ -1,0 +1,9 @@
+{
+  "before": 11658362880,
+  "after": 11658362880,
+  "reclaimed_allocated_bytes": 0,
+  "actions": [
+    "('compact', '/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt')"
+  ],
+  "timestamp": 1798812702.0007722
+}

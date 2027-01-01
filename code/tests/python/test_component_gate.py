@@ -7,6 +7,106 @@ from validation import dev_to_production_gate as production_gate
 ROOT=gate.ROOT
 
 class ComponentGateTest(unittest.TestCase):
+    def test_portable_psa_uses_managed_compiler_profile_and_keeps_unchanged_headers(self):
+        from scripts import build_portable_psa_reset as builder
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);code=root/'code';code.mkdir();managed=root/'build';managed.mkdir()
+            idf=root/'sdk';source=idf/'components/mbedtls/mbedtls/tf-psa-crypto'
+            source.mkdir(parents=True);(source/'CMakeLists.txt').write_text('# fixture source')
+            guard=idf/'components/mbedtls/port/aes/esp_aes_gcm.c';guard.parent.mkdir(parents=True)
+            guard.write_text('/* fingerprint fixture only */')
+            with patch.object(builder,'ROOT',code),patch.object(builder.build_paths,'ensure_build_root',return_value=managed), \
+                 patch.object(builder.subprocess,'run') as run, \
+                 patch.dict(os.environ,{'IDF_PATH':str(idf),'GS_HOST_CACHE_MANAGED':'1'}):
+                builder.main()
+                headers=list(managed.rglob('compat/mbedtls/*.h'))
+                self.assertEqual(len(headers),2)
+                stamps={p:p.stat().st_mtime_ns for p in headers}
+                (source/'changed.c').write_text('/* changed compiler input */')
+                builder.main()
+                self.assertEqual({p:p.stat().st_mtime_ns for p in headers},stamps)
+                configs=[call.args[0] for call in run.call_args_list if '-S' in call.args[0]]
+                self.assertEqual(configs[0],configs[1])
+                self.assertTrue(str(managed/'host/portable_psa') in configs[0][configs[0].index('-B')+1])
+                self.assertFalse((code/'build').exists())
+    @patch('scripts.project_activity.inactivity', return_value=0)
+    def test_runner_deduplicates_and_automatic_reuses_then_fresh_executes(self, age):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary); code=root/'code';code.mkdir()
+            (code/'validation').mkdir();(code/'validation/component_gate.py').write_text('fixture runner')
+            subprocess.run(['git','init','-q',str(root)],check=True)
+            subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                            'commit','--allow-empty','-qm','fixture'],cwd=root,check=True)
+            program="from pathlib import Path; p=Path('count'); p.write_text(p.read_text()+'x' if p.exists() else 'x'); print('PASS 1')"
+            base={'components':['tooling'],'command':[sys.executable,'-c',program],'reuse_safe':True,
+                  'success':r'^PASS (\d+)$','timeout':3,'fast':True,'inputs':[]}
+            stages=[{**base,'id':'one'},{**base,'id':'two'}]
+            from scripts import build_paths
+            from validation import impact_selection
+            with patch.object(gate,'ROOT',code), patch.object(gate,'load_registry',return_value={'stages':stages}), \
+                 patch.object(gate,'source_fingerprint',return_value='exact-inputs'), \
+                 patch.object(gate,'build_profile',return_value={'flags':'normal'}), \
+                 patch.object(build_paths,'configured_root',return_value=root/'build'), \
+                 patch.object(impact_selection,'working_identity',return_value={'staged':[],'unstaged':[],'untracked':[]}), \
+                 patch.object(impact_selection,'select_impact',return_value={'stages':[{'id':'one'},{'id':'two'}]}):
+                self.assertEqual(gate.main(['--suite','tooling']),0)
+                self.assertEqual((code/'count').read_text(),'x')
+                self.assertEqual(gate.main(['--suite','tooling','--automatic']),0)
+                self.assertEqual((code/'count').read_text(),'x')
+                self.assertEqual(gate.main(['--suite','tooling','--automatic','--fresh']),0)
+                self.assertEqual((code/'count').read_text(),'xxx')
+                history=list((root/'build/evidence/validation_framework').glob('*/report.json'))
+                self.assertEqual(len(history),3)
+                reports=[json.loads(p.read_text()) for p in history]
+                reused=next(r for r in reports if r['execution_counts']['REUSE']==2)
+                self.assertEqual(reused['execution_counts']['EXECUTE'],0)
+                self.assertEqual(len(list((root/'build/evidence/validation_framework').glob('*/*.log'))),3)
+    @patch('scripts.project_activity.inactivity', return_value=0)
+    @patch('scripts.managed_build_retention.policy', return_value=None)
+    def test_automatic_evidence_reuse_rejects_changed_logs_and_fresh_stages(self, settings, age):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            (root/'validation').mkdir();(root/'validation/component_gate.py').write_text('fixture runner')
+            log=root/'original.log'; log.write_text('PASS 1\n')
+            import hashlib
+            stage={'id':'fixture','command':['fixture'], 'success':r'^PASS (\d+)$', 'timeout':1,'reuse_safe':True}
+            row={'id':'fixture','command':['fixture'],'status':'PASS','exit_code':0,
+                 'log':'original.log','log_sha256':hashlib.sha256(log.read_bytes()).hexdigest(),'artifacts':{},
+                 'reuse_environment':gate.reuse_environment(stage,{})}
+            report={'software_status':'PASS','source_fingerprint':'identity','source_unchanged':True,
+                    'build_profile':{'flags':'normal'},'stages':[row]}
+            campaign=root/'history'/'campaign'; campaign.mkdir(parents=True)
+            (campaign/'report.json').write_text(json.dumps(report))
+            lookup=lambda stages:gate.automatic_receipts(stages,'identity',{'flags':'normal'},root/'history',root)
+            self.assertIn('fixture',lookup([stage]))
+            age.return_value=14
+            self.assertIn('fixture',lookup([stage]))
+            age.return_value=15
+            self.assertFalse(lookup([stage]))
+            age.return_value=None
+            self.assertFalse(lookup([stage]))
+            age.return_value=0
+            self.assertFalse(lookup([{**stage,'mandatory_fresh':True}]))
+            self.assertFalse(gate.automatic_receipts([stage],'different',{'flags':'normal'},root/'history',root))
+            self.assertFalse(gate.automatic_receipts([stage],'identity',{'flags':'asan'},root/'history',root))
+            row['stage_input_fingerprint']=gate.stage_input_fingerprint(stage,root)
+            report['source_fingerprint']='unrelated-source-change'
+            (campaign/'report.json').write_text(json.dumps(report))
+            self.assertIn('fixture',lookup([stage]))
+            (root/'validation/component_gate.py').write_text('changed actual runner input')
+            self.assertFalse(lookup([stage]))
+            (root/'validation/component_gate.py').write_text('fixture runner')
+            self.assertIn('fixture',lookup([stage]))
+            log.write_text('FAIL\n')
+            self.assertFalse(lookup([stage]))
+
+    def test_selected_execution_identity_covers_selector_and_adjudication(self):
+        stage={'id':'one','command':['fixture','selector-a'],'inputs':['test.cpp'],
+               'success':'PASS','timeout':2}
+        self.assertEqual(gate.execution_identity(stage,{}),gate.execution_identity({**stage,'id':'two'},{}))
+        self.assertNotEqual(gate.execution_identity(stage,{}),gate.execution_identity({**stage,'command':['fixture','selector-b']},{}))
+        self.assertNotEqual(gate.execution_identity(stage,{}),gate.execution_identity(stage,{'ASAN_OPTIONS':'detect_leaks=1'}))
+
     def test_development_to_production_register_fails_closed_for_open_release_gates(self):
         register=json.loads((ROOT.parent/"docs/product/DEV_TO_PRODUCTION_REGISTER.json").read_text())
         row=copy.deepcopy(register["items"][0])
@@ -430,7 +530,7 @@ class ComponentGateTest(unittest.TestCase):
             self.assertNotEqual(before,source_signature(root,['code.cpp']))
     def test_cached_host_objects_keep_generated_and_header_dependencies(self):
         mk=(ROOT/'Makefile').read_text()
-        self.assertIn('$(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp',mk)
+        self.assertIn('$(HOST_TEST_OBJECTS): | $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp',mk)
         self.assertIn('-include $(HOST_TEST_OBJECTS:.o=.d)',mk)
         self.assertIn('-MD -MP',mk)
         rule=mk[mk.index('$(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp:'):mk.index('build: $(BUILD_DIR)')]

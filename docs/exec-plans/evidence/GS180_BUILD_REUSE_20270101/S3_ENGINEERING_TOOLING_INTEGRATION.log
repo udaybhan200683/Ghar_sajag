@@ -1,0 +1,79 @@
+S3_BUILD_PROFILE=engineering
+S3_F09_ROLLBACK_IMAGE_SHA256=none
+S3_CONTROL_TRANSPORT=usb_serial_jtag
+S3_BUILD_ROOT=/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20270101T144202Z-55420-zPtvPl
+S3_CONFIG_ROOT_DER=/home/udaybhan/.config/ghar-sajag/gs117-tc001/config-root-public.der
+S3_PAIRED_C3_ASSET=/home/udaybhan/.local/state/ghar-sajag/gs117-tc001/provenance-refresh-20261031T0501Z/trusted-artifacts/c3-current-app.bin
+S3_PAIRED_C3_SHA256=589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7
+S3_PROJECT_VERSION=gs40-renewal-f2acad7a-outbox-engineering
+S3_SDKCONFIG=/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/sdkconfig
+S3_PARTITION_PROFILE=partitions.s3-outbox-candidate.csv
+Activating ESP-IDF 6.0
+Setting IDF_PATH to '/home/udaybhan/.espressif/v6.0.3/esp-idf'.
+* Checking python version ... 3.14.4
+* Checking python dependencies ... OK
+* Deactivating the current ESP-IDF environment (if any) ... OK
+* Establishing a new ESP-IDF environment ... OK
+* Identifying shell ... bash
+* Detecting outdated tools in system ... Found tools that are not used by active ESP-IDF version.
+For removing old versions of python, components use command 'python /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf_tools.py uninstall'
+To free up even more space, remove installation packages of those tools.
+Use option python /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf_tools.py uninstall --remove-archives.
+* Shell completion ... Autocompletion code generated
+Executing action: all (aliases: build)
+Running cmake in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build
+Executing "cmake -G Ninja -B /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python -DESP_PLATFORM=1 -DIDF_TARGET=esp32s3 -DGS_F09_ROLLBACK_IMAGE_SHA256= -DSDKCONFIG=/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/sdkconfig -DGS_S3_DIAGNOSTIC_ONLY=OFF -DGS68_CLOUDSYNC_DIAGNOSTIC_ONLY=OFF -DGS_HIL_BUILD=OFF -DGS_HIL_CONTROL=OFF -DGS_HIL_COMMISSIONING=OFF -DGS_HIL_C8_ACK_DROP=OFF -DGS_HIL_C8_ACK_HOLD=OFF -DGS_HIL_SIGNED_FOTA=OFF -DGS_NODE_FIRMWARE_ASSET=/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/assets/node_firmware.bin -DGS40_TEST_ONLY_CLOUDSYNC=ON -DGS117_SIGNED_REQUESTS=OFF -DGS40_TEST_ONLY_CONFIG_ROOT_DER=/home/udaybhan/.config/ghar-sajag/gs117-tc001/config-root-public.der -DSDKCONFIG_DEFAULTS=/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.defaults;/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.defaults.outbox;/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.gs40_test_only.defaults -DPROJECT_VER=gs40-renewal-f2acad7a-outbox-engineering -DCCACHE_ENABLE=False /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf"...
+-- Minimal build - OFF
+CMake Error at /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/CMakeFiles/4.2.3/CMakeSystem.cmake:6 (include):
+  include could not find requested file:
+
+    /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/workspaces/s3-engineering-direct/build/toolchain/toolchain-esp32s3.cmake
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/project.cmake:622 (__project)
+  CMakeLists.txt:65 (project)
+
+
+-- Building ESP-IDF components for target esp32s3
+NOTE: Processing 3 dependencies:
+NOTE: [1/3] espressif/cjson (1.7.19~2)
+NOTE: [2/3] joltwallet/littlefs (1.20.4)
+NOTE: [3/3] idf (6.0.3)
+-- GS40_CONFIG_SHA256=fdbf961f544afc16112ddf9a640248d6bf00adaa1acb25c0f4b41641829af862
+
+-- KCONFIG_REPORT_VERBOSITY not set, using default
+-- Project sdkconfig file /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/sdkconfig
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/host/nimble/Kconfig.in:1453: BT_NIMBLE_MESH_PROVISIONER: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:230: FATFS_PRINT_LLI: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/fatfs/Kconfig:235: FATFS_PRINT_FLOAT: 'default 0' is not a valid bool value (only 'y' and 'n' are allowed). Value is treated as 'n'.
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/sdkconfig.rename.esp32s3:4: duplicate rename mapping for CONFIG_BT_NIMBLE_COEX_PHY_CODED_TX_RX_TLIM_EN: previous target CONFIG_BT_LE_COEX_PHY_CODED_TX_RX_TLIM_EN, new target CONFIG_BT_CTRL_COEX_PHY_CODED_TX_RX_TLIM_EN - last mapping is used
+NOTE: /home/udaybhan/.espressif/v6.0.3/esp-idf/components/bt/sdkconfig.rename.esp32s3:5: duplicate rename mapping for CONFIG_BT_NIMBLE_COEX_PHY_CODED_TX_RX_TLIM_DIS: previous target CONFIG_BT_LE_COEX_PHY_CODED_TX_RX_TLIM_DIS, new target CONFIG_BT_CTRL_COEX_PHY_CODED_TX_RX_TLIM_DIS - last mapping is used
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.defaults...
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.defaults.outbox...
+Loading defaults file /home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/target/esp32s3/idf/sdkconfig.gs40_test_only.defaults...
+NOTE: Kconfig parser version: 1
+NOTE: Kconfig defaults policy: use sdkconfig
+NOTE: Status: Finished successfully
+-- Compiler supported targets: xtensa-esp-elf
+-- Detecting C compiler ABI info
+CMake Error at /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/CMakeFiles/4.2.3/CMakeSystem.cmake:6 (include):
+  include could not find requested file:
+
+    /home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build/workspaces/s3-engineering-direct/build/toolchain/toolchain-esp32s3.cmake
+Call Stack (most recent call first):
+  /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/CMakeFiles/CMakeScratch/TryCompile-wUACrF/CMakeLists.txt:3 (project)
+
+
+CMake Error: CMAKE_C_COMPILER not set, after EnableLanguage
+CMake Error at /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake:83 (try_compile):
+  Failed to configure test project build system.
+Call Stack (most recent call first):
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/toolchain_flags.cmake:179 (cmake_determine_compiler_abi)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/components/esp_libc/project_include.cmake:86 (idf_toolchain_rerun_abi_detection)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:519 (include)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/build.cmake:793 (__build_process_project_includes)
+  /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/project.cmake:773 (idf_build_process)
+  CMakeLists.txt:65 (project)
+
+
+-- Configuring incomplete, errors occurred!
+cmake failed with exit code 1, output of the command is in the /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/log/idf_py_stderr_output_55637 and /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/log/idf_py_stdout_output_55637

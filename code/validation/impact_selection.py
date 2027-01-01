@@ -399,8 +399,11 @@ def verified_baseline(root, commit, registry):
         registry_sha = hashlib.sha256((root / "code/validation/suites.json").read_bytes()).hexdigest()
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
-    evidence = root / "code/evidence/validation_framework"
-    for path in sorted(evidence.glob("fast-*/report.json"), key=lambda p: p.parent.name, reverse=True):
+    from scripts import build_paths
+    evidence_roots = {root / "code/evidence/validation_framework",
+                      build_paths.configured_root() / 'evidence/validation_framework'}
+    candidates = [path for evidence in evidence_roots for path in evidence.glob('fast-*/report.json')]
+    for path in sorted(candidates, key=lambda p: p.parent.name, reverse=True):
         try:
             report = json.loads(path.read_text())
             source = report.get("impact_source", {})

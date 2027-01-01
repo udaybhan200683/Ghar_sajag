@@ -483,9 +483,12 @@ def ignored_untracked(root):
     try:
         rel = str(root.relative_to(repo))
     except ValueError:
-        # Managed evidence is outside the checkout under the configured common
-        # root. It is eligible only when it is the exact target receipt store.
-        return root == S3_BASE / 'evidence' / 'validation_receipts'
+        # Only exact producer-owned children of the configured stores qualify;
+        # checking the store itself never matched the per-receipt sweep input.
+        return ((root.parent == S3_BASE / 'evidence' / 'validation_receipts' and
+                 bool(RECEIPT.fullmatch(root.name))) or
+                (root.parent == S3_BASE / 'evidence' / 'validation_framework' and
+                 bool(CAMPAIGN.fullmatch(root.name)) and not root.name.startswith('release-')))
     if subprocess.check_output(['git', '-C', str(repo), 'ls-files', '--', rel]):
         return False
     # An explicit negation in .gitignore must not turn a source/evidence file
@@ -646,13 +649,14 @@ def successful_s3(run, image_sha, compatibility_args):
 
 
 def release_and_impact_artifacts():
-    """Protect exact artifacts referenced by release and impact-baseline proofs."""
-    parent = ROOT / 'evidence/validation_framework'
+    """Protect release proofs and original evidence referenced by reused rows."""
     protected = []
-    if not parent.exists():
-        return protected
-    plain_dir(parent)
-    for campaign in parent.iterdir():
+    campaigns = []
+    for parent in {ROOT / 'evidence/validation_framework', S3_BASE / 'evidence/validation_framework'}:
+        if parent.exists():
+            plain_dir(parent)
+            campaigns.extend(parent.iterdir())
+    for campaign in campaigns:
         if not CAMPAIGN.fullmatch(campaign.name):
             continue
         try:
@@ -666,15 +670,20 @@ def release_and_impact_artifacts():
             if campaign.name.startswith('release-'):
                 raise ValueError('unresolved release campaign: ' + str(campaign))
             continue
-        if report.get('suite') != 'release' and 'impact_source' not in report:
-            continue
+        qualification = report.get('suite') == 'release' or 'impact_source' in report
+        def pin_reference(name):
+            path = canonical_reference(ROOT / name)
+            if qualification or not path.is_relative_to(campaign):
+                protected.append(path)
         for row in report.get('stages', []):
+            if not qualification and not row.get('reused_from'):
+                continue
             for name in row.get('artifacts', {}):
-                protected.append(canonical_reference(ROOT / name))
-            if row.get('reused_from'):
-                protected.append(canonical_reference(ROOT / row['reused_from']))
+                pin_reference(name)
+            if row.get('reused_from') and not row['reused_from'].startswith('campaign:'):
+                pin_reference(row['reused_from'])
             if row.get('log'):
-                protected.append(canonical_reference(ROOT / row['log']))
+                pin_reference(row['log'])
     return protected
 
 
@@ -1089,11 +1098,11 @@ def maintenance(settings, *, apply, claimed=False):
             protected += release_and_impact_artifacts()
             actions += sweep(archives, archives.iterdir(), 'target-receipt', settings,
                              protected=[*protected, *gs117_protected], apply=apply, allow_expiry=True)
-    campaigns = ROOT / 'evidence/validation_framework'
-    if campaigns.is_dir():
-        actions += sweep(campaigns, campaigns.iterdir(), 'campaign', settings,
-                         protected=[*release_and_impact_artifacts(), *gs117_protected],
-                         apply=apply, allow_expiry=True)
+    for campaigns in {ROOT / 'evidence/validation_framework', S3_BASE / 'evidence/validation_framework'}:
+        if campaigns.is_dir():
+            actions += sweep(campaigns, campaigns.iterdir(), 'campaign', settings,
+                             protected=[*release_and_impact_artifacts(), *gs117_protected],
+                             apply=apply, allow_expiry=True)
     if apply and settings.get('auto_expire'):
         try:
             try:

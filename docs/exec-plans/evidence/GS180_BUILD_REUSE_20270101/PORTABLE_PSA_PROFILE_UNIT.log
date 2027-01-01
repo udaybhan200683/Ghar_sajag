@@ -1,0 +1,14 @@
+test_portable_psa_uses_managed_compiler_profile_and_keeps_unchanged_headers (test_component_gate.ComponentGateTest.test_portable_psa_uses_managed_compiler_profile_and_keeps_unchanged_headers) ... PORTABLE PSA source SHA256=4cbdfe2a1ebac69672b833cd66c77971eb326be2a8d5e3481f64a89355c0202d
+PORTABLE PSA: cmake -S /tmp/tmp3ntbi1ti/sdk/components/mbedtls/mbedtls/tf-psa-crypto -B /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DGEN_FILES=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/cc -DCMAKE_C_FLAGS=-B/usr/bin -I/tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb/compat
+PORTABLE PSA: cmake --build /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb -j2
+PORTABLE PSA: /usr/bin/python3 /tmp/tmp3ntbi1ti/code/tools/factory/validate_node_reset.py --crypto-build /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb --compat-include /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb/compat --output /tmp/tmp3ntbi1ti/build/host/factory_reset_validation
+PORTABLE PSA source SHA256=994a27853230b6666aa72a5d556e54689b1d89811326a8466033c18339889cb5
+PORTABLE PSA: cmake -S /tmp/tmp3ntbi1ti/sdk/components/mbedtls/mbedtls/tf-psa-crypto -B /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DGEN_FILES=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=/usr/bin/cc -DCMAKE_C_FLAGS=-B/usr/bin -I/tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb/compat
+PORTABLE PSA: cmake --build /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb -j2
+PORTABLE PSA: /usr/bin/python3 /tmp/tmp3ntbi1ti/code/tools/factory/validate_node_reset.py --crypto-build /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb --compat-include /tmp/tmp3ntbi1ti/build/host/portable_psa/21b1fcc1a3084deb/compat --output /tmp/tmp3ntbi1ti/build/host/factory_reset_validation
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+OK

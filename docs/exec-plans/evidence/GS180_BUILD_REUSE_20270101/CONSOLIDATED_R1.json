@@ -1,0 +1,98 @@
+[
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_host_build_profile_reuse.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 22.741,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/host_build_profile_reuse_CONSOLIDATED_R1.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_component_gate.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 11.731,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/component_gate_CONSOLIDATED_R1.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_impact_selection.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 3.06,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/impact_selection_CONSOLIDATED_R1.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_host_cache_retention.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 2.057,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/host_cache_retention_CONSOLIDATED_R1.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_gs180_firmware_build.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 2.35,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/gs180_firmware_build_CONSOLIDATED_R1.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "code/tests/python",
+      "-p",
+      "test_s3_fixture_commissioning.py",
+      "-v"
+    ],
+    "exit_code": 0,
+    "seconds": 2.614,
+    "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/s3_fixture_commissioning_CONSOLIDATED_R1.log"
+  }
+]

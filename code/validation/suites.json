@@ -148,6 +148,27 @@
       "count_kind": "tests"
     },
     {
+      "id": "host-build-profile-reuse",
+      "components": ["tooling"],
+      "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_host_build_profile_reuse.py", "-v"],
+      "inputs": ["scripts/host_build_profile.py", "scripts/generate_node_health_config.py", "backend/ghar_sajag/node_health_policy.py", "Makefile", "config/node_health.json", "firmware/common/shared/include/gs/node_health_policy.hpp", "tests/python/test_host_build_profile_reuse.py", "firmware/hub/target/esp32s3/idf/build-outbox.sh"],
+      "success": "Ran (\\d+) tests?",
+      "required_success": ["^OK$"],
+      "timeout": 120,
+      "count_kind": "tests",
+      "reuse_safe": true,
+      "reuse_make_environment": true,
+      "reuse_environment_ignored": ["_", "SHLVL"],
+      "reuse_environment_keys": ["HOME", "PATH", "SHELL", "VPATH", "SUFFIXES", "USER", "LOGNAME", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TEMP", "TMP", "CXX", "CC", "CXXFLAGS", "CFLAGS", "CPPFLAGS", "LDFLAGS", "CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "OBJC_INCLUDE_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH", "LIBRARY_PATH", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "GNUMAKEFLAGS", "SOURCE_DATE_EPOCH", "GLIBC_TUNABLES", "GCONV_PATH"],
+      "reuse_environment_prefixes": ["LC_", "PYTHON", "LD_", "ASAN_", "UBSAN_", "LSAN_", "TSAN_", "MSAN_", "MALLOC_", "CCACHE_", "GCOV_", "LLVM_", "GIT_", "GS_", "GHAR_SAJAG_"],
+      "reuse_tools": ["g++", "gcc", "make", "git", "python3", "ld", "as"],
+      "requires_dependency_manifest": true,
+      "requires_directory_manifest": true,
+      "qualification_scope": "deterministic host build-tool regression",
+      "fast": true,
+      "release": true
+    },
+    {
       "id": "managed-build-retention",
       "components": ["tooling"],
       "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_*retention.py", "-v"],

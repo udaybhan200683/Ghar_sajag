@@ -455,6 +455,16 @@ class BuildManager:
         if snapshot.exists() or snapshot.is_symlink():
             if snapshot.is_symlink() or not snapshot.is_dir() or not (snapshot / ".gs-portal-source-managed").is_file():
                 raise ValueError("Existing shared Portal source export is not managed; preserved.")
+            # Ninja tracks source/header mtimes. Re-exporting identical bytes
+            # must not invalidate every SDK/application dependency merely
+            # because another Portal job was requested. Copy metadata only
+            # for exact identical regular files, never mutable hard links.
+            for incoming in temp_snapshot.rglob('*'):
+                previous = snapshot / incoming.relative_to(temp_snapshot)
+                if (incoming.is_file() and not incoming.is_symlink() and
+                        previous.is_file() and not previous.is_symlink() and
+                        incoming.read_bytes() == previous.read_bytes()):
+                    shutil.copystat(previous, incoming, follow_symlinks=False)
             shutil.rmtree(snapshot)
         os.replace(temp_snapshot, snapshot)
         script = snapshot / SCRIPT

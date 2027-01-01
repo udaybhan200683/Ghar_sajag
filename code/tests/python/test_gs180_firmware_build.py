@@ -192,6 +192,15 @@ class BuildManagerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.manager.artifact_bytes("../unrelated")
 
+    def test_repeated_source_exports_preserve_unchanged_input_mtimes(self):
+        self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
+        self.assertEqual(self.wait_done()['status'],'PASS')
+        source=self.build_root/'sources/s3-portal'/SCRIPT
+        before=source.stat().st_mtime_ns
+        self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
+        self.assertEqual(self.wait_done()['status'],'PASS')
+        self.assertEqual(source.stat().st_mtime_ns,before)
+
     def test_busy_and_invalid_requests(self):
         for request in ({"target": "c3", "revision": self.sha}, {"target": "s3", "revision": "HEAD"},
                         {"target": "s3", "revision": self.sha, "command": "unexpected"}):

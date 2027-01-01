@@ -261,11 +261,37 @@ class ManagedRetentionTests(unittest.TestCase):
         reused = campaigns/('fast-'+str(time.time_ns()))/'report.json'
         (release/'report.json').write_text(json.dumps({'suite':'release','stages':[
             {'artifacts':{str(artifact):'a'*64},'reused_from':str(reused)}]}))
-        with patch.object(retention,'ROOT',root):
+        with patch.object(retention,'ROOT',root), patch.object(retention,'S3_BASE',self.root/'build'):
             self.assertEqual(set(retention.release_and_impact_artifacts()),{artifact,reused})
             (release/'report.json').unlink()
             with self.assertRaisesRegex(ValueError,'unresolved release'):
                 retention.release_and_impact_artifacts()
+
+    def test_reused_campaign_holds_original_log_without_self_pinning(self):
+        code=self.root/'code'; managed=self.root/'build'
+        old=managed/'evidence/validation_framework'/('tooling-'+str(time.time_ns()))
+        newer=old.with_name('tooling-'+str(time.time_ns()+1))
+        old.mkdir(parents=True);newer.mkdir()
+        log=old/'stage.log';log.write_text('PASS')
+        (old/'report.json').write_text(json.dumps({'suite':'tooling','stages':[]}))
+        (newer/'report.json').write_text(json.dumps({'suite':'tooling','stages':[
+            {'reused_from':str(old/'report.json'),'log':str(log)},
+            {'reused_from':'campaign:duplicate','log':str(newer/'local.log')}]}))
+        with patch.object(retention,'ROOT',code),patch.object(retention,'S3_BASE',managed):
+            pins=retention.release_and_impact_artifacts()
+            self.assertIn(log,pins)
+            self.assertIn(old/'report.json',pins)
+            self.assertNotIn(newer/'local.log',pins)
+
+    def test_external_proof_guard_is_limited_to_exact_managed_children(self):
+        repo=self.root/'repo';repo.mkdir();managed=self.root/'build';managed.mkdir()
+        subprocess.run(['git','init','-q',str(repo)],check=True)
+        with patch.object(retention,'ROOT',repo),patch.object(retention,'S3_BASE',managed):
+            self.assertTrue(retention.ignored_untracked(managed/'evidence/validation_receipts'/('a'*32)))
+            self.assertTrue(retention.ignored_untracked(managed/'evidence/validation_framework'/'tooling-123456789012345'))
+            self.assertFalse(retention.ignored_untracked(managed/'evidence/validation_framework'/'release-123456789012345'))
+            self.assertFalse(retention.ignored_untracked(managed/'evidence/validation_receipts'/'unknown'))
+            self.assertFalse(retention.ignored_untracked(managed/'other'/('a'*32)))
 
     def test_expired_portal_data_retains_report_and_skips_unverified_missing_run(self):
         job=self.root/'firmware-builds'/'job-20261221T120001Z-0123456789ab'

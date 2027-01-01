@@ -289,7 +289,15 @@ if repaired:
     print("CMAKE_ROOT_RESPONSE_FILES_REPAIRED=" + ",".join(path.name for path in repaired), flush=True)
 PY
 staged_node_asset="$workspace_root/assets/node_firmware.bin"
-cp -- "$node_asset" "$staged_node_asset"
+if [[ -L "$staged_node_asset" ]]; then
+    echo "Staged C3 asset must not be a symlink." >&2
+    exit 2
+fi
+# Preserve Ninja's embedding dependency when the exact paired image is reused.
+if ! cmp -s -- "$node_asset" "$staged_node_asset"; then
+    cp -- "$node_asset" "$staged_node_asset.tmp"
+    mv -f -- "$staged_node_asset.tmp" "$staged_node_asset"
+fi
 if [[ "$(sha256sum "$staged_node_asset" | cut -d ' ' -f 1)" != "$node_asset_sha" ]]; then
     echo "Staged C3 asset hash changed during build preparation." >&2
     exit 2
@@ -339,7 +347,9 @@ short_head="$(git -C "$repo_root" rev-parse --short=8 HEAD 2>/dev/null || echo l
 if [[ -n "${GS_S3_OUTBOX_PROJECT_VER:-}" ]]; then
     project_version="$GS_S3_OUTBOX_PROJECT_VER"
 else
-    project_version="gs40-renewal-${short_head}-outbox-${profile}-$(date -u +%Y%m%dT%H%M%S)"
+    # Build timestamps belong in provenance, not an otherwise unchanged image's
+    # effective configuration. Keep repeat builds at this revision incremental.
+    project_version="gs40-renewal-${short_head}-outbox-${profile}"
 fi
 if [[ ! "$project_version" =~ ^[A-Za-z0-9._+-]{1,64}$ ]]; then
     echo "Project version contains unsupported characters or exceeds 64 characters." >&2
@@ -374,7 +384,7 @@ fi
 printf '%s\n' "$workspace_identity" >"$identity_file.tmp"
 mv -f -- "$identity_file.tmp" "$identity_file"
 idf.py -C "$script_dir" -B "$build_dir" \
-    "${cmake_args[@]}" reconfigure build size 2>&1 | tee "$build_root/idf-build.log"
+    "${cmake_args[@]}" build size 2>&1 | tee "$build_root/idf-build.log"
 
 sdkconfig="$SDKCONFIG"
 cmake_cache="$build_dir/CMakeCache.txt"

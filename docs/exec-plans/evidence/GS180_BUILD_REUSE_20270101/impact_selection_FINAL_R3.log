@@ -1,0 +1,28 @@
+test_clean_identity_and_pinned_revision (test_impact_selection.GitInventoryTests.test_clean_identity_and_pinned_revision) ... ok
+test_multiple_commit_delta (test_impact_selection.GitInventoryTests.test_multiple_commit_delta) ... ok
+test_staged_unstaged_untracked_and_rename (test_impact_selection.GitInventoryTests.test_staged_unstaged_untracked_and_rename) ... ok
+test_catalogue_failure_is_visible (test_impact_selection.LocalPortalHTTPTests.test_catalogue_failure_is_visible) ... ok
+test_catalogue_uses_shared_adapter (test_impact_selection.LocalPortalHTTPTests.test_catalogue_uses_shared_adapter) ... ok
+test_guard_rejects_foreign_host_origin_and_fetch_site (test_impact_selection.LocalPortalHTTPTests.test_guard_rejects_foreign_host_origin_and_fetch_site) ... ok
+test_invalid_planner_fields_rejected (test_impact_selection.LocalPortalHTTPTests.test_invalid_planner_fields_rejected) ... ok
+test_loopback_page_and_source_headers (test_impact_selection.LocalPortalHTTPTests.test_loopback_page_and_source_headers) ... ok
+test_no_build_flash_test_ingress_or_history_routes (test_impact_selection.LocalPortalHTTPTests.test_no_build_flash_test_ingress_or_history_routes) ... ok
+test_plan_failure_is_visible_and_head_does_not_plan (test_impact_selection.LocalPortalHTTPTests.test_plan_failure_is_visible_and_head_does_not_plan) ... ok
+test_plan_uses_shared_adapter_without_execution (test_impact_selection.LocalPortalHTTPTests.test_plan_uses_shared_adapter_without_execution) ... ok
+test_additive_selection (test_impact_selection.SelectionTests.test_additive_selection) ... ok
+test_common_dependency (test_impact_selection.SelectionTests.test_common_dependency) ... ok
+test_component_requires_selection (test_impact_selection.SelectionTests.test_component_requires_selection) ... ok
+test_cycle_rejected (test_impact_selection.SelectionTests.test_cycle_rejected) ... ok
+test_hub_storage_and_prerequisites (test_impact_selection.SelectionTests.test_hub_storage_and_prerequisites) ... ok
+test_manual_rejects_unknown_and_empty (test_impact_selection.SelectionTests.test_manual_rejects_unknown_and_empty) ... ok
+test_manual_scope_and_prerequisite (test_impact_selection.SelectionTests.test_manual_scope_and_prerequisite) ... ok
+test_no_baseline (test_impact_selection.SelectionTests.test_no_baseline) ... ok
+test_read_only_request_allowlist (test_impact_selection.SelectionTests.test_read_only_request_allowlist) ... ok
+test_release_preserves_registered_membership (test_impact_selection.SelectionTests.test_release_preserves_registered_membership) ... ok
+test_rename_and_delete_parser (test_impact_selection.SelectionTests.test_rename_and_delete_parser) ... ok
+test_unknown_never_empty (test_impact_selection.SelectionTests.test_unknown_never_empty) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 1.273s
+
+OK

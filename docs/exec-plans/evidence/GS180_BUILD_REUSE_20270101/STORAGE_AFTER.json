@@ -1,0 +1,855 @@
+{
+  "root": "/home/udaybhan/projects/Ghar_sajag_artifacts/build",
+  "budget_bytes": 7000000000,
+  "allocated_bytes": 11658362880,
+  "utilization": 1.6654804114285715,
+  "inventory_complete": true,
+  "state": "CLEANUP_REQUIRED",
+  "low_water_utilization": 0.8,
+  "high_water_utilization": 0.9,
+  "windows_free": {
+    "path": "/mnt/c",
+    "free_bytes": 26369130496,
+    "state": "NORMAL"
+  },
+  "areas": {
+    "s3_workspace": {
+      "allocated_bytes": 609005568,
+      "files": 3594,
+      "directories": 1847,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-portal/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347867,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-portal/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32282164,
+          "allocated_bytes": 32223232
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-portal/build/esp-idf/main/libmain.a",
+          "logical_bytes": 41606114,
+          "allocated_bytes": 41607168
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17349029,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32274396,
+          "allocated_bytes": 32215040
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/esp-idf/main/libmain.a",
+          "logical_bytes": 41598618,
+          "allocated_bytes": 41598976
+        }
+      ],
+      "warnings": [],
+      "budget_bytes": 2000000000,
+      "utilization": 0.304502784,
+      "state": "NORMAL"
+    },
+    "c3_validation": {
+      "allocated_bytes": 822878208,
+      "files": 4676,
+      "directories": 2593,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/workspaces/gs116-production/s3/gs_r1_s3_hub.map",
+          "logical_bytes": 16996161,
+          "allocated_bytes": 16998400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/workspaces/gs116-production/s3/gs_r1_s3_hub.elf",
+          "logical_bytes": 30398736,
+          "allocated_bytes": 30343168
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/workspaces/gs116-production/s3/esp-idf/main/libmain.a",
+          "logical_bytes": 37352518,
+          "allocated_bytes": 37355520
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/workspaces/gs116-production/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 15392024,
+          "allocated_bytes": 14536704
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/workspaces/gs116-production/c3/esp-idf/main/libmain.a",
+          "logical_bytes": 18041660,
+          "allocated_bytes": 18042880
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/gs116-current/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 14802592,
+          "allocated_bytes": 13946880
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/c3/validation_targets/gs116-current/c3/esp-idf/main/libmain.a",
+          "logical_bytes": 15777910,
+          "allocated_bytes": 15781888
+        }
+      ],
+      "warnings": [],
+      "budget_bytes": 1500000000,
+      "utilization": 0.548585472,
+      "state": "NORMAL"
+    },
+    "host_cache": {
+      "allocated_bytes": 5498335232,
+      "files": 14837,
+      "directories": 6305,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs150_offline_sleep_validation",
+          "logical_bytes": 54979496,
+          "allocated_bytes": 54984704
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cloud_trust_provider_validation_d035_sanitized",
+          "logical_bytes": 54026120,
+          "allocated_bytes": 54026240
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_correctness_sanitized",
+          "logical_bytes": 79640824,
+          "allocated_bytes": 79646720
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_runtime_checkpoint_validation_sanitized",
+          "logical_bytes": 64766120,
+          "allocated_bytes": 64770048
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test_m8_sanitized.elf",
+          "logical_bytes": 86729296,
+          "allocated_bytes": 86736896
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test.elf",
+          "logical_bytes": 98852216,
+          "allocated_bytes": 98852864
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test.map",
+          "logical_bytes": 42533112,
+          "allocated_bytes": 42541056
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/runtime_state_store.cpp.o",
+          "logical_bytes": 19158368,
+          "allocated_bytes": 19161088
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/storage/durable_transition.cpp.o",
+          "logical_bytes": 12576504,
+          "allocated_bytes": 12578816
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/cloud_sync/cloud_sync.cpp.o",
+          "logical_bytes": 11730384,
+          "allocated_bytes": 11730944
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_runtime.cpp.o",
+          "logical_bytes": 21445184,
+          "allocated_bytes": 21446656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/hub/runtime/hub_checkpoint_codec.cpp.o",
+          "logical_bytes": 12203120,
+          "allocated_bytes": 12206080
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/CMakeFiles/__idf_main.dir/test_nvs_runtime.cpp.o",
+          "logical_bytes": 25625256,
+          "allocated_bytes": 25628672
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/main/libmain.a",
+          "logical_bytes": 204685444,
+          "allocated_bytes": 204693504
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/esp-idf/espressif__catch2/Catch2/src/libCatch2.a",
+          "logical_bytes": 44861270,
+          "allocated_bytes": 44863488
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_storage_semantic_sanitized",
+          "logical_bytes": 68048648,
+          "allocated_bytes": 68055040
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs40_node_health_validation",
+          "logical_bytes": 54984008,
+          "allocated_bytes": 54984704
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation",
+          "logical_bytes": 13707384,
+          "allocated_bytes": 13709312
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_recovery_persistence_validation",
+          "logical_bytes": 13762128,
+          "allocated_bytes": 13762560
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs148_mixed_retirement_san",
+          "logical_bytes": 58781784,
+          "allocated_bytes": 58785792
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cpp_tests",
+          "logical_bytes": 55602520,
+          "allocated_bytes": 55603200
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs148_semantic_retirement_san",
+          "logical_bytes": 69780080,
+          "allocated_bytes": 69783552
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs148_final_reader_sanitized",
+          "logical_bytes": 68920608,
+          "allocated_bytes": 68923392
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs148_nvs_runtime_m8_post_lineage_sanitized.elf",
+          "logical_bytes": 37463712,
+          "allocated_bytes": 37466112
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/fota_host_validation",
+          "logical_bytes": 49911712,
+          "allocated_bytes": 49913856
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/feature_boundary_validation_sanitized",
+          "logical_bytes": 49973904,
+          "allocated_bytes": 49975296
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cloud_trust_provider_validation_sanitized",
+          "logical_bytes": 53970672,
+          "allocated_bytes": 53972992
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cloud_trust_provider_validation",
+          "logical_bytes": 55062008,
+          "allocated_bytes": 55062528
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/hub_journal_persistence_validation",
+          "logical_bytes": 41231360,
+          "allocated_bytes": 41234432
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/feature_boundary_clock_sanitized",
+          "logical_bytes": 49447920,
+          "allocated_bytes": 49451008
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/feature_boundary_time_interval_sanitized",
+          "logical_bytes": 49460216,
+          "allocated_bytes": 49463296
+        }
+      ],
+      "warnings": [
+        "299 symlink entries counted; targets not followed"
+      ],
+      "budget_bytes": 1500000000,
+      "utilization": 3.6655568213333334,
+      "state": "CLEANUP_REQUIRED"
+    },
+    "verified_packages": {
+      "allocated_bytes": 2652397568,
+      "files": 6987,
+      "directories": 3508,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T183804Z-86434-PWLRKN/build/gs_r1_s3_hub.map",
+          "logical_bytes": 16615737,
+          "allocated_bytes": 16617472
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T183804Z-86434-PWLRKN/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 27807204,
+          "allocated_bytes": 27750400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T183804Z-86434-PWLRKN/build/esp-idf/main/libmain.a",
+          "logical_bytes": 31574100,
+          "allocated_bytes": 31576064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T182354Z-79862-mHa1S6/build/gs_r1_s3_hub.map",
+          "logical_bytes": 16615737,
+          "allocated_bytes": 16617472
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T182354Z-79862-mHa1S6/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 27807204,
+          "allocated_bytes": 27750400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/release/20261113T182354Z-79862-mHa1S6/build/esp-idf/main/libmain.a",
+          "logical_bytes": 31574100,
+          "allocated_bytes": 31576064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/portal-jobs/job-20261231T161346071190Z-460fb830ca36/engineering/20261231T161347Z-93817-Z51uJb/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347867,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/portal-jobs/job-20261231T161346071190Z-460fb830ca36/engineering/20261231T161347Z-93817-Z51uJb/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32282164,
+          "allocated_bytes": 32223232
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T120329Z-34693-KFXUIj/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17285955,
+          "allocated_bytes": 17289216
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T120329Z-34693-KFXUIj/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31814320,
+          "allocated_bytes": 31756288
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T192933Z-64728-NUTNVE/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17314416,
+          "allocated_bytes": 17317888
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T192933Z-64728-NUTNVE/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32031664,
+          "allocated_bytes": 31973376
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T103612Z-26686-4v0HFS/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17264070,
+          "allocated_bytes": 17264640
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T103612Z-26686-4v0HFS/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31687472,
+          "allocated_bytes": 31629312
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T215250Z-105878-cLP67d/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17237948,
+          "allocated_bytes": 17240064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T215250Z-105878-cLP67d/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31362664,
+          "allocated_bytes": 31301632
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T065041Z-4840-WUCmst/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17240535,
+          "allocated_bytes": 17244160
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T065041Z-4840-WUCmst/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31401156,
+          "allocated_bytes": 31342592
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T021257Z-81712-bPrLIx/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17346544,
+          "allocated_bytes": 17346560
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T021257Z-81712-bPrLIx/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32178412,
+          "allocated_bytes": 32120832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T012907Z-76822-BmdrU1/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17314338,
+          "allocated_bytes": 17317888
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T012907Z-76822-BmdrU1/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32031680,
+          "allocated_bytes": 31973376
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T140801Z-44634-8jjmsw/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17294687,
+          "allocated_bytes": 17297408
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T140801Z-44634-8jjmsw/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31884176,
+          "allocated_bytes": 31825920
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17349029,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T223116Z-18150-kmejqt/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32274396,
+          "allocated_bytes": 32215040
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T135023Z-42457-LBSi8I/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17294687,
+          "allocated_bytes": 17297408
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T135023Z-42457-LBSi8I/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31883832,
+          "allocated_bytes": 31825920
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T074211Z-11671-EJ4JwO/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17344855,
+          "allocated_bytes": 17346560
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T074211Z-11671-EJ4JwO/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32224152,
+          "allocated_bytes": 32165888
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T001700Z-114945-w9T7UI/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17239924,
+          "allocated_bytes": 17240064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T001700Z-114945-w9T7UI/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31398500,
+          "allocated_bytes": 31338496
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T110514Z-29747-S5vnux/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17269881,
+          "allocated_bytes": 17272832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T110514Z-29747-S5vnux/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31721312,
+          "allocated_bytes": 31662080
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T165516Z-54918-CdeRRR/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17305133,
+          "allocated_bytes": 17305600
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T165516Z-54918-CdeRRR/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31903940,
+          "allocated_bytes": 31846400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T035851Z-224789-SrMBae/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347857,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T035851Z-224789-SrMBae/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32183432,
+          "allocated_bytes": 32124928
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T185256Z-90176-stzuu5/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17236132,
+          "allocated_bytes": 17240064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T185256Z-90176-stzuu5/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31350816,
+          "allocated_bytes": 31293440
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T084652Z-16864-oePrvQ/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17242990,
+          "allocated_bytes": 17244160
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T084652Z-16864-oePrvQ/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31411444,
+          "allocated_bytes": 31350784
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T095110Z-21446-cxoOJc/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17244196,
+          "allocated_bytes": 17248256
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T095110Z-21446-cxoOJc/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31431940,
+          "allocated_bytes": 31371264
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T210135Z-100977-UKVhaI/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17237673,
+          "allocated_bytes": 17240064
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261227T210135Z-100977-UKVhaI/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31361976,
+          "allocated_bytes": 31301632
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T051157Z-239357-pLlpib/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347857,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T051157Z-239357-pLlpib/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32183432,
+          "allocated_bytes": 32124928
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T225350Z-183769-Ny9hai/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347857,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T225350Z-183769-Ny9hai/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32183200,
+          "allocated_bytes": 32124928
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261212T061539Z-53394-3G7NAU/build/gs_r1_s3_hub.map",
+          "logical_bytes": 16991223,
+          "allocated_bytes": 16994304
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261212T061539Z-53394-3G7NAU/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 29747388,
+          "allocated_bytes": 29687808
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T075740Z-98978-58Bk4B/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347857,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261229T075740Z-98978-58Bk4B/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32182992,
+          "allocated_bytes": 32124928
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T113844Z-37617-RUx55Y/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347945,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T113844Z-37617-RUx55Y/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32273836,
+          "allocated_bytes": 32215040
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T101510Z-24015-j09syZ/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17244899,
+          "allocated_bytes": 17248256
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T101510Z-24015-j09syZ/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31437548,
+          "allocated_bytes": 31379456
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T013845Z-193942-xSP8E7/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347857,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261230T013845Z-193942-xSP8E7/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32183432,
+          "allocated_bytes": 32129024
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T123806Z-44216-1aKcfa/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17347867,
+          "allocated_bytes": 17350656
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261231T123806Z-44216-1aKcfa/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 32274596,
+          "allocated_bytes": 32215040
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T080833Z-12805-yHQJjd/build/gs_r1_s3_hub.map",
+          "logical_bytes": 17242258,
+          "allocated_bytes": 17244160
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20261228T080833Z-12805-yHQJjd/build/gs_r1_s3_hub.elf",
+          "logical_bytes": 31405716,
+          "allocated_bytes": 31346688
+        }
+      ],
+      "warnings": [],
+      "budget_bytes": 1000000000,
+      "utilization": 2.652397568,
+      "state": "CLEANUP_REQUIRED"
+    },
+    "routine_evidence": {
+      "allocated_bytes": 190611456,
+      "files": 81,
+      "directories": 26,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/ed07c362cb5b41e0bba0b2e7f27206b7/s3/gs_r1_s3_hub.map",
+          "logical_bytes": 16996161,
+          "allocated_bytes": 16998400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/ed07c362cb5b41e0bba0b2e7f27206b7/s3/gs_r1_s3_hub.elf",
+          "logical_bytes": 30398736,
+          "allocated_bytes": 30400512
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/ed07c362cb5b41e0bba0b2e7f27206b7/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 15392024,
+          "allocated_bytes": 15392768
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/fda8aee58e3849e28df3198cc2f0d8b4/s3/gs_r1_s3_hub.map",
+          "logical_bytes": 16995121,
+          "allocated_bytes": 16998400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/fda8aee58e3849e28df3198cc2f0d8b4/s3/gs_r1_s3_hub.elf",
+          "logical_bytes": 30398884,
+          "allocated_bytes": 30400512
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_receipts/fda8aee58e3849e28df3198cc2f0d8b4/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 15392628,
+          "allocated_bytes": 15392768
+        }
+      ],
+      "warnings": [],
+      "budget_bytes": 500000000,
+      "utilization": 0.381222912,
+      "state": "NORMAL"
+    },
+    "temporary_portal": {
+      "allocated_bytes": 75501568,
+      "files": 5677,
+      "directories": 1017,
+      "large_files": [],
+      "warnings": [],
+      "budget_bytes": 500000000,
+      "utilization": 0.151003136,
+      "state": "NORMAL"
+    },
+    "unclassified": {
+      "allocated_bytes": 1809633280,
+      "files": 7968,
+      "directories": 4996,
+      "large_files": [
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr3_final_20261230/gs_hw_m1_node.elf",
+          "logical_bytes": 15055632,
+          "allocated_bytes": 14200832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr3_artifacts/gs_hw_m1_node.elf",
+          "logical_bytes": 15055544,
+          "allocated_bytes": 14200832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_flash_journal_final_20261230T084039Z/gs_hw_m1_node.elf",
+          "logical_bytes": 15456672,
+          "allocated_bytes": 15458304
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_flash_journal_recovery_candidate/gs_hw_m1_node.elf",
+          "logical_bytes": 15514684,
+          "allocated_bytes": 14659584
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_flash_journal_recovery_candidate/esp-idf/main/libmain.a",
+          "logical_bytes": 18648502,
+          "allocated_bytes": 18649088
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_flash_journal_default_final_20261230T084253Z/gs_hw_m1_node.elf",
+          "logical_bytes": 15112916,
+          "allocated_bytes": 15114240
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/gs147_sensing_artifacts/1231cf54744a52db/test-parameters/gs_hw_m1_node.elf",
+          "logical_bytes": 15272856,
+          "allocated_bytes": 15273984
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/gs147_sensing_artifacts/1231cf54744a52db/default/gs_hw_m1_node.elf",
+          "logical_bytes": 15272828,
+          "allocated_bytes": 15273984
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4_artifacts/gs_hw_m1_node.elf",
+          "logical_bytes": 15055548,
+          "allocated_bytes": 14200832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_ap_e_visit_v5_candidate_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15427840,
+          "allocated_bytes": 14573568
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_ap_e_visit_default_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15393912,
+          "allocated_bytes": 14540800
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_ap_e_min_info_v5_candidate_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15426512,
+          "allocated_bytes": 14573568
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_activity_checkpoint_default_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15392508,
+          "allocated_bytes": 14536704
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_activity_checkpoint_v5_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15426440,
+          "allocated_bytes": 14573568
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/published/gs147_ap_e_min_info_default_20261231/gs_hw_m1_node.elf",
+          "logical_bytes": 15392584,
+          "allocated_bytes": 14536704
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/gs_hw_m1_node.elf",
+          "logical_bytes": 15464348,
+          "allocated_bytes": 14610432
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4/esp-idf/main/libmain.a",
+          "logical_bytes": 18350182,
+          "allocated_bytes": 18354176
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/target/c3_apf_gsnr4_final_20261230/gs_hw_m1_node.elf",
+          "logical_bytes": 15055636,
+          "allocated_bytes": 14200832
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/wp2_apb_c3_build_20261230/build/gs_hw_m1_node.elf",
+          "logical_bytes": 14872852,
+          "allocated_bytes": 14020608
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/wp2_apb_c3_build_20261230/build/esp-idf/main/libmain.a",
+          "logical_bytes": 16045660,
+          "allocated_bytes": 16048128
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3/gs_r1_s3_hub.map",
+          "logical_bytes": 16996149,
+          "allocated_bytes": 16998400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3/gs_r1_s3_hub.elf",
+          "logical_bytes": 30307176,
+          "allocated_bytes": 30253056
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/c3/validation_targets/gs116-current/s3/esp-idf/main/libmain.a",
+          "logical_bytes": 37020012,
+          "allocated_bytes": 37023744
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 14802644,
+          "allocated_bytes": 13946880
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/c3/validation_targets/gs116-current/c3/esp-idf/main/libmain.a",
+          "logical_bytes": 15778686,
+          "allocated_bytes": 15781888
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/evidence/validation_receipts/fdfa467b6aca4fd9a8d01fd5c37d73d0/s3/gs_r1_s3_hub.map",
+          "logical_bytes": 16996149,
+          "allocated_bytes": 16998400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/evidence/validation_receipts/fdfa467b6aca4fd9a8d01fd5c37d73d0/s3/gs_r1_s3_hub.elf",
+          "logical_bytes": 30307176,
+          "allocated_bytes": 30310400
+        },
+        {
+          "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/gs176_b_profile_validation/evidence/validation_receipts/fdfa467b6aca4fd9a8d01fd5c37d73d0/c3/gs_hw_m1_node.elf",
+          "logical_bytes": 14802644,
+          "allocated_bytes": 14802944
+        }
+      ],
+      "warnings": [],
+      "budget_bytes": 0,
+      "utilization": null,
+      "state": "UNCLASSIFIED"
+    }
+  },
+  "legacy_build": {
+    "allocated_bytes": 1733177344,
+    "files": 34349,
+    "directories": 25165,
+    "large_files": [
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_capacity_sanitized",
+        "logical_bytes": 66874800,
+        "allocated_bytes": 66875392
+      },
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_semantic_snapshot_refresh_sanitized",
+        "logical_bytes": 66632120,
+        "allocated_bytes": 66637824
+      },
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/gs148_wp1_temporal_weighted_sanitized_20261228",
+        "logical_bytes": 67564464,
+        "allocated_bytes": 67571712
+      },
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/validation_receipts/92ad8a84ac764f7bb32d9efa3b49887c/s3/gs_r1_s3_hub.map",
+        "logical_bytes": 16884180,
+        "allocated_bytes": 16887808
+      },
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/validation_receipts/92ad8a84ac764f7bb32d9efa3b49887c/s3/gs_r1_s3_hub.elf",
+        "logical_bytes": 29481944,
+        "allocated_bytes": 29483008
+      },
+      {
+        "path": "/home/udaybhan/projects/Ghar_sajag_r1/code/build/validation_receipts/92ad8a84ac764f7bb32d9efa3b49887c/c3/gs_hw_m1_node.elf",
+        "logical_bytes": 14802560,
+        "allocated_bytes": 14802944
+      }
+    ],
+    "warnings": [
+      "6 symlink entries counted; targets not followed"
+    ],
+    "root": "/home/udaybhan/projects/Ghar_sajag_r1/code/build"
+  },
+  "legacy_managed_root": {
+    "allocated_bytes": 0,
+    "files": 0,
+    "directories": 0,
+    "large_files": [],
+    "warnings": [],
+    "root": "/home/udaybhan/projects/.ghar_sajag_s3_outbox_lifecycle_build"
+  },
+  "combined_allocated_bytes": 13391540224
+}

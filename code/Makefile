@@ -6,7 +6,7 @@
 # GNU make may execute recursive recipes while printing them, and the wrapper
 # can initialize the managed root or run pre-build retention before forwarding
 # the dry-run flag.
-ifneq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
+ifneq ($(findstring n,$(filter-out --%,$(firstword $(MAKEFLAGS)))),)
 GS_HOST_CACHE_MANAGED := 1
 endif
 ifeq ($(GS_HOST_CACHE_MANAGED),)
@@ -98,7 +98,7 @@ CPP_DEPENDENCIES := $(CPP_OBJECTS:.o=.d) $(CPP_EXTRA_OBJECTS:.o=.d)
 
 -include $(CPP_DEPENDENCIES)
 
-$(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
+$(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS): | $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 # Validate exact compiler dependency content before reusing a cached object.
 # The preflight and compiled dependency rules must agree before publication.
 $(CPP_OBJECT_DIR)/%.o: %.cpp
@@ -123,7 +123,7 @@ $(CPP_OBJECT_DIR)/%.o: %.cpp
 .PHONY: gs114-ack-wait-host-test
 
 BATTERY_C8_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/activity_episode.cpp firmware/node/sensing/sensing.cpp firmware/node/power/power.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp
-BATTERY_C8_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(BATTERY_C8_SOURCES))
+BATTERY_C8_OBJECTS := $(call host_objects,$(BATTERY_C8_SOURCES))
 
 all: verify
 
@@ -143,25 +143,25 @@ $(BUILD_DIR): $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 GS116_CPP_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES))
 CPP_CASE ?= all
-cpp-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) tests/cpp/test_main.cpp -lcrypto -o $(BUILD_DIR)/cpp_tests
+cpp-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/test_main.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/cpp_tests "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/test_main.cpp) -lcrypto
 	$(BUILD_DIR)/cpp_tests $(CPP_CASE)
 
 GS116_MASTER_VALIDATION_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES))
-master-validation: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES)) tests/cpp/master_validation.cpp -o $(BUILD_DIR)/master_validation
+master-validation: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES)) $(call host_objects,tests/cpp/master_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/master_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_HOST_SOURCES)) $(call host_objects,tests/cpp/master_validation.cpp)
 	python3 validation/master_validation.py
 
-battery-c8-host-test: build $(BATTERY_C8_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(BATTERY_C8_OBJECTS) tests/cpp/battery_c8_validation.cpp -o $(BUILD_DIR)/battery_c8_validation
+battery-c8-host-test: build $(BATTERY_C8_OBJECTS) $(call host_objects,tests/cpp/battery_c8_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/battery_c8_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(BATTERY_C8_OBJECTS) $(call host_objects,tests/cpp/battery_c8_validation.cpp)
 	$(BUILD_DIR)/battery_c8_validation
 	PYTHONPATH=tests/python python3 -m unittest test_battery_power_invariants -v
 
 GS114_ACK_WAIT_TRACE_HOST_SOURCES := firmware/common/security/runtime_frame_security.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS114_ACK_WAIT_TRACE_HOST_SOURCES))
-gs114-ack-wait-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES) $(GS114_ACK_WAIT_TRACE_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES) $(GS114_ACK_WAIT_TRACE_HOST_SOURCES)) tests/cpp/gs114_ack_wait_trace_validation.cpp -lcrypto -o $(BUILD_DIR)/gs114_ack_wait_trace_validation
+gs114-ack-wait-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES) $(GS114_ACK_WAIT_TRACE_HOST_SOURCES)) $(call host_objects,tests/cpp/gs114_ack_wait_trace_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/gs114_ack_wait_trace_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES) $(GS114_ACK_WAIT_TRACE_HOST_SOURCES)) $(call host_objects,tests/cpp/gs114_ack_wait_trace_validation.cpp) -lcrypto
 	$(BUILD_DIR)/gs114_ack_wait_trace_validation
 
 .PHONY: gs144-workload-spec-test
@@ -173,14 +173,14 @@ gs40-config-test: lab-build
 	PYTHONPATH=backend:tests/python python3 -m unittest test_node_health_config -v
 
 gs58-wifi-host-test: build
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
 		firmware/hub/connectivity/wifi_reconnect_policy.cpp \
 		tests/cpp/gs58_wifi_reconnect_validation.cpp \
 		-o $(BUILD_DIR)/gs58_wifi_reconnect_validation
 	$(BUILD_DIR)/gs58_wifi_reconnect_validation
 
 gs58-onboarding-host-test: build
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
 		firmware/hub/connectivity/wifi_onboarding.cpp \
 		firmware/hub/connectivity/wifi_credential_slots.cpp \
 		tests/cpp/gs58_wifi_onboarding_validation.cpp \
@@ -188,14 +188,14 @@ gs58-onboarding-host-test: build
 	$(BUILD_DIR)/gs58_wifi_onboarding_validation
 
 gs58-credential-slots-host-test: build
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
 		firmware/hub/connectivity/wifi_credential_slots.cpp \
 		tests/cpp/gs58_wifi_credential_slots_validation.cpp \
 		-o $(BUILD_DIR)/gs58_wifi_credential_slots_validation
 	$(BUILD_DIR)/gs58_wifi_credential_slots_validation
 
 gs58-setup-permit-host-test: build
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) \
 		firmware/hub/connectivity/wifi_setup_permit_gate.cpp \
 		tests/cpp/gs58_wifi_setup_permit_validation.cpp \
 		-o $(BUILD_DIR)/gs58_wifi_setup_permit_validation
@@ -206,8 +206,8 @@ gs40-qualification-test:
 
 GS116_GS40_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/common/security/runtime_frame_security.cpp firmware/common/security/rejoin_protocol.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES))
-gs40-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES)) tests/cpp/gs40_node_health_validation.cpp -lcrypto -o $(BUILD_DIR)/gs40_node_health_validation
+gs40-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/gs40_node_health_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/gs40_node_health_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/gs40_node_health_validation.cpp) -lcrypto
 	$(BUILD_DIR)/gs40_node_health_validation $(GS40_TEST_ARGS)
 
 # Pin the actual pre-schema-5 codec, compiled against current scalar headers.
@@ -215,13 +215,13 @@ gs40-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS40_HOST_TEST_
 .PHONY: node-sensing-reader-compatibility-host-test
 node-sensing-reader-compatibility-host-test: build
 	git -C .. show c2add4aaae01d0499fff84560be9c3ca8e16404c:code/firmware/common/transport/data_plane_codec.cpp > $(BUILD_DIR)/gs147_sensing_pinned_codec.cpp
-	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport -DGS147_SENSING_WRITER firmware/common/transport/data_plane_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_writer
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport -DGS147_SENSING_WRITER firmware/common/transport/data_plane_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_writer
 	$(BUILD_DIR)/gs147_sensing_writer $(BUILD_DIR)/gs147_sensing_fixture
-	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport $(BUILD_DIR)/gs147_sensing_pinned_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_reader
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(INCLUDES) -Ifirmware/common/transport $(BUILD_DIR)/gs147_sensing_pinned_codec.cpp tests/cpp/node_sensing_reader_validation.cpp -o $(BUILD_DIR)/gs147_sensing_reader
 	$(BUILD_DIR)/gs147_sensing_reader $(BUILD_DIR)/gs147_sensing_fixture
 
 gs40-test-only-bootstrap-test: build
-	$(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) \
 		firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp \
 		firmware/hub/lifecycle/configuration/config_service.cpp \
 		tests/cpp/gs40_test_only_bootstrap_validation.cpp -lcrypto -o $(BUILD_DIR)/gs40_test_only_bootstrap_validation
@@ -230,91 +230,91 @@ gs40-test-only-bootstrap-test: build
 .PHONY: gs150-host-test
 GS116_GS150_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/common/security/runtime_frame_security.cpp firmware/common/security/rejoin_protocol.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_GS150_HOST_TEST_HOST_SOURCES))
-gs150-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS150_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS150_HOST_TEST_HOST_SOURCES)) tests/cpp/gs150_offline_sleep_validation.cpp -lcrypto -o $(BUILD_DIR)/gs150_offline_sleep_validation
+gs150-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_GS150_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/gs150_offline_sleep_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/gs150_offline_sleep_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_GS150_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/gs150_offline_sleep_validation.cpp) -lcrypto
 	$(BUILD_DIR)/gs150_offline_sleep_validation
 
 GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES))
-master-validation-self-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES)) tests/cpp/master_validation.cpp -o $(BUILD_DIR)/master_validation
+master-validation-self-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/master_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/master_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MASTER_VALIDATION_SELF_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/master_validation.cpp)
 	python3 validation/master_validation.py --self-test
 
 GS116_FOTA_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_FOTA_HOST_TEST_HOST_SOURCES))
-fota-host-test: build $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(call host_objects,$(GS116_FOTA_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(call host_objects,$(GS116_FOTA_HOST_TEST_HOST_SOURCES)) tests/cpp/fota_host_validation.cpp -o $(BUILD_DIR)/fota_host_validation
+fota-host-test: build $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(call host_objects,$(GS116_FOTA_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/fota_host_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/fota_host_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(call host_objects,$(GS116_FOTA_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/fota_host_validation.cpp)
 	$(BUILD_DIR)/fota_host_validation
 
 GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES := firmware/common/transport/fota_secure_wire.cpp firmware/common/security/runtime_frame_security.cpp firmware/hub/commissioning/registry/node_registry.cpp firmware/hub/lifecycle/fota/hub_fota_guard.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES))
-hub-fota-guard-host-test: build $(call host_objects,$(GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_fota_guard_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_fota_guard_validation
+hub-fota-guard-host-test: build $(call host_objects,$(GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_fota_guard_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_fota_guard_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_FOTA_GUARD_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_fota_guard_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_fota_guard_validation
 
 GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES := firmware/common/transport/fota_secure_wire.cpp firmware/common/security/runtime_frame_security.cpp firmware/node/lifecycle/fota/fota_receiver.cpp firmware/node/lifecycle/fota/secure_fota_adapter.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES))
-secure-fota-adapter-host-test: build $(call host_objects,$(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES)) tests/cpp/secure_fota_adapter_validation.cpp -lcrypto -o $(BUILD_DIR)/secure_fota_adapter_validation
+secure-fota-adapter-host-test: build $(call host_objects,$(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/secure_fota_adapter_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/secure_fota_adapter_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/secure_fota_adapter_validation.cpp) -lcrypto
 	$(BUILD_DIR)/secure_fota_adapter_validation
 
 GS116_MULTINODE_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/node/storage/node_recovery_persistence.cpp firmware/common/security/commissioning_protocol.cpp firmware/common/security/rejoin_protocol.cpp firmware/common/security/runtime_frame_security.cpp tests/support/host/security/openssl_commissioning_crypto.cpp tests/support/host/multinode/scheduled_harness.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_MULTINODE_HOST_TEST_HOST_SOURCES))
-multinode-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MULTINODE_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MULTINODE_HOST_TEST_HOST_SOURCES)) tests/cpp/multinode_host_validation.cpp -lcrypto -o $(BUILD_DIR)/multinode_host_validation
+multinode-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_MULTINODE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/multinode_host_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/multinode_host_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_MULTINODE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/multinode_host_validation.cpp) -lcrypto
 	$(BUILD_DIR)/multinode_host_validation
 	python3 validation/check_multinode_summary.py $(BUILD_DIR)/multinode_host_summary.json
 
 GS116_REGISTRY_HOST_TEST_HOST_SOURCES := firmware/hub/commissioning/registry/node_registry.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_REGISTRY_HOST_TEST_HOST_SOURCES))
-registry-host-test: build $(call host_objects,$(GS116_REGISTRY_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REGISTRY_HOST_TEST_HOST_SOURCES)) tests/cpp/node_registry_validation.cpp -o $(BUILD_DIR)/node_registry_validation
+registry-host-test: build $(call host_objects,$(GS116_REGISTRY_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_registry_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/node_registry_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REGISTRY_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_registry_validation.cpp)
 	$(BUILD_DIR)/node_registry_validation
 
 GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/hub/commissioning/registry/node_registry.cpp firmware/hub/commissioning/registry/registry_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-registry-persistence-host-test: build $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/registry_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/registry_persistence_validation
+registry-persistence-host-test: build $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/registry_persistence_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/registry_persistence_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/registry_persistence_validation.cpp) -lcrypto
 	$(BUILD_DIR)/registry_persistence_validation
 
 GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/rules.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/hub/storage/journal.cpp firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/durable_transition.cpp firmware/hub/storage/node_retirement_snapshot.cpp firmware/hub/storage/hub_durability_owner.cpp firmware/hub/event_processing/ingest/ingest.cpp firmware/hub/event_processing/coverage/coverage.cpp firmware/hub/routines/routine_service.cpp firmware/hub/lifecycle/configuration/config_service.cpp firmware/hub/cloud_sync/cloud_sync.cpp firmware/hub/runtime/hub_runtime.cpp firmware/hub/runtime/hub_checkpoint_codec.cpp firmware/hub/storage/runtime_state_store.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-hub-journal-persistence-host-test: build $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_journal_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_journal_persistence_validation
+hub-journal-persistence-host-test: build $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_journal_persistence_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_journal_persistence_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_journal_persistence_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_journal_persistence_validation
 
 GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES := firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/hub/storage/durable_transition.cpp firmware/hub/storage/node_retirement_snapshot.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES))
-hub-durable-storage-host-test: build $(call host_objects,$(GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_durable_storage_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_durable_storage_validation
+hub-durable-storage-host-test: build $(call host_objects,$(GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_durable_storage_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_durable_storage_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_DURABLE_STORAGE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_durable_storage_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_durable_storage_validation
 
 GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/commissioning/registry/registry_persistence.cpp firmware/common/security/runtime_frame_security.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp firmware/common/security/rejoin_protocol.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES))
-hub-fresh-install-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_fresh_install_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_fresh_install_validation
+hub-fresh-install-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_fresh_install_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_fresh_install_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_FRESH_INSTALL_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_fresh_install_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_fresh_install_validation
 
 hub-recovery-scheduling-host-test: build $(CPP_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) -DGS_RECOVERY_SCHEDULING_TEST=1 $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) firmware/hub/storage/durable_event_outbox.cpp firmware/hub/commissioning/registry/registry_persistence.cpp firmware/common/security/runtime_frame_security.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp firmware/common/security/rejoin_protocol.cpp tests/support/host/security/openssl_commissioning_crypto.cpp tests/cpp/hub_fresh_install_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_recovery_scheduling_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -DGS_RECOVERY_SCHEDULING_TEST=1 $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) firmware/hub/storage/durable_event_outbox.cpp firmware/hub/commissioning/registry/registry_persistence.cpp firmware/common/security/runtime_frame_security.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp firmware/common/security/rejoin_protocol.cpp tests/support/host/security/openssl_commissioning_crypto.cpp tests/cpp/hub_fresh_install_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_recovery_scheduling_validation
 	$(BUILD_DIR)/hub_recovery_scheduling_validation
 
 GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES))
-hub-durable-provider-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_durable_provider_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_durable_provider_validation
+hub-durable-provider-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_durable_provider_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_durable_provider_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_DURABLE_PROVIDER_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_durable_provider_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_durable_provider_validation
 
 GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/target/esp32/nvs_durable_key_codec.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES))
-hub-journal-migration-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_journal_migration_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_journal_migration_validation
+hub-journal-migration-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_journal_migration_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_journal_migration_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_JOURNAL_MIGRATION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_journal_migration_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_journal_migration_validation
 
 GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES))
-hub-backend-commit-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_backend_commit_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_backend_commit_validation
+hub-backend-commit-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_backend_commit_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_backend_commit_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_BACKEND_COMMIT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_backend_commit_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_backend_commit_validation
 
 .PHONY: hub-ownership-lifecycle-host-test
@@ -322,7 +322,7 @@ hub-ownership-lifecycle-host-test:
 	PYTHONPATH=backend:. python3 -m unittest tests.python.test_hub_ownership_registry -v
 
 legacy-transition-host-test: build
-	$(HOST_CXX) $(CXXFLAGS) $(INCLUDES) tests/cpp/legacy_transition_validation.cpp -o $(BUILD_DIR)/legacy_transition_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(INCLUDES) tests/cpp/legacy_transition_validation.cpp -o $(BUILD_DIR)/legacy_transition_validation
 	$(BUILD_DIR)/legacy_transition_validation
 	@set -e; for engineering in 0 1; do \
 	    $(HOST_CXX) $(CXXFLAGS) -Itests/cpp/legacy_transition_idf_fake $(INCLUDES) \
@@ -334,62 +334,79 @@ legacy-transition-host-test: build
 
 GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/journal.cpp firmware/common/shared/src/logging.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES))
-s3-durable-outbox-host-test: build legacy-transition-host-test $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES)) tests/cpp/durable_event_outbox_validation.cpp -lcrypto -o $(BUILD_DIR)/durable_event_outbox_validation
+s3-durable-outbox-host-test: build legacy-transition-host-test $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/durable_event_outbox_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/durable_event_outbox_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_S3_DURABLE_OUTBOX_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/durable_event_outbox_validation.cpp) -lcrypto
 	$(BUILD_DIR)/durable_event_outbox_validation
 
 GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES))
-hub-segmented-outbox-runtime-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_segmented_outbox_runtime_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_segmented_outbox_runtime_validation
+hub-segmented-outbox-runtime-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_segmented_outbox_runtime_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_segmented_outbox_runtime_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_SEGMENTED_OUTBOX_RUNTIME_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_segmented_outbox_runtime_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_segmented_outbox_runtime_validation
 
 GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES := firmware/common/security/commissioning_protocol.cpp firmware/common/security/commissioning_wire.cpp firmware/common/security/runtime_frame_security.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES))
-commissioning-crypto-host-test: build $(call host_objects,$(GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES)) tests/cpp/commissioning_crypto_validation.cpp -lcrypto -o $(BUILD_DIR)/commissioning_crypto_validation
+commissioning-crypto-host-test: build $(call host_objects,$(GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/commissioning_crypto_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/commissioning_crypto_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_COMMISSIONING_CRYPTO_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/commissioning_crypto_validation.cpp) -lcrypto
 	$(BUILD_DIR)/commissioning_crypto_validation
 
 GS116_REJOIN_HOST_TEST_HOST_SOURCES := firmware/common/security/rejoin_protocol.cpp firmware/common/security/commissioning_wire.cpp firmware/common/security/runtime_frame_security.cpp firmware/common/transport/data_plane_codec.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_REJOIN_HOST_TEST_HOST_SOURCES))
-rejoin-host-test: build $(call host_objects,$(GS116_REJOIN_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REJOIN_HOST_TEST_HOST_SOURCES)) tests/cpp/rejoin_host_validation.cpp -lcrypto -o $(BUILD_DIR)/rejoin_host_validation
+rejoin-host-test: build $(call host_objects,$(GS116_REJOIN_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/rejoin_host_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/rejoin_host_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REJOIN_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/rejoin_host_validation.cpp) -lcrypto
 	$(BUILD_DIR)/rejoin_host_validation
 
 GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES := firmware/common/security/association_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES))
-association-host-test: build $(call host_objects,$(GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES)) tests/cpp/association_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/association_persistence_validation
+association-host-test: build $(call host_objects,$(GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/association_persistence_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/association_persistence_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_ASSOCIATION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/association_persistence_validation.cpp) -lcrypto
 	$(BUILD_DIR)/association_persistence_validation
 
 GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES))
-node-recovery-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES)) tests/cpp/node_runtime_recovery_validation.cpp -o $(BUILD_DIR)/node_runtime_recovery_validation
+node-recovery-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_runtime_recovery_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/node_runtime_recovery_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_runtime_recovery_validation.cpp)
 	$(BUILD_DIR)/node_runtime_recovery_validation
 
 GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/activity_episode.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp firmware/node/storage/node_recovery_persistence.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-node-recovery-persistence-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/node_recovery_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/node_recovery_persistence_validation
+node-recovery-persistence-host-test: build $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_recovery_persistence_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/node_recovery_persistence_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_recovery_persistence_validation.cpp) -lcrypto
 	$(BUILD_DIR)/node_recovery_persistence_validation
 
 GS147_FLASH_JOURNAL_SOURCES := $(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES) firmware/node/storage/node_flash_journal.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES))
 .PHONY: node-flash-journal-host-test
 GS147_JOURNAL_CASE ?=
-node-flash-journal-host-test: build $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES)) tests/cpp/node_flash_journal_validation.cpp -lcrypto -o $(BUILD_DIR)/node_flash_journal_validation
+node-flash-journal-host-test: build $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES)) $(call host_objects,tests/cpp/node_flash_journal_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/node_flash_journal_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES)) $(call host_objects,tests/cpp/node_flash_journal_validation.cpp) -lcrypto
 	$(BUILD_DIR)/node_flash_journal_validation $(GS147_JOURNAL_CASE)
 
 # Reuse the registered ESP-IDF Linux NVS workspace and its pinned host tools.
 # The outer managed-host Make wrapper serializes this profile with all other
-# users of host/nvs_m8; CMake rebuilds when the normal/sanitizer option changes.
-GS147_NVS_BUILD_DIR ?= $(GS_PROJECT_BUILD_ROOT)/host/nvs_m8
-GS147_NVS_DEPS_DIR ?= $(GS147_NVS_BUILD_DIR)/deps
+# users of host/nvs_m8; incompatible instrumentation keeps separate CMake state.
+GS147_NVS_BASE_DIR ?= $(GS_PROJECT_BUILD_ROOT)/host/nvs_m8
+GS147_NVS_DEPS_DIR ?= $(GS147_NVS_BASE_DIR)/deps
 GS147_NVS_IDF_PATH ?= $(HOME)/.espressif/v6.0.3/esp-idf
 GS147_NVS_PYTHON_ENV_PATH ?= $(HOME)/.espressif/python_env/idf6.0_py3.14_env
 GS147_NVS_SANITIZE ?= OFF
+ifeq ($(GS147_NVS_SANITIZE),ON)
+GS147_NVS_PROFILE := asan-ubsan
+else ifeq ($(GS147_NVS_SANITIZE),OFF)
+GS147_NVS_PROFILE := normal
+else
+$(error GS147_NVS_SANITIZE must be ON or OFF)
+endif
+# Reuse the existing verified CMake profile in place. Allocate only the other
+# incompatible profile's fixed workspace; do not duplicate the installed SDK
+# tools/dependencies or convert the existing profile on every switch.
+GS147_NVS_EXISTING_PROFILE := $(filter GS148_NVS_SANITIZE:BOOL=% GS148_NVS_SANITIZE:UNINITIALIZED=%,$(file <$(GS147_NVS_BASE_DIR)/CMakeCache.txt))
+ifeq ($(words $(GS147_NVS_EXISTING_PROFILE)),1)
+ifneq ($(filter GS148_NVS_SANITIZE:BOOL=$(GS147_NVS_SANITIZE) GS148_NVS_SANITIZE:UNINITIALIZED=$(GS147_NVS_SANITIZE),$(GS147_NVS_EXISTING_PROFILE)),)
+GS147_NVS_BUILD_DIR ?= $(GS147_NVS_BASE_DIR)
+endif
+endif
+GS147_NVS_BUILD_DIR ?= $(GS147_NVS_BASE_DIR)/workspaces/$(GS147_NVS_PROFILE)
 GS147_NVS_CASE ?= [gs147][nvs][journal]
 .PHONY: nvs-journal-host-test
 nvs-journal-host-test:
@@ -406,20 +423,20 @@ nvs-journal-host-test:
 
 GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/common/security/runtime_frame_security.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES))
-node-retirement-protocol-host-test: build $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES)) tests/cpp/node_retirement_protocol_validation.cpp -lcrypto -o $(BUILD_DIR)/node_retirement_protocol_validation
+node-retirement-protocol-host-test: build $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_retirement_protocol_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/node_retirement_protocol_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/node_retirement_protocol_validation.cpp) -lcrypto
 	$(BUILD_DIR)/node_retirement_protocol_validation
 
 GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES := firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/hub/storage/durable_transition.cpp firmware/hub/storage/node_retirement_snapshot.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES))
-hub-retirement-snapshot-host-test: build $(call host_objects,$(GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_retirement_snapshot_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_retirement_snapshot_validation
+hub-retirement-snapshot-host-test: build $(call host_objects,$(GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_retirement_snapshot_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_retirement_snapshot_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_RETIREMENT_SNAPSHOT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_retirement_snapshot_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_retirement_snapshot_validation
 
 GS116_SIMULATOR_HOST_SOURCES := tests/support/host/simulator/main.cpp firmware/hub/storage/durable_event_outbox.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_SIMULATOR_HOST_SOURCES))
 simulator: build $(CPP_OBJECTS) $(call host_objects,$(GS116_SIMULATOR_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_SIMULATOR_HOST_SOURCES)) -o $(BUILD_DIR)/ghar_sajag_simulator
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_SIMULATOR_HOST_SOURCES)) -o $(BUILD_DIR)/ghar_sajag_simulator
 	$(BUILD_DIR)/ghar_sajag_simulator
 
 simulate-matrix:
@@ -440,8 +457,8 @@ verify: contracts cpp-test simulator simulate-matrix python-test app-test produc
 .PHONY: product-test verify-products
 GS116_PRODUCT_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_PRODUCT_TEST_HOST_SOURCES))
-product-test: build $(call host_objects,$(GS116_PRODUCT_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) tests/cpp/test_product.cpp $(call host_objects,$(GS116_PRODUCT_TEST_HOST_SOURCES)) -o $(BUILD_DIR)/product_tests_$(PRODUCT)
+product-test: build $(call host_objects,$(GS116_PRODUCT_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/test_product.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/product_tests_$(PRODUCT) "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,tests/cpp/test_product.cpp) $(call host_objects,$(GS116_PRODUCT_TEST_HOST_SOURCES))
 	$(BUILD_DIR)/product_tests_$(PRODUCT)
 
 verify-products:
@@ -462,7 +479,7 @@ clean:
 GS116_LAB_BUILD_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp tests/support/host/simulator/interactive.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_LAB_BUILD_HOST_SOURCES))
 lab-build: build $(CPP_OBJECTS) $(call host_objects,$(GS116_LAB_BUILD_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_LAB_BUILD_HOST_SOURCES)) -o $(BUILD_DIR)/ghar_sajag_interactive
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_LAB_BUILD_HOST_SOURCES)) -o $(BUILD_DIR)/ghar_sajag_interactive
 
 lab: lab-build
 	python3 tools/sim/local_lab.py
@@ -650,9 +667,9 @@ validation-nightly:
 validation-coverage: build
 	rm -rf $(BUILD_DIR)/coverage evidence/coverage
 	mkdir -p $(BUILD_DIR)/coverage evidence/coverage
-	$(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/test_main.cpp -o $(BUILD_DIR)/coverage/cpp_tests
-	$(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/master_validation.cpp -o $(BUILD_DIR)/coverage/master_validation
-	$(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/fota_host_validation.cpp -o $(BUILD_DIR)/coverage/fota_host_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/test_main.cpp -o $(BUILD_DIR)/coverage/cpp_tests
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/master_validation.cpp -o $(BUILD_DIR)/coverage/master_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) -std=c++17 -O0 -g -Wall -Wextra -Werror -pedantic --coverage $(PRODUCT_FLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_SOURCES) tests/cpp/fota_host_validation.cpp -o $(BUILD_DIR)/coverage/fota_host_validation
 	$(BUILD_DIR)/coverage/cpp_tests
 	$(BUILD_DIR)/coverage/master_validation
 	$(BUILD_DIR)/coverage/fota_host_validation
@@ -677,22 +694,24 @@ GS148_LITTLEFS_FLAGS := -DGS148_REAL_LITTLEFS -I$(GS148_LITTLEFS_DIR)
 GS148_LITTLEFS_OBJECTS := $(BUILD_DIR)/gs148_lfs.o $(BUILD_DIR)/gs148_lfs_util.o
 .PHONY: gs148-littlefs-objects
 gs148-littlefs-objects: build
-	$(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs.c -o $(BUILD_DIR)/gs148_lfs.o
-	$(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs_util.c -o $(BUILD_DIR)/gs148_lfs_util.o
+	python3 scripts/host_build_profile.py --build-executable -- $(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs.c -o $(BUILD_DIR)/gs148_lfs.o
+	python3 scripts/host_build_profile.py --build-executable -- $(CC) $(HOST_TOOLCHAIN_GUARD) -std=c99 -O2 $(filter -fsanitize=% -fno-omit-frame-pointer,$(CXXFLAGS)) -I$(GS148_LITTLEFS_DIR) -c $(GS148_LITTLEFS_DIR)/lfs_util.c -o $(BUILD_DIR)/gs148_lfs_util.o
 hub-storage-correctness-host-test: gs148-littlefs-objects
 endif
 hub-storage-correctness-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) $(GS148_LITTLEFS_FLAGS) tests/cpp/hub_storage_correctness_validation.cpp $(GS148_LITTLEFS_OBJECTS) -lcrypto -o $(GS148_BINARY)
+ifeq ($(GS148_LITTLEFS),1)
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) $(GS148_LITTLEFS_FLAGS) tests/cpp/hub_storage_correctness_validation.cpp $(GS148_LITTLEFS_OBJECTS) -lcrypto -o $(GS148_BINARY)
 	$(GS148_BINARY) $(GS148_CASE)
+else
+hub-storage-correctness-host-test: $(call host_objects,tests/cpp/hub_storage_correctness_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(GS148_BINARY) "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_storage_correctness_validation.cpp) -lcrypto
+	$(GS148_BINARY) $(GS148_CASE)
+endif
 
 # Historical source snapshots are build inputs, never a development worktree.
 .PHONY: hub-first-event-reader-host-test hub-first-event-projection-host-test
-$(BUILD_DIR)/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp firmware/hub/storage/legacy_transition.hpp
-	@set -eu; \
-	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
-	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o "$@.tmp"; \
-	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
-	  trap - EXIT
+$(BUILD_DIR)/gs148_fixed_reader: $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp tests/cpp/hub_first_event_recovery_cases.inc tests/cpp/hub_runtime_checkpoint_validation.cpp tests/cpp/hub_segmented_outbox_runtime_validation.cpp firmware/hub/storage/native_recovery_policy.hpp firmware/hub/storage/legacy_transition.hpp force-host-link-check
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS148_HOST_SOURCES)) tests/cpp/hub_first_event_reader_validation.cpp -lcrypto -o "$@"
 hub-first-event-reader-host-test: $(BUILD_DIR)/gs148_fixed_reader
 	python3 scripts/gs148_reader_compatibility.py
 hub-first-event-projection-host-test: $(BUILD_DIR)/gs148_fixed_reader
@@ -707,31 +726,31 @@ hub-storage-correctness-sanitize:
 GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES))
 HUB_CHECKPOINT_TEST_BINARY ?= $(BUILD_DIR)/hub_runtime_checkpoint_validation
-hub-runtime-checkpoint-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_runtime_checkpoint_validation.cpp -pthread -lcrypto -o $(HUB_CHECKPOINT_TEST_BINARY)
+hub-runtime-checkpoint-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(HUB_CHECKPOINT_TEST_BINARY) "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_RUNTIME_CHECKPOINT_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp) -pthread -lcrypto
 	case "$(HUB_CHECKPOINT_TEST_BINARY)" in /*) checkpoint_binary="$(HUB_CHECKPOINT_TEST_BINARY)" ;; *) checkpoint_binary="./$(HUB_CHECKPOINT_TEST_BINARY)" ;; esac; \
 		"$$checkpoint_binary" $(HUB_CHECKPOINT_TEST_ARGS)
 
 .PHONY: hub-identity-compaction-host-test
 GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES))
-hub-identity-compaction-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_runtime_checkpoint_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_identity_compaction_validation
+hub-identity-compaction-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_identity_compaction_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_IDENTITY_COMPACTION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_identity_compaction_validation --identity-generation
 
 .PHONY: hub-incremental-completion-host-test
 GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES))
-hub-incremental-completion-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_runtime_checkpoint_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_incremental_completion_validation
+hub-incremental-completion-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/hub_incremental_completion_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_INCREMENTAL_COMPLETION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_runtime_checkpoint_validation.cpp) -lcrypto
 	$(BUILD_DIR)/hub_incremental_completion_validation --incremental-completion
 
 MIXED_BODY_TEST_BINARY ?= $(BUILD_DIR)/hub_mixed_body_compaction_validation
 .PHONY: hub-mixed-body-compaction-host-test
 GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES := firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES))
-hub-mixed-body-compaction-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES))
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_mixed_body_compaction_validation.cpp -lcrypto -o $(MIXED_BODY_TEST_BINARY)
+hub-mixed-body-compaction-host-test: build $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_mixed_body_compaction_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(MIXED_BODY_TEST_BINARY) "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_HUB_MIXED_BODY_COMPACTION_HOST_TEST_HOST_SOURCES)) $(call host_objects,tests/cpp/hub_mixed_body_compaction_validation.cpp) -lcrypto
 	$(MIXED_BODY_TEST_BINARY)
 
 P2D_TEST_BINARY ?= $(BUILD_DIR)/p2d_cloud_contract_validation
@@ -741,33 +760,25 @@ HOST_TEST_OBJECTS += $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HO
 p2d-cloud-contract-host-test: $(P2D_TEST_BINARY)
 	$(P2D_TEST_BINARY)
 
-$(P2D_TEST_BINARY): $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp | build
-	@set -eu; \
-	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
-	  $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp -lcrypto -o "$@.tmp"; \
-	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
-	  trap - EXIT
+$(P2D_TEST_BINARY): $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp force-host-link-check | build
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,$(GS116_P2D_CLOUD_CONTRACT_HOST_TEST_HOST_SOURCES)) tests/cpp/p2d_cloud_contract_validation.cpp -lcrypto -o "$@"
 
 CLOUDSYNC_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/cloudsync_mtls_adapter_validation
 GS40_TESTONLY_MTLS_ADAPTER_BINARY ?= $(BUILD_DIR)/gs40_testonly_mtls_adapter_validation
 .PHONY: cloud-trust-provider-test
 CLOUD_TRUST_PROVIDER_BINARY ?= $(BUILD_DIR)/cloud_trust_provider_validation
-$(CLOUD_TRUST_PROVIDER_BINARY): $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp firmware/hub/target/esp32s3/cloud_trust_provider.hpp firmware/hub/target/esp32s3/https_backend_channel.hpp firmware/hub/cloud_sync/cloud_sync.hpp tests/cpp/cloud_trust_provider_validation.cpp | build
-	@set -eu; \
-	  trap 'rm -f "$@.tmp" "$@.profile.tmp"' EXIT; \
-	  $(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o "$@.tmp"; \
-	  python3 scripts/host_build_profile.py --seal-link "$@.tmp" "$@" "$(HOST_LINK_SIGNATURE)"; \
-	  trap - EXIT
+$(CLOUD_TRUST_PROVIDER_BINARY): $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.hpp firmware/hub/target/esp32s3/cloud_trust_provider.hpp firmware/hub/target/esp32s3/https_backend_channel.hpp firmware/hub/cloud_sync/cloud_sync.hpp tests/cpp/cloud_trust_provider_validation.cpp force-host-link-check | build
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -DGS_CLOUD_TRUST_TEST_ONLY_FIXTURE=1 -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -pthread $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(call host_objects,firmware/common/security/runtime_frame_security.cpp) $(call host_objects,$(GS116_CPP_TEST_HOST_SOURCES)) firmware/hub/target/esp32s3/cloud_trust_provider.cpp firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp tests/cpp/cloud_trust_provider_validation.cpp -lcrypto -o "$@"
 
 cloud-trust-provider-test: $(CLOUD_TRUST_PROVIDER_BINARY)
 	$(CLOUD_TRUST_PROVIDER_BINARY)
 
 .PHONY: cloudsync-security-ut cloudsync-security-sim-hil cloudsync-mtls-integration-test
 $(CLOUDSYNC_MTLS_ADAPTER_BINARY): firmware/hub/target/esp32s3/https_backend_channel.cpp firmware/hub/target/esp32s3/https_backend_channel.hpp tests/cpp/cloudsync_mtls_adapter_validation.cpp tests/cpp/p2d_idf_fake/esp_http_client.h | build
-	$(HOST_CXX) $(CXXFLAGS) -DCONFIG_ESP_TLS_USE_DS_PERIPHERAL=1 $(INCLUDES) -Itests/cpp/p2d_idf_fake firmware/hub/target/esp32s3/https_backend_channel.cpp tests/cpp/cloudsync_mtls_adapter_validation.cpp -o $@
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -DCONFIG_ESP_TLS_USE_DS_PERIPHERAL=1 $(INCLUDES) -Itests/cpp/p2d_idf_fake firmware/hub/target/esp32s3/https_backend_channel.cpp tests/cpp/cloudsync_mtls_adapter_validation.cpp -o $@
 
 $(GS40_TESTONLY_MTLS_ADAPTER_BINARY): firmware/hub/target/esp32s3/https_backend_channel.cpp firmware/hub/target/esp32s3/https_backend_channel.hpp tests/cpp/cloudsync_mtls_adapter_validation.cpp tests/cpp/p2d_idf_fake/esp_http_client.h | build
-	$(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) -Itests/cpp/p2d_idf_fake firmware/hub/target/esp32s3/https_backend_channel.cpp tests/cpp/cloudsync_mtls_adapter_validation.cpp -o $@
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 $(INCLUDES) -Itests/cpp/p2d_idf_fake firmware/hub/target/esp32s3/https_backend_channel.cpp tests/cpp/cloudsync_mtls_adapter_validation.cpp -o $@
 
 cloudsync-security-ut: $(CLOUDSYNC_MTLS_ADAPTER_BINARY) $(GS40_TESTONLY_MTLS_ADAPTER_BINARY) $(CLOUD_TRUST_PROVIDER_BINARY)
 	$(CLOUDSYNC_MTLS_ADAPTER_BINARY)
@@ -791,7 +802,7 @@ gs148-cloud-worker-api-integration-host-test: p2d-cloud-contract-host-test
 P2D_HTTPS_TEST_BINARY ?= $(BUILD_DIR)/p2d_https_channel_validation
 .PHONY: p2d-https-channel-host-test
 p2d-https-channel-host-test: build $(CPP_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -Itests/cpp/p2d_idf_fake $(CPP_OBJECTS) firmware/hub/cloud_sync/http_backend_transport.cpp firmware/hub/target/esp32s3/https_backend_channel.cpp firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp tests/cpp/p2d_https_channel_validation.cpp -lcrypto -o $(P2D_HTTPS_TEST_BINARY)
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -Itests/cpp/p2d_idf_fake $(CPP_OBJECTS) firmware/hub/cloud_sync/http_backend_transport.cpp firmware/hub/target/esp32s3/https_backend_channel.cpp firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/outbox_journal_backend.cpp tests/support/host/security/openssl_commissioning_crypto.cpp tests/cpp/p2d_https_channel_validation.cpp -lcrypto -o $(P2D_HTTPS_TEST_BINARY)
 	$(P2D_HTTPS_TEST_BINARY)
 
 
@@ -800,8 +811,8 @@ p2d-https-channel-host-test: build $(CPP_OBJECTS)
 FEATURE_BOUNDARY_OBJECTS := $(call host_objects,firmware/hub/storage/durable_event_outbox.cpp)
 FEATURE_BOUNDARY_BINARY ?= $(BUILD_DIR)/feature_boundary_validation
 HOST_TEST_OBJECTS += $(FEATURE_BOUNDARY_OBJECTS)
-feature-boundary-host-test: build $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) tests/cpp/feature_boundary_validation.cpp -o $(FEATURE_BOUNDARY_BINARY)
+feature-boundary-host-test: build $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) $(call host_objects,tests/cpp/feature_boundary_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(FEATURE_BOUNDARY_BINARY) "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(CPP_OBJECTS) $(FEATURE_BOUNDARY_OBJECTS) $(call host_objects,tests/cpp/feature_boundary_validation.cpp)
 	$(FEATURE_BOUNDARY_BINARY) $(FEATURE_BOUNDARY_CASE)
 
 factory-node-reset-host-test:
@@ -816,15 +827,15 @@ feature-coverage-test:
 BOARD_E2E_SOURCES := $(sort $(CPP_SOURCES) $(GS116_MULTINODE_HOST_TEST_HOST_SOURCES) $(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES) firmware/hub/storage/outbox_journal_backend.cpp firmware/node/lifecycle/fota/boot_health_gate.cpp)
 BOARD_E2E_OBJECTS := $(call host_objects,$(BOARD_E2E_SOURCES))
 HOST_TEST_OBJECTS += $(BOARD_E2E_OBJECTS)
-board-stack-e2e-host-test: build $(BOARD_E2E_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(BOARD_E2E_OBJECTS) tests/cpp/board_stack_e2e_validation.cpp -lcrypto -o $(BUILD_DIR)/board_stack_e2e_validation
+board-stack-e2e-host-test: build $(BOARD_E2E_OBJECTS) $(call host_objects,tests/cpp/board_stack_e2e_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/board_stack_e2e_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(BOARD_E2E_OBJECTS) $(call host_objects,tests/cpp/board_stack_e2e_validation.cpp) -lcrypto
 	$(BUILD_DIR)/board_stack_e2e_validation
 validation-board-e2e:
 	python3 validation/component_gate.py --suite board-e2e $(VALIDATION_RECEIPTS)
 
 .PHONY: gs178-host-build gs178-software-e2e gs179-postgres-e2e
 gs178-host-build: build $(BOARD_E2E_OBJECTS)
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -Itests/cpp/p2d_idf_fake \
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) -DGS40_TEST_ONLY_CLOUDSYNC_BUILD=1 -Itests/cpp/p2d_idf_fake \
 		$(BOARD_E2E_OBJECTS) firmware/hub/target/esp32s3/cloud_trust_provider.cpp \
 		firmware/hub/target/esp32s3/gs40_test_only_bootstrap.cpp \
 		firmware/hub/target/esp32s3/https_backend_channel.cpp firmware/hub/cloud_sync/http_backend_transport.cpp \
@@ -840,8 +851,8 @@ gs179-postgres-e2e: gs178-host-build
 P0_BOARD_E2E_SOURCES := $(sort $(CPP_SOURCES) $(GS116_MULTINODE_HOST_TEST_HOST_SOURCES) $(GS116_SECURE_FOTA_ADAPTER_HOST_TEST_HOST_SOURCES) firmware/hub/storage/outbox_journal_backend.cpp firmware/node/lifecycle/fota/boot_health_gate.cpp)
 P0_BOARD_E2E_OBJECTS := $(call host_objects,$(P0_BOARD_E2E_SOURCES))
 HOST_TEST_OBJECTS += $(P0_BOARD_E2E_OBJECTS)
-p0-board-stack-event-host-test: build $(P0_BOARD_E2E_OBJECTS) tests/cpp/board_stack_e2e_validation.cpp
-	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(P0_BOARD_E2E_OBJECTS) tests/cpp/board_stack_e2e_validation.cpp -lcrypto -o $(BUILD_DIR)/p0_board_stack_e2e_validation
+p0-board-stack-event-host-test: build $(P0_BOARD_E2E_OBJECTS) tests/cpp/board_stack_e2e_validation.cpp $(call host_objects,tests/cpp/board_stack_e2e_validation.cpp)
+	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/p0_board_stack_e2e_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(P0_BOARD_E2E_OBJECTS) $(call host_objects,tests/cpp/board_stack_e2e_validation.cpp) -lcrypto
 	$(BUILD_DIR)/p0_board_stack_e2e_validation --emit-p0-event $(BUILD_DIR)/p0_product_event.json $(BUILD_DIR)/p0_cloud_sync_request.json
 
 p0-product-e2e: p0-board-stack-event-host-test p2d-cloud-contract-host-test hub-ownership-lifecycle-host-test
@@ -886,12 +897,12 @@ s3-fixture-commissioning-test:
 
 c8-ack-drop-gate-host-test:
 	mkdir -p $(BUILD_DIR)
-	$(HOST_CXX) $(CXXFLAGS) -pthread -I. tests/cpp/c8_ack_drop_gate_validation.cpp -o $(BUILD_DIR)/c8_ack_drop_gate_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -pthread -I. tests/cpp/c8_ack_drop_gate_validation.cpp -o $(BUILD_DIR)/c8_ack_drop_gate_validation
 	$(BUILD_DIR)/c8_ack_drop_gate_validation
 
 c8-ack-hold-gate-host-test:
 	mkdir -p $(BUILD_DIR)
-	$(HOST_CXX) $(CXXFLAGS) -pthread -I. tests/cpp/c8_ack_hold_gate_validation.cpp -o $(BUILD_DIR)/c8_ack_hold_gate_validation
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) -pthread -I. tests/cpp/c8_ack_hold_gate_validation.cpp -o $(BUILD_DIR)/c8_ack_hold_gate_validation
 	$(BUILD_DIR)/c8_ack_hold_gate_validation
 
 # Builds a standalone S3 fixture-profile RPF diagnostic app only. The IDF build
@@ -917,7 +928,7 @@ gs114-c3-s3-c8-p9-build:
 	python3 scripts/build_gs114_fixture_pair.py --s3-c8-p9-ack-hold
 # All cached production objects retain generated-header and source/header dependencies.
 HOST_TEST_OBJECTS := $(sort $(HOST_TEST_OBJECTS) $(HOST_AUTO_OBJECTS))
-$(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
+$(HOST_TEST_OBJECTS): | $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 -include $(HOST_TEST_OBJECTS:.o=.d)
 
 HOST_STALE_OBJECTS := $(shell python3 scripts/host_build_profile.py --stale-objects "$(HOST_BUILD_SOURCE_GUARD)" $(sort $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS) $(HOST_TEST_OBJECTS)))
@@ -927,17 +938,8 @@ endif
 .PHONY: force-stale-host-objects
 $(foreach object,$(wordlist 2,$(words $(HOST_STALE_OBJECTS)),$(HOST_STALE_OBJECTS)),$(eval $(object): force-stale-host-objects))
 
-HOST_LINK_SOURCE_GUARD := $(shell GS_HOST_BUILD_DIR="$(BUILD_DIR)" python3 scripts/host_build_profile.py --link-guard)
-ifeq ($(strip $(HOST_LINK_SOURCE_GUARD)),)
-$(error Cannot determine host link source guard)
-endif
-HOST_LINK_SIGNATURE := $(HOST_BUILD_PROFILE):$(HOST_LINK_SOURCE_GUARD)
-HOST_STALE_LINKS := $(shell python3 scripts/host_build_profile.py --stale-links "$(HOST_LINK_SIGNATURE)" $(sort $(BUILD_DIR)/gs148_fixed_reader $(P2D_TEST_BINARY) $(CLOUD_TRUST_PROVIDER_BINARY)))
-ifneq ($(firstword $(HOST_STALE_LINKS)),ok)
-$(error Cannot verify host linked binaries)
-endif
-.PHONY: force-stale-host-links
-$(foreach binary,$(wordlist 2,$(words $(HOST_STALE_LINKS)),$(HOST_STALE_LINKS)),$(eval $(binary): force-stale-host-links))
+.PHONY: force-host-link-check
+force-host-link-check:
 
 # Explicit PowerShell production-function mocks; no task/network/board mutation.
 .PHONY: gs179-physical-session-offline-test
@@ -948,7 +950,7 @@ gs179-physical-session-offline-test:
 .PHONY: gs117-recovery-contract-model-host-test
 gs117-recovery-contract-model-host-test:
 	mkdir -p $(BUILD_DIR)
-	$(HOST_CXX) $(CXXFLAGS) tests/cpp/gs117_recovery_contract_model.cpp -o $(BUILD_DIR)/gs117_recovery_contract_model
+	python3 scripts/host_build_profile.py --build-executable -- $(HOST_CXX) $(CXXFLAGS) tests/cpp/gs117_recovery_contract_model.cpp -o $(BUILD_DIR)/gs117_recovery_contract_model
 	$(BUILD_DIR)/gs117_recovery_contract_model
 
 endif

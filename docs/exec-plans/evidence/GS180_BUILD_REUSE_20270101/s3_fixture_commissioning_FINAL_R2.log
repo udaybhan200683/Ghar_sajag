@@ -1,0 +1,8 @@
+test_outbox_builder_rejects_incompatible_gs_journal_profile (test_s3_fixture_commissioning.S3FixtureCommissioning.test_outbox_builder_rejects_incompatible_gs_journal_profile) ... ok
+test_outbox_candidate_matches_physical_partition_contract (test_s3_fixture_commissioning.S3FixtureCommissioning.test_outbox_candidate_matches_physical_partition_contract) ... ok
+test_outbox_release_requires_existing_production_pair (test_s3_fixture_commissioning.S3FixtureCommissioning.test_outbox_release_requires_existing_production_pair) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.338s
+
+OK

@@ -17559,3 +17559,34 @@ finish bounded durability/cost, reader/rollback, full-range authenticated visit
 policy, complete 30-hour layout liability and affected consolidated software
 and target gates. Production X, actual physical cost, usable rollback and
 qualified margin remain open. No activation, hardware or partition migration.
+
+
+### 2027-01-01 — GS-180 owner-requested tooling pause
+
+GS-180 is OnHold / Medium at the owner's explicit checkpoint pause. The
+intermediate tooling source adds verified incremental host links/test objects,
+special C/C++ profiles, content-safe configuration generation, separate NVS
+normal/sanitizer state, managed portable-PSA output, Portal export/paired-asset
+mtime reuse, and scoped automatic validation/evidence reuse under existing locks.
+No WP2 product implementation or qualification was performed.
+
+The registered 14-case tooling stage passed; its automatic repeat executed zero
+cases and reused the original log (22.308 seconds versus 2.774 total). Final R4
+checks passed: runner 58, managed retention 46, host cache 37 and impact selection
+23; a later isolated portable-PSA layout test also passed. These are scoped
+software results, not full product, SDK or physical acceptance.
+
+Actual S3 Engineering integration failed before application compilation: generated
+CMakeSystem.cmake still includes the removed legacy-root toolchain path. The
+existing response-file repair does not yet handle that metadata. No repair has
+been applied. Resume by extending that helper with isolated safety fixtures, then
+retry the same workspace with IDF_PY_BUILD_JOBS=2; preserve the first failure log.
+
+Scoped compaction reclaimed 0 bytes. Managed pause inventory is 11,659,120,640
+bytes; 7 GB and the 2–3 GiB objective remain unmet. Existing enabled policy,
+14/15 active-day limits, two path pins and protections remain unchanged.
+Owner WIP and stashes are preserved. GS-176 remains the Highest roadmap; GS-147
+remains owner-paused OnHold/High. See the exact source/evidence/resume handoff:
+`docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/OWNER_PAUSE_HANDOFF_20270101.md`
+and its JSON manifest. No GS-180 completion or newly successful firmware claim. Owner resumed before
+checkpoint delivery; GS-180 is again In Progress/Medium, continuing only tooling.

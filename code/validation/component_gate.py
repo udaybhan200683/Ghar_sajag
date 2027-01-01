@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GS-116 registered component and full-product software gates; no board access."""
 from __future__ import annotations
-import argparse, hashlib, json, os, re, signal, subprocess, sys, time
+import argparse, contextlib, hashlib, json, os, re, signal, subprocess, sys, time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -75,7 +75,8 @@ def select(data,suite):
                 selected.add(prerequisite);pending.append(prerequisite)
     selected=[s for s in data["stages"] if s["id"] in selected]
     if not selected: raise ValueError("zero selected stages")
-    return selected
+    from validation.impact_selection import closure
+    return closure(data,{s['id'] for s in selected})
 
 def source_fingerprint(root=ROOT, extra=()):
     names=subprocess.check_output(["git","ls-files"],cwd=root,text=True).splitlines()
@@ -162,6 +163,11 @@ def software_report_status(rows,physical="NOT_RUN"):
 
 def artifact_records(output,root=ROOT):
     names=set(re.findall(r'(?:^|\s)-o\s+([^\s]+)',output))
+    for name in re.findall(r'^HOST LINK (?:REUSE|EXECUTE) (.+)$',output,re.M):
+        if not (root/name).is_file() or not (root/(name + '.link.json')).is_file():
+            raise ValueError('STALE_ARTIFACT: linked executable or link receipt missing')
+        names.add(name)
+        names.add(name + '.link.json')
     for report_name in re.findall(r'^TARGET REPORT (.+)$',output,re.M):
         report_path=root/Path(report_name)
         if not report_path.is_file():
@@ -179,27 +185,107 @@ def artifact_records(output,root=ROOT):
         if p.is_file(): records[name]=hashlib.sha256(p.read_bytes()).hexdigest()
     return records
 
+
+def inventory_bytes(path):
+    try:
+        fd=os.open(path,os.O_RDONLY | os.O_NOFOLLOW | getattr(os,'O_NOATIME',0))
+    except PermissionError:
+        # Linux permits O_NOATIME only for owned files. System dependency
+        # reads do not participate in managed-artifact inactivity tracking.
+        if Path(path).stat().st_uid==os.getuid():raise
+        fd=os.open(path,os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd,'rb') as stream:
+        return stream.read()
+
+
+def stage_input_fingerprint(stage, root=ROOT):
+    digest=hashlib.sha256(json.dumps(stage,sort_keys=True).encode())
+    for name in sorted(set(stage.get('inputs',[])) | {'validation/component_gate.py'}):
+        digest.update(name.encode()+b'\0'+inventory_bytes(root/name)+b'\0')
+    return digest.hexdigest()
+
+
+def validation_dependencies(output, prefix='VALIDATION DEPENDENCIES'):
+    records={}
+    for line in re.findall('^'+re.escape(prefix)+r' (.+)$',output,re.M):
+        value=json.loads(line)
+        if not isinstance(value,dict):raise ValueError('invalid validation dependency manifest')
+        for name,digest in value.items():
+            if not Path(name).is_absolute() or not re.fullmatch('[a-f0-9]{64}',str(digest)):
+                raise ValueError('invalid validation dependency identity')
+            if name in records and records[name]!=digest:
+                raise ValueError('validation dependency changed during campaign')
+            records[name]=digest
+    return records
+
 def verify_receipt(stage,row,report,stamp,profile,root=ROOT):
-    if report.get("source_fingerprint")!=stamp or not report.get("source_unchanged") or report.get("build_profile")!=profile:
+    scoped = stage.get('reuse_safe') and row.get('stage_input_fingerprint') == stage_input_fingerprint(stage,root)
+    if (not scoped and report.get("source_fingerprint")!=stamp) or not report.get("source_unchanged") or report.get("build_profile")!=profile:
         raise ValueError("STALE_ARTIFACT: receipt source/profile mismatch")
     if row.get("command")!=stage["command"] or row.get("status")!="PASS":
         raise ValueError("invalid mandatory receipt")
     log=root/row["log"]
-    if not log.is_file() or hashlib.sha256(log.read_bytes()).hexdigest()!=row.get("log_sha256"):
+    data=inventory_bytes(log)
+    if hashlib.sha256(data).hexdigest()!=row.get("log_sha256"):
         raise ValueError("STALE_ARTIFACT: missing/changed executed-stage log")
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from scripts.project_activity import inactivity, ZONE
+    from scripts import managed_build_retention as retention
+    settings = retention.policy(include_disabled=True) or {}
+    info = log.stat()
+    last = datetime.fromtimestamp(max(info.st_mtime,info.st_atime),ZoneInfo(ZONE)).date().isoformat()
+    age = inactivity(last)
+    if age is None or age >= settings.get('evidence_days',15):
+        raise ValueError('STALE_ARTIFACT: expired or unknown activity history for receipt')
     for name,digest in row.get("artifacts",{}).items():
         artifact=root/name
-        if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest()!=digest:
+        if not artifact.is_file() or hashlib.sha256(inventory_bytes(artifact)).hexdigest()!=digest:
             raise ValueError("STALE_ARTIFACT: missing/changed binary "+name)
-    result={"exit_code":row["exit_code"],"output":log.read_text(),"seconds":0}
+    if stage.get('requires_dependency_manifest') and not row.get('dependencies'):
+        raise ValueError('STALE_ARTIFACT: no complete external dependency manifest')
+    if stage.get('requires_directory_manifest') and not row.get('dependency_directories'):
+        raise ValueError('STALE_ARTIFACT: no include search namespace manifest')
+    for name,digest in row.get('dependencies',{}).items():
+        if hashlib.sha256(inventory_bytes(name)).hexdigest()!=digest:
+            raise ValueError('STALE_ARTIFACT: changed external validation dependency '+name)
+    from scripts.host_build_profile import directory_identity
+    for name,digest in row.get('dependency_directories',{}).items():
+        if directory_identity(name)!=digest:
+            raise ValueError('STALE_ARTIFACT: changed include search namespace '+name)
+    result={"exit_code":row["exit_code"],"output":data.decode(),"seconds":0}
     if adjudicate(stage,result)!="PASS": raise ValueError("invalid mandatory execution/count/skip receipt")
     return result
+
+
+def reuse_environment(stage, env):
+    """Opted-in deterministic tooling stages bind all environment and tools."""
+    environment={k:v for k,v in env.items() if k not in stage.get('reuse_environment_ignored',[])}
+    if 'reuse_environment_keys' in stage:
+        keys=set(stage['reuse_environment_keys'])
+        if stage.get('reuse_make_environment'):
+            keys.update(re.findall(r'^([A-Za-z_][A-Za-z_0-9]*)\s*[:?+]?=',(ROOT/'Makefile').read_text(),re.M))
+        environment={k:v for k,v in environment.items() if k in keys or
+                     any(k.startswith(prefix) for prefix in stage.get('reuse_environment_prefixes',[]))}
+    identity = {'environment': environment, 'tools': {}, 'python':sys.version, 'kernel':list(os.uname())}
+    import shutil
+    for tool in stage.get('reuse_tools', []):
+        path = shutil.which(tool)
+        if path is None:
+            raise ValueError('required reuse tool unavailable: ' + tool)
+        identity['tools'][tool] = [str(Path(path).resolve()),hashlib.sha256(Path(path).read_bytes()).hexdigest()]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 def build_profile(env):
     profile={k:env.get(k,"") for k in ("CXX","HOST_CXX","HOST_TOOLCHAIN_GUARD",
         "CXXFLAGS","TRACE_FLAGS","INCLUDES","PRODUCT","GS_IDF_EXPORT")}
     profile["host_compiler"]=subprocess.check_output(
         [sys.executable,"scripts/host_build_profile.py","--compiler-only",env.get("CXX","g++")],cwd=ROOT,text=True).strip()
+    import shutil
+    compiler=shutil.which(env.get('CXX','g++'))
+    if compiler is None:raise ValueError('host compiler unavailable')
+    profile['host_compiler_identity']={'path':str(Path(compiler).resolve()),
+        'sha256':hashlib.sha256(Path(compiler).read_bytes()).hexdigest()}
     import importlib.util
     spec=importlib.util.spec_from_file_location("portable_psa_dependency",ROOT/"scripts/build_portable_psa_reset.py")
     dependency=importlib.util.module_from_spec(spec);spec.loader.exec_module(dependency)
@@ -207,13 +293,58 @@ def build_profile(env):
     profile["python"]=sys.version
     return profile
 
-def main(argv=None):
+
+def automatic_receipts(stages, stamp, profile, directory, root=ROOT, env=None):
+    """Find verified same-input PASS evidence; never synthesize missing coverage.
+
+    The existing conservative campaign fingerprint is intentionally retained
+    for stages without a qualified narrower dependency declaration.
+    """
+    found = {}
+    for path in sorted(directory.glob('*/report.json'), reverse=True)[:64]:
+        try:
+            previous = json.loads(inventory_bytes(path))
+            if (previous.get('software_status') != 'PASS' or
+                    previous.get('build_profile') != profile):
+                continue
+            rows = {row['id']: row for row in previous['stages']}
+            for stage in stages:
+                if stage['id'] in found or stage.get('mandatory_fresh') or not stage.get('reuse_safe'):
+                    continue
+                row = rows.get(stage['id'])
+                if row:
+                    if row.get('reuse_environment') != reuse_environment(stage, stage_environment(stage, env or {})):
+                        continue
+                    verify_receipt(stage, row, previous, stamp, profile, root)
+                    found[stage['id']] = (row, previous, str(path))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
+def execution_identity(stage, env):
+    # Same command alone is insufficient: adjudication and prerequisite scope
+    # must agree before two registry entries can share one execution.
+    return json.dumps({k: stage.get(k) for k in (
+        'command', 'inputs', 'success', 'required_success', 'allowed_skips',
+        'allowed_skip_lines', 'require_complete_product', 'prerequisites', 'timeout')},
+        sort_keys=True) + json.dumps(env, sort_keys=True)
+
+def _main(argv=None):
+    if '--plan' in (sys.argv[1:] if argv is None else argv) or '--list' in (sys.argv[1:] if argv is None else argv):
+        sys.dont_write_bytecode=True
     sys.path.insert(0, str(ROOT))
     from scripts.project_activity import register as register_project_activity
-    register_project_activity()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--suite",required=True,choices=sorted(COMPONENTS|SPECIAL_SUITES))
     p.add_argument("--list",action="store_true")
+    p.add_argument('--stage', action='append', default=[], help='Select registered stages and all prerequisites within the requested suite')
+    p.add_argument('--automatic', action='store_true',
+        help='Reuse verified compatible software PASS evidence; explicit invocations otherwise execute fresh')
+    p.add_argument('--fresh', action='store_true', help='Require fresh execution, including in automatic mode')
+    p.add_argument('--plan', action='store_true', help='Print execution/reuse decisions without executing or publishing evidence')
+    p.add_argument('--phase', choices=('development','checkpoint','completion','release'), default='checkpoint',
+        help='Development automatic plans defer non-immediate campaigns; explicit/fresh commands still execute')
     p.add_argument("--reuse-report",type=Path,action="append",default=[],
         help="explicit same-source/profile executed prerequisites, verified logs and binaries")
     p.add_argument("--record-impact-baseline",action="store_true",
@@ -221,13 +352,38 @@ def main(argv=None):
     args=p.parse_args(argv)
     if args.record_impact_baseline and (args.suite != "fast" or args.list or args.reuse_report):
         p.error("impact baseline requires a fresh full fast campaign")
+    if args.stage and (args.suite=='release' or args.record_impact_baseline):
+        p.error('release and full-fast baselines cannot use a partial stage selector')
     try:
         data=load_registry();stages=select(data,args.suite)
+        if args.stage:
+            if not set(args.stage)<={s['id'] for s in stages}:
+                raise ValueError('stage selector must belong to the requested suite')
+            from validation.impact_selection import closure
+            stages=closure(data,set(args.stage))
     except (ValueError,OSError,KeyError,json.JSONDecodeError) as error:
         print("REGISTRATION FAIL:",error);return 2
     if args.list:
         for s in stages: print(s["id"]," ".join(s["command"]))
         return 0
+    impact = None
+    if args.automatic and not args.fresh and args.phase != 'release' and args.suite != 'release':
+        from validation.impact_selection import working_identity, select_impact
+        current = working_identity(ROOT.parent)
+        paths = sorted({p for row in current['staged'] + current['unstaged'] for p in row['paths']}
+                       | set(current['untracked']))
+        impact = select_impact(data, paths, mode='delta')
+        affected = {stage['id'] for stage in impact['stages']}
+        # Keep the requested suite's qualification boundary. Automatic impact
+        # adds no claim for product suites outside that boundary.
+        stages = [stage for stage in stages if stage['id'] in affected]
+        immediate = any(any(word in path.lower() for word in
+            ('security','journal','recovery','persist','migration','ack','replay','protocol')) for path in paths)
+        if args.phase == 'development' and not args.fresh and not immediate:
+            print(json.dumps({'qualification_status':'NOT_RUN','decision':'DEFERRED',
+                'reason':'consolidated implementation checkpoint pending','impact':impact,
+                'stages':[s['id'] for s in stages]},indent=2))
+            return 0
     impact_source = None
     if args.record_impact_baseline:
         try:
@@ -246,12 +402,14 @@ def main(argv=None):
            *[f for s in stages for f in s.get("inputs",[])]]
     stamp=source_fingerprint(extra=extra)
     head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
-    campaign=ROOT/"evidence/validation_framework"/(args.suite+"-"+str(time.time_ns()))
-    campaign.mkdir(parents=True)
+    from scripts import build_paths
+    campaign=build_paths.configured_root()/"evidence/validation_framework"/(args.suite+"-"+str(time.time_ns()))
     rows=[];started=time.monotonic()
     env=base_environment()
     profile=build_profile(env)
     receipts={}
+    if args.automatic and not args.fresh and args.suite != 'release' and args.phase != 'release' and not args.record_impact_baseline:
+        receipts.update(automatic_receipts(stages, stamp, profile, campaign.parent, ROOT, env))
     try:
         for path in args.reuse_report:
             previous=json.loads(path.read_text())
@@ -263,29 +421,81 @@ def main(argv=None):
                           "RELEASE_GATE_FINAL_SKIP_PERFORMANCE") if env.get(k)=="1"]
     if forbidden:
         print("Unverified mandatory-stage bypass rejected:",",".join(forbidden));return 2
+    if args.plan:
+        print(json.dumps([{'id':stage['id'],
+            'decision':'REUSE' if stage['id'] in receipts and not args.fresh else 'EXECUTE',
+            'reason':'verified matching original PASS evidence' if stage['id'] in receipts and not args.fresh
+                     else 'fresh required or no verified compatible evidence'} for stage in stages], indent=2))
+        return 0
+    build_paths.ensure_build_root()
+    campaign.mkdir(parents=True)
+    register_project_activity()
+    executions = {}
+    execution_logs = {}
+    completed_status = {}
     for stage in stages:
         print("START",stage["id"],"timeout="+str(stage["timeout"]),flush=True)
         reused=None
-        if stage["id"] in receipts:
+        identity = execution_identity(stage, stage_environment(stage, env))
+        decision = 'EXECUTE'
+        reason = 'fresh execution requested' if args.fresh or not args.automatic else 'no compatible verified PASS evidence'
+        if args.automatic and not stage.get('reuse_safe'):
+            reason = 'stage has no qualified deterministic evidence-reuse declaration'
+        missing = [key for key in stage.get('prerequisites', []) if completed_status.get(key) != 'PASS']
+        if missing:
+            decision, reason = 'BLOCKED', 'required prerequisites did not PASS: ' + ', '.join(missing)
+            result = {'exit_code':2, 'output':reason, 'seconds':0}
+        elif stage["id"] in receipts and not args.fresh:
             row,previous,reused=receipts[stage["id"]]
-            try: result=verify_receipt(stage,row,previous,stamp,profile)
+            try:
+                result=verify_receipt(stage,row,previous,stamp,profile,ROOT)
+                decision, reason = 'REUSE', 'verified original log, artifact hashes and source/profile identity'
             except (ValueError,OSError,KeyError) as error:
                 result={"exit_code":2,"output":str(error),"seconds":0}
-        else: result=run_process(stage["command"],ROOT,stage_environment(stage,env),stage["timeout"])
+        elif identity in executions and not args.fresh and not stage.get('mandatory_fresh'):
+            result = dict(executions[identity])
+            result['seconds'] = 0
+            decision, reason = 'REUSE', 'identical selected execution already completed in this campaign'
+            reused = 'campaign:' + identity[:24]
+        else:
+            result=run_process(stage["command"],ROOT,stage_environment(stage,env),stage["timeout"])
+            if adjudicate(stage, result) == 'PASS':
+                executions[identity] = dict(result)
         result["status"]=adjudicate(stage,result)
-        log=campaign/(stage["id"]+".log");log.write_text(result.pop("output"))
+        output = result.pop('output')
+        if decision == 'REUSE' and reused and not reused.startswith('campaign:'):
+            log = ROOT / row['log']
+        elif decision == 'REUSE' and identity in execution_logs:
+            log = execution_logs[identity]
+        else:
+            log=campaign/(stage["id"]+".log")
+            log.write_text(output)
+        execution_logs[identity] = log
         text=log.read_text();count_matches=list(re.finditer(stage["success"],text,re.M))
         count=sum(int(m.group(1)) if m.lastindex and m.group(1).isdigit() else 1 for m in count_matches)
         try:
             artifacts=artifact_records(text)
+            dependencies=validation_dependencies(text)
+            directories=validation_dependencies(text,'VALIDATION DIRECTORIES')
         except (ValueError,OSError,KeyError) as error:
-            artifacts={};result["status"]="FAIL";result["artifact_error"]=str(error)
+            artifacts={};dependencies={};directories={};result["status"]="FAIL";result["artifact_error"]=str(error)
         result.update(id=stage["id"],command=stage["command"],count=count,
-            count_kind=stage.get("count_kind","assertion_groups"),log=str(log.relative_to(ROOT)),
+            count_kind=stage.get("count_kind","assertion_groups"),log=os.path.relpath(log, ROOT),
             log_sha256=hashlib.sha256(log.read_bytes()).hexdigest(),
-            artifacts=artifacts,reused_from=reused,components=stage["components"])
-        if reused and result["status"]=="PASS": result["artifacts"]=row.get("artifacts",{})
+            artifacts=artifacts,reused_from=reused,components=stage["components"],
+            execution_decision=decision, execution_reason=reason)
+        result['dependencies']=dependencies
+        result['dependency_directories']=directories
+        if stage.get('reuse_safe'):
+            result['stage_input_fingerprint']=stage_input_fingerprint(stage,ROOT)
+        result['qualification_scope'] = stage.get('qualification_scope', 'software')
+        result['executed_source_head'] = previous.get('source_head') if reused and not reused.startswith('campaign:') else head
+        result['evidence_timestamp'] = previous.get('created_at') if reused and not reused.startswith('campaign:') else time.time()
+        if stage.get('reuse_safe'):
+            result['reuse_environment'] = reuse_environment(stage, stage_environment(stage,env))
+        if reused and not reused.startswith('campaign:') and result["status"]=="PASS": result["artifacts"]=row.get("artifacts",{})
         rows.append(result)
+        completed_status[stage['id']] = result['status']
         print(result["status"],stage["id"],"exit="+str(result["exit_code"]),
               "count="+str(count),str(result["seconds"])+"s",flush=True)
         if result["status"]!="PASS": print(text[-3000:],flush=True)
@@ -294,7 +504,12 @@ def main(argv=None):
         "source_fingerprint":stamp,"source_unchanged":unchanged,
         "build_profile":profile,
         "tracked_dirty":bool(subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True).strip()),
-        "seconds":round(time.monotonic()-started,3),"stages":rows}
+        "seconds":round(time.monotonic()-started,3),"stages":rows,
+        "phase":args.phase,"impact":impact,
+        "selection_scope":"FOCUSED_ONLY" if args.stage else "SUITE",
+        "selected_stage_ids":args.stage,
+        "created_at":time.time(),
+        "execution_counts":{key:sum(r.get('execution_decision')==key for r in rows) for key in ('EXECUTE','REUSE')}}
     if not unchanged: report["software_status"]="FAIL";report["reason"]="STALE_ARTIFACT: source changed during campaign"
     if impact_source is not None:
         try:
@@ -322,5 +537,23 @@ def main(argv=None):
             print("BUILD RETENTION HOLD:",error,file=sys.stderr)
     print("SOFTWARE",report["software_status"],"PHYSICAL NOT_RUN",campaign/"report.json",flush=True)
     return 0 if report["software_status"]=="PASS" else 1
+
+
+def main(argv=None):
+    arguments = sys.argv[1:] if argv is None else argv
+    if any(flag in arguments for flag in ('--plan','--list','--help','-h')):
+        return _main(argv)
+    sys.path.insert(0,str(ROOT))
+    from scripts import build_paths, managed_build_retention as retention
+    root = build_paths.ensure_build_root()
+    parent = root / 'evidence/validation_framework'
+    parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    # Reuse cannot race expiration of its original logs or report. These are
+    # the existing cleanup locks, held through execution and publication.
+    with contextlib.ExitStack() as leases:
+        for directory in sorted({parent,ROOT/'evidence/validation_framework'}):
+            if directory.exists():
+                leases.enter_context(retention.lock(directory))
+        return _main(argv)
 
 if __name__=="__main__": raise SystemExit(main())

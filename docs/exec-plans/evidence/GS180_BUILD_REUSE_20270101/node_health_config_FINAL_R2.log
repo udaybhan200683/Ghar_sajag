@@ -1,0 +1,6 @@
+test_json_changes_compiled_startup_policy (test_node_health_config.NodeHealthConfigTest.test_json_changes_compiled_startup_policy) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.088s
+
+OK

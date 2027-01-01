@@ -1,0 +1,103 @@
+{
+  "inputs": {
+    "code/Makefile": "9b3cbf05b12e3c48418c5a188091694637a75137b8073ed9a9cdbe60714b90bc",
+    "code/scripts/host_build_profile.py": "d686e37d886a0dc488b73f06162bda821b2832f7744402d30154ab0d7ce05b1e",
+    "code/scripts/generate_node_health_config.py": "185de07b2dd9868f9c256dbd059d6d4b5363420febb65f4d85f9f544a8230eea",
+    "code/scripts/managed_build_retention.py": "58e94e3f0de4ef9cdb676da4b0984340684d159c476b285896ce4a503a7dfee2",
+    "code/validation/component_gate.py": "f8631beac41cf1d39cd77271add60fbf5129b6e5e84aac204eede5440fafb408",
+    "code/validation/impact_selection.py": "2b59abd93ec4b54493b51078f9bf93c275da1349d7e890a8123da55745de491e",
+    "code/tools/local/gs180_firmware_build.py": "11c0f4ee988472102da31bc813853b1c8bc54583d0d72898785c62d580d8aaba",
+    "code/firmware/hub/target/esp32s3/idf/build-outbox.sh": "770429353f7da3d1ef77613a801e809fab5130341976345a1827fca10bbdda98",
+    "code/tests/python/test_host_build_profile_reuse.py": "ca1bb3133be9a4419b65476e133e52aa5ef1aa148619d757011e688ddda63181",
+    "code/tests/python/test_component_gate.py": "108614e27f5e7ed75fdde3f7f32a821da2bea8028eb1d10e719d50b9fcdb8f62",
+    "code/tests/python/test_managed_build_retention.py": "534f8d7143225cd76ac0a2941c84c5b33a81628eaba35098833378b6087303ec"
+  },
+  "inputs_unchanged": true,
+  "results": [
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "code/tests/python",
+        "-p",
+        "test_host_build_profile_reuse.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 18.69,
+      "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/host_build_profile_reuse_FINAL_R3.log",
+      "log_sha256": "7bc28168bed6f6d98fb033916739a10f2934f4640ba35441cb635c54f09aa679"
+    },
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "code/tests/python",
+        "-p",
+        "test_component_gate.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 12.271,
+      "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/component_gate_FINAL_R3.log",
+      "log_sha256": "d6071d1deb966e2e58caea2bedae3b77c02587627d10f93e6ffb061dbff7a959"
+    },
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "code/tests/python",
+        "-p",
+        "test_managed_build_retention.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 4.605,
+      "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/managed_build_retention_FINAL_R3.log",
+      "log_sha256": "a782aec3ac25864d93113c1ccb4a32fced4af4c3135aa1b5d095a34648f51576"
+    },
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "code/tests/python",
+        "-p",
+        "test_host_cache_retention.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 4.141,
+      "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/host_cache_retention_FINAL_R3.log",
+      "log_sha256": "7aa2e740daca05386e4afa7fc0b96c4d2550717135579b656b78bb2802f09e30"
+    },
+    {
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "code/tests/python",
+        "-p",
+        "test_impact_selection.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 1.487,
+      "log": "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/impact_selection_FINAL_R3.log",
+      "log_sha256": "55be788a8060ccc1497c7545142ca63b5398700c36f5cdf6f82081062980917d"
+    }
+  ]
+}

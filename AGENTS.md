@@ -721,6 +721,10 @@ remaining legacy build roots reported separately until retired. Budget gaps are 
 not a reason to interrupt the approved product sequence. No automatic cleanup activation,
 unqualified deletion or acceptance waiver is authorized by this policy clarification.
 
+Implementation and qualified-scope references are maintained in
+`docs/architecture/PROJECT_BUILD_RETENTION.md` and the GS-180 tooling handoff;
+use the existing verified-link and registered-stage runner paths described there.
+
 **Host and platform compilation reuse — 2026-12-31 IST.** Keep host object directories stable
 for the actual compiler/toolchain, flags and compatible product profile, not for a commit or
 feature name. Verify compiler-reported dependency contents, including headers, before reuse;

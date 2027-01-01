@@ -1,0 +1,61 @@
+test_c_compilation_profiles_publish_reusable_aliases (test_host_build_profile_reuse.StableHostCacheTests.test_c_compilation_profiles_publish_reusable_aliases) ... ok
+test_failed_compile_preserves_last_object_and_dry_run_is_read_only (test_host_build_profile_reuse.StableHostCacheTests.test_failed_compile_preserves_last_object_and_dry_run_is_read_only) ... ok
+test_flag_profiles_isolated_and_existing_profile_reused (test_host_build_profile_reuse.StableHostCacheTests.test_flag_profiles_isolated_and_existing_profile_reused) ... ok
+test_generated_configuration_content_parallel_order_and_no_rewrite (test_host_build_profile_reuse.StableHostCacheTests.test_generated_configuration_content_parallel_order_and_no_rewrite) ... ok
+test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object (test_host_build_profile_reuse.StableHostCacheTests.test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object) ... ok
+test_incremental_link_reuse_selectors_and_changed_object (test_host_build_profile_reuse.StableHostCacheTests.test_incremental_link_reuse_selectors_and_changed_object) ... ok
+test_link_profile_and_interrupted_pair_are_not_reused (test_host_build_profile_reuse.StableHostCacheTests.test_link_profile_and_interrupted_pair_are_not_reused) ... ok
+test_make_incremental_compiler_and_linker_invocation_counts (test_host_build_profile_reuse.StableHostCacheTests.test_make_incremental_compiler_and_linker_invocation_counts) ... ok
+test_nvs_profiles_share_dependencies_and_keep_compilation_separate (test_host_build_profile_reuse.StableHostCacheTests.test_nvs_profiles_share_dependencies_and_keep_compilation_separate) ... ok
+test_repeat_and_single_source_edit_reuse_other_object (test_host_build_profile_reuse.StableHostCacheTests.test_repeat_and_single_source_edit_reuse_other_object) ... ok
+test_s3_paired_asset_staging_preserves_identical_input_and_rejects_links (test_host_build_profile_reuse.StableHostCacheTests.test_s3_paired_asset_staging_preserves_identical_input_and_rejects_links) ... ok
+test_scanned_unrelated_build_helper_edit_reuses_cached_objects (test_host_build_profile_reuse.StableHostCacheTests.test_scanned_unrelated_build_helper_edit_reuses_cached_objects) ... ok
+test_special_flag_sources_use_separate_sealed_objects (test_host_build_profile_reuse.StableHostCacheTests.test_special_flag_sources_use_separate_sealed_objects) ... ok
+test_target_objects_register_without_manual_list (test_host_build_profile_reuse.StableHostCacheTests.test_target_objects_register_without_manual_list) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 18.565s
+
+OK
+HOST COMPILE EXECUTE /tmp/tmpv4io_4v6/build/obj/base/c2e58ce50f98e779/3a1eef88d7f7acde-fixture.c.o
+HOST OBJECT EXECUTE /tmp/tmpv4io_4v6/build/fixture.o
+HOST OBJECT REUSE /tmp/tmpv4io_4v6/build/fixture.o
+HOST COMPILE EXECUTE /tmp/tmpv4io_4v6/build/obj/base/a95aa219fa364b24/3a1eef88d7f7acde-fixture.c.o
+HOST OBJECT EXECUTE /tmp/tmpv4io_4v6/build/fixture.o
+HOST OBJECT REUSE /tmp/tmpv4io_4v6/build/fixture.o
+HOST LINK EXECUTE /tmp/tmpf_196qp0/fixture.bin
+HOST LINK REUSE /tmp/tmpf_196qp0/fixture.bin
+HOST LINK EXECUTE /tmp/tmpf_196qp0/fixture.bin
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o
+/usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o
+/tmp/tmpf_196qp0/main.o
+/usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libm.so
+/usr/lib/x86_64-linux-gnu/libm.so.6
+/usr/lib/x86_64-linux-gnu/libmvec.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc_s.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libgcc_s.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libc.so
+/usr/lib/x86_64-linux-gnu/libc.so.6
+/usr/lib/x86_64-linux-gnu/libc_nonshared.a
+/lib64/ld-linux-x86-64.so.2
+/usr/lib/x86_64-linux-gnu/libc_nonshared.a
+/lib64/ld-linux-x86-64.so.2
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc_s.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libgcc_s.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
+/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/tmpf_196qp0/main.o: in function `main':
+main.cpp:(.text+0x1a): undefined reference to `value()'
+collect2: error: ld returned 1 exit status
+GS180_MEASUREMENT {"asan_ubsan": {"compile": 2, "link": 1, "seconds": 1.447}, "cold": {"compile": 2, "link": 1, "seconds": 1.361}, "profile_files_allocated_bytes": 32768, "restored_normal": {"compile": 0, "link": 1, "seconds": 0.779}, "unchanged_selector": {"compile": 0, "link": 0, "seconds": 0.519}}
+HOST COMPILE EXECUTE /tmp/tmplqtvs1te/build/obj/base/8728e0d3a7b6306c/98fb71f0c8275684-special.cpp.o
+HOST LINK EXECUTE /tmp/tmplqtvs1te/build/special
+HOST LINK REUSE /tmp/tmplqtvs1te/build/special
+HOST COMPILE EXECUTE /tmp/tmplqtvs1te/build/obj/base/8728e0d3a7b6306c/98fb71f0c8275684-special.cpp.o
+HOST LINK EXECUTE /tmp/tmplqtvs1te/build/special

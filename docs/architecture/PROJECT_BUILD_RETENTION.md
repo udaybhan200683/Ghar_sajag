@@ -605,3 +605,44 @@ evidence. The managed inventory still exceeds the unchanged 7 GB budget by
 Further reclamation must occur only through an existing qualified path when its
 current age, reference, compatibility, provenance and recovery checks establish
 eligibility; no target build was run just to invoke cleanup.
+
+### GS-180 owner pause — 2027-01-01
+
+The current intermediate tooling checkpoint adds dependency-verified incremental
+host linking, cached test objects and special-flag/C profiles, content-aware
+atomic generated configuration, fixed normal/sanitizer NVS state with shared
+installed dependencies, and compiler-profile portable-PSA output under the
+canonical managed root. Portal exports preserve unchanged source mtimes; S3
+preserves an identical paired asset and uses IDF's automatic configure/build
+handling. These changes do not qualify WP2 functionality.
+
+The existing component runner now supports `--stage`, `--automatic`, `--fresh`,
+`--phase` and read-only `--plan`. Persistent reuse is qualified for the declared
+deterministic `host-build-profile-reuse` stage, using exact tooling/dependency,
+environment, artifact/log and active-day identities. Other stages do not gain
+blanket reuse. Campaigns use the managed evidence store and existing cleanup
+locks; referenced original logs remain protected without duplicating their data.
+Release and full-fast baseline selection cannot be narrowed. Explicit fresh
+requests and mandatory physical/release acceptance remain distinct.
+
+The live 14-case tooling stage took 22.308 seconds total; verified automatic
+reuse took 2.774 seconds with zero test executions and an original-log reference.
+The Make fixture measured 2 compilations/1 link cold and 0/0 unchanged; the
+normal/sanitizer/normal fixture reused compatible objects in 32,768 allocated
+bytes. These are tooling-fixture measurements, not SDK-wide benchmarks.
+
+Actual S3 integration failed during CMake configuration because generated
+`CMakeSystem.cmake` files still reference the removed compatibility alias.
+The correct toolchain exists under the canonical root. The existing response-file
+repair does not yet cover these files; no repair has been applied. Extend that
+helper with bounded, reference-verified metadata repair and retry the same
+workspace. Preserve the first failure; no indiscriminate fullclean is authorized.
+
+The scoped package compaction action reclaimed **0 allocated bytes**: before and
+after were 11,658,362,880. The pause inventory, after diagnostic output, is
+11,659,120,640 bytes against the unchanged 7 GB budget. The 2–3 GiB aim remains
+unmet. Policy remains enabled with auto_expire, host_keep_profiles=2, two path
+pins and unchanged default 14/15 active-day thresholds. Protected and unknown
+legacy data remain held. GS-180 was briefly OnHold at the owner's pause request;
+the owner resumed before checkpoint delivery, so it is now In Progress, not Done. Detailed source state, tests, failures, limitations and resume actions:
+[owner pause handoff](../exec-plans/evidence/GS180_BUILD_REUSE_20270101/OWNER_PAUSE_HANDOFF_20270101.md).

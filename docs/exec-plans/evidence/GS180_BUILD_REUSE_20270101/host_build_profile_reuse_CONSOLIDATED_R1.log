@@ -1,0 +1,47 @@
+test_failed_compile_preserves_last_object_and_dry_run_is_read_only (test_host_build_profile_reuse.StableHostCacheTests.test_failed_compile_preserves_last_object_and_dry_run_is_read_only) ... ok
+test_flag_profiles_isolated_and_existing_profile_reused (test_host_build_profile_reuse.StableHostCacheTests.test_flag_profiles_isolated_and_existing_profile_reused) ... ok
+test_generated_configuration_content_parallel_order_and_no_rewrite (test_host_build_profile_reuse.StableHostCacheTests.test_generated_configuration_content_parallel_order_and_no_rewrite) ... ok
+test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object (test_host_build_profile_reuse.StableHostCacheTests.test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object) ... ok
+test_incremental_link_reuse_selectors_and_changed_object (test_host_build_profile_reuse.StableHostCacheTests.test_incremental_link_reuse_selectors_and_changed_object) ... ok
+test_link_profile_and_interrupted_pair_are_not_reused (test_host_build_profile_reuse.StableHostCacheTests.test_link_profile_and_interrupted_pair_are_not_reused) ... ok
+test_make_incremental_compiler_and_linker_invocation_counts (test_host_build_profile_reuse.StableHostCacheTests.test_make_incremental_compiler_and_linker_invocation_counts) ... ok
+test_nvs_profiles_share_dependencies_and_keep_compilation_separate (test_host_build_profile_reuse.StableHostCacheTests.test_nvs_profiles_share_dependencies_and_keep_compilation_separate) ... ok
+test_repeat_and_single_source_edit_reuse_other_object (test_host_build_profile_reuse.StableHostCacheTests.test_repeat_and_single_source_edit_reuse_other_object) ... ok
+test_scanned_unrelated_build_helper_edit_reuses_cached_objects (test_host_build_profile_reuse.StableHostCacheTests.test_scanned_unrelated_build_helper_edit_reuses_cached_objects) ... ok
+test_target_objects_register_without_manual_list (test_host_build_profile_reuse.StableHostCacheTests.test_target_objects_register_without_manual_list) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 22.586s
+
+OK
+HOST LINK EXECUTE /tmp/tmph3jx93_9/fixture.bin
+HOST LINK REUSE /tmp/tmph3jx93_9/fixture.bin
+HOST LINK EXECUTE /tmp/tmph3jx93_9/fixture.bin
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o
+/usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o
+/tmp/tmph3jx93_9/main.o
+/usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libm.so
+/usr/lib/x86_64-linux-gnu/libm.so.6
+/usr/lib/x86_64-linux-gnu/libmvec.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc_s.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libgcc_s.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libc.so
+/usr/lib/x86_64-linux-gnu/libc.so.6
+/usr/lib/x86_64-linux-gnu/libc_nonshared.a
+/lib64/ld-linux-x86-64.so.2
+/usr/lib/x86_64-linux-gnu/libc_nonshared.a
+/lib64/ld-linux-x86-64.so.2
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc_s.so
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/libgcc_s.so.1
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/libgcc.a
+/usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o
+/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
+/usr/bin/x86_64-linux-gnu-ld.bfd: /tmp/tmph3jx93_9/main.o: in function `main':
+main.cpp:(.text+0x1a): undefined reference to `value()'
+collect2: error: ld returned 1 exit status
+GS180_MEASUREMENT {"asan_ubsan": {"compile": 2, "link": 1, "seconds": 1.735}, "cold": {"compile": 2, "link": 1, "seconds": 1.504}, "profile_files_allocated_bytes": 32768, "restored_normal": {"compile": 0, "link": 1, "seconds": 0.919}, "unchanged_selector": {"compile": 0, "link": 0, "seconds": 0.692}}
