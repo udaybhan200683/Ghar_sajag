@@ -1062,3 +1062,16 @@ NVS fixture failure logs; no weakened assertions. Registry retains separate
 known failures. No owned builds remain active at pause. No firmware activation,
 hardware or partition change. Exact delivery commit is recorded in Jira/final
 report; preserve all unrelated changes and protected stash.
+
+### 2027-01-01 — GS-147 active owner recovery continuation
+
+GS-147 In Progress/High. Source/evidence c77e26fa269f101beb160aa4562040bfeb8a0a8b
+fixes the storage retry sleep deadline, deferred durable ACK trace/LED/observer,
+OTA recovery readiness, and raw HIL authenticated retirement guards. GS-150
+normal and leak-enabled ASan/UBSan each passed 1587 checks. Default, candidate,
+diagnostic and raw HIL target syntax checks passed; actual firmware build and
+physical qualification remain NOT_RUN. See OWNER_STORAGE_SLEEP_RESUME_20270101.md
+in the GS-147 evidence directory and GS-147 #13138. Remaining provenance issue
+is the original generation disappearing at summary admission to DomainEvent/
+NodeMessage; the immutable visit policy must also survive this boundary.
+Continue the approved WP2 sequence with production X and layout open.
