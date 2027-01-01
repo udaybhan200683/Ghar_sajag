@@ -89,6 +89,17 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         subprocess.run(["g++", str(main), str(a), "-o", str(self.root / "app")], check=True)
         subprocess.run([str(self.root / "app")], check=True)
 
+    def test_unrelated_script_edit_reuses_cached_objects(self):
+        self.make()
+        profile = self.profile()
+        objects = sorted(profile.rglob("*.o"))
+        before = {path: self.identity(path) for path in objects}
+        unrelated = self.root / "scripts/unrelated.py"
+        unrelated.write_text("VALUE = 1\n")
+        subprocess.run(["git", "add", "scripts/unrelated.py"], cwd=self.root, check=True)
+        self.make()
+        self.assertEqual({path: self.identity(path) for path in objects}, before)
+
     def test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object(self):
         self.make()
         profile = self.profile()

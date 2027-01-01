@@ -71,7 +71,7 @@ def source_guard(root, *, full=False):
         # bytes out of this global guard lets a shared-header edit rebuild only
         # translation units that actually include it. Names remain guarded so
         # additions/removals still invalidate safely.
-        elif name == "Makefile" or p.suffix in {".json", ".py"} or (full and p.suffix in {".h", ".hpp", ".hh", ".hxx", ".inc", ".inl", ".ipp", ".tpp", ".cpp", ".c", ".cc", ".cxx"}):
+        elif name == "Makefile" or (full and p.suffix in {".h", ".hpp", ".hh", ".hxx", ".inc", ".inl", ".ipp", ".tpp", ".json", ".py", ".cpp", ".c", ".cc", ".cxx"}):
             h.update(hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()
 
