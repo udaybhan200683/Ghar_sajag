@@ -130,9 +130,9 @@ no new approval gate. Do not start WP3/4/5.
 
 ## Delivery and status
 
-Source/test commit `3a090422` is local. Finish the handoff/status and evidence
-commit, push both without force to the canonical branch, then verify direct
-origin HEAD equals local HEAD. Jira GS-147 should be OnHold/High for this owner
-pause and receive one concise comment linking this handoff; keep GS-176/GS-68
-unchanged. The source commit, handoff commit and final direct remote hash belong
-in that comment and the final report.
+Source/test commit `3a09042277f10f01e185a921f7e435b946faf981`, pause evidence
+and the upstream owner AGENTS update are delivered on the canonical branch
+without force. Direct-origin equality is verified at delivery and recorded in
+the latest GS-147 comment; resume must still recheck live Git state. GS-147 is
+OnHold/High solely for this owner pause; GS-176/GS-68 are unchanged. The latest
+Jira comment records the exact final local/direct remote hash and handoff path.
