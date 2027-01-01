@@ -453,5 +453,9 @@
     "before_checkpoint_delivery": true,
     "jira_status": "In Progress",
     "next_action": "Extend existing build_paths.repair_moved_cmake_response_files for verified CMakeSystem.cmake toolchain references after legacy alias removal; no repair implemented yet. Preserve failed integration log, then retry same S3 workspace with IDF_PY_BUILD_JOBS=2."
-  }
+  },
+  "historical_inputs": true,
+  "current_pause_state": "OWNER_PAUSED",
+  "current_pause_evidence": "SOURCE_ORIGIN_CHECKPOINT_R9.json",
+  "resumed_source_checkpoint": "a4aaadc01ac05bba4f77327d89fba449708a7974"
 }

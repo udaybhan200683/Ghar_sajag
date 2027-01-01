@@ -344,8 +344,32 @@ export SDKCONFIG_DEFAULTS="$defaults_joined"
 cmake_args+=( -D "SDKCONFIG_DEFAULTS=$defaults_joined" )
 
 short_head="$(git -C "$repo_root" rev-parse --short=8 HEAD 2>/dev/null || echo local)"
+source_snapshot_file=""
+previous_app_sha=""
+if [[ "$profile" == engineering && "$source_class" == direct ]]; then
+    source_snapshot_file="$build_root/source-inputs.json"
+    source_token="$(python3 - "$repo_root" "$source_snapshot_file" <<'PY'
+import json, sys
+from pathlib import Path
+sys.path.insert(0,str(Path(sys.argv[1])/'code'))
+from scripts.build_paths import s3_source_snapshot
+record=s3_source_snapshot(sys.argv[1])
+Path(sys.argv[2]).write_text(json.dumps(record,sort_keys=True)+'\n')
+print(record['fingerprint_sha256'][:16])
+PY
+)"
+    if [[ -L "$build_dir/gs_r1_s3_hub.bin" ]]; then
+        echo "Unsafe previous S3 image path" >&2
+        exit 2
+    fi
+    if [[ -f "$build_dir/gs_r1_s3_hub.bin" ]]; then
+        previous_app_sha="$(sha256sum "$build_dir/gs_r1_s3_hub.bin" | cut -d ' ' -f 1)"
+    fi
+fi
 if [[ -n "${GS_S3_OUTBOX_PROJECT_VER:-}" ]]; then
     project_version="$GS_S3_OUTBOX_PROJECT_VER"
+elif [[ -n "$source_snapshot_file" ]]; then
+    project_version="gs40-renewal-${source_token}-outbox-${profile}"
 else
     # Build timestamps belong in provenance, not an otherwise unchanged image's
     # effective configuration. Keep repeat builds at this revision incremental.
@@ -586,6 +610,21 @@ if [[ -f "$build_dir/esp-idf/main/gs40_test_config_root.der" ]]; then
 fi
 cp -- "$SDKCONFIG" "$build_root/sdkconfig"
 cp -- "$staged_node_asset" "$build_root/assets/node_firmware.bin"
+if [[ -n "$source_snapshot_file" ]]; then
+    python3 - "$repo_root" "$workspace_root" "$build_root" "$source_snapshot_file" \
+        "$(sha256sum "$app_binary" | cut -d ' ' -f 1)" "$previous_app_sha" <<'PY'
+import json,sys
+from pathlib import Path
+sys.path.insert(0,str(Path(sys.argv[1])/'code'))
+from scripts.build_paths import s3_source_snapshot,publish_s3_origin
+sources=json.loads(Path(sys.argv[4]).read_text())
+if s3_source_snapshot(sys.argv[1])['fingerprint_sha256'] != sources['fingerprint_sha256']:
+    raise ValueError('source export changed during S3 build; verified publication held')
+record=publish_s3_origin(sys.argv[2],sys.argv[3],sources,sys.argv[5],sys.argv[6])
+print('S3_ORIGINAL_SOURCE_HEAD='+record['origin']['source_head'])
+print('S3_VERIFIED_SOURCE_FINGERPRINT='+sources['fingerprint_sha256'])
+PY
+fi
 echo "S3_IMAGE_TARGET=ESP32-S3"
 echo "C3_ASSET_TARGET=ESP32-C3"
 echo "S3_IDF_VERSION=$idf_version"

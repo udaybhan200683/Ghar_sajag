@@ -17617,3 +17617,28 @@ remaining persistent stage qualification, actual NVS SDK switch measurements
 and protected storage remain open; no project-wide completion or Done claim.
 Continue independent GS-180 implementation; do not resume product functionality
 without owner direction. Existing owner WIP/stashes remain preserved.
+
+### GS-180 OWNER PAUSE — 2027-01-01 UTC / 2027-01-02 IST
+
+Owner explicitly paused after successful source-content version/origin adoption.
+GS-180 is OnHold/Medium; all product priorities and unrelated owner/WP2 WIP remain
+unchanged. Earlier active statements are historical. No further build or product
+work starts until explicit resume. Delivered earlier: f3ef14c4 and a4aaadc0.
+
+Additional source-qualified checkpoint: shared source-export declarations;
+direct content-based and Portal blob-based version identity; preserved original
+binary provenance separately from requested/current inputs; checksum and missing
+origin rejection. Consolidated host 19 / Portal 15 / S3 contract 43 tests PASS.
+Actual canonical direct adoption passed with one object compile and one app link,
+reusing the SDK cache. Image 2,413,872 B, SHA-256
+1633022ddfa0ab19e1b93ae281eb534e21dd99827f457c5540cf1a628f062331.
+Original source HEAD a4aaadc01ac05bba4f77327d89fba449708a7974 is explicitly dirty.
+No C3 build, hardware, service restart or WP2 qualification. No active task-owned
+builder/lock remains. Managed storage 11,715,596,288 B / 7 GB; policy unchanged.
+
+Resume from SOURCE_ORIGIN_CHECKPOINT_R9.json and the existing owner handoff:
+compare current Git/source identities and ownership, then perform the single
+post-commit direct incremental reuse/original-origin check (NOT_RUN due to pause).
+Portal API/worker rollout, C3/paired identity reuse, broader qualified stage reuse,
+NVS SDK switch measurements, protected storage and remaining GS-180 acceptance
+are open. Do not repeat unchanged passing suites or resume product functionality.

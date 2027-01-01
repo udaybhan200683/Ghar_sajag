@@ -378,6 +378,57 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         print('GS180_MEASUREMENT',json.dumps({'cold':cold,'unchanged_selector':warm,
               'asan_ubsan':sanitized,'restored_normal':restored,'profile_files_allocated_bytes':allocated},sort_keys=True))
 
+    def test_direct_s3_source_identity_ignores_head_but_detects_preserved_timestamp_inputs(self):
+        from scripts import build_paths
+        source=self.root/'code/firmware/shared.hpp';source.parent.mkdir(parents=True)
+        source.write_text('#define VALUE 1\n')
+        config=self.root/'code/config/profile.json';config.parent.mkdir(parents=True)
+        config.write_text('{}')
+        subprocess.run(['git','add','code'],cwd=self.root,check=True)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'commit','-qm','source fixture'],cwd=self.root,check=True)
+        first=build_paths.s3_source_snapshot(self.root)
+        (self.root/'analysis.md').write_text('unrelated documentation')
+        subprocess.run(['git','add','analysis.md'],cwd=self.root,check=True)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'commit','-qm','docs fixture'],cwd=self.root,check=True)
+        second=build_paths.s3_source_snapshot(self.root)
+        self.assertEqual(first['fingerprint_sha256'],second['fingerprint_sha256'])
+        self.assertNotEqual(first['source_head'],second['source_head'])
+        self.replace_preserving_mtime(source,'#define VALUE 2\n')
+        changed=build_paths.s3_source_snapshot(self.root)
+        self.assertNotEqual(first['fingerprint_sha256'],changed['fingerprint_sha256'])
+        self.assertTrue(changed['dirty'])
+        source.unlink();source.symlink_to(config)
+        with self.assertRaisesRegex(ValueError,'unsupported source-export input'):
+            build_paths.s3_source_snapshot(self.root)
+
+    def test_direct_s3_origin_survives_reuse_and_holds_unknown_cached_image(self):
+        from scripts import build_paths
+        workspace=self.root/'origin-workspace';workspace.mkdir()
+        first={'version':1,'source_head':'1'*40,'fingerprint_sha256':'a'*64,'dirty':False,'input_files':1}
+        def package(name):
+            path=self.root/name;path.mkdir();return path
+        one=package('package-one')
+        record=build_paths.publish_s3_origin(workspace,one,first,'b'*64,'')
+        self.assertEqual(record['origin'],first)
+        second={**first,'source_head':'2'*40}
+        two=package('package-two')
+        record=build_paths.publish_s3_origin(workspace,two,second,'b'*64,'b'*64)
+        self.assertEqual(record['origin']['source_head'],first['source_head'])
+        self.assertEqual(record['verified_source']['source_head'],second['source_head'])
+        old=(one/'build-provenance.json').read_bytes()
+        three=package('package-three')
+        record=build_paths.publish_s3_origin(workspace,three,second,'c'*64,'b'*64)
+        self.assertEqual(record['origin']['source_head'],second['source_head'])
+        record['origin']['source_head']='3'*40
+        (workspace/'.gs-image-origin.json').write_text(json.dumps(record))
+        four=package('package-four')
+        with self.assertRaisesRegex(ValueError,'no verified original provenance'):
+            build_paths.publish_s3_origin(workspace,four,second,'c'*64,'c'*64)
+        self.assertFalse((four/'build-provenance.json').exists())
+        self.assertEqual((one/'build-provenance.json').read_bytes(),old)
+
     def test_s3_pairing_change_preserves_sdk_objects_but_profile_change_cleans(self):
         source=(CODE/'firmware/hub/target/esp32s3/idf/build-outbox.sh').read_text()
         section=source[source.index('identity_file="$workspace_root/.gs-workspace-identity"'):

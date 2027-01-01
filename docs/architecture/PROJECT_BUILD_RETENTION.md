@@ -683,3 +683,31 @@ recovered image exactly (`ec25decf...5765a5e0`, 2,413,872 B). Focused tests: hos
 17 PASS, S3 contracts 43 PASS; unchanged runner/moved-root R5 evidence is reused.
 See `OPTIMIZATION_CHECKPOINT_R7.json` and the maintained handoff for exact hashes,
 logs, measurement limits and still-open work.
+
+## Owner pause after source-origin qualification — 2027-01-01 UTC / 2027-01-02 IST
+
+Direct Engineering and Portal now share the maintained source-export declaration.
+Version metadata follows declared input content rather than unrelated Git HEAD
+changes. Direct packages and fixed workspace state preserve checksum-verified
+original image provenance separately from currently verified inputs. Portal
+preserves a verified older origin only after matching exported inputs, exact
+image bytes, provenance and manifest; unknown origins fail closed. This is a
+conservative source-export identity, not universal minimal dependency selection.
+Release handling and existing protection/retention contracts are unchanged.
+
+Consolidated tooling checks passed: host 19, Portal manager 15, S3 contract 43.
+Actual direct adoption compiled one version-bearing object and linked the app
+once, reusing the SDK cache. The 2,413,872-byte image is
+`1633022ddfa0ab19e1b93ae281eb534e21dd99827f457c5540cf1a628f062331`.
+It records dirty source HEAD `a4aaadc01ac05bba4f77327d89fba449708a7974` and its
+exact input fingerprint rather than claiming clean-commit provenance.
+
+The owner paused execution at this successful checkpoint. GS-180 is OnHold /
+Medium; no Done, product or physical acceptance claim. Post-commit live
+zero-compile/link integration and Portal service rollout remain NOT_RUN.
+See the existing OWNER_PAUSE_HANDOFF_20270101.md and SOURCE_ORIGIN_CHECKPOINT_R9.json
+under the GS180_BUILD_REUSE_20270101 evidence directory for exact resume actions.
+Final managed inventory: **11,715,596,288 bytes / 7,000,000,000 bytes (167.37%)**.
+This remains over budget. The net inventory change is not a per-action reclaimed
+byte claim. Policy, protections, useful caches, owner work and legacy holds remain
+unchanged; no further cleanup/build/service operation is started for the pause.

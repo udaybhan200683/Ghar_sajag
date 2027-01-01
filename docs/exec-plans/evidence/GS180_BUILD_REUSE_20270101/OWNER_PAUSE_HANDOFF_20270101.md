@@ -1,5 +1,95 @@
 # GS-180 owner pause and resume handoff — 2027-01-01
 
+## CURRENT — owner-paused after R9, 2027-01-01 UTC / 2027-01-02 IST
+
+The owner explicitly requested a pause after the content-version/origin adoption
+build completed. **Do not resume GS-180 or product work until instructed.**
+GS-180 is OnHold / Medium because of the owner pause, not a technical task-wide
+blocker. Earlier active/resumption statements below are historical.
+
+Delivered before this pause: `f3ef14c4fd951574247caef0d288ae99bee0709d` and
+`a4aaadc01ac05bba4f77327d89fba449708a7974`, both pushed and independently
+remote-verified. The new R9 source checkpoint is committed/pushed during pause
+delivery; obtain its exact SHA from Git/Jira. No history rewrite or WP2 work.
+
+### Additional R9 implementation
+
+- One authoritative source-export declaration in existing `build_paths.py` is
+  shared by direct and Portal tooling. Direct Engineering version identity uses
+  actual declared file contents/modes/names, including owner edits; HEAD is only
+  provenance. Portal uses immutable exported Git blob identity. Documentation
+  outside that boundary does not force relinking. This is a conservative export
+  boundary, not a claim of the smallest possible C/C++ dependency closure.
+- Byte-identical direct images preserve their original source provenance in a
+  checksum-verified fixed workspace record and compact package JSON, with the
+  current verified input snapshot recorded separately. Unknown/changed origin
+  metadata cannot authorize relabelling a cached binary. Release handling and
+  security/pairing checks are unchanged.
+- Portal manifest verification accepts a distinct original commit only when
+  original/requested declared source identities match. Previous PASS, image
+  bytes, provenance and capability manifest are verified before carrying the
+  origin forward. Requested revision remains separate. Unchanged cached images
+  with no verifiable origin fail closed. Legacy receipts remain supported.
+
+### Qualification and preserved artifacts
+
+Current consolidated checks: host tooling **19 PASS / 31.978 s**, Portal manager
+**15 PASS / 5.975 s**, S3 contracts **43 PASS / 6.221 s**. Reuse unchanged earlier
+runner (59), moved-root (2), retention (46), host-cache (37) and impact (23) results
+only within their recorded source scopes; do not rerun them for a handoff.
+The temporary direct-source fixture initially lacked a local Git author; it was
+corrected with per-command fixture identity, without global Git changes. Original
+failure evidence is preserved in `DIRECT_SOURCE_FIXTURE_FAILURE_R8.log`.
+
+Actual canonical Engineering content-version adoption passed with **one object
+compilation and one application link**, reusing SDK objects. Partition and C3
+pair checks passed. Current compact package:
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20270101T184934Z-75933-1gB0T7`.
+Image: **2,413,872 B**, SHA-256
+`1633022ddfa0ab19e1b93ae281eb534e21dd99827f457c5540cf1a628f062331`.
+Original source HEAD is `a4aaadc01ac05bba4f77327d89fba449708a7974`, explicitly
+dirty; exact 558-file export fingerprint is
+`0263f14756d9acefc618e81042a67507494345d6ac7bf71080ff685b22a50bec`.
+The package provenance checksum was independently verified. Existing paired C3
+SHA-256 remains `589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7`.
+No C3 build, hardware action, WP2 or physical acceptance occurred.
+
+The earlier updated S3 invocation (R7) demonstrated zero compile/link actions;
+R9 adopts a new content-based version and therefore legitimately relinks once.
+Do not conflate these two runs. No bit-identical reproducibility claim is made.
+No task-owned build/validation producer or held resource lock remained at pause.
+
+### Exact resume action and remaining scope
+
+After explicit resume, compare `SOURCE_ORIGIN_CHECKPOINT_R9.json` source hashes,
+current Git/remote, owner changes and active resource locks. Do not restart the
+historical investigation or repeat passing suites. Run the single necessary
+canonical direct Engineering incremental integration after the checkpoint commit
+to verify that Git-only revision change keeps the version/image unchanged,
+performs zero compile/link actions and preserves the original source HEAD above.
+This post-commit live check is **NOT_RUN because of the pause**.
+
+Then qualify Portal API/worker rollout and source-origin integration. Reconcile
+the owner-modified GS-117 console and actual service/hardware resources before
+any service restart; no restart was performed. An old loaded Portal API may not
+understand the new origin field until safely reloaded. Do not deploy unrelated
+owner changes or claim current live-UI qualification from offline tests.
+
+Other open scope: C3/paired producer source-identity reuse; persistent case-level
+reuse beyond the currently qualified deterministic stage; actual NVS SDK
+normal/sanitizer switch measurements; remaining protected/unclassified storage;
+full original GS-180 Portal C3/browser, release/rollback and independent-machine
+acceptance as applicable. Unknown history must fail closed rather than be called
+compatible. The 7 GB budget and 2–3 GiB objective remain unmet. Current policy is
+still enabled/auto_expire/host_keep_profiles=2, with unchanged protections and
+14/15 active-day gates. Do not change it as part of this pause.
+
+Preserve all unrelated owner/WP2 modifications and protected stashes. No product
+task is resumed automatically. GS-176 remains the governing product roadmap;
+recheck its latest approved priority only when the owner authorizes product work.
+`SOURCE_ORIGIN_CHECKPOINT_R9.json` captures exact source/test/log hashes, dirty
+paths, stashes and next action; `STORAGE_OWNER_PAUSE_R9.json` is the final inventory.
+
 ## Resumed recovery update — 2027-01-01 UTC
 
 The checkpoint below was pushed and independently remote-verified at

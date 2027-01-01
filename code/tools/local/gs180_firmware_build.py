@@ -16,16 +16,12 @@ import tarfile
 import threading
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.project_activity import register as register_project_activity
-from scripts.build_paths import configured_root, ensure_build_root
+from scripts.build_paths import configured_root, ensure_build_root, S3_BUILD_SOURCE_PATHS
 
 BRANCH = "refs/heads/feature/r1-commercial-baseline"
 SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
-SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
-                "code/backend/ghar_sajag", RETENTION_SCRIPT,
-                "code/scripts/build_paths.py",
-                "code/scripts/project_activity.py", "code/scripts/build_storage_budget.py",
-                "code/scripts/build_capability_manifest.py")
+SOURCE_PATHS = S3_BUILD_SOURCE_PATHS
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 UNIT = "gs180-firmware-build.service"
 JOB = re.compile(r"job-[0-9]{8}T[0-9]{6}(?:[0-9]{6})?Z-[0-9a-f]{12}\Z")
@@ -64,6 +60,10 @@ class BuildManager:
     def git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.root), *args],
                                        text=True, stderr=subprocess.DEVNULL, timeout=15).strip()
+
+    def source_input_fingerprint(self, revision):
+        exported = self.git('ls-tree', '-r', revision, '--', *SOURCE_PATHS)
+        return hashlib.sha256(exported.encode()).hexdigest()
 
     def revisions(self):
         head = self.git("rev-parse", "HEAD")
@@ -262,7 +262,14 @@ class BuildManager:
             raise ValueError("Capability manifest content or path is invalid")
         manifest = json.loads(path.read_text())
         from scripts.build_capability_manifest import verify_manifest
-        if (not verify_manifest(manifest) or manifest["build"]["source"]["commit"] != report.get("revision") or
+        origin = report.get('origin_revision', report.get('revision'))
+        if origin != report.get('revision'):
+            expected = report.get('source_input_fingerprint')
+            if (not isinstance(origin, str) or not COMMIT.fullmatch(origin) or
+                    expected != self.source_input_fingerprint(origin) or
+                    expected != self.source_input_fingerprint(report['revision'])):
+                raise ValueError('Original and requested build inputs do not match')
+        if (not verify_manifest(manifest) or manifest["build"]["source"]["commit"] != origin or
                 manifest["build"]["target"] != "esp32s3" or
                 manifest["build"]["firmware_profile"] != "engineering" or
                 manifest["manifest_sha256"] != receipt.get("sha256") or
@@ -437,6 +444,9 @@ class BuildManager:
         source_paths = [path for path in SOURCE_PATHS if
                         path in available or any(name.startswith(path.rstrip("/") + "/")
                                                  for name in available)]
+        # Version metadata is a target input too: unrelated commits must not
+        # force an otherwise unchanged exported source tree to relink.
+        source_input_fingerprint = self.source_input_fingerprint(revision)
         with archive.open("wb") as output:
             subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", revision,
                             *source_paths], stdout=output, stderr=subprocess.DEVNULL,
@@ -480,7 +490,11 @@ class BuildManager:
                    GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
                    GS_S3_OUTBOX_JOB_ID=directory.name,
                    GS_S3_OUTBOX_RETENTION_SCRIPT=str(self.root / RETENTION_SCRIPT),
-                   GS_S3_OUTBOX_PROJECT_VER="gs180-" + revision[:12] + "-engineering")
+                   GS_S3_OUTBOX_PROJECT_VER="gs180-" + source_input_fingerprint[:16] + "-engineering")
+        previous_workspace_image = self.build_root / 'workspaces/s3-engineering-portal/build/gs_r1_s3_hub.bin'
+        previous_workspace_sha = (digest(previous_workspace_image)
+                                  if previous_workspace_image.is_file() and not previous_workspace_image.is_symlink()
+                                  else None)
         log_path = directory / "build.log"
         with log_path.open("wb") as log:
             process = subprocess.Popen(["bash", str(script), "engineering"], cwd=snapshot,
@@ -538,8 +552,30 @@ class BuildManager:
                 not (run / "build/partition_table/partition-table.bin").is_file() or
                 not (run / "assets/node_firmware.bin").is_file()):
             raise ValueError("Canonical build is missing capability-manifest inputs.")
-        source_tree = self.git("rev-parse", revision + "^{tree}")
-        source_fingerprint = hashlib.sha256((revision + "\0" + source_tree + "\0" +
+        origin_revision = revision
+        verified_origin = False
+        for previous_directory in self._jobs():
+            if previous_directory == directory:
+                continue
+            try:
+                previous = self._report(previous_directory)
+                if (previous.get('status') != 'PASS' or
+                        previous.get('source_input_fingerprint') != source_input_fingerprint or
+                        previous.get('sha256') != markers['S3_IMAGE_SHA256'] or
+                        previous.get('provenance') != provenance):
+                    continue
+                original = self.capability_manifest(previous_directory.name)
+                if hashlib.sha256(self.artifact_bytes(previous_directory.name)).hexdigest() != markers['S3_IMAGE_SHA256']:
+                    continue
+                origin_revision = original['build']['source']['commit']
+                verified_origin = True
+                break
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                continue  # Unverifiable history is not reuse authority.
+        if previous_workspace_sha == markers['S3_IMAGE_SHA256'] and not verified_origin:
+            raise ValueError('Unchanged cached image lacks verified original source provenance; fresh qualification required.')
+        source_tree = self.git("rev-parse", origin_revision + "^{tree}")
+        source_fingerprint = hashlib.sha256((origin_revision + "\0" + source_tree + "\0" +
                                              digest(snapshot_catalog) + "\0" +
                                              provenance["builder_git_blob"]).encode()).hexdigest()
         manifest_script = snapshot / "code/scripts/build_capability_manifest.py"
@@ -547,7 +583,7 @@ class BuildManager:
             raise ValueError("Canonical capability-manifest builder missing from source snapshot.")
         subprocess.run([sys.executable, str(manifest_script),
             "--catalog", str(snapshot_catalog), "--output", str(manifest_path),
-            "--profile-id", "s3-engineering", "--source-commit", revision,
+            "--profile-id", "s3-engineering", "--source-commit", origin_revision,
             "--source-tree", source_tree, "--source-fingerprint", source_fingerprint,
             "--image", str(image), "--partition-binary", str(run / "build/partition_table/partition-table.bin"),
             "--partition-csv", str(snapshot / "code/firmware/hub/target/esp32s3/idf/partitions.s3-outbox-candidate.csv"),
@@ -558,6 +594,8 @@ class BuildManager:
         return {"image": str(image), "sha256": markers["S3_IMAGE_SHA256"],
                 "bytes": image.stat().st_size, "build_root": str(run),
                 "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE",
+                "origin_revision": origin_revision,
+                "source_input_fingerprint": source_input_fingerprint,
                 "provenance": provenance,
                 "capability_manifest": {"path": "capability_manifest.json",
                                          "sha256": manifest_record["manifest_sha256"],

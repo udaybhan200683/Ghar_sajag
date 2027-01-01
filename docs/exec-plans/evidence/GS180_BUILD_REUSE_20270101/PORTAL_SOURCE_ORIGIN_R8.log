@@ -1,0 +1,20 @@
+test_branch_and_tag_resolve_to_immutable_commit (test_gs180_firmware_build.BuildManagerTests.test_branch_and_tag_resolve_to_immutable_commit) ... ok
+test_build_from_committed_snapshot_preserves_dirty_source (test_gs180_firmware_build.BuildManagerTests.test_build_from_committed_snapshot_preserves_dirty_source) ... ok
+test_busy_and_invalid_requests (test_gs180_firmware_build.BuildManagerTests.test_busy_and_invalid_requests) ... ok
+test_cancel_is_exact_job_and_preserves_evidence (test_gs180_firmware_build.BuildManagerTests.test_cancel_is_exact_job_and_preserves_evidence) ... ok
+test_documentation_commit_keeps_version_and_original_binary_provenance (test_gs180_firmware_build.BuildManagerTests.test_documentation_commit_keeps_version_and_original_binary_provenance) ... ok
+test_failure_not_reported_as_pass (test_gs180_firmware_build.BuildManagerTests.test_failure_not_reported_as_pass) ... ok
+test_interrupted_receipt_not_pass (test_gs180_firmware_build.BuildManagerTests.test_interrupted_receipt_not_pass) ... ok
+test_latest_local_head_and_pinned_build_branch (test_gs180_firmware_build.BuildManagerTests.test_latest_local_head_and_pinned_build_branch) ... ok
+test_launch_and_cancel_use_fixed_user_service (test_gs180_firmware_build.BuildManagerTests.test_launch_and_cancel_use_fixed_user_service) ... ok
+test_legacy_build_root_alias_is_canonicalized_for_portal_workers (test_gs180_firmware_build.BuildManagerTests.test_legacy_build_root_alias_is_canonicalized_for_portal_workers) ... ok
+test_legacy_interrupted_artifact_is_not_published (test_gs180_firmware_build.BuildManagerTests.test_legacy_interrupted_artifact_is_not_published) ... ok
+test_reconnect_and_duplicate_start (test_gs180_firmware_build.BuildManagerTests.test_reconnect_and_duplicate_start) ... ok
+test_repeated_source_exports_preserve_unchanged_input_mtimes (test_gs180_firmware_build.BuildManagerTests.test_repeated_source_exports_preserve_unchanged_input_mtimes) ... ok
+test_unavailable_supervisor_fails_closed_for_pending_job (test_gs180_firmware_build.BuildManagerTests.test_unavailable_supervisor_fails_closed_for_pending_job) ... ok
+test_unchanged_cached_image_without_origin_evidence_is_not_relabelled (test_gs180_firmware_build.BuildManagerTests.test_unchanged_cached_image_without_origin_evidence_is_not_relabelled) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 5.066s
+
+OK

@@ -8,6 +8,102 @@ from pathlib import Path
 import stat
 import tempfile
 import re
+import hashlib
+import json
+import subprocess
+
+S3_BUILD_SOURCE_PATHS = ("code/firmware", "code/config", "code/scripts/generate_node_health_config.py",
+    "code/backend/ghar_sajag", "code/scripts/managed_build_retention.py",
+    "code/scripts/build_paths.py", "code/scripts/project_activity.py",
+    "code/scripts/build_storage_budget.py", "code/scripts/build_capability_manifest.py")
+
+
+def s3_source_snapshot(repository):
+    """Content identity of the maintained source export, including owner edits.
+
+    This is a conservative declared-input boundary, not a claim that every
+    exported source is compiled. Git revision and documentation outside that
+    boundary are provenance, not effective version inputs.
+    """
+    repository = Path(repository).resolve()
+    names = subprocess.check_output(['git','-C',str(repository),'ls-files','-z',
+        '--cached','--others','--exclude-standard','--',*S3_BUILD_SOURCE_PATHS]).split(b'\0')
+    fingerprint = hashlib.sha256()
+    count = 0
+    for name in sorted(set(item for item in names if item)):
+        path = repository / os.fsdecode(name)
+        fingerprint.update(name+b'\0')
+        if not path.exists() and not path.is_symlink():
+            fingerprint.update(b'missing\0')
+            continue
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or path.resolve() != path:
+            raise ValueError('unsupported source-export input: '+str(path))
+        contents = path.read_bytes()
+        after = path.stat()
+        if (info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns) != (after.st_ino,after.st_size,after.st_mtime_ns,after.st_ctime_ns):
+            raise ValueError('source changed while computing identity')
+        fingerprint.update(str(stat.S_IMODE(info.st_mode)).encode()+b'\0')
+        fingerprint.update(hashlib.sha256(contents).digest())
+        count += 1
+    if not count:
+        raise ValueError('source export has no verifiable inputs')
+    head = subprocess.check_output(['git','-C',str(repository),'rev-parse','HEAD'],text=True).strip()
+    dirty = bool(subprocess.check_output(['git','-C',str(repository),'status','--porcelain',
+                                         '--',*S3_BUILD_SOURCE_PATHS]))
+    return {'version':1,'fingerprint_sha256':fingerprint.hexdigest(),
+            'source_head':head,'dirty':dirty,'input_files':count}
+
+
+def publish_s3_origin(workspace, package, sources, image_sha256, previous_image_sha256):
+    """Preserve original byte-identical image provenance in the fixed workspace."""
+    workspace, package = Path(workspace), Path(package)
+    if (not re.fullmatch(r'[0-9a-f]{64}',image_sha256) or
+            not isinstance(sources,dict) or sources.get('version') != 1 or
+            not re.fullmatch(r'[0-9a-f]{40}',sources.get('source_head','')) or
+            not re.fullmatch(r'[0-9a-f]{64}',sources.get('fingerprint_sha256',''))):
+        raise ValueError('invalid current source or image provenance')
+    origin_path = workspace / '.gs-image-origin.json'
+    original = None
+    if origin_path.exists() or origin_path.is_symlink():
+        info = origin_path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                info.st_uid != os.getuid() or info.st_mode & 0o022 or info.st_size > 65536):
+            raise ValueError('unsafe original image provenance')
+        try:
+            prior = json.loads(origin_path.read_text())
+            if not isinstance(prior,dict):
+                raise ValueError('invalid provenance record')
+            claimed = prior.pop('provenance_sha256')
+            checksum = hashlib.sha256(json.dumps(prior,sort_keys=True).encode()).hexdigest()
+            if (claimed == checksum and prior['version']==1 and prior['image_sha256']==image_sha256 and
+                    re.fullmatch(r'[0-9a-f]{40}',prior['origin']['source_head']) and
+                    re.fullmatch(r'[0-9a-f]{64}',prior['origin']['fingerprint_sha256'])):
+                original = prior['origin']
+        except (ValueError,KeyError,TypeError):
+            pass
+    if original is None:
+        if previous_image_sha256 == image_sha256:
+            raise ValueError('unchanged cached image has no verified original provenance')
+        original = sources
+    record = {'version':1,'image_sha256':image_sha256,'origin':original,
+              'verified_source':sources}
+    record['provenance_sha256'] = hashlib.sha256(json.dumps(record,sort_keys=True).encode()).hexdigest()
+    for path in (package/'build-provenance.json',origin_path):
+        if path.is_symlink() or (path.parent==package and path.exists()):
+            raise ValueError('unexpected provenance publication path')
+        descriptor, temporary = tempfile.mkstemp(prefix='.gs-origin-',dir=path.parent)
+        try:
+            with os.fdopen(descriptor,'w') as stream:
+                json.dump(record,stream,sort_keys=True);stream.write('\n')
+                stream.flush();os.fsync(stream.fileno())
+            os.replace(temporary,path)
+            directory_fd=os.open(path.parent,os.O_RDONLY|getattr(os,'O_DIRECTORY',0))
+            try:os.fsync(directory_fd)
+            finally:os.close(directory_fd)
+        finally:
+            if os.path.exists(temporary):os.unlink(temporary)
+    return record
 
 DEFAULT_BUILD_ROOT = Path.home() / "projects/Ghar_sajag_artifacts/build"
 LEGACY_BUILD_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"

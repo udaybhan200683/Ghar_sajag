@@ -201,6 +201,41 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(self.wait_done()['status'],'PASS')
         self.assertEqual(source.stat().st_mtime_ns,before)
 
+    def test_documentation_commit_keeps_version_and_original_binary_provenance(self):
+        self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
+        first=self.wait_done();self.assertEqual(first['status'],'PASS')
+        cached=self.build_root/'workspaces/s3-engineering-portal/build/gs_r1_s3_hub.bin'
+        cached.write_bytes(Path(first['image']).read_bytes())
+        (self.root/'analysis.md').write_text('documentation only')
+        self.git('add','analysis.md');self.git('commit','-m','documentation')
+        revision=self.git('rev-parse','HEAD')
+        self.manager.start({'target':'s3','revision':revision},self.main,self.maintenance)
+        second=self.wait_done();self.assertEqual(second['status'],'PASS',second)
+        self.assertEqual(second['revision'],revision)
+        self.assertEqual(second['project_version'],first['project_version'])
+        self.assertEqual(second['source_input_fingerprint'],first['source_input_fingerprint'])
+        self.assertEqual(second['origin_revision'],self.sha)
+        self.assertEqual(self.manager.capability_manifest(second['job_id'])['build']['source']['commit'],self.sha)
+        (self.root/'code/firmware/unrelated_fixture.cpp').write_text('// changed declared export')
+        self.git('add','code/firmware/unrelated_fixture.cpp');self.git('commit','-m','declared source change')
+        changed=self.git('rev-parse','HEAD')
+        self.assertNotEqual(self.manager.source_input_fingerprint(changed),second['source_input_fingerprint'])
+        report=self.manager.state/second['job_id']/'report.json'
+        body=json.loads(report.read_text());body['origin_revision']=changed;report.write_text(json.dumps(body))
+        with self.assertRaisesRegex(ValueError,'inputs do not match'):
+            self.manager.capability_manifest(second['job_id'])
+
+    def test_unchanged_cached_image_without_origin_evidence_is_not_relabelled(self):
+        from scripts.build_paths import ensure_build_root
+        ensure_build_root(self.build_root)
+        cached=self.build_root/'workspaces/s3-engineering-portal/build/gs_r1_s3_hub.bin'
+        cached.parent.mkdir(parents=True);cached.write_bytes(b'synthetic')
+        self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
+        done=self.wait_done()
+        self.assertEqual(done['status'],'FAIL')
+        self.assertIn('original source provenance',done['reason'])
+        self.assertEqual(cached.read_bytes(),b'synthetic')
+
     def test_busy_and_invalid_requests(self):
         for request in ({"target": "c3", "revision": self.sha}, {"target": "s3", "revision": "HEAD"},
                         {"target": "s3", "revision": self.sha, "command": "unexpected"}):
