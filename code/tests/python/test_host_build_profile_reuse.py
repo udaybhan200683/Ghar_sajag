@@ -33,6 +33,8 @@ PRODUCT ?= base
 INCLUDES := -I$(BUILD_DIR)/gs40_generated -I. -Ifirmware/common/shared/include
 CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/activity_episode.cpp
 ''' + "HOST_BUILD_PROFILE :=" + rules + "\n.PHONY: fixture\nfixture: $(CPP_OBJECTS)\n" +
+            "HOST_TEST_OBJECTS := $(sort $(HOST_TEST_OBJECTS) $(HOST_AUTO_OBJECTS))\n"
+            "-include $(HOST_TEST_OBJECTS:.o=.d)\n" +
             "HOST_STALE_OBJECTS :=" + late)
         self.a = self.root / "firmware/common/shared/src/rules.cpp"
         self.b = self.a.with_name("activity_episode.cpp")
@@ -99,6 +101,20 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         subprocess.run(["git", "add", "scripts/host_build_profile.py"], cwd=self.root, check=True)
         self.make()
         self.assertEqual({path: self.identity(path) for path in objects}, before)
+
+    def test_target_objects_register_without_manual_list(self):
+        target = self.a.with_name("target_only.cpp")
+        target.write_text('#include "value.h"\nint target_only(){return V;}\n')
+        makefile = self.root / "Makefile"
+        text = makefile.read_text().replace(
+            ".PHONY: fixture", "fixture: $(call host_objects,firmware/common/shared/src/target_only.cpp)\n.PHONY: fixture")
+        makefile.write_text(text)
+        self.make()
+        obj = next(self.profile().rglob("target_only.o"))
+        before = self.identity(obj)
+        self.replace_preserving_mtime(target, '#include "value.h"\nint target_only(){return V+1;}\n')
+        self.make()
+        self.assertNotEqual(self.identity(obj), before)
 
     def test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object(self):
         self.make()

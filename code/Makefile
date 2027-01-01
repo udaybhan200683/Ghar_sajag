@@ -90,7 +90,9 @@ endif
 CPP_OBJECT_DIR := $(BUILD_DIR)/obj/$(PRODUCT)/$(HOST_BUILD_PROFILE)
 CPP_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(CPP_SOURCES))
 CPP_EXTRA_SOURCES := firmware/common/transport/fota_secure_wire.cpp firmware/node/lifecycle/fota/boot_health_gate.cpp
-host_objects = $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(1))
+# Register from the same source declaration that supplies target prerequisites.
+# A new caller cannot silently omit dependency/integrity registration.
+host_objects = $(eval HOST_AUTO_OBJECTS += $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(1)))$(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(1))
 CPP_EXTRA_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(CPP_EXTRA_SOURCES))
 CPP_DEPENDENCIES := $(CPP_OBJECTS:.o=.d) $(CPP_EXTRA_OBJECTS:.o=.d)
 
@@ -914,6 +916,7 @@ gs114-s3-c8-p9-build:
 gs114-c3-s3-c8-p9-build:
 	python3 scripts/build_gs114_fixture_pair.py --s3-c8-p9-ack-hold
 # All cached production objects retain generated-header and source/header dependencies.
+HOST_TEST_OBJECTS := $(sort $(HOST_TEST_OBJECTS) $(HOST_AUTO_OBJECTS))
 $(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
 -include $(HOST_TEST_OBJECTS:.o=.d)
 
