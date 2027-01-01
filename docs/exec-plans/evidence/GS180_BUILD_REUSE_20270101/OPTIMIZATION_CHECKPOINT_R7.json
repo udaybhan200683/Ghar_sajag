@@ -1,0 +1,51 @@
+{
+  "task": "GS-180",
+  "state": "ACTIVE",
+  "base_head": "f3ef14c4fd951574247caef0d288ae99bee0709d",
+  "recorded_at": 1798828436.603719,
+  "source_sha256": {
+    "code/scripts/build_paths.py": "750d54e49718126b6e0a06035071436980193c1603b91aae8a6d2bf85c5b0391",
+    "code/scripts/host_build_profile.py": "c813edd98443a2fc8aa1fc86f06bb9eda8f8feb382d8ada44165d1d56c3aa3a6",
+    "code/firmware/hub/target/esp32s3/idf/build-outbox.sh": "8c2b5811a59b99bd1722d6daf8a8dd84b590f66cc20cf08f8273e913a8b9eaf6",
+    "code/validation/component_gate.py": "0bccb015701c17864de653c13591ff19ff6dcadc2d5a2f06b8bda915646fb991",
+    "code/tests/python/test_component_gate.py": "74ccfd50b0b2a0708a98cc3319d4c39062f8421c1bc5c171d80f768d13fa4820",
+    "code/tests/python/test_host_build_profile_reuse.py": "4b285e11f3d5772c0f80d0505827e391ccd5b15fb8abe6a8e37f5190b1afbbe9"
+  },
+  "tests": {
+    "HOST_FINAL_R7.log": {
+      "count": 17,
+      "seconds": 36.533,
+      "sha256": "a499b018071d91f8a138d6d078751bb0fcf322225f761eafd766c572d4accde1",
+      "status": "PASS"
+    },
+    "COMPONENT_GATE_RECOVERY_R5.log": {
+      "count": 59,
+      "seconds": 13.286,
+      "sha256": "ab6854470577f9f6a4a226305e9850a710d1f770d5993295be2b2c8e7ed6ed9a",
+      "status": "PASS"
+    },
+    "S3_CONTRACT_FINAL_R7.log": {
+      "count": 43,
+      "seconds": 6.607,
+      "sha256": "4ecc4714de54a41a6e9eb72714fda21d49d2e2f084c6a341fcffe253dabac534",
+      "status": "PASS"
+    },
+    "MOVED_ROOT_EXISTING_R5.log": {
+      "count": 2,
+      "seconds": 0.008,
+      "sha256": "35c37d9cf2ef682f5365fb08cf5aea1dcbe363e81c6709611d5a0801edf9be0e",
+      "status": "PASS"
+    }
+  },
+  "integration": {
+    "s3_compile_actions": 0,
+    "s3_link_actions": 0,
+    "image_sha256": "ec25decf5b57271cf3ea522acf5b2f77b6a5beb7d55d9856714acb5f5765a5e0",
+    "image_bytes": 2413872,
+    "qualification": "Engineering build tools only; no physical or WP2 acceptance"
+  },
+  "reused_evidence": "Unchanged R4 retention, host-cache and impact tests; earlier live 14-case evidence-reuse campaign; current 17-case test implementation invalidates that stage receipt for future automatic use.",
+  "storage_final_allocated_bytes": 11716120576,
+  "storage_budget_bytes": 7000000000,
+  "storage_reclaimed_claim": "No exact positive reclamation claimed: scoped operation reclaimed zero; later automatic pre-build actions co-occurred with recovered/new output allocation."
+}

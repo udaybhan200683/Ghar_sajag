@@ -272,6 +272,41 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.assertNotEqual(self.fixture_call(cache.link_objects, binary, 'invalid', ['g++', str(main_object)]), 0)
         self.assertEqual(binary.read_bytes(), good)
 
+    def test_implicit_library_symlink_change_invalidates_link_without_losing_old_library(self):
+        main=self.root/'implicit.cpp';main.write_text('int extra(); int main(){return extra();}\n')
+        obj=self.root/'implicit.o'
+        subprocess.run(['g++','-c',str(main),'-o',str(obj)],check=True)
+        archives=[]
+        for value in (1,2):
+            source=self.root/('extra'+str(value)+'.cpp')
+            source.write_text('int extra(){return '+str(value)+';}\n')
+            item=source.with_suffix('.o');archive=source.with_suffix('.a')
+            subprocess.run(['g++','-c',str(source),'-o',str(item)],check=True)
+            subprocess.run(['ar','rcs',str(archive),str(item)],check=True)
+            archives.append(archive)
+        alias=self.root/'implicit.a';alias.symlink_to(archives[0])
+        driver=self.root/'driver'
+        driver.write_text('#!'+sys.executable+'\nimport os,sys\nargs=sys.argv[1:]\n'
+                          'if "-Wl,-t" in args: args.append('+repr(str(alias))+')\n'
+                          'os.execv('+repr(shutil.which('g++'))+',["g++",*args])\n')
+        driver.chmod(0o700)
+        binary=self.root/'implicit.bin';command=[str(driver),str(obj)]
+        self.assertEqual(self.fixture_call(cache.link_objects,binary,'normal',command),0)
+        self.assertEqual(subprocess.run([str(binary)]).returncode,1)
+        before=self.identity(binary)
+        self.assertEqual(self.fixture_call(cache.link_objects,binary,'normal',command),0)
+        self.assertEqual(self.identity(binary),before)
+        alias.unlink();alias.symlink_to(archives[1])
+        self.assertEqual(self.fixture_call(cache.link_objects,binary,'normal',command),0)
+        self.assertNotEqual(self.identity(binary),before)
+        self.assertTrue(archives[0].is_file())
+        self.assertEqual(subprocess.run([str(binary)]).returncode,2)
+        receipt=Path(str(binary)+'.link.json')
+        broken=json.loads(receipt.read_text());broken['link_resolutions']=[]
+        receipt.write_text(json.dumps(broken))
+        self.assertEqual(self.fixture_call(cache.link_objects,binary,'normal',command),0)
+        self.assertIsInstance(json.loads(receipt.read_text())['link_resolutions'],dict)
+
     def test_generated_configuration_content_parallel_order_and_no_rewrite(self):
         for name in ('scripts/generate_node_health_config.py', 'backend/ghar_sajag/node_health_policy.py',
                      'config/node_health.json', 'firmware/common/shared/include/gs/node_health_policy.hpp'):
@@ -343,6 +378,39 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         print('GS180_MEASUREMENT',json.dumps({'cold':cold,'unchanged_selector':warm,
               'asan_ubsan':sanitized,'restored_normal':restored,'profile_files_allocated_bytes':allocated},sort_keys=True))
 
+    def test_s3_pairing_change_preserves_sdk_objects_but_profile_change_cleans(self):
+        source=(CODE/'firmware/hub/target/esp32s3/idf/build-outbox.sh').read_text()
+        section=source[source.index('identity_file="$workspace_root/.gs-workspace-identity"'):
+                       source.index('idf.py -C "$script_dir" -B "$build_dir" \\\n')]
+        root=self.root/'s3-profile';root.mkdir();workspace=root/'workspace';workspace.mkdir()
+        (workspace/'.gs-workspace-identity').write_text('legacy-one\n')
+        for name in ('compiler','root.der','sdkconfig.defaults','partitions.s3-outbox-candidate.csv'):
+            (root/name).write_text(name)
+        retained=workspace/'retained.o';retained.write_bytes(b'verified SDK object')
+        log=root/'clean.log'
+        script=root/'identity.sh'
+        script.write_text('set -eu\ndefaults=("$script_dir/sdkconfig.defaults")\n'
+                          'idf.py() { echo "$*" >> "$CLEAN_LOG"; }\n'+section)
+        env={**os.environ,'workspace_root':str(workspace),'script_dir':str(root),
+             'build_dir':str(workspace/'build'),'profile':'engineering','source_class':'direct',
+             'IDF_PATH':'/fixture/sdk','idf_version':'fixture-version','compiler_path':str(root/'compiler'),
+             'control_transport':'usb_serial_jtag','signed_requests':'ON','config_root':str(root/'root.der'),
+             'workspace_identity':'legacy-one','CLEAN_LOG':str(log)}
+        subprocess.run(['bash',str(script)],env=env,check=True)
+        self.assertFalse(log.exists())
+        env['workspace_identity']='legacy-pair-changed'
+        subprocess.run(['bash',str(script)],env=env,check=True)
+        self.assertFalse(log.exists())
+        self.assertEqual(retained.read_bytes(),b'verified SDK object')
+        (root/'root.der').write_text('new trust configuration')
+        subprocess.run(['bash',str(script)],env=env,check=True)
+        self.assertEqual(len(log.read_text().splitlines()),1)
+        subprocess.run(['bash',str(script)],env=env,check=True)
+        self.assertEqual(len(log.read_text().splitlines()),1)
+        (root/'compiler').write_text('new compiler')
+        subprocess.run(['bash',str(script)],env=env,check=True)
+        self.assertEqual(len(log.read_text().splitlines()),2)
+
     def test_nvs_profiles_share_dependencies_and_keep_compilation_separate(self):
         text=(CODE/'Makefile').read_text()
         config=text[text.index('GS147_NVS_BASE_DIR ?='):text.index('GS147_NVS_CASE ?=')]
@@ -407,6 +475,47 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.assertEqual(staged.read_bytes(),incoming.read_bytes())
         staged.unlink();staged.symlink_to(incoming)
         self.assertNotEqual(run().returncode,0)
+
+    def test_moved_cmake_system_metadata_repairs_exact_workspace_without_alias(self):
+        from scripts import build_paths
+        root=self.root/'managed/build';root.mkdir(parents=True,mode=0o700)
+        old=self.root/'retired/.ghar_sajag_s3_outbox_lifecycle_build'
+        build=root/'workspaces/s3-engineering-direct/build'
+        systems=[]
+        for variant in (build,build/'bootloader'):
+            tool=variant/'toolchain/toolchain-esp32s3.cmake'
+            tool.parent.mkdir(parents=True);tool.write_text('# SDK-owned toolchain include')
+            metadata=variant/'CMakeFiles/4.2.3/CMakeSystem.cmake'
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text('include("'+str(old/tool.relative_to(root))+'")\n')
+            systems.append(metadata)
+        obj=build/'retained.o';obj.write_bytes(b'preserve compatible object')
+        with patch.object(build_paths,'LEGACY_BUILD_ROOT',old):
+            changed=build_paths.repair_moved_cmake_response_files(build,managed_root=root)
+            self.assertEqual(set(changed),set(systems))
+            self.assertFalse(old.exists())
+            self.assertEqual(obj.read_bytes(),b'preserve compatible object')
+            self.assertEqual(build_paths.repair_moved_cmake_response_files(build,managed_root=root),())
+            systems[0].write_text('include("'+str(old/'different-workspace/toolchain/toolchain-esp32s3.cmake')+'")\n')
+            with self.assertRaisesRegex(ValueError,'does not match'):
+                build_paths.repair_moved_cmake_response_files(build,managed_root=root)
+            self.assertIn(str(old/'different-workspace'),systems[0].read_text())
+            tool=build/'toolchain/toolchain-esp32s3.cmake'
+            original='include("'+str(old/tool.relative_to(root))+'")\n'
+            systems[0].write_text(original)
+            tool.chmod(0o666)
+            with self.assertRaisesRegex(ValueError,'unsafe mapped'):
+                build_paths.repair_moved_cmake_response_files(build,managed_root=root)
+            self.assertEqual(systems[0].read_text(),original)
+            tool.chmod(0o644)
+            systems[0].chmod(0o666)
+            with self.assertRaisesRegex(ValueError,'unsafe generated'):
+                build_paths.repair_moved_cmake_response_files(build,managed_root=root)
+            systems[0].chmod(0o644)
+            tool.unlink();tool.symlink_to(obj)
+            with self.assertRaisesRegex(ValueError,'does not match'):
+                build_paths.repair_moved_cmake_response_files(build,managed_root=root)
+            self.assertEqual(obj.read_bytes(),b'preserve compatible object')
 
 
 if __name__ == "__main__":

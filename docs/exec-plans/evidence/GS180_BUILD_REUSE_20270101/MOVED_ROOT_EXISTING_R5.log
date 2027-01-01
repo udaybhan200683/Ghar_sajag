@@ -1,0 +1,7 @@
+test_moved_root_repair_rejects_group_writable_workspace_without_private_root (test_secure_signed_fota_fixture.SecureSignedFotaFixtureTest.test_moved_root_repair_rejects_group_writable_workspace_without_private_root) ... ok
+test_moved_root_response_file_self_include_is_removed_without_touching_objects (test_secure_signed_fota_fixture.SecureSignedFotaFixtureTest.test_moved_root_response_file_self_include_is_removed_without_touching_objects) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.008s
+
+OK

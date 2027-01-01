@@ -1,0 +1,72 @@
+{
+  "tool": "/home/udaybhan/.espressif/tools/ninja/1.12.1/ninja",
+  "version": "1.12.1",
+  "exit_code": 0,
+  "seconds": 0.13566718900256092,
+  "metadata_unchanged": true,
+  "before": {
+    ".ninja_log": {
+      "sha256": "1ba74580c2ed33a598259c025b7ceeb0bf05356094b3cd6fc029339d43ac518c",
+      "mtime_ns": 1798828190014590163,
+      "size": 152672
+    },
+    ".ninja_deps": {
+      "sha256": "0efa13b3fdb522bd739f4c285d50a5494d85e30c9a8f364fb305eee95fa37359",
+      "mtime_ns": 1798828144834590387,
+      "size": 1321408
+    },
+    "build.ninja": {
+      "sha256": "2a46dca52c70eb2833791a2e811a4d7e45a43137cc45a6a3e33674c4d1152375",
+      "mtime_ns": 1798827511242605671,
+      "size": 9722908
+    },
+    "CMakeCache.txt": {
+      "sha256": "f52da1fb6cb8cc6151c1b4261b82cd90c0bd4b645a33955a1dedf631608835db",
+      "mtime_ns": 1798827509214605656,
+      "size": 31910
+    },
+    "bootloader/.ninja_log": {
+      "sha256": "df2d06fdc4cfc693c65f6f3f8e9da60536da774260872e5da57c078bcf8246ef",
+      "mtime_ns": 1798828189014590133,
+      "size": 26810
+    },
+    "bootloader/.ninja_deps": {
+      "sha256": "ec8f81b66631419fe6c4f7b4182c9a711faf4eb524698917926a27d1e07f82dc",
+      "mtime_ns": 1798827930262413313,
+      "size": 90080
+    }
+  },
+  "after": {
+    ".ninja_log": {
+      "sha256": "1ba74580c2ed33a598259c025b7ceeb0bf05356094b3cd6fc029339d43ac518c",
+      "mtime_ns": 1798828190014590163,
+      "size": 152672
+    },
+    ".ninja_deps": {
+      "sha256": "0efa13b3fdb522bd739f4c285d50a5494d85e30c9a8f364fb305eee95fa37359",
+      "mtime_ns": 1798828144834590387,
+      "size": 1321408
+    },
+    "build.ninja": {
+      "sha256": "2a46dca52c70eb2833791a2e811a4d7e45a43137cc45a6a3e33674c4d1152375",
+      "mtime_ns": 1798827511242605671,
+      "size": 9722908
+    },
+    "CMakeCache.txt": {
+      "sha256": "f52da1fb6cb8cc6151c1b4261b82cd90c0bd4b645a33955a1dedf631608835db",
+      "mtime_ns": 1798827509214605656,
+      "size": 31910
+    },
+    "bootloader/.ninja_log": {
+      "sha256": "df2d06fdc4cfc693c65f6f3f8e9da60536da774260872e5da57c078bcf8246ef",
+      "mtime_ns": 1798828189014590133,
+      "size": 26810
+    },
+    "bootloader/.ninja_deps": {
+      "sha256": "ec8f81b66631419fe6c4f7b4182c9a711faf4eb524698917926a27d1e07f82dc",
+      "mtime_ns": 1798827930262413313,
+      "size": 90080
+    }
+  },
+  "output": "ninja: Entering directory `/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build'\n[1/4] Performing build step for 'bootloader'\n[2/4] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/partition_table/partition-table.bin /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.bin\n[3/4] No install step for 'bootloader'\n[4/4] Completed 'bootloader'\n"
+}

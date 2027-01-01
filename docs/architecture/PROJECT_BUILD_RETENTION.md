@@ -646,3 +646,40 @@ pins and unchanged default 14/15 active-day thresholds. Protected and unknown
 legacy data remain held. GS-180 was briefly OnHold at the owner's pause request;
 the owner resumed before checkpoint delivery, so it is now In Progress, not Done. Detailed source state, tests, failures, limitations and resume actions:
 [owner pause handoff](../exec-plans/evidence/GS180_BUILD_REUSE_20270101/OWNER_PAUSE_HANDOFF_20270101.md).
+## GS-180 resumed tooling recovery — 2027-01-01 UTC
+
+Checkpoint `f3ef14c4fd951574247caef0d288ae99bee0709d` is pushed and remote-verified.
+The existing moved-root helper now repairs exact generated CMake toolchain
+includes for the current main/bootloader workspace without restoring the legacy
+alias or discarding compatible objects. The actual canonical Engineering S3
+retry passed, using the existing C3 pairing asset; no hardware operation or C3
+build occurred. See `GS180_BUILD_REUSE_20270101/S3_ENGINEERING_TOOLING_RECOVERY_R2.log`
+under the execution-evidence directory. This is build-tool integration evidence
+on the dirty canonical source, not product or physical acceptance.
+
+Fresh validation requests retain per-case campaign deduplication: a compatible
+duplicate selection shares the just-executed result, whereas a mandatory-fresh
+stage still executes independently. The current focused fixtures passed 15 host
+reuse, 59 component-gate and two existing moved-root cases. Original PASS/FAIL
+logs and provenance are retained, with unchanged retention/impact suites reused
+from their existing qualified source scope.
+
+An external system-Ninja dry-run discarded an older-format incremental log;
+the incident and canonical recovery are recorded separately in the same evidence
+directory. Arbitrary external Ninja planning is not qualified as read-only.
+Use the maintained planning entry points; no policy activation, duration, pin,
+budget or deletion-authority change follows from this checkpoint. Protected
+storage, complete cross-revision firmware reuse and remaining acceptance gaps
+remain open. GS-180 remains In Progress; Jira #13148 records this checkpoint.
+
+The subsequent canonical recovery passed. The configured Ninja plan preserved
+the checked metadata and scheduled no application compilation/linking. Current
+link receipts additionally detect implicit library symlink resolution changes.
+S3 uses a distinct compiler/configuration seal, so changing only verified paired
+C3 bytes no longer requests a full SDK clean after safe legacy adoption.
+Trust/configuration/compiler changes retain conservative invalidation. The
+updated actual S3 invocation produced zero compile/link actions and reused the
+recovered image exactly (`ec25decf...5765a5e0`, 2,413,872 B). Focused tests: host
+17 PASS, S3 contracts 43 PASS; unchanged runner/moved-root R5 evidence is reused.
+See `OPTIMIZATION_CHECKPOINT_R7.json` and the maintained handoff for exact hashes,
+logs, measurement limits and still-open work.

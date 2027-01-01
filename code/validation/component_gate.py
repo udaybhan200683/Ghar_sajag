@@ -452,7 +452,7 @@ def _main(argv=None):
                 decision, reason = 'REUSE', 'verified original log, artifact hashes and source/profile identity'
             except (ValueError,OSError,KeyError) as error:
                 result={"exit_code":2,"output":str(error),"seconds":0}
-        elif identity in executions and not args.fresh and not stage.get('mandatory_fresh'):
+        elif identity in executions and not stage.get('mandatory_fresh'):
             result = dict(executions[identity])
             result['seconds'] = 0
             decision, reason = 'REUSE', 'identical selected execution already completed in this campaign'

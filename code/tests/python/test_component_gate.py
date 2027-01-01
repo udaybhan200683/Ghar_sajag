@@ -54,13 +54,16 @@ class ComponentGateTest(unittest.TestCase):
                 self.assertEqual(gate.main(['--suite','tooling','--automatic']),0)
                 self.assertEqual((code/'count').read_text(),'x')
                 self.assertEqual(gate.main(['--suite','tooling','--automatic','--fresh']),0)
-                self.assertEqual((code/'count').read_text(),'xxx')
+                self.assertEqual((code/'count').read_text(),'xx')
                 history=list((root/'build/evidence/validation_framework').glob('*/report.json'))
                 self.assertEqual(len(history),3)
                 reports=[json.loads(p.read_text()) for p in history]
                 reused=next(r for r in reports if r['execution_counts']['REUSE']==2)
                 self.assertEqual(reused['execution_counts']['EXECUTE'],0)
-                self.assertEqual(len(list((root/'build/evidence/validation_framework').glob('*/*.log'))),3)
+                fresh=next(r for r in reports if r['execution_counts']['EXECUTE']==1 and
+                           any(row.get('execution_reason')=='fresh execution requested' for row in r['stages']))
+                self.assertEqual(fresh['execution_counts']['REUSE'],1)
+                self.assertEqual(len(list((root/'build/evidence/validation_framework').glob('*/*.log'))),2)
     @patch('scripts.project_activity.inactivity', return_value=0)
     @patch('scripts.managed_build_retention.policy', return_value=None)
     def test_automatic_evidence_reuse_rejects_changed_logs_and_fresh_stages(self, settings, age):

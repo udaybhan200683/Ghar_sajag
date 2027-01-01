@@ -1,0 +1,5 @@
+ninja: Entering directory `/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build'
+[1/4] Performing build step for 'bootloader'
+[2/4] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/partition_table/partition-table.bin /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.bin
+[3/4] No install step for 'bootloader'
+[4/4] Completed 'bootloader'

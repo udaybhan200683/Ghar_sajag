@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import stat
 import tempfile
+import re
 
 DEFAULT_BUILD_ROOT = Path.home() / "projects/Ghar_sajag_artifacts/build"
 LEGACY_BUILD_ROOT = Path.home() / "projects/.ghar_sajag_s3_outbox_lifecycle_build"
@@ -87,14 +88,16 @@ def workspace_path(path: str | os.PathLike[str], *, default_parent: str) -> Path
 def repair_moved_cmake_response_files(
         build_dir: str | os.PathLike[str], *,
         managed_root: str | os.PathLike[str] | None = None) -> tuple[Path, ...]:
-    """Repair only stale moved-root references in existing ESP-IDF flag files.
+    """Repair exact moved-root references in generated ESP-IDF metadata.
 
     A same-filesystem managed-root migration preserves CMake response files,
     but a response file can still include its old absolute path. The legacy
     compatibility symlink then resolves that include back to the same file,
     which GCC rejects as nested response files. Drop only self-includes and
-    canonicalize other references; leave all compiler objects and archives in
-    place.
+    canonicalize other references. Generated CMake system files may also hold
+    the old toolchain include after the compatibility alias is retired; map
+    only the same workspace's existing toolchain. Leave objects and archives
+    in place, and reject foreign or unsafe references.
     """
     root = build_root(managed_root)
     root_info = root.lstat() if root.exists() else None
@@ -182,6 +185,57 @@ def repair_moved_cmake_response_files(
                 except FileNotFoundError:
                     pass
                 raise
+            changed.append(path)
+    # CMake copies the absolute toolchain include into CMakeSystem.cmake.
+    # Once the old alias is retired, even an otherwise compatible incremental
+    # workspace cannot configure. Repair only this generated include, mapping
+    # it to the exact same workspace/toolchain file under the canonical root.
+    for variant in (build, build / 'bootloader'):
+        for path in sorted(variant.glob('CMakeFiles/*/CMakeSystem.cmake')):
+            info = path.lstat()
+            if (path.resolve() != path or not stat.S_ISREG(info.st_mode) or
+                    info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o002):
+                raise ValueError('unsafe generated CMake system file: ' + str(path))
+            original = path.read_text()
+            if str(old_root) not in original:
+                continue
+            if old_root.exists() and not old_root.is_symlink():
+                raise ValueError('legacy build root is still a separate directory')
+            pattern = r'include\("(' + re.escape(str(old_root)) + r'/[^"\n]+)"\)'
+            def remap(match):
+                relative = Path(match.group(1)).relative_to(old_root)
+                target = root / relative
+                if (target.parent != variant / 'toolchain' or
+                        not re.fullmatch(r'toolchain-[A-Za-z0-9_-]+\.cmake', target.name) or
+                        target.resolve() != target):
+                    raise ValueError('CMake toolchain reference does not match this workspace')
+                item = target.lstat()
+                if (not stat.S_ISREG(item.st_mode) or item.st_uid != os.getuid() or
+                        item.st_nlink != 1 or item.st_mode & 0o002):
+                    raise ValueError('unsafe mapped CMake toolchain file')
+                return 'include("' + str(target) + '")'
+            repaired = re.sub(pattern, remap, original)
+            if str(old_root) in repaired:
+                raise ValueError('unsupported legacy reference in CMake system metadata')
+            descriptor, temporary = tempfile.mkstemp(prefix='.CMakeSystem.root-repair-', dir=path.parent)
+            try:
+                os.fchmod(descriptor, stat.S_IMODE(info.st_mode))
+                with os.fdopen(descriptor, 'w') as stream:
+                    stream.write(repaired)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                current = path.lstat()
+                if ((current.st_ino,current.st_size,current.st_mtime_ns,current.st_ctime_ns) !=
+                        (info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)):
+                    raise ValueError('CMake system metadata changed during repair')
+                os.replace(temporary, path)
+                parent_fd = os.open(path.parent, os.O_RDONLY | getattr(os,'O_DIRECTORY',0))
+                try:
+                    os.fsync(parent_fd)
+                finally:
+                    os.close(parent_fd)
+            finally:
+                if os.path.exists(temporary):os.unlink(temporary)
             changed.append(path)
     return tuple(changed)
 

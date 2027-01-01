@@ -1,0 +1,98 @@
+BUILD RETENTION COMPACT /home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20270101T182314Z-64401-fUiqD4
+S3_BUILD_PROFILE=engineering
+S3_F09_ROLLBACK_IMAGE_SHA256=none
+S3_CONTROL_TRANSPORT=usb_serial_jtag
+S3_BUILD_ROOT=/home/udaybhan/projects/Ghar_sajag_artifacts/build/engineering/20270101T183322Z-72657-gK4J5s
+S3_CONFIG_ROOT_DER=/home/udaybhan/.config/ghar-sajag/gs117-tc001/config-root-public.der
+S3_PAIRED_C3_ASSET=/home/udaybhan/.local/state/ghar-sajag/gs117-tc001/provenance-refresh-20261031T0501Z/trusted-artifacts/c3-current-app.bin
+S3_PAIRED_C3_SHA256=589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7
+S3_PROJECT_VERSION=gs40-renewal-f3ef14c4-outbox-engineering
+S3_SDKCONFIG=/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/sdkconfig
+S3_PARTITION_PROFILE=partitions.s3-outbox-candidate.csv
+Activating ESP-IDF 6.0
+Setting IDF_PATH to '/home/udaybhan/.espressif/v6.0.3/esp-idf'.
+* Checking python version ... 3.14.4
+* Checking python dependencies ... OK
+* Deactivating the current ESP-IDF environment (if any) ... OK
+* Establishing a new ESP-IDF environment ... OK
+* Identifying shell ... bash
+* Detecting outdated tools in system ... Found tools that are not used by active ESP-IDF version.
+For removing old versions of python, components use command 'python /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf_tools.py uninstall'
+To free up even more space, remove installation packages of those tools.
+Use option python /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/idf_tools.py uninstall --remove-archives.
+* Shell completion ... Autocompletion code generated
+Executing action: all (aliases: build)
+Running ninja in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build
+Executing "ninja -j 2 all"...
+[1/4] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/partition_table/partition-table.bin /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.bin
+gs_r1_s3_hub.bin binary size 0x24d530 bytes. Smallest app partition is 0x400000 bytes. 0x1b2ad0 bytes (42%) free.
+[2/4] Performing build step for 'bootloader'
+[1/1] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/bootloader && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/bootloader/bootloader.bin
+Bootloader binary size 0x5330 bytes. 0x2cd0 bytes (35%) free.
+[3/4] No install step for 'bootloader'
+[4/4] Completed 'bootloader'
+Executing action: size
+Running ninja in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build
+Executing "ninja -j 2 all"...
+[1/4] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/partition_table/partition-table.bin /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.bin
+gs_r1_s3_hub.bin binary size 0x24d530 bytes. Smallest app partition is 0x400000 bytes. 0x1b2ad0 bytes (42%) free.
+[2/4] Performing build step for 'bootloader'
+[1/1] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/bootloader && /home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python /home/udaybhan/.espressif/v6.0.3/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/bootloader/bootloader.bin
+Bootloader binary size 0x5330 bytes. 0x2cd0 bytes (35%) free.
+[3/4] No install step for 'bootloader'
+[4/4] Completed 'bootloader'
+Running ninja in directory /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build
+Executing "ninja -j 2 size"...
+[0/1] cd /home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build && /usr/bin/cmake -D "IDF_SIZE_TOOL=/home/udaybhan/.espressif/python_env/idf6.0_py3.14_env/bin/python;-m;esp_idf_size" -D MAP_FILE=/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.map -D OUTPUT_JSON= -P /home/udaybhan/.espressif/v6.0.3/esp-idf/tools/cmake/run_size_tool.cmake
+                           Memory Type Usage Summary                            
+┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory            ┃              ┃          ┃                ┃               ┃
+┃ Type/Section      ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code        │      1175060 │          │                │               │
+│    .text          │      1175060 │          │                │               │
+│ Flash Data        │      1137236 │          │                │               │
+│    .rodata        │      1136964 │          │                │               │
+│    .appdesc       │          256 │          │                │               │
+│    .tdata         │           16 │          │                │               │
+│ DIRAM             │       122034 │    35.71 │         219726 │        341760 │
+│    .text          │        62787 │    18.37 │                │               │
+│    .bss           │        36992 │    10.82 │                │               │
+│    .data          │        22255 │     6.51 │                │               │
+│ IRAM              │        16384 │    100.0 │              0 │         16384 │
+│    .text          │        15356 │    93.73 │                │               │
+│    .vectors       │         1028 │     6.27 │                │               │
+│ RTC SLOW          │           36 │     0.44 │           8156 │          8192 │
+│    .force_slow    │           36 │     0.44 │                │               │
+│ RTC FAST          │           24 │     0.29 │           8168 │          8192 │
+│    .rtc_reserved  │           24 │     0.29 │                │               │
+└───────────────────┴──────────────┴──────────┴────────────────┴───────────────┘
+Total image size: 2413758 bytes (.bin may be padded larger)
+Note: The reported total sizes may be smaller than those in the technical 
+reference manual due to reserved memory and application configuration. The total
+flash size available for the application is not included by default, as it 
+cannot be reliably determined due to the presence of other data like the 
+bootloader, partition table, and application partition size. The total external 
+RAM size is not included either, because the amount of RAM connected to the chip
+is detected at boot and is not known during the build.
+
+Project build complete. To flash, run:
+ idf.py flash
+or
+ idf.py -p PORT flash
+or
+ python -m esptool --chip esp32s3 -b 460800 --before default-reset --after hard-reset write-flash --flash-mode dio --flash-size 16MB --flash-freq 40m 0x0 ../../../../../../../Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/bootloader/bootloader.bin 0x8000 ../../../../../../../Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/partition_table/partition-table.bin 0xf000 ../../../../../../../Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/ota_data_initial.bin 0x20000 ../../../../../../../Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build/gs_r1_s3_hub.bin
+or from the "/home/udaybhan/projects/Ghar_sajag_artifacts/build/workspaces/s3-engineering-direct/build" directory
+ python -m esptool --chip esp32s3 -b 460800 --before default-reset --after hard-reset write-flash "@flash_args"
+BUILD_PROFILE=engineering
+IDF_TARGET=esp32s3
+PARTITION_TABLE=PASS entries=7 ota_0=0x20000/0x400000 ota_1=0x420000/0x400000 gs_outbox=0x820000/0x400000 gs_state=0xC20000/0x40000
+APP_IMAGE_BYTES=2413872 OTA_SLOT_BYTES=4194304 APP_SHA256=ec25decf5b57271cf3ea522acf5b2f77b6a5beb7d55d9856714acb5f5765a5e0
+C3_ASSET_SHA256=589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7
+S3_IMAGE_TARGET=ESP32-S3
+C3_ASSET_TARGET=ESP32-C3
+S3_IDF_VERSION=ESP-IDF v6.0.3
+S3_COMPILER_IDENTITY=xtensa-esp-elf-gcc (crosstool-NG esp-15.2.0_20251204) 15.2.0
+S3_IMAGE_SHA256=ec25decf5b57271cf3ea522acf5b2f77b6a5beb7d55d9856714acb5f5765a5e0
+S3_IMAGE_BYTES=2413872
+DEPLOYMENT_STATUS=BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS

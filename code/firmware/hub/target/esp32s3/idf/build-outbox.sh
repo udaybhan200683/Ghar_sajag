@@ -378,9 +378,32 @@ workspace_identity="$(printf '%s\n' "$profile" "$source_class" "$IDF_PATH" "$idf
     "$(sha256sum "$script_dir"/sdkconfig*.defaults | sha256sum | cut -d ' ' -f 1)" \
     "$(sha256sum "$script_dir/partitions.s3-outbox-candidate.csv" | cut -d ' ' -f 1)" | sha256sum | cut -d ' ' -f 1)"
 identity_file="$workspace_root/.gs-workspace-identity"
-if [[ -f "$identity_file" ]] && [[ "$(cat "$identity_file")" != "$workspace_identity" ]]; then
+# Embedded C3 bytes are a normal Ninja input, not a compiler/ABI profile.
+# Keep the legacy identity for provenance and conservative first adoption, but
+# do not discard the SDK object cache just because that verified asset changes.
+compile_identity="$(printf '%s\n' "$profile" "$source_class" "$IDF_PATH" "$idf_version" \
+    "$(sha256sum "$compiler_path" | cut -d ' ' -f 1)" \
+    "$control_transport" "$signed_requests" "${GS_F09_ROLLBACK_IMAGE_SHA256:-}" \
+    "$(sha256sum "$config_root" | cut -d ' ' -f 1)" \
+    "$(sha256sum "${defaults[@]}" | sha256sum | cut -d ' ' -f 1)" \
+    "$(sha256sum "$script_dir/partitions.s3-outbox-candidate.csv" | cut -d ' ' -f 1)" | sha256sum | cut -d ' ' -f 1)"
+compile_identity_file="$workspace_root/.gs-workspace-compile-identity"
+if [[ -L "$identity_file" || -L "$compile_identity_file" || \
+      -L "$identity_file.tmp" || -L "$compile_identity_file.tmp" ]]; then
+    echo "Unsafe S3 workspace identity file" >&2
+    exit 2
+fi
+needs_clean=0
+if [[ -f "$compile_identity_file" ]]; then
+    if [[ "$(cat "$compile_identity_file")" != "$compile_identity" ]]; then needs_clean=1; fi
+elif [[ -f "$identity_file" ]] && [[ "$(cat "$identity_file")" != "$workspace_identity" ]]; then
+    needs_clean=1
+fi
+if [[ "$needs_clean" == 1 ]]; then
     idf.py -C "$script_dir" -B "$build_dir" fullclean >/dev/null
 fi
+printf '%s\n' "$compile_identity" >"$compile_identity_file.tmp"
+mv -f -- "$compile_identity_file.tmp" "$compile_identity_file"
 printf '%s\n' "$workspace_identity" >"$identity_file.tmp"
 mv -f -- "$identity_file.tmp" "$identity_file"
 idf.py -C "$script_dir" -B "$build_dir" \

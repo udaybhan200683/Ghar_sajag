@@ -17590,3 +17590,30 @@ remains owner-paused OnHold/High. See the exact source/evidence/resume handoff:
 `docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/OWNER_PAUSE_HANDOFF_20270101.md`
 and its JSON manifest. No GS-180 completion or newly successful firmware claim. Owner resumed before
 checkpoint delivery; GS-180 is again In Progress/Medium, continuing only tooling.
+
+### GS-180 resumed tooling recovery — 2027-01-01 UTC
+
+Owner resumed; GS-180 remains In Progress/Medium and exclusively build tooling.
+Pushed checkpoint f3ef14c4fd951574247caef0d288ae99bee0709d is independently remote-verified.
+The preceding missing-CMake-repair statement is historical: the existing helper
+now safely remaps exact generated toolchain includes without recreating the old
+alias or discarding objects. Canonical S3 recovery passed. A system-Ninja planning
+mistake discarded an older incremental log; source/firmware/objects survived,
+and canonical recovery restored trustworthy metadata. Configured-tool planning
+subsequently preserved checked metadata. Original failure logs remain intact.
+
+Additional qualified fixes: implicit link-library resolution tracking, malformed
+receipt rejection, one fresh execution per identical selected case, and S3
+compiler-profile separation from embedded paired-C3 bytes. Host fixtures 17 PASS,
+S3 contracts 43 PASS; unchanged runner 59 PASS and moved-root 2 PASS reused.
+Actual updated S3 invocation: zero compile/link actions; existing 2,413,872 B
+image SHA-256 ec25decf5b57271cf3ea522acf5b2f77b6a5beb7d55d9856714acb5f5765a5e0
+reused. No C3 build, flashing, product/WP2 qualification or priority change.
+
+Jira #13148 records progress. Exact source hashes, commands, logs and remaining
+scope are in the existing GS180_BUILD_REUSE_20270101 handoff and
+OPTIMIZATION_CHECKPOINT_R7.json. Cross-revision firmware version/provenance,
+remaining persistent stage qualification, actual NVS SDK switch measurements
+and protected storage remain open; no project-wide completion or Done claim.
+Continue independent GS-180 implementation; do not resume product functionality
+without owner direction. Existing owner WIP/stashes remain preserved.

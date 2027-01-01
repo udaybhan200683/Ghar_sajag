@@ -262,7 +262,13 @@ def link_objects(target, profile, command):
                 'inputs': inputs, 'environment': environment, 'library_search': search_identity}
     try:
         previous = json.loads(receipt.read_text())
+        if (not isinstance(previous, dict) or
+                not isinstance(previous.get('link_inputs'), dict) or not previous['link_inputs'] or
+                not isinstance(previous.get('link_resolutions'), dict) or not previous['link_resolutions']):
+            raise ValueError('incomplete link input metadata')
         if (previous['identity'] == identity and previous['binary_sha256'] == digest(target)
+                and all(str(Path(p).resolve(strict=True)) == resolved
+                        for p, resolved in previous['link_resolutions'].items())
                 and all(digest(p) == value for p, value in previous['link_inputs'].items())):
             print('HOST LINK REUSE', target)
             return 0
@@ -279,15 +285,18 @@ def link_objects(target, profile, command):
             return result.returncode
         if result.stderr:
             print(result.stderr, end='', file=sys.stderr)
-        traced = {str(Path(line.strip()).resolve()) for line in result.stdout.splitlines()
-                  if Path(line.strip()).is_file()}
+        resolutions = {str(Path(line.strip()).absolute()): str(Path(line.strip()).resolve())
+                       for line in result.stdout.splitlines() if Path(line.strip()).is_file()}
+        traced = set(resolutions.values())
         if not traced:
             raise ValueError('linker did not report resolved inputs')
-        if any(Path(p).stat().st_ctime_ns > started_ns for p in traced):
+        if (any(Path(p).stat().st_ctime_ns > started_ns for p in traced) or
+                any(Path(p).lstat().st_ctime_ns > started_ns for p in resolutions)):
             raise ValueError('resolved library or object changed during linking')
         if any(digest(p) != value for p, value in inputs.items()):
             raise ValueError('link inputs changed during execution')
         stamp.write_text(json.dumps({'identity': identity, 'binary_sha256': digest(temporary),
+                                    'link_resolutions': resolutions,
                                     'link_inputs': {p: digest(p) for p in sorted(traced)}}, sort_keys=True))
         os.replace(temporary, target)
         os.replace(stamp, receipt)

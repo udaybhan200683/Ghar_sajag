@@ -1,5 +1,67 @@
 # GS-180 owner pause and resume handoff — 2027-01-01
 
+## Resumed recovery update — 2027-01-01 UTC
+
+The checkpoint below was pushed and independently remote-verified at
+`f3ef14c4fd951574247caef0d288ae99bee0709d`. GS-180 remains active; Jira #13148
+records the checkpoint and pending recovery. No product work was resumed.
+
+The previous "no metadata repair implemented" statement below is historical.
+The existing build-path helper now repairs exact main/bootloader
+`CMakeSystem.cmake` toolchain includes to their existing canonical files. It
+rejects foreign-workspace references, linked paths and unsafe ownership/modes,
+publishes atomically, and leaves objects and the retired alias untouched.
+The canonical S3 Engineering retry passed: 2,413,872-byte image,
+SHA-256 `c0d94bceee1bfe6a9f655e2a930826d91663f52ac830ec392238b88ae597e3a3`,
+partition PASS and existing paired C3 SHA-256
+`589dc9f98ef78fed97709e2ffb845b0a0eb6ccf5babfd9cc149743539932acb7`.
+Original failure and recovery are separate logs. This dirty-source build is
+tooling integration evidence, not WP2, independent-machine or physical acceptance.
+
+`--fresh` now requires one new execution per identical selected case while
+retaining within-campaign deduplication; explicit `mandatory_fresh` stages still
+execute separately. Current focused results: 15 host-build-reuse tests PASS
+(25.785 s), 59 component-gate tests PASS (13.286 s), and two existing moved-root
+fixtures PASS (0.008 s). `RECOVERY_VALIDATION_R5.json` records log/source hashes.
+The only later build-path source change was its explanatory docstring. Reuse
+unchanged R4 retention/impact results; do not repeat these suites for handoff.
+
+A diagnostic incorrectly invoked system Ninja 1.13.2 instead of configured SDK
+Ninja 1.12.1. Its dry-run rejected and removed the older main `.ninja_log`;
+firmware, source and objects were retained. A canonical two-job build is
+recovering trustworthy Ninja metadata; do not invent a replacement build log.
+`S3_POST_BUILD_NINJA_PLAN_R5.log` preserves that failure, and
+`S3_NINJA_METADATA_RECOVERY_R3.log` records recovery. Do not invoke arbitrary
+Ninja versions against live workspaces, or claim that all external `-n` tools
+are read-only. Maintained Make/runner planning remains separately qualified.
+The recovery subsequently passed. A lock-held plan with configured Ninja
+1.12.1 preserved checked log/dependency/CMake hashes, sizes and mtimes and listed
+no application compilation/linking. Its four planned actions are bootloader
+dispatch/completion and size verification, not compiler work.
+
+The next related corrections are implemented and qualified together:
+
+- Link receipts retain lexical-to-resolved linker-input paths, detecting a
+  changed implicit library symlink even if the old library remains. Incomplete
+  receipt metadata rebuilds safely; unchanged binaries remain reusable.
+- S3's compiler-profile seal excludes the embedded C3 bytes, which remain normal
+  verified Ninja inputs. Selected configuration, security settings and exact
+  compiler bytes still invalidate the profile. A matching legacy identity is
+  adopted without cleaning; changed/unknown legacy identity remains conservative.
+- `HOST_FINAL_R7.log`: 17 tests PASS in 36.533 s. `S3_CONTRACT_FINAL_R7.log`:
+  43 tests PASS in 6.607 s. Reuse the unchanged 59-case runner and two moved-root
+  R5 results. `OPTIMIZATION_CHECKPOINT_R7.json` records exact current inputs.
+- Actual updated S3 producer invocation: zero compiler/link actions, existing
+  image SHA-256 `ec25decf5b57271cf3ea522acf5b2f77b6a5beb7d55d9856714acb5f5765a5e0`
+  (2,413,872 B) retained. This equals the recovered build, not the pre-recovery
+  image: bit-identical reproducibility across recompilation is not claimed.
+  See `S3_COMPILE_IDENTITY_INCREMENTAL_R7.log`. The fixture, not a new C3/SDK
+  build, validates paired-asset-only versus trust/compiler invalidation.
+
+Cross-revision firmware version identity, safe package-only firmware reuse,
+remaining stage-specific reuse qualification and protected storage remain open
+GS-180 implementation work. No Done/project-wide completion claim is made.
+
 Owner requested this checkpoint pause and then resumed before its Git delivery.
 GS-180 is now In Progress / Medium; the pause record below remains historical. No Done or
 complete project-wide qualification claim. GS-176 remains Highest / In Progress;
