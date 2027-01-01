@@ -433,6 +433,9 @@ class ComponentGateTest(unittest.TestCase):
         self.assertIn('$(HOST_TEST_OBJECTS): Makefile $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp',mk)
         self.assertIn('-include $(HOST_TEST_OBJECTS:.o=.d)',mk)
         self.assertIn('-MD -MP',mk)
+        rule=mk[mk.index('$(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp:'):mk.index('build: $(BUILD_DIR)')]
+        self.assertIn('gs40-config-force config/node_health.json',rule)
+        self.assertNotIn('touch $@',rule)
     def test_special_fake_idf_include_recipe_is_not_shared_cached(self):
         mk=(ROOT/'Makefile').read_text()
         recipe=mk[mk.index('p2d-https-channel-host-test:'):].split('\n')[1]

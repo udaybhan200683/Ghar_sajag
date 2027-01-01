@@ -125,19 +125,14 @@ BATTERY_C8_OBJECTS := $(patsubst %.cpp,$(CPP_OBJECT_DIR)/%.o,$(BATTERY_C8_SOURCE
 
 all: verify
 
-# Run the cheap content-addressed generator at each real build boundary. Make's
-# mtime-only prerequisite test misses source/config edits that preserve mtimes;
-# the generator writes only when the rendered header actually changes, so
-# dependent objects are invalidated only when their generated input changes.
-.PHONY: gs40-config-check
-gs40-config-check:
-	@python3 scripts/generate_node_health_config.py --output $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp >/dev/null
+# Make's mtime-only prerequisite test misses input edits that preserve mtimes.
+# Force the existing content-aware generator once through the generated-header
+# node; its atomic content comparison preserves the header mtime when unchanged.
+.PHONY: gs40-config-force
+gs40-config-force:
 
-$(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp: config/node_health.json scripts/generate_node_health_config.py backend/ghar_sajag/node_health_policy.py
+$(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp: gs40-config-force config/node_health.json scripts/generate_node_health_config.py backend/ghar_sajag/node_health_policy.py
 	python3 scripts/generate_node_health_config.py --output $@
-	touch $@
-
-build: gs40-config-check
 
 build: $(BUILD_DIR)
 $(BUILD_DIR): $(BUILD_DIR)/gs40_generated/gs/node_health_config.hpp
@@ -280,7 +275,7 @@ registry-persistence-host-test: build $(call host_objects,$(GS116_REGISTRY_PERSI
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_REGISTRY_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/registry_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/registry_persistence_validation
 	$(BUILD_DIR)/registry_persistence_validation
 
-GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/rules.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/hub/storage/journal.cpp firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/durable_transition.cpp firmware/hub/storage/node_retirement_snapshot.cpp firmware/hub/storage/hub_durability_owner.cpp firmware/hub/event_processing/ingest/ingest.cpp firmware/hub/event_processing/coverage/coverage.cpp firmware/hub/routines/routine_service.cpp firmware/hub/cloud_sync/cloud_sync.cpp firmware/hub/runtime/hub_runtime.cpp firmware/hub/runtime/hub_checkpoint_codec.cpp firmware/hub/storage/runtime_state_store.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
+GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/shared/src/rules.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/hub/storage/journal.cpp firmware/hub/storage/durable_event_outbox.cpp firmware/hub/storage/durable_transition.cpp firmware/hub/storage/node_retirement_snapshot.cpp firmware/hub/storage/hub_durability_owner.cpp firmware/hub/event_processing/ingest/ingest.cpp firmware/hub/event_processing/coverage/coverage.cpp firmware/hub/routines/routine_service.cpp firmware/hub/lifecycle/configuration/config_service.cpp firmware/hub/cloud_sync/cloud_sync.cpp firmware/hub/runtime/hub_runtime.cpp firmware/hub/runtime/hub_checkpoint_codec.cpp firmware/hub/storage/runtime_state_store.cpp tests/support/host/security/openssl_commissioning_crypto.cpp
 HOST_TEST_OBJECTS += $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES))
 hub-journal-persistence-host-test: build $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES))
 	$(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(call host_objects,$(GS116_HUB_JOURNAL_PERSISTENCE_HOST_TEST_HOST_SOURCES)) tests/cpp/hub_journal_persistence_validation.cpp -lcrypto -o $(BUILD_DIR)/hub_journal_persistence_validation
@@ -378,6 +373,7 @@ node-recovery-persistence-host-test: build $(call host_objects,$(GS116_NODE_RECO
 	$(BUILD_DIR)/node_recovery_persistence_validation
 
 GS147_FLASH_JOURNAL_SOURCES := $(GS116_NODE_RECOVERY_PERSISTENCE_HOST_TEST_HOST_SOURCES) firmware/node/storage/node_flash_journal.cpp
+HOST_TEST_OBJECTS += $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES))
 .PHONY: node-flash-journal-host-test
 GS147_JOURNAL_CASE ?=
 node-flash-journal-host-test: build $(call host_objects,$(GS147_FLASH_JOURNAL_SOURCES))
