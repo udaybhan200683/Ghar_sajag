@@ -269,6 +269,11 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
         out.push_back(state.activity_episode ? 1 : 0);
         if (state.activity_episode &&
             !encode_activity_checkpoint(*state.activity_episode, out)) return false;
+        if (state.activity_episode && version >= 6) {
+            put_u64(out, state.activity_episode->source_generation);
+            put_u64(out, state.activity_episode->pending
+                ? state.activity_episode->pending->source_generation : 0);
+        }
     } else if (state.activity_episode) {
         return false;
     }
@@ -353,6 +358,22 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
         if (has_activity_checkpoint) {
             activity::ActivityEpisode::Checkpoint checkpoint;
             if (!decode_activity_checkpoint(in, pos, checkpoint)) return false;
+            if (version >= 6) {
+                if (!get_unsigned(in, pos, 8, checkpoint.source_generation)) return false;
+                std::uint64_t pending_generation = 0;
+                if (!get_unsigned(in, pos, 8, pending_generation)) return false;
+                if (checkpoint.pending)
+                    checkpoint.pending->source_generation = pending_generation;
+                else if (pending_generation != 0) return false;
+            } else {
+                // v5 bound checkpoint values to the authenticated boot session
+                // in the enclosing record. Preserve that known origin during
+                // a v6 reader migration without relabeling the values as UTC.
+                if (checkpoint.started_ms >= 0)
+                    checkpoint.source_generation = state.prior_boot_session;
+                if (checkpoint.pending)
+                    checkpoint.pending->source_generation = state.prior_boot_session;
+            }
             state.activity_episode = std::move(checkpoint);
         }
     }
@@ -432,7 +453,7 @@ bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const 
     const auto version = static_cast<std::uint8_t>(format_);
     if (!valid_identity(home_id_) || !valid_identity(hub_id_) ||
         !valid_identity(node_id_) || state.node_id != node_id_ ||
-        (version < 3 || version > 5) ||
+        (version < 3 || version > 6) ||
         (version < 5 && state.activity_episode.has_value()) ||
         (state.activity_episode && !valid_activity_checkpoint(*state.activity_episode)) ||
         state.prior_boot_session == 0 ||
@@ -491,7 +512,8 @@ NodeRecoveryLoad NodeRecoveryRepository::load() {
 bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
     // Only the inactive retrying owner permits a changed request after I/O.
     // Legacy callers retain their existing single-publication behavior.
-    if (format_ != NodeRecoveryFormat::IndependentInventoryActivityV5)
+    if (format_ != NodeRecoveryFormat::IndependentInventoryActivityV5 &&
+        format_ != NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6)
         return save_once(state);
     if (uncertain_publication_) {
         if (!save_once(*uncertain_publication_)) return false;

@@ -176,7 +176,8 @@ bool ActivityEpisode::same_pending_first(
 }
 
 ActivityEpisode::Checkpoint ActivityEpisode::checkpoint() const {
-    return {room_, started_ms_, first_repeat_ms_, last_ms_, repeats_, outage_, pending_};
+    return {room_, started_ms_, first_repeat_ms_, last_ms_, repeats_, outage_,
+            pending_, active_source_generation_};
 }
 
 bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
@@ -212,14 +213,16 @@ bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
     omitted_ = 0;
     summaries_ = 0;
 
+    active_source_generation_ = 0;
     if (saved.pending) {
-        auto recovered = *saved.pending;
-        recovered.aggregate.first_ms = 0;
-        recovered.aggregate.last_ms = 0;
-        pending_ = std::move(recovered);
+        pending_ = *saved.pending;
+        if (pending_->source_generation == 0)
+            pending_->source_generation = saved.source_generation;
     } else if (saved.started_ms >= 0 && saved.repeats != 0) {
         pending_ = Summary{saved.room,
-            DomainEvent::MotionAggregate{saved.repeats, 0, 0}};
+            DomainEvent::MotionAggregate{saved.repeats, saved.first_repeat_ms,
+                                         saved.last_ms},
+            saved.source_generation};
     }
     return true;
 }
@@ -242,7 +245,8 @@ void ActivityEpisode::close() {
     if (started_ms_ < 0) return;
     if (repeats_ != 0) {
         if (!pending_) {
-            pending_ = Summary{room_, {repeats_, first_repeat_ms_, last_ms_}};
+            pending_ = Summary{room_, {repeats_, first_repeat_ms_, last_ms_},
+                               active_source_generation_};
         } else if (pending_->room == room_) {
             auto& value = pending_->aggregate;
             const auto available = std::numeric_limits<std::uint32_t>::max() - value.additional_count;
@@ -258,6 +262,7 @@ void ActivityEpisode::close() {
     room_.clear();
     started_ms_ = first_repeat_ms_ = last_ms_ = -1;
     repeats_ = 0;
+    active_source_generation_ = 0;
 }
 
 bool ActivityEpisode::needs_first(std::string_view room, Milliseconds now_ms,
@@ -275,6 +280,7 @@ void ActivityEpisode::note_first(std::string_view room, Milliseconds now_ms,
     first_repeat_ms_ = -1;
     repeats_ = 0;
     outage_ = outage;
+    active_source_generation_ = current_source_generation_;
 }
 
 void ActivityEpisode::note_repeat(Milliseconds now_ms) {

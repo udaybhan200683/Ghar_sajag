@@ -1631,9 +1631,10 @@ void test_ap_e_activity_time_provenance() {
     check(after_restart.initialize(episode_capabilities) &&
           after_restart.restore_after_restart(pending_open) && after_restart.pending() &&
           after_restart.pending()->aggregate.additional_count==1 &&
-          after_restart.pending()->aggregate.first_ms==0 &&
+          after_restart.pending()->aggregate.first_ms==2000 &&
+          after_restart.pending()->aggregate.last_ms==2000 &&
           after_restart.checkpoint().started_ms==-1,
-          "restart keeps the pending summary and rejects old monotonic episode continuity");
+          "restart preserves historical summary endpoints without restoring an active timer");
     const gs::activity::ActivityObservation during_pending{
         "pending-summary-node","hall",gs::activity::ObservationKind::QualifiedMotion,
         gs::activity::ObservationMode::QualifiedRaw,next_visit_ms+1000,next_visit_ms+1000,
@@ -2696,14 +2697,14 @@ void test_activity_episode_and_compaction() {
           restarted_episode.restore_after_restart(episode_checkpoint) &&
           restarted_episode.pending() &&
           restarted_episode.pending()->aggregate.additional_count == 1 &&
-          restarted_episode.pending()->aggregate.first_ms == 0 &&
-          restarted_episode.pending()->aggregate.last_ms == 0 &&
+          restarted_episode.pending()->aggregate.first_ms == 1300 &&
+          restarted_episode.pending()->aggregate.last_ms == 1300 &&
           restarted_episode.observe({"portable-node-a", "bedroom",
               gs::activity::ObservationKind::QualifiedMotion,
               gs::activity::ObservationMode::QualifiedRaw, 40, 40,
               std::nullopt, gs::CoverageState::Unknown}, false) ==
               gs::activity::ObservationDisposition::RequiresStandaloneAdmission,
-          "restart preserves confirmed repeat count and makes the prior monotonic interval unknown");
+          "restart preserves confirmed repeat count and original relative interval without restoring an active timer");
     auto malformed_episode_checkpoint = episode_checkpoint;
     malformed_episode_checkpoint.started_ms = -2;
     gs::activity::ActivityEpisode malformed_restart;

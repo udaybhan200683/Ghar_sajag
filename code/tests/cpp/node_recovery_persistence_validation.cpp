@@ -251,6 +251,14 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
         "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
     require(candidate.save(writer.recovery_snapshot()) && store.bytes[4] == 5,
             "v5 activity checkpoint candidate did not publish its versioned snapshot");
+    NodeRecoveryRepository v6_reader_of_v5(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6);
+    const auto v5_migrated_read = v6_reader_of_v5.load();
+    require(v5_migrated_read.status == NodeRecoveryLoadStatus::Ready &&
+            v5_migrated_read.state && v5_migrated_read.format_version == 5 &&
+            v5_migrated_read.state->activity_episode &&
+            v5_migrated_read.state->activity_episode->source_generation == 80,
+            "v6 reader preserves v5 checkpoint source session during read-before-write migration");
     auto malformed = writer.recovery_snapshot();
     malformed.activity_episode->last_ms = -2;
     require(!candidate.save(malformed),
@@ -282,9 +290,10 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
     require(episode.initialize(capabilities) &&
             episode.restore_after_restart(*restarted.activity_episode_checkpoint()) &&
             episode.pending() && episode.pending()->aggregate.additional_count == 3 &&
-            episode.pending()->aggregate.first_ms == 0 &&
-            episode.pending()->aggregate.last_ms == 0,
-            "restart retained the pending repeat count without reusing old monotonic time");
+            episode.pending()->aggregate.first_ms == 1200 &&
+            episode.pending()->aggregate.last_ms == 1400 &&
+            episode.pending()->source_generation == 80,
+            "restart preserves original repeat endpoints and their source generation");
 
     MemoryBlob boundary_store;
     NodeRuntime boundary_writer("activity-node", 82, 32, 16,
@@ -320,9 +329,98 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
                 *boundary_restarted.activity_episode_checkpoint()) &&
             recovered_episode.pending() &&
             recovered_episode.pending()->aggregate.additional_count == 2 &&
-            recovered_episode.pending()->aggregate.first_ms == 0 &&
+            recovered_episode.pending()->aggregate.first_ms == 1000 &&
+            recovered_episode.pending()->aggregate.last_ms == 2000 &&
+            recovered_episode.pending()->source_generation == 82 &&
             recovered_episode.checkpoint().started_ms == -1,
-            "restart preserves pending summary while invalidating the old open visit clock");
+            "restart preserves prior summary provenance while invalidating the new visit clock");
+
+    MemoryBlob provenance_store;
+    NodeRuntime provenance_writer("activity-node", 90, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const auto first_key = provenance_writer.record(EventKind::Motion, "hall", 3000, 0);
+    gs::activity::ActivityEpisode::Checkpoint provenance_checkpoint;
+    provenance_checkpoint.room = "hall";
+    provenance_checkpoint.started_ms = 3000;
+    provenance_checkpoint.first_repeat_ms = 3300;
+    provenance_checkpoint.last_ms = 3500;
+    provenance_checkpoint.repeats = 4;
+    provenance_writer.set_activity_episode_checkpoint(provenance_checkpoint);
+    NodeRecoveryRepository provenance(crypto, provenance_store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6);
+    require(first_key && provenance.save(provenance_writer.recovery_snapshot()) &&
+            provenance.load().format_version == 6,
+            "v6 publishes the activity provenance candidate without changing v5");
+    NodeRecoveryRepository pinned_v5_reader(crypto, provenance_store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    require(pinned_v5_reader.load().status == NodeRecoveryLoadStatus::Corrupt,
+            "pinned v5 reader rejects the incompatible v6 provenance extension");
+    const auto first_boot = provenance.load();
+    NodeRuntime after_first_reboot("activity-node", 91, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    gs::activity::ActivityEpisode first_reboot_episode;
+    require(first_boot.status == NodeRecoveryLoadStatus::Ready && first_boot.state &&
+            first_boot.state->activity_episode &&
+            first_reboot_episode.initialize(capabilities) &&
+            after_first_reboot.restore_recovery(*first_boot.state, 0),
+            "v6 recovery restores accepted first Motion and activity checkpoint");
+    first_reboot_episode.set_source_generation(after_first_reboot.session_generation());
+    require(first_reboot_episode.restore_after_restart(
+                *after_first_reboot.activity_episode_checkpoint()) &&
+            first_reboot_episode.pending() &&
+            first_reboot_episode.pending()->aggregate.additional_count == 4 &&
+            first_reboot_episode.pending()->aggregate.first_ms == 3300 &&
+            first_reboot_episode.pending()->aggregate.last_ms == 3500 &&
+            first_reboot_episode.pending()->source_generation == 90 &&
+            after_first_reboot.recovery_snapshot().retained.size() == 1 &&
+            after_first_reboot.recovery_snapshot().retained.front().key.source_id ==
+                first_key->source_id &&
+            after_first_reboot.recovery_snapshot().retained.front().key.session_id ==
+                first_key->session_id &&
+            after_first_reboot.recovery_snapshot().retained.front().key.sequence ==
+                first_key->sequence,
+            "first reboot keeps the exact first EventKey and original repeat interval");
+    after_first_reboot.set_activity_episode_checkpoint(first_reboot_episode.checkpoint());
+    require(provenance.save(after_first_reboot.recovery_snapshot()),
+            "recovered historical interval is durably republished unchanged");
+    const auto second_boot = provenance.load();
+    NodeRuntime after_second_reboot("activity-node", 92, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    gs::activity::ActivityEpisode second_reboot_episode;
+    require(second_boot.status == NodeRecoveryLoadStatus::Ready && second_boot.state &&
+            second_boot.state->activity_episode &&
+            after_second_reboot.restore_recovery(*second_boot.state, 0) &&
+            second_reboot_episode.initialize(capabilities),
+            "second reboot restores the exact accepted first Motion and provenance");
+    second_reboot_episode.set_source_generation(after_second_reboot.session_generation());
+    require(second_reboot_episode.restore_after_restart(
+                *after_second_reboot.activity_episode_checkpoint()) &&
+            second_reboot_episode.pending() &&
+            second_reboot_episode.pending()->aggregate.additional_count == 4 &&
+            second_reboot_episode.pending()->aggregate.first_ms == 3300 &&
+            second_reboot_episode.pending()->aggregate.last_ms == 3500 &&
+            second_reboot_episode.pending()->source_generation == 90 &&
+            after_second_reboot.recovery_snapshot().retained.front().key.source_id ==
+                first_key->source_id &&
+            after_second_reboot.recovery_snapshot().retained.front().key.session_id ==
+                first_key->session_id &&
+            after_second_reboot.recovery_snapshot().retained.front().key.sequence ==
+                first_key->sequence,
+            "repeated reboot preserves the original relative interval and first EventKey");
+
+    NodeRuntime mapped_runtime("historical-summary", 92);
+    mapped_runtime.configure_source_clock({20U, 60000});
+    mapped_runtime.begin_authenticated_time_session(92);
+    mapped_runtime.begin_health_time_exchange(1, 100);
+    const gs::transport::NodeTimeAnchor anchor{92, 1, 1, 1700000000, 100, 60000};
+    require(mapped_runtime.observe_hub_time_anchor(anchor, 92, 100, 1100),
+            "new boot has an independently valid current time anchor");
+    const gs::DomainEvent::MotionAggregate old_boot_repeats{4, 3300, 3500};
+    require(mapped_runtime.record(EventKind::MotionSummary, "hall", 3500, 0,
+                24U * 60U * 60U, 0, false, gs::SensorType::Pir, 0,
+                old_boot_repeats, false).has_value() &&
+            mapped_runtime.recovery_snapshot().retained.back().occurred_at == 0,
+            "old-boot aggregate is not rebound to a newer current-boot anchor");
 }
 
 void classified_publication_recovery(OpenSslCommissioningCrypto& crypto, const Key32& key) {
@@ -366,31 +464,36 @@ void classified_publication_recovery(OpenSslCommissioningCrypto& crypto, const K
 
 void changed_state_after_uncertain_publication(OpenSslCommissioningCrypto& crypto,
                                                 const Key32& key) {
-    MemoryBlob store;
-    NodeRuntime runtime("frozen", 120, 32, 16,
-        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
-    require(runtime.record(EventKind::Motion, "hall", 1000, 0).has_value(), "frozen setup");
-    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "frozen",
-        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
-    const auto original = runtime.recovery_snapshot();
-    store.fail_next_write = true;
-    require(!repo.save(original), "pre-publication fault retains original candidate");
-    runtime.note_observation_gap();
-    const auto changed = runtime.recovery_snapshot();
-    require(repo.save(changed), "original candidate reconciles before changed gap publication");
-    const auto result = repo.load();
-    require(result.state && result.generation == 2 && result.state->gap_marker_required &&
-            result.state->pending[0].event.key.str() == original.pending[0].event.key.str(),
-            "original publication and separate gap update require distinct ordered generations");
-    require(store.write_calls == 3, "one failed original plus original and gap writes accounted separately");
+    const auto exercise = [&](gs::node::NodeRecoveryFormat format, const char* label) {
+        MemoryBlob store;
+        NodeRuntime runtime("frozen", 120, 32, 16,
+            gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+        require(runtime.record(EventKind::Motion, "hall", 1000, 0).has_value(), label);
+        NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "frozen", format);
+        const auto original = runtime.recovery_snapshot();
+        store.fail_next_write = true;
+        require(!repo.save(original), "pre-publication fault retains original candidate");
+        runtime.note_observation_gap();
+        const auto changed = runtime.recovery_snapshot();
+        require(repo.save(changed), "original candidate reconciles before changed gap publication");
+        const auto result = repo.load();
+        require(result.state && result.generation == 2 && result.state->gap_marker_required &&
+                result.state->pending[0].event.key.str() == original.pending[0].event.key.str(),
+                "original publication and separate gap update require distinct ordered generations");
+        require(store.write_calls == 3,
+                "one failed original plus original and gap writes accounted separately");
 
-    MemoryBlob lost;
-    NodeRecoveryRepository lost_repo(crypto, lost, key, "home-a", "hub-a", "frozen",
-        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
-    lost.persist_then_fail = true; lost.lose_readback = true;
-    require(!lost_repo.save(original), "unknown successful publication setup");
-    require(lost_repo.save(changed) && lost.write_calls == 2 && lost_repo.load().generation == 2,
-            "lost-response original must reconcile without republishing before separate gap update");
+        MemoryBlob lost;
+        NodeRecoveryRepository lost_repo(crypto, lost, key, "home-a", "hub-a", "frozen", format);
+        lost.persist_then_fail = true; lost.lose_readback = true;
+        require(!lost_repo.save(original), "unknown successful publication setup");
+        require(lost_repo.save(changed) && lost.write_calls == 2 &&
+                lost_repo.load().generation == 2,
+                "lost-response original reconciles without republishing before gap update");
+    };
+    exercise(gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5, "v5 frozen setup");
+    exercise(gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6,
+             "v6 frozen setup");
 }
 
 void default_publication_operation_cost(OpenSslCommissioningCrypto& crypto, const Key32& key) {

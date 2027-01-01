@@ -65,11 +65,13 @@ private:
         if (a.room != b.room || a.started_ms != b.started_ms ||
             a.first_repeat_ms != b.first_repeat_ms || a.last_ms != b.last_ms ||
             a.repeats != b.repeats || a.outage != b.outage ||
+            a.source_generation != b.source_generation ||
             a.pending.has_value() != b.pending.has_value()) return false;
         return !a.pending || (a.pending->room == b.pending->room &&
             a.pending->aggregate.additional_count == b.pending->aggregate.additional_count &&
             a.pending->aggregate.first_ms == b.pending->aggregate.first_ms &&
-            a.pending->aggregate.last_ms == b.pending->aggregate.last_ms);
+            a.pending->aggregate.last_ms == b.pending->aggregate.last_ms &&
+            a.pending->source_generation == b.pending->source_generation);
     }
     Milliseconds interval_;
     Milliseconds dirty_since_{-1};

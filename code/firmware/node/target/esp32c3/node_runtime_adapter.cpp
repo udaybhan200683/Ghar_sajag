@@ -1003,6 +1003,7 @@ void owner_task(void*) {
         vTaskDelete(nullptr);
         return;
     }
+    activity_episode.set_source_generation(runtime.session_generation());
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
     if (recovery_loaded && runtime.activity_episode_checkpoint() &&
         !activity_episode.restore_after_restart(*runtime.activity_episode_checkpoint())) {
@@ -1971,7 +1972,8 @@ void owner_task(void*) {
             const bool gap_before_summary = runtime.gap_marker_required();
             const auto key = runtime.record(EventKind::MotionSummary, summary.room,
                 summary.aggregate.last_ms, 0, 24U * 60U * 60U, 0, false,
-                SensorType::Pir, 0, summary.aggregate);
+                SensorType::Pir, 0, summary.aggregate,
+                summary.source_generation == runtime.session_generation());
             if (key) {
                 activity_episode.summary_committed();
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE

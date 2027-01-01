@@ -10,14 +10,14 @@ option(GS_BAT_C8_FIXTURE_SECURITY "Read existing R&D test identity state without
 option(GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
        "Build the unactivated GSN-R v4 independent inventory/TX-window candidate" OFF)
 option(GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
-       "Build the unactivated GSN-R v5 bounded activity checkpoint candidate" OFF)
+       "Build the unactivated GSN-R v6 bounded activity checkpoint provenance candidate" OFF)
 set(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS 0 CACHE STRING "TEST_ONLY checkpoint interval; 0 disables scheduled writes")
 if(NOT GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS MATCHES "^[0-9]+$" OR
    GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS GREATER 2147483647)
     message(FATAL_ERROR "Checkpoint interval must be 0..2147483647 milliseconds")
 endif()
 if(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS GREATER 0 AND NOT GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE)
-    message(FATAL_ERROR "Checkpoint interval requires inactive v5 candidate")
+    message(FATAL_ERROR "Checkpoint interval requires inactive activity checkpoint candidate")
 endif()
 option(GS_C3_FLASH_JOURNAL_CANDIDATE "Build inactive flash journal candidate; requires explicit journal partition" OFF)
 if(GS_C3_FLASH_JOURNAL_CANDIDATE AND GS_HIL_BUILD)

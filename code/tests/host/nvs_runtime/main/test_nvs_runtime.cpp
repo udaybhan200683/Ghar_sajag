@@ -1564,7 +1564,7 @@ TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations"
     Key32 key{}; key.fill(0x47);
     gs::security::NvsBoundedSecurityBlobStore store("wp2_cp_cost", "snapshot", 8192);
     gs::node::NodeRecoveryRepository repo(crypto, store, key, "home", "hub", "cost",
-        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6);
     gs::node::NodeRuntime runtime("cost", 1, 32, 16,
         gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
     const auto first = runtime.record(gs::EventKind::Motion, "hall", 0, 0);
@@ -1600,6 +1600,7 @@ TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations"
               << " physical_energy_endurance=NOT_MEASURED\n";
     const auto selected = repo.load();
     REQUIRE(selected.state.has_value());
+    REQUIRE(selected.format_version == 6);
     REQUIRE(selected.state->activity_episode->repeats == 99);
     REQUIRE(selected.state->retained[0].key.str() == first->str());
     const auto before_retry = esp_partition_get_write_ops();

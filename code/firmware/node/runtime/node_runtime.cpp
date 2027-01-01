@@ -161,7 +161,8 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
                                             Milliseconds monotonic_ms, EpochSeconds occurred_at,
                                             std::uint32_t uncertainty_s, std::uint16_t battery_mv,
                                             bool is_test, SensorType sensor_type, std::int16_t rssi_dbm,
-                                            std::optional<DomainEvent::MotionAggregate> motion_aggregate) {
+                                            std::optional<DomainEvent::MotionAggregate> motion_aggregate,
+                                            bool map_source_time) {
     GS_TRACE(gs::log::Category::Node, "N00", "record.enter", "-");
     ++stats_.record_calls;
     if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
@@ -187,7 +188,7 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     // admission must not consume a sequence and create an unreported gap.
     EventKey key{node_id_, session_id_, next_sequence_};
     const auto resolved_sensor = sensor_type == SensorType::Unknown ? sensor_type_for(kind) : sensor_type;
-    if (occurred_at == 0) {
+    if (occurred_at == 0 && map_source_time) {
         const auto mapped = kind == EventKind::MotionSummary && motion_aggregate
             ? map_summary_latest_occurrence(motion_aggregate->first_ms,
                                             motion_aggregate->last_ms)
@@ -367,6 +368,17 @@ NodeRuntimeRecoveryState NodeRuntime::recovery_metadata() const {
     return {node_id_, session_id_, {}, {}, store_.gap_marker_required(),
             retirement_epoch_, durable_admission_highwater_, report_generation_,
             activity_episode_checkpoint_};
+}
+
+void NodeRuntime::set_activity_episode_checkpoint(
+        std::optional<activity::ActivityEpisode::Checkpoint> checkpoint) {
+    if (checkpoint && checkpoint->started_ms >= 0 &&
+        checkpoint->source_generation == 0)
+        checkpoint->source_generation = session_id_;
+    if (checkpoint && checkpoint->pending &&
+        checkpoint->pending->source_generation == 0)
+        checkpoint->pending->source_generation = session_id_;
+    activity_episode_checkpoint_ = std::move(checkpoint);
 }
 
 bool NodeRuntime::restore_flash_inventory(const NodeRuntimeRecoveryState& state,

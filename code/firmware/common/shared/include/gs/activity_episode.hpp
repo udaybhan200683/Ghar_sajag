@@ -116,6 +116,9 @@ public:
     struct Summary {
         std::string room;
         DomainEvent::MotionAggregate aggregate;
+        // Boot/session generation that owns aggregate.first_ms/last_ms.
+        // Zero means legacy/unknown provenance; these values are never UTC.
+        std::uint64_t source_generation{0};
     };
     // Bounded state suitable for an authenticated recovery checkpoint. Source
     // monotonic values are meaningful only in the boot that produced them.
@@ -127,6 +130,10 @@ public:
         std::uint32_t repeats{0};
         bool outage{false};
         std::optional<Summary> pending;
+        // Generation for started_ms/first_repeat_ms/last_ms. A pending
+        // summary carries its own generation because a prior pending summary
+        // may coexist with a first Motion from a later boot.
+        std::uint64_t source_generation{0};
     };
     bool needs_first(std::string_view room, Milliseconds now_ms, bool outage);
     void note_first(std::string_view room, Milliseconds now_ms, bool outage);
@@ -134,6 +141,9 @@ public:
     void poll(Milliseconds now_ms, bool outage);
     bool initialize(ActivityCapabilities capabilities,
                     ActivityConfiguration configuration = {});
+    void set_source_generation(std::uint64_t generation) {
+        current_source_generation_ = generation;
+    }
     ObservationDisposition observe(const ActivityObservation& observation,
                                    bool outage);
     bool confirm_first_after_durable_admission(
@@ -164,6 +174,8 @@ private:
     std::uint64_t omitted_{0};
     std::uint64_t summaries_{0};
     bool initialized_{false};
+    std::uint64_t current_source_generation_{0};
+    std::uint64_t active_source_generation_{0};
     ActivityCapabilities capabilities_{};
     ActivityConfiguration configuration_{};
     bool pending_first_valid_{false};

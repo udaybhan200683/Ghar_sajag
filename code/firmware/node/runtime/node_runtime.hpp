@@ -85,7 +85,8 @@ public:
                                    std::uint32_t uncertainty_s = 0, std::uint16_t battery_mv = 0,
                                    bool is_test = false, SensorType sensor_type = SensorType::Unknown,
                                    std::int16_t rssi_dbm = 0,
-                                   std::optional<DomainEvent::MotionAggregate> motion_aggregate = std::nullopt);
+                                   std::optional<DomainEvent::MotionAggregate> motion_aggregate = std::nullopt,
+                                   bool map_source_time = true);
     // A source-clock policy is usable only when supplied with measured/approved
     // drift and freshness bounds. The default deliberately leaves time unknown.
     void configure_source_clock(NodeSourceClockPolicy policy);
@@ -148,6 +149,7 @@ public:
             motion_identity_available();
     }
     std::size_t retirement_population() const { return retirement_population_size(); }
+    std::uint64_t session_generation() const { return session_id_; }
     std::size_t persisted() const { return store_.size(); }
     std::size_t retained_capacity() const { return store_.capacity(); }
     std::size_t pending() const { return radio_.pending(); }
@@ -168,9 +170,7 @@ public:
     NodeRuntimeRecoveryState recovery_snapshot() const;
     NodeRuntimeRecoveryState recovery_metadata() const;
     void set_activity_episode_checkpoint(
-        std::optional<activity::ActivityEpisode::Checkpoint> checkpoint) {
-        activity_episode_checkpoint_ = std::move(checkpoint);
-    }
+        std::optional<activity::ActivityEpisode::Checkpoint> checkpoint);
     const std::optional<activity::ActivityEpisode::Checkpoint>&
     activity_episode_checkpoint() const { return activity_episode_checkpoint_; }
     bool restore_flash_inventory(const NodeRuntimeRecoveryState&, Milliseconds now_ms);
