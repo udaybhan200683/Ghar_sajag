@@ -1,0 +1,141 @@
+{
+  "manifest": "GS-147 owner-requested pause after resumed policy/provenance/capacity validation",
+  "created_utc": "2027-01-01T12:19:26.977389+00:00",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "local_head": "da9ca3f3388f349f8edd262286ed99afdb30b0e3",
+  "direct_remote_head": "da9ca3f3388f349f8edd262286ed99afdb30b0e3",
+  "index_empty": true,
+  "status_entries_before_checkpoint_delivery": 356,
+  "protected_stash_object_present": true,
+  "sources": {
+    "code/Makefile": "b53bfe0323921698a4807c6cc0714ae81c581cd179a8b4ba705c268cb29623ea",
+    "code/firmware/common/security/commissioning_wire.cpp": "76a1cf067c21f8b69d2b8a5a2361e5fbd7fa6054dd4068f01610876de0bbb664",
+    "code/firmware/common/security/rejoin_protocol.cpp": "2369620018a7fa3b1eb3b857c1a35dd1c253f07267f638a328bfeed3bed35ec1",
+    "code/firmware/common/security/rejoin_protocol.hpp": "f51656cf97cd2bd21cfc0a3de53365344379d028d163bb704d384212c482cb9f",
+    "code/firmware/common/shared/include/gs/activity_episode.hpp": "0b960ad18bfbfc95e9be95ff7f32aa46819a4945cb836f633712a656bd87d1ef",
+    "code/firmware/common/shared/include/gs/domain.hpp": "dc2cee9c9ec0cb681c4bd3f4372beaf1e94b247f64fcb3183b20ca64dd318db3",
+    "code/firmware/common/shared/include/gs/protocol.hpp": "a797c3b8b1bafca6c4724b2566a5d335ea2bd88676f3f255646f15bd168d45a8",
+    "code/firmware/common/shared/src/activity_episode.cpp": "ec60bf200faa8619965e383f707cb9ffe9b89c35aa205618138ff2bfcca72d29",
+    "code/firmware/common/transport/data_plane_codec.cpp": "5ad03c9fa47128398d0faf34086e5f30d4a069b4122e8cdcae59ad24033611ba",
+    "code/firmware/common/transport/data_plane_codec.hpp": "b9d9344705f063f4422dd63dd19f838582ec2936c4d23bb99f0b7cc99ec47855",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "eceda09bf879a5a2e3138f17bcc5f7401670a3b39ddbfcf61bbea2bc35fb477b",
+    "code/firmware/hub/runtime/hub_runtime.hpp": "d40eac696f0c5d5c8d4677fdcb11a9bfb9099dc8683de09d6f7dd1644ff4a8e9",
+    "code/firmware/hub/storage/journal.cpp": "727c139affefacd046ff147fe1a9d4a5aa706ab88bc33d0e066b5209f916fa3d",
+    "code/firmware/hub/target/esp32/hub_runtime_adapter.cpp": "0043df0d3c3497cbee5e008ecf4dec206fb84fbc936802a14ee917c119a5fe99",
+    "code/firmware/hub/target/esp32/hub_security_link.cpp": "eb1e7a6aaf2630b48c3c1619902b5b8970825531b471dd6b44af25e56afa60f2",
+    "code/firmware/hub/target/esp32/hub_security_link.hpp": "ff8f2e5560624122119a60527ff76810ee7b643ded1bf5641e3750766c95870f",
+    "code/firmware/node/runtime/node_runtime.cpp": "614636d3873c8bdb39bbe4fbf9c8b05245fe07954ae3dcf4fc2d78d730da0c5e",
+    "code/firmware/node/runtime/node_runtime.hpp": "284f43aee943386f70cc61b3443085ce908c1543e22e704ae6ff8182a2a2dd45",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "107b3f3e79282f9fea17df9395190d360cb4f3dcb078d9c782b9a680cb4ecb52",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "aca55142a59b20bc113d3a349c8a223ef492ea48e1b526b1d315db614581819c",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "0f0e4bfa0e2d8250be2ef462173d5edb519b6b66829dafec65d05d4bfbc870e5",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "03399f00f522347363a3bb21a7b78d458f80624aa9f93e39d57c3382ad967339",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "3d4dc7b802fb22906cb61da107b165c522afb5149351b0c53dbbfeb2c23e3d1d",
+    "code/firmware/node/target/esp32c3/node_security_link.hpp": "a3c1e1b153ee2a075800a7ba60b59465f3aec815f49c7a5be68fa47a2d8c12fc",
+    "code/tests/cpp/hub_journal_persistence_validation.cpp": "0e22f28cf133480d9d68602a23d67d7c84815b4d0d0be518ceb6bc9f608162f8",
+    "code/tests/cpp/node_flash_journal_validation.cpp": "86bf9df3e164c70e440f19168956bcfa1bd71efa047fd5e145c3ff3ef546e2bb",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "6c64775ce43d039085c68f3cd789e6aaff2099805ae2e961e0c2249e73e81dfa",
+    "code/tests/cpp/rejoin_host_validation.cpp": "0b6bd3214e0c6487ccb8666c5f258ad56fd79c75201e29410f38437b5867082c",
+    "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "62de18cdae555d23909a7c72d541e0c0c5909b841fc5cf68a20e3d963ec7bffa",
+    "code/validation/suites.json": "69e98c81adc00db19b09f116649e33fc7b8eb1673630beb62cbcd8b2175155c5",
+    "docs/validation/MASTER_TRACEABILITY.csv": "7b2defb87a1a670168f35e87ff22e2097d45b90fa71f35cb62e6ce569d19e95e",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "029a9bce3bdfd513227cf8da57958cbaa94936ca82afe697bfc0b884ec284b24"
+  },
+  "logs": {
+    "GS147_REPEAT_RESTART_PROVENANCE_NORMAL_20270101.log": "35bbc1952250710e8f2ce559bf7c5b1237e9f58d7bcb6496c15ec565d52d12d2",
+    "GS147_REPEAT_RESTART_PROVENANCE_ASAN_UBSAN_20270101.log": "2ade3c588ded414fcedd2c59a5971c7be1d740d7278fcadcdfdbced2b5d58aeb",
+    "GS147_HUB_POLICY_REJOIN_NORMAL_20270101.log": "17f67dcd00e9c321ae7a9b6c0ea9b0ec7aa7f4a08e62f98d1fdd76a763f117dd",
+    "GS147_HUB_POLICY_REJOIN_ASAN_UBSAN_20270101.log": "19f3d46a3c1b2db6ea9a1204691ba9c2c3dd2fbd44cf2ed79a0840a5850cf4f9",
+    "GS147_ACTIVITY_BINDING_CAPACITY_NORMAL_20270101.log": "341f7fb5c942e8798d0d85794116f56de54c6d8b5f219d0a08fdebe5fe84a7d3",
+    "GS147_ACTIVITY_BINDING_CAPACITY_ASAN_UBSAN_20270101.log": "5fa8d5a1487f54c96ee651041a096e0a3b70a35457870131f25ce6cd0efacb5b"
+  },
+  "validation": [
+    {
+      "command": "make -C code node-recovery-persistence-host-test",
+      "mode": "normal",
+      "result": "PASS",
+      "log": "GS147_REPEAT_RESTART_PROVENANCE_NORMAL_20270101.log",
+      "assertion_count": "not emitted"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code node-recovery-persistence-host-test CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "mode": "ASan/UBSan + leak detection",
+      "result": "PASS",
+      "log": "GS147_REPEAT_RESTART_PROVENANCE_ASAN_UBSAN_20270101.log",
+      "assertion_count": "not emitted"
+    },
+    {
+      "command": "make -C code hub-journal-persistence-host-test rejoin-host-test",
+      "mode": "normal",
+      "result": "PASS",
+      "log": "GS147_HUB_POLICY_REJOIN_NORMAL_20270101.log",
+      "assertion_count": "Hub journal reports capacity 128/full 129; rejoin PASS summary"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code hub-journal-persistence-host-test rejoin-host-test CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "mode": "ASan/UBSan + leak detection",
+      "result": "PASS",
+      "log": "GS147_HUB_POLICY_REJOIN_ASAN_UBSAN_20270101.log",
+      "assertion_count": "Hub journal reports capacity 128/full 129; rejoin PASS summary"
+    },
+    {
+      "command": "make -C code node-flash-journal-host-test GS147_JOURNAL_CASE=activity-binding-capacity",
+      "mode": "normal",
+      "result": "PASS",
+      "log": "GS147_ACTIVITY_BINDING_CAPACITY_NORMAL_20270101.log",
+      "profiles": 6
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code node-flash-journal-host-test GS147_JOURNAL_CASE=activity-binding-capacity CXXFLAGS='-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer'",
+      "mode": "ASan/UBSan + leak detection",
+      "result": "PASS",
+      "log": "GS147_ACTIVITY_BINDING_CAPACITY_ASAN_UBSAN_20270101.log",
+      "profiles": 6
+    },
+    {
+      "command": "python3 -m json.tool code/validation/suites.json",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 code/scripts/check_feature_traceability.py",
+      "result": "FAIL",
+      "scope": "Existing GS-117 requirement/command mapping and stale/unaccounted GS-148 rows; no GS-147-specific defect in the output"
+    }
+  ],
+  "measured_capacity_fixture": {
+    "bank_184KiB": {
+      "planning_804": "1009/1009 retained; selected_plus_retirement=186947 bytes",
+      "near_capacity": "1016/1024; selected_plus_retirement=188288 bytes; 8 safely refused",
+      "raw_fallback": "1009/1009; selected_plus_retirement=178907 bytes"
+    },
+    "bank_192KiB": {
+      "planning_804": "1009/1009 retained; selected_plus_retirement=186947 bytes",
+      "near_capacity": "1024/1024; selected_plus_retirement=189832 bytes; 6776 bytes remain after modeled retirement reserve",
+      "raw_fallback": "1009/1009; selected_plus_retirement=178907 bytes"
+    },
+    "scope_limit": "Controlled journal fixture only; not complete 30-hour capacity, production partition margin, signed-image fit, physical retention or endurance qualification"
+  },
+  "not_run_or_not_qualified": [
+    "current-source C3/S3 firmware builds and final exact target integration",
+    "physical or installed-APK acceptance",
+    "C3 owner-level full failure/recovery matrix",
+    "usable rollback for a reader that rejects v7",
+    "production loss-window X and physical persistence latency/endurance/energy",
+    "complete 30-hour journal and partition capacity with justified positive margin",
+    "production writer activation and partition selection"
+  ],
+  "notes": [
+    "Production GSN-R v3 remains authoritative; all candidate writers inactive.",
+    "Build preflight reported managed-storage budget overage with protected/unqualified data held; no cleanup occurred.",
+    "The source/test implementation worktree remains dirty and contains unrelated owner changes. This manifest hashes the changed GS-147 source set but does not imply all dirty paths were committed."
+  ],
+  "status_entries_at_capture": 357,
+  "documentation": {
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md": "be5bb0f3ed5d8002cd3d979b755ebcc0ebb45121bcf5cf86a1fb929347ddd1b4",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_PAUSE_VALIDATION_CHECKPOINT_20270101.md": "69c68bb729f40e11f9299ea722a8146767bdcad6fa5a3e5bb8cfa4c5d2c6abe8",
+    "docs/product/R1_WORK_STATE.md": "335545fc5f1c230625d8ed2263357afdc66b22589da0ef804c00f67c6e53eec9"
+  },
+  "source_worktree_uncommitted": true,
+  "delivery_note": "Pause handoff/evidence is prepared for a selective docs/evidence commit. Source implementation and the new repeated-restart test remain in the shared worktree; unrelated dirty paths are not staged."
+}

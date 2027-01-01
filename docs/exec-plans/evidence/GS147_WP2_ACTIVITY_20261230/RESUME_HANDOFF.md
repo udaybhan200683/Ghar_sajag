@@ -1098,3 +1098,48 @@ finish bounded durability/cost, reader/rollback, full-range authenticated visit
 policy, complete 30-hour layout liability and affected consolidated software
 and target gates. Production X, actual physical cost, usable rollback and
 qualified margin remain open. No activation, hardware or partition migration.
+
+### 2027-01-01 — owner-requested pause after provenance, policy and capacity checks
+
+GS-147 is paused at the owner's request; the issue must be OnHold/High until
+resumed. Worktree HEAD and direct origin were both
+`da9ca3f3388f349f8edd262286ed99afdb30b0e3` at this checkpoint. This turn added
+an exact repeated-reboot provenance assertion and captured the focused Hub
+journal/rejoin and Node recovery results. No firmware image, hardware operation,
+production activation or partition change was performed.
+
+The maintained candidate now preserves source generation, first-Motion
+association, aggregation-policy values/version and source-relative summary
+endpoints through the v7 encrypted recovery snapshot, schema-4 authenticated
+NodeMessage and Hub journal v3. The Hub integration test sends a restarted
+summary through the authenticated runtime ingress, reopens the journal and
+checks exact EventKey, original endpoints/count, generation/policy binding and
+unknown UTC. Policy transition tests keep an old pending summary on its old
+policy while the new policy becomes effective prospectively. The follow-up
+test now checks a second NodeRuntime restart does not duplicate or rebase the
+retained first Motion or summary.
+
+Latest focused results: Node recovery/persistence normal and leak-enabled
+ASan/UBSan PASS; Hub journal + authenticated rejoin normal and leak-enabled
+ASan/UBSan PASS. The Hub journal executable reported capacity 128/full 129
+coverage and durable replacement/dedupe/restart/tamper/write-fault/reducer
+replay; rejoin reported mutual proof/session/Home/replay PASS. The focused
+repeated-restart test ran in both modes with the same recovery PASS summary.
+The activity-binding capacity selector passed in both modes: 184 KiB banks fit
+the 1009-row planning and raw-fallback profiles, but refused eight rows of the
+1024-row near-capacity profile; 192 KiB banks admitted all 1024 rows and left
+6,776 bytes after the modeled retirement reserve in that fixture. This is a
+scoped fixture, not a complete 30-hour layout result or qualified safety
+margin. See `OWNER_PAUSE_VALIDATION_CHECKPOINT_20270101.md` and its JSON
+manifest for exact commands, outputs, source hashes and limitations.
+
+Still open: actual C3 owner-level failure injection and recovery interactions;
+old-reader usable rollback (the pinned v6 reader rejects v7, so rejection is
+not rollback acceptance); full 30-hour retained-liability and positive-margin
+measurement including checkpoints, policy and fallback; production X and
+physical NVS latency/endurance/energy; final current-source C3/S3 builds; and
+remaining integrated WP2 software gates. Candidate formats/writers remain
+inactive and GSN-R v3 remains authoritative. At resume, start with the
+owner-level persistence/ACK/rejoin/sleep/FOTA matrix and a concrete compatible
+reader/rollback path, then continue the approved policy/layout sequence. Do not
+repeat unchanged AP-E comparison or completed WP1 campaigns.
