@@ -1,0 +1,103 @@
+{
+  "manifest": "GS-147 resumed owner-pause source and validation checkpoint",
+  "date_utc": "2027-01-01",
+  "repository": "/home/udaybhan/projects/Ghar_sajag_r1",
+  "branch": "feature/r1-commercial-baseline",
+  "source_commit": "3a09042277f10f01e185a921f7e435b946faf981",
+  "source_parent": "1b276a61e36c4846fbd52700a413beea7e9354b2",
+  "direct_remote_head_at_manifest_creation": "1b276a61e36c4846fbd52700a413beea7e9354b2",
+  "source_commit_files": {
+    "code/firmware/common/shared/include/gs/activity_episode.hpp": "1a8a60a8ee9f7feacf0005020ae0a2cc2a78b74598bf2cb8c85e3a8a48fcd39f",
+    "code/firmware/common/shared/src/activity_episode.cpp": "eb9f60565ce5db7b7915e216155f0deafc13435b1d8a1901b6c8d424947bc32d",
+    "code/firmware/node/runtime/node_runtime.cpp": "c44157b0493c405d783e112915442c29d82a54808ef690df12c6e08aef94a6f7",
+    "code/firmware/node/runtime/node_runtime.hpp": "3d307ed4d60d968bc4b6d14ea6dc6bc4fe92381918075ba722dcc9ae9055dad5",
+    "code/firmware/node/storage/activity_checkpoint_schedule.hpp": "88bee929519c1b27bd328a795e2a4c711911ec751380125d63496a9e5586149c",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "68e96be07cc6a55f567a0f1a244180c77db89b3efd8ae88f06adb0096174644e",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "160183ff17636cb355b3b70472ad7334f79ef203a8603c2bd4347ffcf7cae646",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "884b04d7bbd48270c895bddfb5dbda5bb7160e078d6a5c0ece85b6f51fdf2b35",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "e8bffffa0804c835aeeb86c983b21e3c72fe96fcddefb07c77c361ab8889e776",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "24e54abeed2b89853a7ec4171d30e6b68c168dd493583c869cb5fa43b33be4ba",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "22f0f9a3588dfbafff5f8d6a74d5d538857e0742a10b1d4bbb79a523b72d30d6",
+    "code/tests/cpp/test_main.cpp": "2056927d7ba10910ab7f97d7b6c49272497bfff1cc552b19e4bf65683faf4dda",
+    "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "0d41ec36c3b017e8d8e707443d9788a15fd28ba6bcfa08772e588d0e4e67dd73",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_ACTIVITY_RULES_ASAN_UBSAN_20270101.log": "4aa113663751310ec794a84560fdf3b505d9525ec43d529ecaf3349836570c54",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_ACTIVITY_RULES_NORMAL_20270101.log": "fd688205f892f4cc7c4e5af65f934379757d50fbd958b38ce7bc115db611bd69",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PROVENANCE_V6_ASAN_UBSAN_20270101.log": "c5fc6a3dad3172df84051757dacbd2eeff1c1e041d40d3132e09ee6ada81ed0c",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PROVENANCE_V6_NORMAL_FINAL_20270101.log": "267c2c3457938ce7448e27c70937a69850311420d088fccd4000418d7d7d8e24"
+  },
+  "validation": [
+    {
+      "command": "make -C code node-recovery-persistence-host-test",
+      "mode": "normal",
+      "result": "PASS",
+      "evidence": "PROVENANCE_V6_NORMAL_FINAL_20270101.log"
+    },
+    {
+      "command": "make -C code node-recovery-persistence-host-test with -fsanitize=address,undefined -fno-omit-frame-pointer and ASAN_OPTIONS=detect_leaks=1",
+      "mode": "ASan/UBSan with leak detection",
+      "result": "PASS",
+      "evidence": "PROVENANCE_V6_ASAN_UBSAN_20270101.log"
+    },
+    {
+      "command": "make -C code cpp-test CPP_CASE=activity-rules",
+      "mode": "normal",
+      "result": "PASS: 58 checks",
+      "evidence": "PAUSE_ACTIVITY_RULES_NORMAL_20270101.log"
+    },
+    {
+      "command": "make -C code cpp-test CPP_CASE=activity-rules with -fsanitize=address,undefined -fno-omit-frame-pointer and ASAN_OPTIONS=detect_leaks=1",
+      "mode": "ASan/UBSan with leak detection",
+      "result": "PASS: 58 checks",
+      "evidence": "PAUSE_ACTIVITY_RULES_ASAN_UBSAN_20270101.log"
+    },
+    {
+      "command": "make -C code nvs-journal-host-test GS147_NVS_SANITIZE=OFF GS147_NVS_CASE='[gs147][nvs][checkpoint-cost]'",
+      "mode": "normal",
+      "result": "PASS: 25 assertions",
+      "evidence": "PAUSE_NVS_V6_NORMAL_20270101.log"
+    },
+    {
+      "command": "ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 make -C code nvs-journal-host-test GS147_NVS_SANITIZE=ON GS147_NVS_CASE='[gs147][nvs][checkpoint-cost]'",
+      "mode": "ASan/UBSan with leak detection",
+      "result": "PASS: 25 assertions",
+      "evidence": "PAUSE_NVS_V6_ASAN_UBSAN_20270101.log"
+    }
+  ],
+  "log_sha256": {
+    "PROVENANCE_V6_NORMAL_FINAL_20270101.log": "267c2c3457938ce7448e27c70937a69850311420d088fccd4000418d7d7d8e24",
+    "PROVENANCE_V6_ASAN_UBSAN_20270101.log": "c5fc6a3dad3172df84051757dacbd2eeff1c1e041d40d3132e09ee6ada81ed0c",
+    "PAUSE_ACTIVITY_RULES_NORMAL_20270101.log": "fd688205f892f4cc7c4e5af65f934379757d50fbd958b38ce7bc115db611bd69",
+    "PAUSE_ACTIVITY_RULES_ASAN_UBSAN_20270101.log": "4aa113663751310ec794a84560fdf3b505d9525ec43d529ecaf3349836570c54",
+    "PAUSE_NVS_V6_NORMAL_20270101.log": "c31a591f0e8ee3e52fcbb02d0784e9e59aed53d2864f4525a8c1804269b70fc5",
+    "PAUSE_NVS_V6_ASAN_UBSAN_20270101.log": "3e31fb3bd786ebe0ae7860b548ffd52070bc5480209e7370bb1b41ae31682810"
+  },
+  "nvs_current_sanitized_artifact": {
+    "path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/gs148_nvs_runtime_host_test.elf",
+    "sha256": "d5e4a613dfe39839e830480590f695fe0e2fc1f7a6ed1026fc33d43851e050fe",
+    "build_id": "6e76e3ad071557e8cf2c0ee97ee215ca46044f97",
+    "profile": "ESP-IDF 6.0.3 Linux host; GS148_NVS_SANITIZE=ON; ASan/UBSan and coverage; leak detection enabled at execution"
+  },
+  "measured_short_fixture": {
+    "checkpoints": 9,
+    "partition_reads": 243,
+    "program_calls": 90,
+    "programmed_bytes": 2520,
+    "erase_calls": 0,
+    "emulated_operation_time_ms": 6588,
+    "physical_latency_energy_endurance": "NOT_MEASURED"
+  },
+  "not_run_or_not_qualified": [
+    "current-source C3/S3 firmware target builds",
+    "physical HIL/device operation",
+    "production loss window X",
+    "physical flash endurance, latency and energy",
+    "version-bound visit policy equivalence",
+    "complete C3 partition feasibility and positive margin",
+    "whole-image rollback qualification"
+  ],
+  "notes": [
+    "Sanitized Linux NVS run passed 25 assertions. ESP-IDF emitted gcov checksum-overwrite diagnostics after the result; raw log preserves them.",
+    "Worktree owner changes and protected stash were not reset, cleaned, rebased, overwritten, or applied.",
+    "The candidate checkpoint/journal/TX writers remain inactive; production v3 remains authoritative."
+  ]
+}

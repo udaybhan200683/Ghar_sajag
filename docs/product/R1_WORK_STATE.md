@@ -17505,3 +17505,21 @@ and OWNER_PAUSE_SOURCE_MANIFEST_20270101.json. Complete deferred validation and
 owner recovery/provenance first, then approved visit-policy/layout phases.
 Preserve unrelated owner edits and stash; no additional design approval needed
 for the already approved candidate development after owner resumes execution.
+
+### 2027-01-01 — resumed GS-147 validation and current owner-requested pause
+
+After resumption from the 1b276a61 checkpoint, current-source activity
+provenance and uncertain v6 publication reconciliation were implemented and
+committed as 3a09042277f10f01e185a921f7e435b946faf981. The candidate preserves
+old aggregate provenance while invalidating the old-boot timer anchor; v5 and
+v6 reconcile the exact frozen uncertain snapshot while v3 generation behavior
+remains unchanged. Activity RulesCore focused tests pass 58 checks normally and
+under leak-enabled ASan/UBSan. The current v6 NVS cost selector passed 25
+assertions in normal mode; its matching sanitizer run is captured in the
+current pause handoff. The NVS fixture still measures only a short emulator
+trace (9 checkpoints, 243 reads, 90 programs, 2520 programmed bytes, zero
+erases, 6588 ms synthetic emulator estimate), not physical latency/endurance or
+production X. No target firmware or hardware operation occurred. The owner has
+requested another pause; GS-147 is OnHold/High solely for this pause and WP2
+remains incomplete. Exact current instructions and validation boundaries:
+`docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CURRENT_PAUSE_HANDOFF_20270101.md`.

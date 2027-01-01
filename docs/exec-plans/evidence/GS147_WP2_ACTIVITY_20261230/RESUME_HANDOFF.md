@@ -1,5 +1,12 @@
 # GS-147 WP2 — standalone continuation from owner pause
 
+> **Latest pause record (2027-01-01):** Continue from
+> [CURRENT_PAUSE_HANDOFF_20270101.md](CURRENT_PAUSE_HANDOFF_20270101.md), which
+> supersedes the older status/next-action text below for the current source and
+> validation state. Reconcile live Git and resources first. Apply current
+> `AGENTS.md` §3.1.1 for shared-resource ownership; older wording here does not
+> impose a global session ban.
+
 ## Checkpoint and execution ownership
 
 Continue only when authorized as the sole implementation writer. This session
