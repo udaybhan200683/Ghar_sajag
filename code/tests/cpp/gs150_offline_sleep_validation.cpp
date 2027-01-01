@@ -6,14 +6,20 @@ void policy_matrix() {
     gs::node::PersistenceRecoverySchedule persistence;
     persistence.defer(12000);
     auto storage_wait = observation(12000);
-    storage_wait.next_maintenance_ms = persistence.deadline();
+    storage_wait.next_health_ms = 11000;
+    storage_wait.health_due = true;
+    storage_wait.next_retry_ms = 11000;
+    storage_wait.retry_due = true;
+    storage_wait.next_security_ms = 11000;
+    storage_wait.next_radio_ms = 11000;
+    observe_persistence_retry(storage_wait, persistence.deadline());
     AckListeningWindow storage_idle;
     observe_retained_delivery(storage_wait, storage_idle,
         !persistence.pending(), !persistence.pending());
     require(evaluate_light_sleep(storage_wait).eligible,
             "uncertain publication freezes transport while sleeping to bounded storage retry");
     storage_wait.now_ms = persistence.deadline();
-    storage_wait.recovery_work = persistence.due(storage_wait.now_ms);
+    observe_persistence_retry(storage_wait, persistence.deadline());
     require(!evaluate_light_sleep(storage_wait).eligible,
             "due persistence retry is executed before another sleep");
     persistence.committed();

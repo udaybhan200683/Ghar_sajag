@@ -1,0 +1,16 @@
+candidate
+exit 0
+default
+exit 0
+candidate-ack-trace-observer
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp: In function 'void gs::node::target::{anonymous}::owner_task(void*)':
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp:749:10: warning: variable 'c8_physical_trace_report_pending' set but not used [-Wunused-but-set-variable]
+  749 |     bool c8_physical_trace_report_pending = false;
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+exit 0
+hil
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp: In function 'void gs::node::target::{anonymous}::owner_task(void*)':
+/home/udaybhan/projects/Ghar_sajag_r1/code/firmware/node/target/esp32c3/node_runtime_adapter.cpp:1133:18: warning: variable 'pir_low_since_ms' set but not used [-Wunused-but-set-variable]
+ 1133 |     Milliseconds pir_low_since_ms = -1;
+      |                  ^~~~~~~~~~~~~~~~
+exit 0

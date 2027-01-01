@@ -134,6 +134,7 @@ std::atomic<std::uint32_t> g_fota_timeouts{0};
 std::atomic<bool> g_control_plane_active{false};
 std::atomic<bool> g_security_phase{true};
 std::atomic<bool> g_ota_owner_started{false};
+std::atomic<bool> g_ota_recovery_ready{false};
 std::atomic<bool> g_ota_sensing_ready{false};
 std::atomic<bool> g_ota_post_sensing_radio_confirmed{false};
 std::atomic<std::uint32_t> g_ota_post_sensing_runtime_ticks{0};
@@ -726,6 +727,9 @@ bool send_rejoin_message(const NodeSecurityLink::Outbound& outbound,
 void owner_task(void*) {
     gs::node::PersistenceRecoverySchedule persistence_recovery;
     std::optional<EventKey> deferred_admission_diagnostic;
+#if !GS_HIL_BUILD
+    std::optional<EventKey> deferred_durable_ack;
+#endif
     ESP_LOGI(kTag, "GS40 config=%s heartbeat=%u offline=%u", deployment::sha256,
              deployment::policy.heartbeat_seconds, deployment::policy.offline_seconds);
     PowerPolicy power_policy;
@@ -1017,6 +1021,7 @@ void owner_task(void*) {
     gs::node::ActivityCheckpointSchedule checkpoint_schedule(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS);
 #endif
     const auto persist_activity_recovery = [&]() {
+        g_ota_recovery_ready.store(false, std::memory_order_release);
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
         if (!recovery_loaded) {
             recovery_loaded = security_link.restore_recovery(runtime, monotonic_ms());
@@ -1042,6 +1047,7 @@ void owner_task(void*) {
             runtime.note_observation_gap();
         }
 #endif
+        g_ota_recovery_ready.store(ok, std::memory_order_release);
         return ok;
     };
     if (recovery_loaded && !persist_activity_recovery()) {
@@ -1060,6 +1066,9 @@ void owner_task(void*) {
     std::uint8_t next_retirement_fragment = 0;
     Milliseconds next_retirement_retry_ms = 0;
     bool retirement_fragment_in_flight = false;
+#endif
+#if GS_HIL_BUILD
+    g_ota_recovery_ready.store(true, std::memory_order_release);
 #endif
     g_ota_owner_started.store(true, std::memory_order_release);
     QualifiedInput pir(EventKind::Motion, std::nullopt, kPirDebounceMs,
@@ -1178,6 +1187,23 @@ void owner_task(void*) {
                         static_cast<unsigned long long>(deferred_admission_diagnostic->session_id),
                         static_cast<unsigned long long>(deferred_admission_diagnostic->sequence));
                     deferred_admission_diagnostic.reset();
+                }
+                if (deferred_durable_ack) {
+#if GS_GS68_NODE_OBSERVER
+                    gs::node::target::gs68::publish_hub_ack(*deferred_durable_ack,
+                        security_link.binding()->device_id.c_str(), AckClass::Durable,
+                        true, true, true, true);
+#endif
+#if GS_BAT_C8_ACK_TRACE
+                    c8_ack_wait_trace.note_durable_ack(*deferred_durable_ack,
+                        AckClass::Durable, true, true, now);
+#endif
+                    led_policy.trigger(LedSignal::Delivery, now);
+                    breadcrumb = NodeBreadcrumb::EventRetired;
+                    ESP_LOGI(kTag, "Deferred durable retirement recovered session=%llu seq=%llu",
+                        static_cast<unsigned long long>(deferred_durable_ack->session_id),
+                        static_cast<unsigned long long>(deferred_durable_ack->sequence));
+                    deferred_durable_ack.reset();
                 }
             } else if (!security_link.persistence_retryable()) {
                 ESP_LOGE(kTag, "Activity persistence integrity/contract failure; refusing mutation");
@@ -1514,13 +1540,6 @@ void owner_task(void*) {
             const bool matched_pending = runtime.has_pending_key(key);
 #endif
             const bool retired = runtime.acknowledge(key, decoded.value->ack_type, now);
-#if GS_BAT_C8_ACK_TRACE
-            // Reaching this point in the non-HIL physical profile means the
-            // secure frame was authenticated/replay-checked and decoded.
-            // Record acceptance only when the exact Durable ACK retired K.
-            c8_ack_wait_trace.note_durable_ack(key, decoded.value->ack_type,
-                                               true, retired, now);
-#endif
 #if !GS_HIL_BUILD
             if (matched_pending) {
                 health_cadence.observe_authenticated_contact(now);
@@ -1535,9 +1554,6 @@ void owner_task(void*) {
                 ack_listening.authenticated_progress(runtime.pending() == 0);
                 power_policy.observe_authenticated_contact();
                 runtime.set_outage_profile(false, now);
-#if !GS_HIL_BUILD
-                led_policy.trigger(LedSignal::Delivery, now);
-#endif
             }
 #if !GS_HIL_BUILD
             if ((runtime.pending_generation() != report_state_before ||
@@ -1559,6 +1575,20 @@ void owner_task(void*) {
                 key, observed_binding == nullptr ? nullptr : observed_binding->device_id.c_str(),
                 decoded.value->ack_type, true, matched_pending, retired && !persistence_recovery.pending(),
                 !persistence_recovery.pending() && matched_pending && retired && decoded.value->ack_type == AckClass::Durable);
+#endif
+#if !GS_HIL_BUILD
+            if (retired && matched_pending && decoded.value->ack_type == AckClass::Durable &&
+                    persistence_recovery.pending())
+                deferred_durable_ack = key;
+#endif
+#if GS_BAT_C8_ACK_TRACE
+            if (!persistence_recovery.pending())
+                c8_ack_wait_trace.note_durable_ack(key, decoded.value->ack_type,
+                    true, retired, now);
+#endif
+#if !GS_HIL_BUILD
+            if (retired && !persistence_recovery.pending())
+                led_policy.trigger(LedSignal::Delivery, now);
 #endif
             breadcrumb = (retired && !persistence_recovery.pending()) ? NodeBreadcrumb::EventRetired : NodeBreadcrumb::AppAck;
             GS_NODE_PROGRESS_LOG(kTag, "Application ACK session=%llu seq=%llu class=%d retired=%d",
@@ -1619,6 +1649,7 @@ void owner_task(void*) {
                     ack_listening.application_transport_completed(now, send_result.accepted_by_radio);
                 else ack_listening.transport_completed(now);
                 in_flight.reset();
+#if !GS_HIL_BUILD
             } else if (retirement_fragment_in_flight) {
                 retirement_fragment_in_flight = false;
                 ack_listening.transport_completed(now);
@@ -1630,8 +1661,9 @@ void owner_task(void*) {
                     next_retirement_fragment = 0;
                     next_retirement_retry_ms = now + 1000;
                 }
+#endif
             } else if (health_in_flight) {
-                if (send_result.accepted_by_radio &&
+                if (send_result.accepted_by_radio && !persistence_recovery.pending() &&
                     g_ota_sensing_ready.load(std::memory_order_acquire)) {
                     g_ota_post_sensing_radio_confirmed.store(true,
                                                              std::memory_order_release);
@@ -1663,6 +1695,7 @@ void owner_task(void*) {
             ++mac_failure_count;
             breadcrumb = NodeBreadcrumb::RetryBackoff;
             last_error = NodeHealthError::MacCallbackTimeout;
+#if !GS_HIL_BUILD
         } else if (retirement_fragment_in_flight &&
                    now - sent_at_ms >= kSendCallbackTimeoutMs) {
             retirement_fragment_in_flight = false;
@@ -1670,6 +1703,7 @@ void owner_task(void*) {
             next_retirement_fragment = 0;
             next_retirement_retry_ms = now + 1000;
             ++mac_failure_count;
+#endif
         } else if (health_in_flight && now - sent_at_ms >= kSendCallbackTimeoutMs) {
             health_in_flight = false;
             ack_listening.transport_completed(now);
@@ -2239,6 +2273,7 @@ void owner_task(void*) {
             }
         }
 
+#if !GS_HIL_BUILD
         if (security_link.ready() && !radio_restore_pending &&
             !g_security_phase.load(std::memory_order_acquire) &&
             !in_flight && !health_in_flight &&
@@ -2300,9 +2335,10 @@ void owner_task(void*) {
             }
         }
 
-        if (!in_flight && !health_in_flight && !retirement_fragment_in_flight && (!maintenance && !persistence_recovery.pending())
+#endif
+        if (!in_flight && !health_in_flight && (!maintenance && !persistence_recovery.pending())
 #if !GS_HIL_BUILD
-            && security_link.ready() && !radio_restore_pending &&
+            && !retirement_fragment_in_flight && security_link.ready() && !radio_restore_pending &&
             !g_security_phase.load(std::memory_order_acquire)
 #endif
             ) {
@@ -2562,15 +2598,6 @@ void owner_task(void*) {
             checkpoint_deadline < sleep_observation.next_maintenance_ms))
             sleep_observation.next_maintenance_ms = checkpoint_deadline;
 #endif
-        if (persistence_recovery.pending()) {
-            // Dirty RAM is deliberately frozen, with a bounded retry deadline;
-            // it does not require awake residency between attempts.
-            sleep_observation.next_retry_ms = -1;
-            sleep_observation.next_security_ms = -1;
-            sleep_observation.next_radio_ms = -1;
-            sleep_observation.next_maintenance_ms = persistence_recovery.deadline();
-            sleep_observation.recovery_work = false;
-        }
         sleep_observation.persistence_clean = true;
         sleep_observation.fota_active = maintenance ||
             g_control_plane_active.load(std::memory_order_acquire);
@@ -2609,6 +2636,9 @@ void owner_task(void*) {
         observe_retained_delivery(sleep_observation, ack_listening,
             !persistence_recovery.pending() && runtime.pending() != 0,
             !persistence_recovery.pending() && runtime.persisted() != 0);
+        if (persistence_recovery.pending()) {
+            observe_persistence_retry(sleep_observation, persistence_recovery.deadline());
+        }
         const auto sleep_decision = evaluate_light_sleep(sleep_observation);
 #if GS_BAT_C8_ACK_TRACE
         const auto ack_trace_key = in_flight
@@ -2694,7 +2724,8 @@ void report_control_plane_timeout() {
 }
 
 fota::BootHealthObservation ota_boot_health_observation() {
-    return {g_ota_owner_started.load(std::memory_order_acquire),
+    return {g_ota_owner_started.load(std::memory_order_acquire) &&
+            g_ota_recovery_ready.load(std::memory_order_acquire),
             g_ota_sensing_ready.load(std::memory_order_acquire),
             g_ota_post_sensing_radio_confirmed.load(std::memory_order_acquire),
             g_control_plane_active.load(std::memory_order_acquire),

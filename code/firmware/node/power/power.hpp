@@ -723,6 +723,23 @@ inline void observe_summary_admission(LightSleepObservation& observation,
         observation.next_maintenance_ms = retry_at;
 }
 
+// While persistence is uncertain, only the storage retry and genuinely active
+// radio/security work can run. Keep queued callbacks and FOTA inhibitors intact.
+inline void observe_persistence_retry(LightSleepObservation& observation,
+                                      Milliseconds retry_at) {
+    observation.next_health_ms = -1;
+    observation.health_due = false;
+    observation.next_retry_ms = -1;
+    observation.retry_due = false;
+    observation.next_radio_ms = -1;
+    if (observation.authenticated) {
+        observation.next_security_ms = -1;
+        observation.security_due = false;
+    }
+    observation.next_maintenance_ms = retry_at;
+    observation.recovery_work = retry_at <= observation.now_ms;
+}
+
 // Builds the retained-delivery part of the authoritative owner snapshot.
 // recovery_work already describes executable work (gap/summary/persistence),
 // distinct from committed records waiting for their unchanged future retry.
