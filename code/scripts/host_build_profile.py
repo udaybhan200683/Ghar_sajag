@@ -66,7 +66,12 @@ def source_guard(root, *, full=False):
         h.update(os.fsencode(name) + b"\0")
         if not p.is_file():
             h.update(b"missing\0")
-        elif name == "Makefile" or p.suffix in {".h", ".hpp", ".hh", ".hxx", ".inc", ".inl", ".ipp", ".tpp", ".json", ".py"} or (full and p.suffix in {".cpp", ".c", ".cc", ".cxx"}):
+        # Header/config contents are fingerprinted per object from the
+        # compiler-generated .d file in dependency_signature(). Keeping their
+        # bytes out of this global guard lets a shared-header edit rebuild only
+        # translation units that actually include it. Names remain guarded so
+        # additions/removals still invalidate safely.
+        elif name == "Makefile" or p.suffix in {".json", ".py"} or (full and p.suffix in {".h", ".hpp", ".hh", ".hxx", ".inc", ".inl", ".ipp", ".tpp", ".cpp", ".c", ".cc", ".cxx"}):
             h.update(hashlib.sha256(p.read_bytes()).digest())
     return h.hexdigest()
 

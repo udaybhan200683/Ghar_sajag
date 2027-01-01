@@ -89,7 +89,7 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         subprocess.run(["g++", str(main), str(a), "-o", str(self.root / "app")], check=True)
         subprocess.run([str(self.root / "app")], check=True)
 
-    def test_header_and_missing_dependency_rebuild_in_same_profile(self):
+    def test_header_rebuilds_only_dependents_and_missing_dependency_rebuilds_object(self):
         self.make()
         profile = self.profile()
         a, b = next(profile.rglob("rules.o")), next(profile.rglob("activity_episode.o"))
@@ -97,7 +97,7 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.replace_preserving_mtime(self.header, "#define V 5\n")
         self.make()
         self.assertNotEqual(self.identity(a), old[0])
-        self.assertNotEqual(self.identity(b), old[1])
+        self.assertEqual(self.identity(b), old[1])
         previous = self.identity(a)
         a.with_suffix(".d").unlink()
         self.make()
