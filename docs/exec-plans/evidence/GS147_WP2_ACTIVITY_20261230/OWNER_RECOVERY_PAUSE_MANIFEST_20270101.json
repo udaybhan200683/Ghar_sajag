@@ -1,0 +1,22 @@
+{
+  "source_commit": "c77e26fa269f101beb160aa4562040bfeb8a0a8b",
+  "pre_pause_head": "e545b7a8e186ae03e8e446f721582c138ee05053",
+  "source_sha256": {
+    "code/firmware/node/power/power.hpp": "5911f6ffbb841b74d6dcae8bd7005336a005b9f20a3e0cd32048f1230826c276",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "bc8d3bca62a093be95a91669e752d98e54d3da97941a41b92946e583a0945fff",
+    "code/tests/cpp/gs150_offline_sleep_validation.cpp": "d5e4b07487745ee6da267cd88e606eff053eedd0750b84b40a9f38f309272804"
+  },
+  "evidence_sha256": {
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_STORAGE_SLEEP_RESUME_20270101.md": "dc9a3340591537abcb4273cc4fd3d5c72aeb387c2b9a09f94e3e5d76a22164a5",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_STORAGE_SLEEP_RESUME_TARGET_SYNTAX_FINAL_20270101.log": "760d5d478404ee25a5d7842fc5337f402c21763a1c4793b19f1270602c723810",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_STORAGE_SLEEP_RESUME_ASAN_UBSAN_20270101.log": "c24877ab9c4c12ccde4a1a143f97be9d74cb97a0063483bf476df6d89823dd16",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_STORAGE_SLEEP_RESUME_TARGET_SYNTAX_20270101.log": "f5d2c24ad93f246e3fc20058bc5954956b64ba53ac87273b5d8a82873e91840b"
+  },
+  "results": {
+    "gs150_normal": "PASS 1587 exit 0",
+    "gs150_leak_enabled_asan_ubsan": "PASS 1587 exit 0",
+    "target_syntax": "PASS default/candidate/trace-observer/raw HIL exit 0",
+    "target_build": "NOT_RUN",
+    "physical": "NOT_RUN"
+  }
+}

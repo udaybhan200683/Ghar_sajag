@@ -17536,3 +17536,26 @@ in the GS-147 evidence directory and GS-147 #13138. Remaining provenance issue
 is the original generation disappearing at summary admission to DomainEvent/
 NodeMessage; the immutable visit policy must also survive this boundary.
 Continue the approved WP2 sequence with production X and layout open.
+
+### 2027-01-01 — owner-requested pause after actual owner recovery corrections
+
+GS-147 OnHold/High solely for the owner-requested pause. Phase 1 and WP2 remain
+open. GS-176 and GS-68 retain In Progress/Highest. Source/evidence c77e26fa and
+active work-state e545b7a8 are delivered. The source and test facts above remain
+current. At pause preparation local/direct origin matched e545b7a8, index empty,
+316 status entries preserved, protected stash 173cdc838156b7f2abc41e23beee86cade580693
+retained, no owned build or managed lock active. Final pause delivery hash is
+recorded in Jira and the owner report. See OWNER_RECOVERY_PAUSE_MANIFEST_20270101.json.
+
+On owner resumption, validate live Git/context/resources and mark activity.
+Return GS-147 to In Progress/High. Continue actual C3 owner failure-injection
+qualification, and correct the verified downstream provenance gap: restored
+MotionSummary gets a new EventKey and presently loses its original source
+generation when it enters DomainEvent/NodeMessage. Preserve original generation
+and first-event association across authenticated wire, durable inventory, Hub
+processing and supported readers. Couple the necessary format evolution with
+the approved immutable visit policy; avoid gratuitous format changes. Then
+finish bounded durability/cost, reader/rollback, full-range authenticated visit
+policy, complete 30-hour layout liability and affected consolidated software
+and target gates. Production X, actual physical cost, usable rollback and
+qualified margin remain open. No activation, hardware or partition migration.
