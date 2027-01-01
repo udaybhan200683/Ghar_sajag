@@ -16,6 +16,49 @@
 complexity, maximum reuse of validated components, and no compromise to essential product
 quality or safety.
 
+### Product philosophy — owner-approved 2027-01-01
+
+**The goal is a commercially reliable product, not the most technically sophisticated IoT platform.**
+Ghar Sajag / Parivar Saathi is for ordinary households, not an enterprise security
+platform, defence-grade system or demonstration project. Meet the approved commercial
+requirements with the simplest sufficient architecture and maximum reuse.
+
+- **Simple:** no speculative frameworks, enterprise infrastructure, unnecessary
+  mechanisms or engineering perfection. Every added mechanism must address a verified
+  product requirement, defect or risk, with a proportionate benefit and the simplest
+  sufficient alternative considered.
+- **Rugged and reliable:** unattended 24×7 operation while powered; automatic recovery
+  from ordinary recoverable network, power, service, storage and session interruptions,
+  with bounded storage/retry behavior, exact durable obligations and usable rollback.
+- **Scalable:** meet the promised household size and supported workload; measure capacity,
+  resource headroom and overload behavior rather than assuming them or building for
+  speculative scale.
+- **Battery-efficient and high-performance:** minimize unnecessary awake time, CPU/RAM
+  consumption, flash writes, radio traffic and latency. Preserve the strict connected
+  original-event-to-installed-APK requirement below 10 seconds and all other approved
+  performance, retention and qualification requirements.
+- **Commercially acceptable:** favor affordable hardware, minimum necessary recurring
+  cloud storage/processing cost and maintainable software. Consider total lifecycle cost,
+  reliability and usability rather than minimizing one component cost at their expense.
+- **Correct:** zero known release-blocking software/design defects is the release objective,
+  not a claim that tests prove universal defect absence. No silent loss of accepted
+  obligations, false acknowledgements, duplicate logical effects, unsafe rollback,
+  fabricated completion or misleading qualification claims.
+- **Proportionately secure:** preserve approved consumer-appropriate security and
+  privacy invariants; no speculative defence-grade hardening or overlapping authorization
+  frameworks. Routine engineering autonomy and existing scoped safeguards remain in force;
+  no recurring development approval gates or temporary workarounds presented as finished
+  product. Preserve separate approvals already required for production/destructive operations.
+- **Maintainable and usable:** prioritize real resident and caregiver value, understandable
+  behavior, automatic recovery and maintainability over engineering support infrastructure.
+
+Never compromise functional correctness, reliability, security, maintainability or user
+experience to accelerate delivery. Avoid engineering perfection, speculative scalability
+and unnecessary complexity; stop optimizing when the simplest sufficient solution meets
+the verified requirements and applicable acceptance criteria. This philosophy clarifies
+existing policy; it does not change product scope, roadmap, priorities, security invariants,
+acceptance criteria or the existing engineering authorization model.
+
 **Product scope:** meaningful routine/exception, explicit assistance, incident and
 device-health information for authorized family/caregivers. Not a continuous raw sensor
 feed, not an enterprise-grade security platform, not a surveillance system, not a clinical
