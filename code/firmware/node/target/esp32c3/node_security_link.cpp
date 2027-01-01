@@ -567,9 +567,14 @@ bool NodeSecurityLink::persist_recovery(node::NodeRuntime& runtime) {
     }
     return true;
 #else
-    if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) ||
-        !recovery_repository_ ||
-        !recovery_repository_->save(runtime.recovery_snapshot())) {
+    if ((phase_ != Phase::Ready && phase_ != Phase::Rejoining) || !recovery_repository_) {
+        phase_ = Phase::Fault;
+        return false;
+    }
+    if (!recovery_repository_->save(runtime.recovery_snapshot())) {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (persistence_retryable()) return false;
+#endif
         phase_ = Phase::Fault;
         return false;
     }

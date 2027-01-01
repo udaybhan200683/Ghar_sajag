@@ -17470,3 +17470,19 @@ visit configuration and final capacity study. No further development approval
 is required. Candidate target builds NOT_RUN. No activation, physical operation
 or partition change. Evidence: BOUNDED_CHECKPOINT_IMPLEMENTATION_20270101.md
 and BOUNDED_CHECKPOINT_SOURCE_MANIFEST_20270101.json in existing WP2 directory.
+
+### 2027-01-01 — GS-147 candidate persistence recovery source checkpoint
+
+Classified publication/readback/idempotent reconciliation and bounded C3 v5
+owner retry have been implemented. Admissions/ACK/new sends are gated while
+durability is uncertain; dirty state and existing observation-gap evidence are
+preserved. Normal and leak-enabled ASan/UBSan encrypted repository suites PASS.
+C3 candidate TEST_ONLY 1000 ms build compiled at 971104 B, unchanged dual
+0x1e0000 layout, journal/independent-TX OFF, sensing 0/0. Default current-source
+target and physical NOT_RUN. Registry still FAIL on separate known rows.
+GS-147 #13126; PERSISTENCE_RECOVERY_SOURCE_MANIFEST_20270101.json and
+PERSISTENCE_RECOVERY_IMPLEMENTATION_20270101.md contain exact scope/evidence.
+Phase 1/WP2 remain incomplete: owner-level recovery and startup I/O handling,
+immutable restart provenance, reader/rollback, NVS cost/loss bounds, versioned
+visit policy and complete layout feasibility remain. No further development
+approval needed, no hardware, activation or partition change.

@@ -14,6 +14,8 @@ namespace gs::node {
 bool encode_node_inventory_row(const DomainEvent&, security::Bytes&);
 bool decode_node_inventory_row(const security::Bytes&, const std::string&, DomainEvent&);
 
+enum class NodeRecoverySaveStatus { Committed, RetryableIo, IntegrityFailure, Rejected };
+
 enum class NodeRecoveryLoadStatus { Missing, Ready, Corrupt, IoError };
 
 // Version 3 keeps every retained business event inside the radio retry set.
@@ -31,6 +33,7 @@ struct NodeRecoveryLoad {
     NodeRecoveryLoadStatus status{NodeRecoveryLoadStatus::Missing};
     std::uint64_t generation{0};
     std::optional<NodeRuntimeRecoveryState> state;
+    std::uint8_t format_version{0};
 };
 
 // The owner must commit a new snapshot before exposing a newly accepted event
@@ -52,6 +55,7 @@ public:
 
     NodeRecoveryLoad load();
     bool save(const NodeRuntimeRecoveryState& state);
+    NodeRecoverySaveStatus last_save_status() const { return last_save_status_; }
     // Rebind an already authenticated snapshot to a newly commissioned Hub
     // in the same Home. The caller must have decrypted the prior snapshot
     // with the prior Hub binding and preserved its ciphertext before calling.
@@ -72,6 +76,7 @@ public:
         const std::string& previous_hub_id);
 
 private:
+    NodeRecoverySaveStatus last_save_status_{NodeRecoverySaveStatus::Rejected};
     bool valid(const NodeRuntimeRecoveryState& state) const;
     security::CommissioningCrypto& crypto_;
     security::SecurityBlobStore& store_;

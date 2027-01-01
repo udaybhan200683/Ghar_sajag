@@ -1015,3 +1015,25 @@ and immutable restart provenance, then qualify reader/rollback and NVS cost
 before proceeding to version-bound configuration and complete layout liabilities.
 See BOUNDED_CHECKPOINT_IMPLEMENTATION_20270101.md and source manifest. Preserve
 unrelated worktree state; no production activation or layout change occurred.
+
+### 2027-01-01 — classified publication and candidate owner recovery
+
+Repository failures now distinguish retryable I/O from integrity/rejection.
+All successful publication claims require authenticated selected readback;
+retries recognize identical current-format selected state without another
+write/generation. Candidate owner uses bounded 1..60-second retries, gates
+admission/ACK/new transport while uncertain, preserves dirty age and sets the
+existing observation-gap marker. GPIO sampling continues. Integrity faults
+remain terminal; v3 keeps its existing terminal caller policy.
+
+Reviewed encrypted repository normal and leak-enabled ASan/UBSan suites PASS;
+C3 v5 TEST_ONLY 1000 ms integration compiled at 971104 B. Existing layout and
+0/0 sensing retained. Parent/bootloader response-file failures preserved and
+fixed through maintained repair under the C3 lease. Default target NOT_RUN on
+changed source; no hardware/activation/migration. See persistence recovery
+implementation and source manifest. GS-147 #13126 records progress.
+
+Phase 1/WP2 remain incomplete. Next finish owner-level recovery/sleep/health
+checks and initial-load I/O recovery, then immutable historical provenance and
+reader/rollback, NVS cost and loss bounds. Continue approved visit-policy and
+layout phases thereafter; no additional development approval is needed.

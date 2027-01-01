@@ -1,0 +1,51 @@
+{
+  "status": "INTERMEDIATE_PHASE1_IMPLEMENTATION_NOT_ACCEPTED",
+  "baseline": "6e49a17131b3a8d7cda8599a6e539fe6d4a9f931",
+  "source_sha256": {
+    "code/firmware/node/runtime/node_runtime.hpp": "14582aedc8d95025a489021af58bade03025553f90d8a1d5ab2d6e7cf38604a2",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "e19593e16ff1f721d9d4ea28504816a3b79d5df04387a710e11384eb66655d21",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "103707661993b4f601452f408a4d7f142e5df0e0a2ec78b18bf2d52e7d26fd0c",
+    "code/firmware/node/target/esp32c3/node_security_link.hpp": "aa01d8162e0cefb50b3fa5987a6ea7039aa3b6bd8d5c9fac09d4a4773133f8ce",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "2e7c6c8d8817e6c8322e6ca4815ee4ba70e9b9dc793450545339abd4dbfbc64e",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "06eed81e3dfedb89089873971cf1ca1be9b56e656b4353b5ca5a97c97b9e48d2",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "69a9c6879acc8114b0e66d1d6267bdb44533d2e163e8c80f877044ab462a7a36"
+  },
+  "logs_sha256": {
+    "PERSISTENCE_RECOVERY_FINAL_NORMAL_20270101.log": "21da0c766ae4dc5169397b95dedbc723c9fd5c2d3203a4db31705bf3b38185c1",
+    "PERSISTENCE_RECOVERY_FINAL_ASAN_UBSAN_20270101.log": "45d026eaa90d7322adc654085a02c85e1e486ce217d1342a622ee3dc6351deaf",
+    "PERSISTENCE_RECOVERY_C3_INTEGRATION_20270101.log": "b4f5b0c79f802fa56b2d33f49c9a6959cb556a82611487c4d055c2774ab16995",
+    "PERSISTENCE_RECOVERY_C3_RESPONSE_REPAIR_20270101.log": "e77e026c09e9993f455c0385ab05f5fa8706acc975a5550c26dbf6d62aff6ed6",
+    "PERSISTENCE_RECOVERY_C3_FINAL_INTEGRATION_20270101.log": "39b859bc0f1d7e97593b08b49535128af9ec833918df7fb6d5979601be18b305",
+    "PERSISTENCE_RECOVERY_REGISTRY_20270101.log": "ebff1049dac188981562007202381dba7051979fc5259040b3b8c20b951ac6ec"
+  },
+  "normal": "PASS",
+  "asan_ubsan": "PASS",
+  "registry": "FAIL known GS117/stale GS148",
+  "candidate_target": {
+    "status": "COMPILED_ONLY",
+    "bytes": 971104,
+    "sha256": "d7cad91437f90f7b5bc54679794e3d8ecb72738a30c66ebe290f49e51f47385f",
+    "checkpoint_candidate": "ON",
+    "interval_ms": 1000,
+    "journal_candidate": "OFF",
+    "independent_tx": "OFF",
+    "sensing": [
+      0,
+      0
+    ],
+    "partition": "unchanged dual 0x1e0000",
+    "cache_sha256": "5d267b34644a952b6284937f05c161f9479663d8a365abc7ee1d8ab72636bcaf"
+  },
+  "production_default_target": "NOT_RUN on changed source",
+  "physical": "NOT_RUN",
+  "jira": "GS147 #13126",
+  "remaining": [
+    "owner-level failure/sleep/health qualification",
+    "initial recovery-load I/O recovery",
+    "immutable restart provenance",
+    "reader/usable rollback",
+    "NVS cost",
+    "versioned visit policy",
+    "complete candidate geometry"
+  ]
+}

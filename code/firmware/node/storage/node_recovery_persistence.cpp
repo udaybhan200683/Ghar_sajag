@@ -485,14 +485,30 @@ NodeRecoveryLoad NodeRecoveryRepository::load() {
     const bool okay = decode(plain, blob[4], state) && valid(state);
     crypto_.secure_zero(plain.data(), plain.size());
     if (!okay) return {NodeRecoveryLoadStatus::Corrupt, 0, std::nullopt};
-    return {NodeRecoveryLoadStatus::Ready, generation, std::move(state)};
+    return {NodeRecoveryLoadStatus::Ready, generation, std::move(state), blob[4]};
 }
 
 bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
+    last_save_status_ = NodeRecoverySaveStatus::Rejected;
     if (!valid(state)) return false;
     const auto current = load();
     if (current.status != NodeRecoveryLoadStatus::Missing &&
-        current.status != NodeRecoveryLoadStatus::Ready) return false;
+        current.status != NodeRecoveryLoadStatus::Ready) {
+        last_save_status_ = current.status == NodeRecoveryLoadStatus::IoError
+            ? NodeRecoverySaveStatus::RetryableIo : NodeRecoverySaveStatus::IntegrityFailure;
+        return false;
+    }
+    // Reconcile a previous uncertain publication before allocating another
+    // generation or nonce. Equal authenticated canonical state is already done.
+    if (current.state) {
+        Bytes requested, selected;
+        const auto version = static_cast<std::uint8_t>(format_);
+        const bool equal = encode(state, requested, version) &&
+            encode(*current.state, selected, version) && requested == selected;
+        crypto_.secure_zero(requested.data(), requested.size());
+        crypto_.secure_zero(selected.data(), selected.size());
+        if (equal && current.format_version == version) { last_save_status_ = NodeRecoverySaveStatus::Committed; return true; }
+    }
     if (current.state) {
         if (state.prior_boot_session < current.state->prior_boot_session) return false;
         if (state.prior_boot_session == current.state->prior_boot_session &&
@@ -555,7 +571,8 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
     if (!sealed || cipher.size() + kHeaderSize + tag.size() > kMaximumBlob) return false;
     blob.insert(blob.end(), cipher.begin(), cipher.end());
     blob.insert(blob.end(), tag.begin(), tag.end());
-    if (store_.write(blob)) return true;
+    const bool write_reported_success = store_.write(blob);
+    (void)write_reported_success;
 
     // Resolve atomic write APIs that may persist successfully but return a
     // late error. The authenticated payload must match the whole candidate.
@@ -568,6 +585,9 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
         encode(*verified.state, verified_plain, version) && verified_plain == expected_plain;
     crypto_.secure_zero(expected_plain.data(), expected_plain.size());
     crypto_.secure_zero(verified_plain.data(), verified_plain.size());
+    last_save_status_ = resolved ? NodeRecoverySaveStatus::Committed :
+        (verified.status == NodeRecoveryLoadStatus::Corrupt
+            ? NodeRecoverySaveStatus::IntegrityFailure : NodeRecoverySaveStatus::RetryableIo);
     return resolved;
 }
 

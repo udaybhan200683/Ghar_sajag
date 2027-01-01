@@ -24,7 +24,7 @@ void require(bool okay, const char* message) {
 class MemoryBlob final : public gs::security::SecurityBlobStore {
 public:
     bool read(Bytes& out, bool& found) override {
-        if (read_error) return false;
+        if (read_error || fail_one_read) { fail_one_read = false; return false; }
         found = present;
         out = bytes;
         return true;
@@ -36,6 +36,7 @@ public:
             persist_then_fail = false;
             bytes = blob;
             present = true;
+            if (lose_readback) { fail_one_read = true; lose_readback = false; }
             return false;
         }
         if (fail_next_write) {
@@ -51,6 +52,8 @@ public:
     Bytes bytes;
     bool present{false};
     bool read_error{false};
+    bool lose_readback{false};
+    bool fail_one_read{false};
     bool fail_next_write{false};
     bool persist_then_fail{false};
 };
@@ -318,6 +321,45 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
             recovered_episode.pending()->aggregate.first_ms == 0 &&
             recovered_episode.checkpoint().started_ms == -1,
             "restart preserves pending summary while invalidating the old open visit clock");
+}
+
+void classified_publication_recovery(OpenSslCommissioningCrypto& crypto, const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime runtime("classified", 100);
+    require(runtime.record(EventKind::Motion, "hall", 1000, 0).has_value(), "recovery first event");
+    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "classified");
+    const auto state = runtime.recovery_snapshot();
+    for (unsigned attempt = 0; attempt != 3; ++attempt) {
+        store.fail_next_write = true;
+        require(!repo.save(state) && repo.last_save_status() == gs::node::NodeRecoverySaveStatus::RetryableIo,
+                "failed atomic publication remains retryable");
+    }
+    store.persist_then_fail = true;
+    require(repo.save(state) && repo.last_save_status() == gs::node::NodeRecoverySaveStatus::Committed,
+            "authenticated readback resolves lost successful response");
+    const auto generation = repo.load().generation;
+    const auto writes = store.write_calls;
+    require(repo.save(state) && repo.load().generation == generation && store.write_calls == writes,
+            "same authenticated snapshot retry must not create another write or generation");
+    store.read_error = true;
+    require(!repo.save(state) && repo.last_save_status() == gs::node::NodeRecoverySaveStatus::RetryableIo,
+            "temporary unavailable storage is retryable without mutating publication");
+    store.read_error = false;
+    require(repo.save(state), "storage recovery succeeds without another motion");
+    require(runtime.record(EventKind::DoorOpen, "door", 2000, 0).has_value(),
+            "uncertain readback next event setup");
+    const auto newer = runtime.recovery_snapshot();
+    store.persist_then_fail = true; store.lose_readback = true;
+    require(!repo.save(newer) && repo.last_save_status() == gs::node::NodeRecoverySaveStatus::RetryableIo,
+            "successful publication with both lost response and readback remains uncertain");
+    const auto uncertain_writes = store.write_calls;
+    require(repo.save(newer) && store.write_calls == uncertain_writes,
+            "later retry reconciles uncertain publication before another write");
+    store.bytes.back() ^= 1;
+    const auto corrupt = store.bytes;
+    require(!repo.save(state) && repo.last_save_status() == gs::node::NodeRecoverySaveStatus::IntegrityFailure &&
+            store.bytes == corrupt && store.write_calls == uncertain_writes,
+            "authentication failure must preserve evidence and refuse overwrite");
 }
 
 void checkpoint_schedule_validation() {
@@ -614,6 +656,7 @@ int main() {
         legacy_business_ack_retirement(crypto,wrapping_key,2);
         independent_inventory_and_window(crypto, wrapping_key);
         activity_checkpoint_candidate(crypto, wrapping_key);
+        classified_publication_recovery(crypto, wrapping_key);
         checkpoint_schedule_validation();
         checkpoint_cadence_persistence(crypto, wrapping_key);
         default_activity_summary_durability(crypto, wrapping_key);

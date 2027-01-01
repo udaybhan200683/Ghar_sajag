@@ -153,6 +153,8 @@ public:
     std::size_t pending() const { return radio_.pending(); }
     std::size_t radio_capacity() const { return radio_.capacity(); }
     bool gap_marker_required() const { return store_.gap_marker_required(); }
+    // The existing owner records admission outages without inventing an event.
+    void note_observation_gap() { store_.restore_gap_marker(true); }
     std::uint64_t next_sequence() const { return next_sequence_; }
     std::optional<EventKey> oldest_pending_key() const { return radio_.oldest_key(); }
     bool has_pending_key(const EventKey& key) const { return radio_.contains(key); }
