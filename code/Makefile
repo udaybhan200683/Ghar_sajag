@@ -2,6 +2,13 @@
 # cache boundary as the explicit retention wrapper. The inner make sees the
 # guard and evaluates the ordinary rules below; command-line variables and
 # jobserver flags are inherited through GNU make's MAKEFLAGS.
+# A dry-run must remain a read-only plan. Bypass the Python wrapper entirely:
+# GNU make may execute recursive recipes while printing them, and the wrapper
+# can initialize the managed root or run pre-build retention before forwarding
+# the dry-run flag.
+ifneq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
+GS_HOST_CACHE_MANAGED := 1
+endif
 ifeq ($(GS_HOST_CACHE_MANAGED),)
 .DEFAULT_GOAL := __gs_host_cache_managed
 .PHONY: __gs_host_cache_managed
