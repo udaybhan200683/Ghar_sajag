@@ -1,0 +1,3 @@
+GS117-S3-APP-UPDATE-GUARD: unknown requirement ID
+GS117-S3-APP-UPDATE-GUARD: command disagrees with registry
+unaccounted/stale production modules: firmware/hub/storage/legacy_transition.hpp,firmware/hub/storage/lifecycle_capacity.hpp,firmware/hub/storage/native_recovery_policy.hpp,firmware/hub/storage/rule_intent_ledger.hpp,firmware/hub/storage/rule_intent_record_codec.hpp,firmware/hub/storage/rule_intent_stream.hpp,tests/support/host/storage/littlefs_memory_store.hpp

@@ -1,0 +1,34 @@
+make: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+BUILD STORAGE overage: protected and unqualified data held.
+make[1]: Entering directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+g++ -B/usr/bin -std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer -DGS_ENABLE_TRACE=0 -I/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/gs40_generated -I. -Ifirmware/common/shared/include -Ifirmware/node -Ifirmware/hub -Ifirmware/common/security /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/common/shared/src/logging.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/common/shared/src/activity_episode.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/common/transport/data_plane_codec.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/common/transport/node_retirement_protocol.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/node/communication/radio/node_radio.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/node/storage/node_store.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/node/runtime/node_runtime.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/firmware/node/storage/node_recovery_persistence.o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/obj/base/b6abe7500a5c50cf/tests/support/host/security/openssl_commissioning_crypto.o tests/cpp/node_recovery_persistence_validation.cpp -lcrypto -o /home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_recovery_persistence_validation
+/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_recovery_persistence_validation
+CHECKPOINT_COST TEST_ONLY interval_ms=1000 sample_ms=100 repeats=100 commits=9 blob_writes=10 submitted_bytes=1780 power_cut_lost_repeats=1 lost_horizon_ms=100 erase_program_counts=NOT_MEASURED
+P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery
+make[1]: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'
+HOST CACHE: candidates=0 removed=0 estimated_bytes=0
+COMPATIBILITY SCRATCH HOLD 55: missing report or generated payload
+COMPATIBILITY SCRATCH HOLD 80: report does not prove a completed pinned-reader PASS
+COMPATIBILITY SCRATCH: candidates=0 compacted=0 estimated_bytes=0
+HOST OUTPUT MANIFEST HOLD gs148_wp1_capacity_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_semantic_snapshot_refresh_sanitized no single exact retained PASS log
+HOST OUTPUT MANIFEST HOLD gs148_wp1_temporal_weighted_sanitized_20261228 interrupted or missing PASS marker
+HOST OUTPUTS legacy-code-build: verified=0 removed=0 missing=32 held=0 allocated_bytes=0
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_d035_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD cloud_trust_provider_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_clock_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_time_interval_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD feature_boundary_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_final_reader_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_mixed_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_nvs_runtime_m8_post_lineage_sanitized.elf no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD gs148_semantic_retirement_san no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_runtime_checkpoint_validation_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD hub_storage_correctness_sanitized active source/configuration reference
+HOST OUTPUT MANIFEST HOLD hub_storage_semantic_sanitized no tracked exact compile/run PASS record or identity remains ambiguous
+HOST OUTPUT MANIFEST HOLD node_flash_journal_validation active source/configuration reference
+HOST OUTPUT MANIFEST HOLD node_recovery_persistence_validation active source/configuration reference
+HOST OUTPUTS managed-host: verified=0 removed=0 missing=16 held=0 allocated_bytes=0
+BUILD STORAGE PRE-BUILD CLEANUP_REQUIRED 11987337216 / 7000000000 bytes
+make: Leaving directory '/home/udaybhan/projects/Ghar_sajag_r1/code'

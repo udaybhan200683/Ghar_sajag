@@ -17453,3 +17453,20 @@ compression alternatives were reopened. Recovery persistence follows durable
 first-Motion and successful summary admission rather than every repeat; failed
 summary admission retries after 60 seconds and sleeps until due. Physical NVS
 program/erase-cycle counts and endurance remain unmeasured.
+
+### 2027-01-01 — bounded checkpoint candidate source checkpoint
+
+GS-147 In Progress/High. Approved development directions at 87cd8bfc and
+GS-147 #13121 are being implemented. Zero-default configurable candidate
+checkpoint scheduling now consolidates current activity state with existing
+durable event/ACK commits and adds the earliest pending checkpoint to sleep
+deadlines. Normal and leak-enabled ASan/UBSan encrypted recovery suite PASS.
+TEST_ONLY 1000 ms cadence: 100 repeats, nine scheduled commits, ten submitted
+blob writes/1780 bytes including initial snapshot. Actual flash program/erase,
+energy, production X and target bounds remain unqualified. Phase 1/WP2 are
+incomplete; next implement automatic storage-fault recovery and immutable
+restart provenance, reader/rollback qualification and NVS cost, then versioned
+visit configuration and final capacity study. No further development approval
+is required. Candidate target builds NOT_RUN. No activation, physical operation
+or partition change. Evidence: BOUNDED_CHECKPOINT_IMPLEMENTATION_20270101.md
+and BOUNDED_CHECKPOINT_SOURCE_MANIFEST_20270101.json in existing WP2 directory.

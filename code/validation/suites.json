@@ -873,7 +873,8 @@
         "node-recovery-persistence-host-test"
       ],
       "inputs": [
-        "tests/cpp/node_recovery_persistence_validation.cpp"
+        "tests/cpp/node_recovery_persistence_validation.cpp",
+        "firmware/node/storage/activity_checkpoint_schedule.hpp"
       ],
       "success": "^[^\\n]*\\bPASS\\b[^\\n]*$",
       "timeout": 600

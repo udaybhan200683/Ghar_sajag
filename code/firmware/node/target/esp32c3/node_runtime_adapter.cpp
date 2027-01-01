@@ -1,3 +1,4 @@
+#include "firmware/node/storage/activity_checkpoint_schedule.hpp"
 #include "firmware/node/target/esp32c3/node_runtime_adapter.hpp"
 
 #include "firmware/common/transport/data_plane_codec.hpp"
@@ -1004,7 +1005,21 @@ void owner_task(void*) {
     }
     runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
 #endif
-    if (!security_link.persist_recovery(runtime)) {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    gs::node::ActivityCheckpointSchedule checkpoint_schedule(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS);
+#endif
+    const auto persist_activity_recovery = [&]() {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        const auto snapshot = activity_episode.checkpoint();
+        runtime.set_activity_episode_checkpoint(snapshot);
+#endif
+        const bool ok = security_link.persist_recovery(runtime);
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (ok) checkpoint_schedule.committed(snapshot);
+#endif
+        return ok;
+    };
+    if (!persist_activity_recovery()) {
         ESP_LOGE(kTag, "Node recovery boot generation commit failed; stopping owner");
         vTaskDelete(nullptr);
         return;
@@ -1403,7 +1418,7 @@ void owner_task(void*) {
                     continue;
                 }
                 if (prior_epoch != *epoch.value) {
-                    if (!security_link.persist_recovery(runtime)) {
+                    if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Hub epoch persistence failed; stopping owner");
                         vTaskDelete(nullptr);
                         return;
@@ -1481,7 +1496,7 @@ void owner_task(void*) {
             if ((runtime.pending_generation() != report_state_before ||
                  runtime.pending() != pending_before ||
                  runtime.persisted() != retained_before) &&
-                !security_link.persist_recovery(runtime)) {
+                !persist_activity_recovery()) {
                 ESP_LOGE(kTag, "Node recovery ACK retirement commit failed; stopping owner");
                 vTaskDelete(nullptr);
                 return;
@@ -1831,7 +1846,7 @@ void owner_task(void*) {
 #endif
                     // Commit the event, its retry identity, and the latest
                     // bounded episode checkpoint before any ESP-NOW send.
-                    if (!security_link.persist_recovery(runtime)) {
+                    if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Node recovery event commit failed; stopping owner");
                         vTaskDelete(nullptr);
                         return;
@@ -1880,7 +1895,7 @@ void owner_task(void*) {
                                             : NodeHealthError::TxQueueFull;
 #if !GS_HIL_BUILD
                     if (!gap_was_required && runtime.gap_marker_required() &&
-                        !security_link.persist_recovery(runtime)) {
+                        !persist_activity_recovery()) {
                         ESP_LOGE(kTag, "Node recovery gap commit failed; stopping owner");
                         vTaskDelete(nullptr);
                         return;
@@ -1915,7 +1930,7 @@ void owner_task(void*) {
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
                 runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
 #endif
-                if (!security_link.persist_recovery(runtime)) {
+                if (!persist_activity_recovery()) {
                     ESP_LOGE(kTag, "Node recovery summary commit failed; stopping owner");
                     vTaskDelete(nullptr);
                     return;
@@ -1950,7 +1965,7 @@ void owner_task(void*) {
                     !pending_activity_checkpoint_persisted ||
                     (!gap_before_summary && runtime.gap_marker_required());
                 if (checkpoint_commit_needed) {
-                    if (!security_link.persist_recovery(runtime)) {
+                    if (!persist_activity_recovery()) {
                         ESP_LOGE(kTag,"Node recovery summary checkpoint commit failed; stopping owner");
                         vTaskDelete(nullptr); return;
                     }
@@ -1959,7 +1974,7 @@ void owner_task(void*) {
                 }
 #else
                 if (!gap_before_summary && runtime.gap_marker_required() &&
-                    !security_link.persist_recovery(runtime)) {
+                    !persist_activity_recovery()) {
                     ESP_LOGE(kTag,"Node recovery summary gap commit failed; stopping owner");
                     vTaskDelete(nullptr); return;
                 }
@@ -2476,6 +2491,22 @@ void owner_task(void*) {
         observe_summary_admission(sleep_observation,
             activity_episode.pending().has_value(),
             next_summary_attempt_ms);
+#endif
+#if !GS_HIL_BUILD && GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        checkpoint_schedule.observe(activity_episode.checkpoint(), now);
+        if (checkpoint_schedule.due(now)) {
+            const auto age = checkpoint_schedule.oldest_uncommitted_age(now);
+            if (!persist_activity_recovery()) {
+                ESP_LOGE(kTag, "Activity checkpoint persistence failed age_ms=%lld; stopping owner", static_cast<long long>(age));
+                vTaskDelete(nullptr);
+                return;
+            }
+            energy.record_recovery_commit();
+        }
+        const auto checkpoint_deadline = checkpoint_schedule.deadline();
+        if (checkpoint_deadline >= 0 && (sleep_observation.next_maintenance_ms < 0 ||
+            checkpoint_deadline < sleep_observation.next_maintenance_ms))
+            sleep_observation.next_maintenance_ms = checkpoint_deadline;
 #endif
         sleep_observation.persistence_clean = true;
         sleep_observation.fota_active = maintenance ||

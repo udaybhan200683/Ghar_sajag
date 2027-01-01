@@ -1000,3 +1000,18 @@ calls occur after durable first-Motion admission and successful closed-summary
 admission, not after every repeat. A refused summary retries after 60 seconds;
 sleep is allowed until that deadline and blocked once due. Physical NVS
 program/erase-cycle counts and endurance remain unmeasured.
+
+### 2027-01-01 — bounded checkpoint candidate implementation
+
+Approved directions are recorded at 87cd8bfc / GS-147 #13121 and supersede
+the preceding pending-direction text. Added configurable zero-default v5
+checkpoint scheduling in the existing owner, consolidated event/ACK persistence
+and earliest sleep deadline. Normal and leak-enabled ASan/UBSan encrypted
+recovery suite PASS. TEST_ONLY 1000 ms cadence: 100 repeats, nine scheduled
+commits, ten encrypted blob writes/1780 submitted bytes including initial state.
+Target and physical NOT_RUN. Phase 1 and WP2 remain incomplete; no blocker
+requires another owner direction. Next correct automatic storage-fault recovery
+and immutable restart provenance, then qualify reader/rollback and NVS cost
+before proceeding to version-bound configuration and complete layout liabilities.
+See BOUNDED_CHECKPOINT_IMPLEMENTATION_20270101.md and source manifest. Preserve
+unrelated worktree state; no production activation or layout change occurred.

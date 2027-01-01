@@ -1,0 +1,35 @@
+{
+  "status": "INTERMEDIATE_IMPLEMENTATION_NOT_WP2_ACCEPTED",
+  "baseline": "87cd8bfcb63314f7bc03c6d1bd75da134cf036f4",
+  "source_sha256": {
+    "code/firmware/node/storage/activity_checkpoint_schedule.hpp": "00b12117ab1ed34da473217599a5b15ad439fcc48e89488b75e30b8a483504d3",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "48ffd075c73e3a98b8e417f9f007b02fe6e963141934efa478ce3e46a5c0f44c",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "084d6fc6c2899d9059b46cfdc14ba42d6d57786f5a51f94b05c06d88ee166c32",
+    "code/firmware/node/target/esp32c3/idf/main/CMakeLists.txt": "9f06f93dacbe50b7f36363fab30d93972fffc89376a7d02af64dd81b37d3f493",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "906c906207a26482502dca1c5e3d7034183608679ac09a8e782c845284c7bc84"
+  },
+  "logs_sha256": {
+    "BOUNDED_CHECKPOINT_INITIAL_NORMAL_20270101.log": "d9054fa047b44677bd6ec2a75cf315b37d2d688b15bffe9c48b991e34a387686",
+    "BOUNDED_CHECKPOINT_REGISTRY_20270101.log": "ebff1049dac188981562007202381dba7051979fc5259040b3b8c20b951ac6ec",
+    "BOUNDED_CHECKPOINT_COST_ASAN_UBSAN_20270101.log": "0e834dd13c05270c3e1599aabd661886ed73924609829427d11b49f337916534",
+    "BOUNDED_CHECKPOINT_NORMAL_20270101.log": "c4899fbe02143b968e58cbfc8a44b9981c30ce165ed28a862f6bd244c60f4de9",
+    "BOUNDED_CHECKPOINT_COST_NORMAL_20270101.log": "3196dbc271df64fcb09468ca1d1f40b83fa7a730b7d6ea96bbd45976372bc284"
+  },
+  "validation": {
+    "normal": "PASS",
+    "asan_ubsan": "PASS",
+    "registry": "FAIL: existing GS117 and stale GS148 rows",
+    "target": "NOT_RUN",
+    "physical": "NOT_RUN"
+  },
+  "production_interval_ms": 0,
+  "test_interval_ms": 1000,
+  "production_X": "OPEN",
+  "cost": {
+    "host_blob_writes": 10,
+    "host_submitted_bytes": 1780,
+    "repeat_observations": 100,
+    "scheduled_commits": 9,
+    "flash_program_erase": "NOT_MEASURED"
+  }
+}

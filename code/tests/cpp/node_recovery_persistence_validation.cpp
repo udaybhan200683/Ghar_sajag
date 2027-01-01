@@ -1,3 +1,4 @@
+#include "firmware/node/storage/activity_checkpoint_schedule.hpp"
 #include "firmware/node/storage/node_recovery_persistence.hpp"
 #include "firmware/common/transport/node_retirement_protocol.hpp"
 #include "firmware/node/target/esp32c3/gs117_fixture_commissioning.hpp"
@@ -29,6 +30,8 @@ public:
         return true;
     }
     bool write(const Bytes& blob) override {
+        ++write_calls;
+        write_bytes += blob.size();
         if (persist_then_fail) {
             persist_then_fail = false;
             bytes = blob;
@@ -43,6 +46,8 @@ public:
         present = true;
         return true;
     }
+    std::size_t write_calls{0};
+    std::size_t write_bytes{0};
     Bytes bytes;
     bool present{false};
     bool read_error{false};
@@ -315,6 +320,83 @@ void activity_checkpoint_candidate(OpenSslCommissioningCrypto& crypto,
             "restart preserves pending summary while invalidating the old open visit clock");
 }
 
+void checkpoint_schedule_validation() {
+    gs::node::ActivityCheckpointSchedule schedule(1000);
+    gs::activity::ActivityEpisode::Checkpoint checkpoint;
+    schedule.committed(checkpoint);
+    schedule.observe(checkpoint, 0);
+    require(schedule.deadline() == -1, "clean checkpoint must not wake the node");
+    checkpoint.room = "hall";
+    checkpoint.started_ms = 0;
+    checkpoint.first_repeat_ms = checkpoint.last_ms = 100;
+    checkpoint.repeats = 1;
+    schedule.observe(checkpoint, 150);
+    require(schedule.deadline() == 1100 && !schedule.due(1099),
+            "checkpoint uses oldest dirty occurrence rather than receipt or repeated timer reset");
+    checkpoint.last_ms = 900; checkpoint.repeats = 90;
+    schedule.observe(checkpoint, 900);
+    require(schedule.deadline() == 1100 && schedule.due(1100),
+            "continuous repeats cannot postpone checkpoint deadline");
+    require(schedule.oldest_uncommitted_age(1300) == 1200 && schedule.due(1300),
+            "delayed scheduling reports actual age beyond nominal interval");
+    // No committed notification models failed publication: due work remains due.
+    schedule.observe(checkpoint, 1400);
+    require(schedule.due(1400), "failed commit must not clear dirty work");
+    schedule.committed(checkpoint);
+    schedule.observe(checkpoint, 1400);
+    require(schedule.deadline() == -1, "successful consolidated commit removes extra wake");
+    checkpoint.last_ms = 1500; checkpoint.repeats++;
+    schedule.observe(checkpoint, 1500);
+    require(schedule.deadline() == 2500 && !schedule.due(1500),
+            "committed old repeats must not force per-observation writes");
+    gs::node::ActivityCheckpointSchedule disabled(0);
+    disabled.observe(checkpoint, 1500);
+    require(disabled.deadline() == -1 && !disabled.due(999999),
+            "zero default adds no periodic checkpoint writes");
+}
+
+void checkpoint_cadence_persistence(OpenSslCommissioningCrypto& crypto, const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime runtime("cadence", 90, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const auto first = runtime.record(EventKind::Motion, "hall", 0, 0);
+    require(first.has_value(), "cadence durable first setup");
+    gs::activity::ActivityEpisode::Checkpoint cp;
+    cp.room = "hall"; cp.started_ms = cp.last_ms = 0;
+    runtime.set_activity_episode_checkpoint(cp);
+    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "cadence",
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityV5);
+    require(repo.save(runtime.recovery_snapshot()), "cadence initial publication");
+    gs::node::ActivityCheckpointSchedule schedule(1000); // explicit TEST_ONLY
+    schedule.committed(cp);
+    const auto before = store.write_calls;
+    std::size_t commits = 0;
+    for (gs::Milliseconds at = 100; at <= 10000; at += 100) {
+        if (!cp.repeats) cp.first_repeat_ms = at;
+        ++cp.repeats; cp.last_ms = at;
+        schedule.observe(cp, at);
+        require(schedule.oldest_uncommitted_age(at) <= 1000,
+                "bounded owner service at 100ms must meet candidate dirty-age bound");
+        if (schedule.due(at)) {
+            runtime.set_activity_episode_checkpoint(cp);
+            require(repo.save(runtime.recovery_snapshot()), "cadence encrypted publication");
+            schedule.committed(cp); ++commits;
+        }
+    }
+    require(commits == 9 && store.write_calls - before == commits,
+            "100 repeats consolidate into nine scheduled encrypted writes");
+    const auto loaded = repo.load();
+    require(loaded.state && loaded.state->activity_episode &&
+            loaded.state->activity_episode->repeats == 99 &&
+            loaded.state->activity_episode->last_ms == 9900 &&
+            loaded.state->retained[0].key.str() == first->str(),
+            "power cut restores exact committed repeat prefix and first identity");
+    std::cout << "CHECKPOINT_COST TEST_ONLY interval_ms=1000 sample_ms=100 repeats=100 commits="
+              << commits << " blob_writes=" << store.write_calls
+              << " submitted_bytes=" << store.write_bytes
+              << " power_cut_lost_repeats=1 lost_horizon_ms=100 erase_program_counts=NOT_MEASURED\n";
+}
+
 void default_activity_summary_durability(OpenSslCommissioningCrypto& crypto,
                                          const Key32& key) {
     MemoryBlob store;
@@ -532,6 +614,8 @@ int main() {
         legacy_business_ack_retirement(crypto,wrapping_key,2);
         independent_inventory_and_window(crypto, wrapping_key);
         activity_checkpoint_candidate(crypto, wrapping_key);
+        checkpoint_schedule_validation();
+        checkpoint_cadence_persistence(crypto, wrapping_key);
         default_activity_summary_durability(crypto, wrapping_key);
         NodeRuntime migrated("bathroom",8);
         require(migrated.restore_recovery(*legacy.state,0)&&migrated.set_retirement_epoch(9)&&

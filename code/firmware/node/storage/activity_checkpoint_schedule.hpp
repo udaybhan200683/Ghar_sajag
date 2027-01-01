@@ -1,0 +1,58 @@
+#pragma once
+
+#include "gs/activity_episode.hpp"
+#include <algorithm>
+#include <limits>
+
+namespace gs::node {
+// Scheduling only: authenticated persistence remains owned by NodeSecurityLink.
+// A positive interval is an explicit candidate input, never a production value.
+class ActivityCheckpointSchedule {
+public:
+    explicit ActivityCheckpointSchedule(Milliseconds interval) : interval_(interval) {}
+    void observe(const activity::ActivityEpisode::Checkpoint& current,
+                 Milliseconds now) {
+        if (interval_ <= 0) return;
+        if (same(current, saved_)) { dirty_since_ = -1; return; }
+        if (dirty_since_ < 0) {
+            // Conservatively include the oldest repeat in a newly dirty tail.
+            const bool continuing = current.room == saved_.room &&
+                current.started_ms == saved_.started_ms &&
+                saved_.repeats > 0 && current.repeats > saved_.repeats;
+            // The owner observes each sample. A newly appended repeat after a
+            // committed tail starts a new dirty interval, not the old episode.
+            const auto occurrence = continuing ? current.last_ms : current.first_repeat_ms;
+            dirty_since_ = current.repeats && occurrence >= 0
+                ? std::min(now, occurrence) : now;
+        }
+    }
+    void committed(const activity::ActivityEpisode::Checkpoint& current) {
+        saved_ = current;
+        dirty_since_ = -1;
+    }
+    Milliseconds deadline() const {
+        if (interval_ <= 0 || dirty_since_ < 0) return -1;
+        const auto maximum = std::numeric_limits<Milliseconds>::max();
+        return dirty_since_ > maximum - interval_ ? maximum : dirty_since_ + interval_;
+    }
+    bool due(Milliseconds now) const { return deadline() >= 0 && now >= deadline(); }
+    Milliseconds oldest_uncommitted_age(Milliseconds now) const {
+        return dirty_since_ < 0 || now < dirty_since_ ? 0 : now - dirty_since_;
+    }
+private:
+    static bool same(const activity::ActivityEpisode::Checkpoint& a,
+                     const activity::ActivityEpisode::Checkpoint& b) {
+        if (a.room != b.room || a.started_ms != b.started_ms ||
+            a.first_repeat_ms != b.first_repeat_ms || a.last_ms != b.last_ms ||
+            a.repeats != b.repeats || a.outage != b.outage ||
+            a.pending.has_value() != b.pending.has_value()) return false;
+        return !a.pending || (a.pending->room == b.pending->room &&
+            a.pending->aggregate.additional_count == b.pending->aggregate.additional_count &&
+            a.pending->aggregate.first_ms == b.pending->aggregate.first_ms &&
+            a.pending->aggregate.last_ms == b.pending->aggregate.last_ms);
+    }
+    Milliseconds interval_;
+    Milliseconds dirty_since_{-1};
+    activity::ActivityEpisode::Checkpoint saved_{};
+};
+} // namespace gs::node
