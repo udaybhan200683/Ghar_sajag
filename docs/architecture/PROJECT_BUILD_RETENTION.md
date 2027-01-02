@@ -711,3 +711,267 @@ Final managed inventory: **11,715,596,288 bytes / 7,000,000,000 bytes (167.37%)*
 This remains over budget. The net inventory change is not a per-action reclaimed
 byte claim. Policy, protections, useful caches, owner work and legacy holds remain
 unchanged; no further cleanup/build/service operation is started for the pause.
+
+## GS-180 resumed validation and cache-path work — 2027-01-02 IST
+
+The owner resumed GS-180; Jira remains In Progress / Medium. The current task
+checkpoint remains in IMPLEMENTATION. Maintained Make validation targets pass
+`--automatic` and can consume `GS_VALIDATION_EXECUTION_STATE`; without a task
+checkpoint they defer routine expensive validation. Explicit fresh runs and
+release paths remain executable. Read-only planning now reads the atomic
+latest-PASS index without creating its lock or migrating legacy evidence, and
+does not calculate the broad source fingerprint when a plan can be decided
+from verified stage-scoped reuse evidence. Exact selector/fixture variants
+occupy distinct evidence slots. Task readiness accepts an explicitly recorded
+empty affected-case plan; this records no PASS and does not replace required
+qualification.
+
+The existing latest-PASS path keeps one canonical routine log per case,
+qualification scope/profile and declared evidence variant. A verified fresh
+PASS promotes the index and asks the existing retention helper to retire only
+its superseded unreferenced routine log; sealed campaign logs, pinned/shared
+logs and protected qualification scopes remain held. At this checkpoint the
+owner-local policy read reports `enabled=true`, `auto_expire=true` and
+`retire_superseded_passes=true`. Fixture qualification covers disabled-policy
+hold, interruption recovery, immutable campaign preservation, reference holds
+and lock reuse. This does not authorize retention of failed/incomplete evidence
+as PASS or change the existing aged-cache thresholds.
+
+The maintained Android Gradle invocation defaults `GRADLE_USER_HOME` to the
+existing managed root's `dependencies/gradle`, and laptop-server pip provisioning
+defaults `PIP_CACHE_DIR` to `dependencies/pip`; explicit nonempty owner overrides
+are preserved. No cache was populated by these checks. A blank Gradle override
+falls back to the managed location. Repository search found no maintained
+`uv` or Go cache invocation to route.
+
+Focused evidence for this resumed interval: task-phase tests **21 PASS** at
+`GS180_BUILD_REUSE_20270101/TASK_PHASE_EMPTY_PLAN_FIX1_20270102.log`, including
+the Make caller, no-workspace deferral, restart, concurrency, preserved-timestamp
+invalidation and empty-plan cases; persistent-cache routing tests **3 PASS** at
+`GS180_BUILD_REUSE_20270101/PERSISTENT_PROJECT_CACHE_PATHS_FIX1_20270102.log`.
+Earlier consolidated resume logs remain applicable for unchanged inputs:
+component gate 59 PASS, evidence index 17 PASS and impact planner 23 PASS. The
+first 21-case task-phase attempt is retained as a fixture-only failure: its test
+helper treated an explicit empty list as the default case; the helper was fixed
+and the complete task-phase suite then passed.
+
+No firmware build, Portal service restart, hardware operation, package
+publication or storage cleanup occurred in this interval. The 11,715,596,288 B
+inventory above remains the prior measured checkpoint, not a current measurement.
+The actual post-R9 direct zero-compile/link check, live Portal request/reference
+integration, remaining C3/S3 reuse/lifecycle qualification, NVS SDK profile-switch
+measurement and clean-machine reproducibility remain open. Existing package
+reuse and latest-PASS implementation must receive one consolidated affected
+integration qualification after related changes are complete; no acceptance or
+project-wide enforcement claim is made here.
+
+### 2027-01-02 IST — logical latest-PASS slots and compatibility migration
+
+The routine evidence index now uses a stable slot for each registered case,
+qualification scope, effective profile and declared evidence variant. Relevant
+environment identity remains in the compatibility hash, so an environment
+change requires fresh execution without creating another permanent case slot.
+When an older environment-keyed index entry exists, exact compatible evidence
+may be reused directly and promoted to the stable slot. After a successful
+replacement, an old routine log is queued only after its report, case record,
+hash and file identity are verified; immutable campaign logs remain held. An
+unverified legacy alias remains indexed and held. The runner environment allowlist
+includes explicit Git configuration and worktree inputs while excluding unrelated
+session variables such as pager settings.
+
+Consolidated maintained tooling evidence is **90 PASS**: host-build profile reuse
+20, impact planner 23, task phase 22, evidence index 22 and persistent cache paths
+3. The exact run is
+`GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_SLOT_ENV_CONSOLIDATED_20270102.log`.
+A read-only plan returned **REUSE** for all five stages and left the managed
+latest-PASS index hash unchanged (`5e871b7ecc18e9b87f8932a06f579c0cbd6b61ea8558c03a7f7764e6ec1445af`):
+`GS180_BUILD_REUSE_20270101/PASS_INDEX_FIVE_STAGE_REUSE_PLAN_20270102.log`.
+The phase remains IMPLEMENTATION; this tooling evidence does not record semantic
+readiness or acceptance.
+
+Current `du -sx --block-size=1` inventory is **11,649,552,384 allocated bytes**
+under the managed root against the unchanged 7,000,000,000-byte budget. No cleanup
+occurred; this is storage inventory, not reclaimed-byte evidence. No firmware
+build, Portal restart, hardware operation or package publication occurred in this
+interval. Post-R9 direct zero-compile/link reuse, live Portal package-reference
+integration, C3/S3 generation lifecycle, and measured NVS normal/sanitizer SDK
+switch reuse remain unqualified.
+
+### 2027-01-02 IST — release phase persistence and repeated Portal package references
+
+The existing task checkpoint API now has an explicit `CORRECTION` / `RELEASE`
+transition. Release requires current recorded completion readiness. A relevant
+input change after readiness resolves to `CORRECTION`, and a failed required
+validation during `RELEASE` returns the checkpoint to `CORRECTION` while keeping
+the failed attempt and prior successful evidence distinct. The API records the
+transition reason and exact input identity; it does not mark acceptance.
+
+The Portal build-manager fixture now sends two requests through the maintained
+manager with a simulated canonical `S3_BUILD_REUSED=1` result. Both job records
+reference the same verified package path, preserve its image hash, reuse the
+same source snapshot inode, and create no per-job package directory. This is
+offline fixture evidence, not a live Portal/API request or actual S3 script run.
+
+Consolidated affected fixture evidence: **84 PASS in 12.781 s** across task
+phase, validation evidence index, target artifact reuse and Portal build manager;
+raw log:
+`GS180_BUILD_REUSE_20270101/PHASE_PACKAGE_REUSE_INTEGRATION_20270102.log`.
+The first fixture attempt failed because its synthetic managed root used mode
+0755; the test now initializes it through the maintained private-root helper.
+The phase failure fixture also supplies the required real log file. Failed
+attempt logs remain alongside the passing consolidated log.
+
+No firmware build, package publication, Portal service restart, hardware
+operation, cleanup or fresh managed-storage measurement occurred. The direct
+post-R9 exact-reuse zero-compile/link check remains NOT_RUN; a live Portal
+request/reference check, full C3/S3 generation qualification and actual NVS
+normal/sanitizer SDK-switch measurement remain open. APK/backend output rotation
+is outside the current GS-180 S3/C3 ticket scope and was not implemented.
+
+### 2027-01-02 IST — persisted deferred validation decisions
+
+The existing task execution checkpoint now records `DEFERRED`, `UNAFFECTED` and
+`BLOCKED` case decisions separately from validation outcomes. Each record is
+bound to the current affected-input fingerprint, phase and registered case ID;
+an identical decision is idempotent. A deferred decision updates pending state
+but never adds PASS evidence. Unregistered decisions and decisions written after
+the scoped input changes are rejected. A no-change implementation-phase request
+continues to report routine cases as deferred, while an actual change with no
+registered impacted case is reported as unaffected. `--plan` remains read-only.
+
+Affected consolidated regression: **55 PASS in 6.005 s** across task-phase and
+latest-PASS index tests. Raw log:
+`GS180_BUILD_REUSE_20270101/PHASE_AND_PASS_INDEX_DECISIONS_FINAL_20270102.log`.
+The existing Make validation entry points continue to pass optional persistent
+state and automatic mode; direct raw test/build commands remain outside this
+runner's phase enforcement. This fixture result does not qualify S3 package
+reuse or Portal runtime behavior. Direct post-R9 zero-compile/link reuse, live
+Portal API/worker integration, full C3/S3 generation qualification, measured NVS
+normal/sanitizer switching, and a fresh managed-storage measurement remain open.
+
+### GS-180 host cache guard and reuse regression — 2027-01-02 IST
+
+The stable host object guard no longer globally invalidates cached objects when
+an unrelated C/C++ translation unit is added. Maintained `host_objects()` target
+declarations register target objects; each object still uses its compiler `.d`
+closure and integrity seal. The guard retains non-translation-unit membership
+checks for header/configuration and include-resolution safety. Regression
+coverage now changes Python and JSON contents under the actual scanned
+`tests/support` path: the broad content guard changes while the normal object
+guard remains stable and already-built object identities are preserved. The
+separate unselected C++ translation-unit fixture also records zero compile and
+zero link actions.
+
+The S3 pairing/profile test now extracts the current workspace-identity code
+through its actual IDF build-command boundary. Its original compile/cache
+assertions remain: paired asset change retains SDK objects; trust-root or
+compiler identity change triggers one clean. The first consolidated runner
+attempt exposed the obsolete source-text anchor (21 other tests passed); the
+fixture was corrected and the final host profile stage passed **22 tests in
+40.032 s**. The canonical report is
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798854985432611598/report.json`;
+its single raw routine log SHA-256 is
+`da02bbb8ce30371580f662bddd00e7a0b207945822aedfd51a8a39c1fd470339`.
+
+Isolated compiler-wrapper measurements from that log: cold build **2 compile / 1
+link** (2.023 s); same-input selector **0 / 0** (0.786 s); newly added unrelated
+test translation unit **0 / 0** (0.803 s); first ASan/UBSan profile **2 / 1**
+(2.239 s); restore normal profile **0 compile / 1 link** (1.165 s). The two
+fixture profile object sets allocated **32,768 bytes**. These measurements are
+from the controlled host fixture, not a production NVS or firmware build.
+
+Same-input automatic runner requests reused the host and Portal manager latest
+PASS records (`EXECUTE=0`, `REUSE=1`) without creating campaign directories or
+raw logs. The earlier stale fixture failure remains in validation history; it
+is superseded by the passing result and was not removed. This checkpoint made
+no firmware build, package publication, live Portal request, hardware
+operation, cleanup or new managed-root storage measurement. Actual post-R9
+direct zero-compile/link reuse, live Portal runtime integration, full C3/S3
+lifecycle qualification and production NVS profile-switch timing remain open.
+
+### 2027-01-02 IST — stable tool identity across Codex PATH shims
+
+On resumption, an automatic request reran the just-passed host-profile stage:
+the reuse identity included the whole `PATH`, whose temporary Codex arg0 entry
+changed between launches. That was an unnecessary 40.808-second, 22-test
+execution. During correction, an intermediate stage declaration also produced
+one 40.552-second rerun. The maintained runner now omits `PATH` from reuse
+identity when a stage declares `reuse_tools`; it binds each required executable
+by resolved path and file contents instead. Stages without a tool manifest keep
+the `PATH` binding. The host stage declares its compiler, linker, assembler,
+archiver, Make, Git, Python, `ldd` and Bash tools. A focused regression proves
+that transient PATH prefixes preserve reuse while replacing the resolved C++
+compiler invalidates it.
+
+Consolidated affected evidence passed: host profile **22 tests in 40.460 s**;
+latest-PASS index **27 tests in 1.654 s**; impact planner **23 tests in 1.301 s**;
+task phase **29 tests in 5.456 s**. Reports:
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798855773874893804/report.json`
+and
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798856024803078674/report.json`.
+The host and evidence-index raw-log SHA-256 values are `94aac433b310ee128ac42ea9102a93c4de16dbc3d58ec1d5b4f2ae592e36fc11` and
+`b87342a1511daf67de940373312091187c1bc6297f5bf02f3b2d02b43eeed1d2`.
+An immediate combined automatic request returned **EXECUTE=0, REUSE=4** and
+created no campaign directory or raw log. The canonical index has 8 active
+slots, 45 retired routine logs, and no pending retirements or holds.
+
+These are tooling regressions and evidence-reuse measurements. No firmware or
+Portal build, service restart, hardware action, cleanup or fresh storage
+measurement occurred. Current managed-storage allocation is therefore unknown
+for this interval. Post-R9 direct S3 exact-reuse with zero compile/link, live
+Portal behavior, full C3/S3 lifecycle qualification and actual NVS profile-switch
+cost remain open.
+
+### 2027-01-02 IST — retention-scope correction and S3 reuse inventory
+
+The artifact-reuse software fixture's scope string contains `TARGET`, which
+the previous substring guard treated as physical/target qualification. The
+retention classifier now distinguishes a `TARGET ... SOFTWARE_ONLY` tooling
+fixture from actual target, physical, security, GS-117 and TC-001 evidence.
+The maintained index-publication test proves safe retirement for the former
+and the classifier test keeps the latter protected. Publication history now
+records the retired stage ID and original report reference. The previously
+held software-fixture log was retired after verified replacement; the index
+now has 8 active slots, 53 retired routine logs, 0 pending retirements and
+0 holds.
+
+Latest-PASS evidence-index regression passed **28 tests in 4.034 s** at
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798856779531240403/report.json`;
+canonical raw-log SHA-256 is
+`c4c07aab3db17985c6dcce646958067d73f14d32b1f58b96010437b9a5d79507`.
+The follow-up automatic request returned **EXECUTE=0, REUSE=1**, referencing
+that original report without a new campaign or log. Other affected stages
+passed in the same resumed interval: managed retention 105, persistent cache
+paths 3, target artifact reuse 18, Portal build manager 17, impact planner 23,
+task phase 29 and host build-profile reuse 22. Their exact commands, times and
+raw-log hashes are in the maintained reports recorded above; the software-only
+target fixture was test-only and did not run an ESP-IDF build.
+
+Read-only S3 identity reconciliation supersedes the earlier handoff's 275/274
+input count. The current declared source boundary contains 180 inputs for both
+the dirty working tree and tracked HEAD, with distinct fingerprints
+`4fbded947b1c0468a61c5892588696cb8fa46dc44b72311389130c0eb3a5cf0b` and
+`f03d92ea7b519d6de6fe5b363d6d870b714fae67edac2bb3b9f6970e80874cd4`; the
+current S3 target-input snapshot is 175 files at
+`b628fbe6a04baf66adfb1fcd98074f60a2cd3365b23687e6faca294f4366f99a`.
+The narrower boundary is common/Hub S3 source and declared build inputs; C3 is
+represented by the separately hashed paired image. A scoped read-only check
+found four sealed older target packages/receipts and no matching source or
+target fingerprint; existing S3 package records also lack the source-head
+provenance required by the exact-reuse path. Therefore the requested direct
+post-R9 zero-compile/link integration was not run: it would be a cache miss and
+would compile current dirty product sources. No compatibility was inferred or
+old binary relabeled. This leaves that integration gate open without starting
+WP2 qualification or producing another firmware package.
+
+No Portal service, hardware, cleanup or managed-root storage inventory ran in
+this interval. Actual managed allocation is not freshly measured. Live Portal
+API/worker behavior, a compatible current S3 package for the direct reuse gate,
+full C3/S3 generation integration and actual NVS normal/sanitizer SDK-switch
+cost remain open.
+
+The changed validation framework regression also passed **60 tests in 13.219 s**
+through the maintained `framework` stage at
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798857518715153538/report.json`.
+This verifies the current runner/index changes and did not run product or target
+qualification. No other validation was repeated for this addition.

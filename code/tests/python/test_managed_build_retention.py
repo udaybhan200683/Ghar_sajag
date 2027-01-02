@@ -431,6 +431,69 @@ class ManagedRetentionTests(unittest.TestCase):
         self.assertFalse(retention.checked(run, 's3')[0]['compact'])
         self.assertTrue((run/'build/esp-idf/main/libmain.a').exists())
 
+    def test_exact_s3_reuse_finds_sealed_package_without_mutating_it(self):
+        run=self.run_tree(1,sealed=False)
+        image_sha=retention.digest(run/'build/gs_r1_s3_hub.bin')
+        request='a'*64; source='b'*64; head='c'*40;target_source='d'*64
+        with patch.object(retention,'S3_BASE',self.root):
+            retention.mark(run,'s3',compatibility='profile',image_hashes=[image_sha],
+                target_images={'s3':image_sha},request_identity=request,
+            source_head=head,source_fingerprint=source,source_dirty=False,
+            target_source_fingerprint=target_source)
+            before={path.relative_to(run):path.read_bytes() for path in run.rglob('*') if path.is_file()}
+            result=retention.find_verified_s3(self.root,request)
+            after={path.relative_to(run):path.read_bytes() for path in run.rglob('*') if path.is_file()}
+        self.assertEqual(result['run'],str(run))
+        self.assertEqual(result['image_sha256'],image_sha)
+        self.assertEqual(result['source_head'],head)
+        self.assertEqual(result['source_fingerprint'],source)
+        self.assertEqual(result['target_source_fingerprint'],target_source)
+        self.assertEqual(before,after)
+
+    def test_exact_s3_reuse_rejects_seal_without_target_source_identity(self):
+        run=self.run_tree(1,sealed=False)
+        image_sha=retention.digest(run/'build/gs_r1_s3_hub.bin')
+        with patch.object(retention,'S3_BASE',self.root):
+            retention.mark(run,'s3',compatibility='profile',image_hashes=[image_sha],
+                target_images={'s3':image_sha},request_identity='a'*64,
+                source_head='b'*40,source_fingerprint='c'*64,source_dirty=False)
+            self.assertIsNone(retention.find_verified_s3(self.root,'a'*64))
+
+    def test_exact_s3_reuse_rejects_unsealed_changed_or_differently_profiled_packages(self):
+        legacy=self.run_tree(1,sealed=False)
+        changed=self.run_tree(2,sealed=False)
+        image_sha=retention.digest(changed/'build/gs_r1_s3_hub.bin')
+        retention.mark(changed,'s3',compatibility='profile',image_hashes=[image_sha],
+            target_images={'s3':image_sha},request_identity='d'*64,
+            source_head='e'*40,source_fingerprint='f'*64,source_dirty=False,
+            target_source_fingerprint='1'*64)
+        with patch.object(retention,'S3_BASE',self.root):
+            self.assertIsNone(retention.find_verified_s3(self.root,'a'*64))
+            self.assertEqual(retention.find_verified_s3(self.root,'d'*64)['run'],str(changed))
+            (changed/'idf-build.log').write_bytes(b'tampered after seal')
+            self.assertIsNone(retention.find_verified_s3(self.root,'d'*64))
+        self.assertFalse((legacy/retention.MARKER).exists())
+
+    def test_exact_s3_reuse_is_shared_across_direct_and_portal_producers(self):
+        identity='9'*64
+        direct=self.run_tree(1,sealed=False)
+        image_sha=retention.digest(direct/'build/gs_r1_s3_hub.bin')
+        retention.mark(direct,'s3',compatibility='same-inputs',image_hashes=[image_sha],
+            target_images={'s3':image_sha},request_identity=identity,
+            source_head='a'*40,source_fingerprint='b'*64,source_dirty=False,
+            target_source_fingerprint='d'*64)
+        job='job-20270101T120001Z-0123456789ab'
+        portal=self.run_tree(2,sealed=False,parent=self.root/'portal-jobs'/job/'engineering')
+        portal_sha=retention.digest(portal/'build/gs_r1_s3_hub.bin')
+        retention.mark(portal,'s3',compatibility='same-inputs',image_hashes=[portal_sha],
+            target_images={'s3':portal_sha},request_identity=identity,
+            source_head='c'*40,source_fingerprint='b'*64,source_dirty=False,
+            target_source_fingerprint='d'*64)
+        with patch.object(retention,'S3_BASE',self.root):
+            selected=retention.find_verified_s3(self.root,identity)
+        self.assertEqual(selected['run'],str(portal))
+        self.assertEqual(selected['image_sha256'],portal_sha)
+
     def test_successful_proof_seals_only(self):
         proof = self.root/'validation_receipts'/('a'*32)
         proof.mkdir(parents=True)
@@ -486,6 +549,37 @@ class ManagedRetentionTests(unittest.TestCase):
         self.assertTrue((jobs[-1]/retention.MARKER).exists())
         self.assertFalse((jobs[0]/retention.MARKER).exists())
         self.assertTrue(all(run.exists() for run in runs))
+
+    def test_portal_reused_direct_package_reference_requires_exact_sealed_identity(self):
+        base=self.root/'managed';state=self.root/'firmware-builds'
+        (base/'portal-jobs').mkdir(parents=True);state.mkdir()
+        package=self.run_tree(1,sealed=False,parent=base/'engineering')
+        image=package/'build/gs_r1_s3_hub.bin'
+        request='a'*64
+        retention.mark(package,'s3',compatibility='same-inputs',
+            image_hashes=[retention.digest(image)],target_images={'s3':retention.digest(image)},
+            request_identity=request,source_head='b'*40,source_fingerprint='c'*64,
+            source_dirty=False,target_source_fingerprint='d'*64)
+        job_id='job-20270102T120001Z-0123456789ab';job=state/job_id;job.mkdir()
+        report={'status':'PASS','job_id':job_id,'build_root':str(package),
+            'image':str(image),'sha256':retention.digest(image),'request_identity':request}
+        (job/'report.json').write_text(json.dumps(report))
+        captured=[]
+        def capture(parent,runs,kind,settings,**kwargs):
+            captured.extend(runs)
+            return []
+        with patch.object(retention,'S3_BASE',base),patch.object(retention,'PORTAL_STATE',state), \
+             patch.object(retention,'gs117_protected_artifacts',return_value=[]), \
+             patch.object(retention,'release_and_impact_artifacts',return_value=[]), \
+             patch.object(retention,'claim_housekeeping',return_value=False), \
+             patch.object(retention,'sweep',side_effect=capture):
+            retention.portal_completed(base,state,settings=self.settings,apply=False)
+            self.assertIn(package,captured)
+            captured.clear()
+            report['request_identity']='e'*64
+            (job/'report.json').write_text(json.dumps(report))
+            retention.portal_completed(base,state,settings=self.settings,apply=False)
+        self.assertNotIn(package,captured)
 
     def test_prebuild_s3_disabled_policy_no_cleanup(self):
         with patch.object(retention, 'S3_BASE', self.root), \

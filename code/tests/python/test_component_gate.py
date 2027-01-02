@@ -1,5 +1,6 @@
 """GS-116 framework integrity tests: real controlled subprocesses, no boards."""
-import copy, csv, json, os, subprocess, sys, tempfile, time, unittest
+import copy, csv, io, json, os, subprocess, sys, tempfile, time, unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 from validation import component_gate as gate
@@ -34,6 +35,7 @@ class ComponentGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary); code=root/'code';code.mkdir()
             (code/'validation').mkdir();(code/'validation/component_gate.py').write_text('fixture runner')
+            (root/'case.py').write_text('fixture case identity\n')
             subprocess.run(['git','init','-q',str(root)],check=True)
             subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
                             'commit','--allow-empty','-qm','fixture'],cwd=root,check=True)
@@ -42,28 +44,54 @@ class ComponentGateTest(unittest.TestCase):
                   'success':r'^PASS (\d+)$','timeout':3,'fast':True,'inputs':[]}
             stages=[{**base,'id':'one'},{**base,'id':'two'}]
             from scripts import build_paths
+            from scripts import managed_build_retention as retention
             from validation import impact_selection
+            settings={'enabled':True,'auto_expire':True,'retire_superseded_passes':True,
+                      'pins':[],'pin_sha256':[]}
             with patch.object(gate,'ROOT',code), patch.object(gate,'load_registry',return_value={'stages':stages}), \
+                 patch.object(gate,'TASK_SCOPE_ROOT',root), \
                  patch.object(gate,'source_fingerprint',return_value='exact-inputs'), \
                  patch.object(gate,'build_profile',return_value={'flags':'normal'}), \
                  patch.object(build_paths,'configured_root',return_value=root/'build'), \
+                 patch.object(retention,'ROOT',code), \
+                 patch.object(retention,'S3_BASE',root/'build'), \
+                 patch.object(retention,'policy',return_value=settings), \
+                 patch.object(retention,'gs117_protected_artifacts',return_value=[]), \
+                 patch.object(retention,'release_and_impact_artifacts',return_value=[]), \
                  patch.object(impact_selection,'working_identity',return_value={'staged':[],'unstaged':[],'untracked':[]}), \
                  patch.object(impact_selection,'select_impact',return_value={'stages':[{'id':'one'},{'id':'two'}]}):
-                self.assertEqual(gate.main(['--suite','tooling']),0)
+                state=root/'state'/'gs180.json'
+                gate.initialize_task_execution_state(state,task_id='fixture-tooling',
+                    affected_scope=['code/validation/component_gate.py','case.py'],
+                    required_validation=['one','two'],root=root)
+                gate.record_task_readiness(state,task_id='fixture-tooling',
+                    affected_scope=['code/validation/component_gate.py','case.py'],
+                    required_validation=['one','two'],implementation_complete=True,
+                    tests_prepared=True,reconciled=True,plan_recorded=True,root=root)
+                state_args=['--execution-state',str(state)]
+                self.assertEqual(gate.main(['--suite','tooling',*state_args]),0)
                 self.assertEqual((code/'count').read_text(),'x')
-                self.assertEqual(gate.main(['--suite','tooling','--automatic']),0)
+                reuse_output=io.StringIO()
+                with redirect_stdout(reuse_output):
+                    self.assertEqual(gate.main(['--suite','tooling','--automatic',*state_args]),0)
+                self.assertIn('no campaign directory or raw log created',reuse_output.getvalue())
                 self.assertEqual((code/'count').read_text(),'x')
-                self.assertEqual(gate.main(['--suite','tooling','--automatic','--fresh']),0)
+                reports_before_fresh=list((root/'build/evidence/validation_framework').glob('*/report.json'))
+                self.assertEqual(len(reports_before_fresh),1)
+                self.assertEqual(gate.main(['--suite','tooling','--automatic','--fresh',*state_args]),0)
                 self.assertEqual((code/'count').read_text(),'xx')
                 history=list((root/'build/evidence/validation_framework').glob('*/report.json'))
-                self.assertEqual(len(history),3)
+                self.assertEqual(len(history),2)
                 reports=[json.loads(p.read_text()) for p in history]
-                reused=next(r for r in reports if r['execution_counts']['REUSE']==2)
-                self.assertEqual(reused['execution_counts']['EXECUTE'],0)
                 fresh=next(r for r in reports if r['execution_counts']['EXECUTE']==1 and
                            any(row.get('execution_reason')=='fresh execution requested' for row in r['stages']))
                 self.assertEqual(fresh['execution_counts']['REUSE'],1)
-                self.assertEqual(len(list((root/'build/evidence/validation_framework').glob('*/*.log'))),2)
+                logs=list((root/'build/evidence/validation_framework' /
+                           '.routine-pass-logs').rglob('*.log'))
+                self.assertEqual(len(logs),1)
+                index=json.loads((root/'build/evidence/validation_framework'/'latest-pass-index.json').read_text())
+                self.assertEqual(len(index['retired_logs']),2)
+                self.assertEqual(len({row['log'] for row in index['retired_logs']}),1)
     @patch('scripts.project_activity.inactivity', return_value=0)
     @patch('scripts.managed_build_retention.policy', return_value=None)
     def test_automatic_evidence_reuse_rejects_changed_logs_and_fresh_stages(self, settings, age):
@@ -494,6 +522,12 @@ class ComponentGateTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'duplicate'):gate.load_registry(p,root)
             d['stages'].pop();d['stages'][0]['components']=['unowned'];p.write_text(json.dumps(d))
             with self.assertRaisesRegex(ValueError,'ownership'):gate.load_registry(p,root)
+    def test_registry_rejects_duplicate_json_properties(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t);p=root/'registry.json'
+            p.write_text('{"schema_version":1,"schema_version":1,"stages":[]}')
+            with self.assertRaisesRegex(ValueError,'duplicate JSON property: schema_version'):
+                gate.load_registry(p,root)
     def test_make_targets_delegate_to_registered_owner(self):
         mk=(ROOT/"Makefile").read_text()
         for name in ("node","hub","contract","backend","pwa"):

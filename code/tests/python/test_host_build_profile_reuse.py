@@ -181,6 +181,45 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         self.make()
         self.assertEqual({path: self.identity(path) for path in objects}, before)
 
+    def test_scanned_unrelated_python_json_content_does_not_invalidate_objects(self):
+        support=self.root/'tests/support'
+        support.mkdir(parents=True,exist_ok=True)
+        helper=support/'independent_fixture.py'
+        metadata=support/'independent_fixture.json'
+        helper.write_text('VALUE = 1\n')
+        metadata.write_text('{"value":1}\n')
+        subprocess.run(['git','add','tests/support/independent_fixture.py',
+                         'tests/support/independent_fixture.json'],cwd=self.root,check=True)
+        self.make()
+        profile=self.profile()
+        objects=sorted(profile.rglob('*.o'))
+        before={path:self.identity(path) for path in objects}
+        # Full content identity represents the former broad Python/JSON guard;
+        # normal object validation should only see this stable path membership.
+        broad_before=cache.source_guard(self.root,full=True)
+        guard_before=cache.source_guard(self.root)
+        helper.write_text('VALUE = 2\n')
+        metadata.write_text('{"value":2}\n')
+        subprocess.run(['git','add','tests/support/independent_fixture.py',
+                         'tests/support/independent_fixture.json'],cwd=self.root,check=True)
+        self.assertNotEqual(cache.source_guard(self.root,full=True),broad_before)
+        self.assertEqual(cache.source_guard(self.root),guard_before)
+        self.make()
+        self.assertEqual({path:self.identity(path) for path in objects},before)
+
+    def test_new_unrelated_test_translation_unit_reuses_existing_objects(self):
+        self.make()
+        profile = self.profile()
+        objects = sorted(profile.rglob("*.o"))
+        before = {path: self.identity(path) for path in objects}
+        unrelated = self.root / "tests/cpp/unselected_validation.cpp"
+        unrelated.parent.mkdir(parents=True, exist_ok=True)
+        unrelated.write_text("int unselected_validation_fixture(){return 0;}\n")
+        subprocess.run(["git", "add", "tests/cpp/unselected_validation.cpp"],
+                       cwd=self.root, check=True)
+        self.make()
+        self.assertEqual({path: self.identity(path) for path in objects}, before)
+
     def test_target_objects_register_without_manual_list(self):
         target = self.a.with_name("target_only.cpp")
         target.write_text('#include "value.h"\nint target_only(){return V;}\n')
@@ -370,17 +409,23 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         cold=run('first'); warm=run('second')
         self.assertEqual((cold['compile'],cold['link']),(2,1))
         self.assertEqual((warm['compile'],warm['link']),(0,0))
+        unrelated=self.root/'tests/cpp/unselected_validation.cpp'
+        unrelated.parent.mkdir(parents=True,exist_ok=True)
+        unrelated.write_text('int unselected_validation_fixture(){return 0;}\n')
+        test_only=run('unselected')
+        self.assertEqual((test_only['compile'],test_only['link']),(0,0))
         sanitized=run('instrumented','CXXFLAGS=-std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer')
         restored=run('normal-again')
         self.assertEqual((sanitized['compile'],sanitized['link']),(2,1))
         self.assertEqual((restored['compile'],restored['link']),(0,1))
         allocated=sum(p.stat().st_blocks*512 for p in (self.root/'build/obj').rglob('*') if p.is_file())
         print('GS180_MEASUREMENT',json.dumps({'cold':cold,'unchanged_selector':warm,
+              'unrelated_test_translation_unit':test_only,
               'asan_ubsan':sanitized,'restored_normal':restored,'profile_files_allocated_bytes':allocated},sort_keys=True))
 
     def test_direct_s3_source_identity_ignores_head_but_detects_preserved_timestamp_inputs(self):
         from scripts import build_paths
-        source=self.root/'code/firmware/shared.hpp';source.parent.mkdir(parents=True)
+        source=self.root/'code/firmware/common/shared.hpp';source.parent.mkdir(parents=True)
         source.write_text('#define VALUE 1\n')
         config=self.root/'code/config/profile.json';config.parent.mkdir(parents=True)
         config.write_text('{}')
@@ -402,6 +447,58 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
         source.unlink();source.symlink_to(config)
         with self.assertRaisesRegex(ValueError,'unsupported source-export input'):
             build_paths.s3_source_snapshot(self.root)
+
+    def test_committed_portal_and_direct_source_identity_are_content_equivalent(self):
+        from scripts import build_paths
+        for name,body in [('code/firmware/hub/main.cpp','int main(){return 0;}\n'),
+                          ('code/config/profile.json','{}\n'),
+                          ('code/scripts/build_capability_manifest.py','pass\n'),
+                          ('code/firmware/hub/docs/design.md','generated docs do not affect build identity\n'),
+                          ('code/firmware/hub/tests/fixture.cpp','int fixture(){return 1;}\n'),
+                          ('code/firmware/hub/target/esp32s3/idf/managed_components/fixture/CMakeLists.txt','generated dependency tree\n'),
+                          ('code/firmware/hub/target/esp32s3/idf/build/generated.c','generated workspace output\n'),
+                          ('code/firmware/hub/target/esp32s3/idf/sdkconfig','generated sdkconfig\n')]:
+            path=self.root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(body)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'add','.'],cwd=self.root,check=True)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'commit','-qm','source fixture'],cwd=self.root,check=True)
+        revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=self.root,text=True).strip()
+        direct=build_paths.s3_source_snapshot(self.root)
+        portal=build_paths.s3_revision_snapshot(self.root,revision)
+        self.assertEqual(direct['input_files'],3)
+        self.assertEqual(portal['input_files'],3)
+        (self.root/'code/firmware/hub/docs/design.md').write_text('new docs-only revision\n')
+        subprocess.run(['git','add','code/firmware/hub/docs/design.md'],cwd=self.root,check=True)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'commit','-qm','docs-only firmware-tree change'],cwd=self.root,check=True)
+        doc_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=self.root,text=True).strip()
+        self.assertEqual(build_paths.s3_revision_snapshot(self.root,doc_revision)['fingerprint_sha256'],
+                         portal['fingerprint_sha256'])
+        direct=build_paths.s3_source_snapshot(self.root)
+        portal=build_paths.s3_revision_snapshot(self.root,doc_revision)
+        archive=self.root/'s3-source-identity-fixture.tar'
+        available=set(subprocess.check_output(['git','-C',str(self.root),'ls-tree','-r','--name-only',revision],text=True).splitlines())
+        source_paths=[name for name in build_paths.S3_BUILD_SOURCE_PATHS
+                      if name in available or any(path.startswith(name.rstrip('/')+'/') for path in available)]
+        subprocess.run(['git','-C',str(self.root),'archive','--format=tar','--output='+str(archive),revision,
+                        *source_paths],check=True)
+        snapshot=self.root/'s3-source-identity-snapshot';snapshot.mkdir()
+        import tarfile
+        with tarfile.open(archive) as source:source.extractall(snapshot,filter='data')
+        exported=build_paths.s3_tree_snapshot(snapshot)
+        self.assertEqual(direct['fingerprint_sha256'],portal['fingerprint_sha256'])
+        self.assertEqual(direct['input_files'],portal['input_files'])
+        self.assertEqual(portal['fingerprint_sha256'],exported['fingerprint_sha256'])
+        self.assertEqual(portal['input_files'],exported['input_files'])
+        self.assertTrue(direct['dirty'] is False)
+        (self.root/'code/firmware/hub/main.cpp').write_text('int main(){return 2;}\n')
+        subprocess.run(['git','add','code/firmware/hub/main.cpp'],cwd=self.root,check=True)
+        subprocess.run(['git','-c','user.name=fixture','-c','user.email=fixture@example.invalid',
+                        'commit','-qm','compiled firmware input changed'],cwd=self.root,check=True)
+        changed_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=self.root,text=True).strip()
+        changed=build_paths.s3_revision_snapshot(self.root,changed_revision)
+        self.assertNotEqual(portal['fingerprint_sha256'],changed['fingerprint_sha256'])
 
     def test_direct_s3_origin_survives_reuse_and_holds_unknown_cached_image(self):
         from scripts import build_paths
@@ -431,12 +528,12 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
 
     def test_s3_pairing_change_preserves_sdk_objects_but_profile_change_cleans(self):
         source=(CODE/'firmware/hub/target/esp32s3/idf/build-outbox.sh').read_text()
-        section=source[source.index('identity_file="$workspace_root/.gs-workspace-identity"'):
-                       source.index('idf.py -C "$script_dir" -B "$build_dir" \\\n')]
+        section=source[source.index('workspace_identity="$(printf'):
+                       source.index('idf.py -C "$build_source_idf_dir" -B "$build_dir" \\\n')]
         root=self.root/'s3-profile';root.mkdir();workspace=root/'workspace';workspace.mkdir()
-        (workspace/'.gs-workspace-identity').write_text('legacy-one\n')
         for name in ('compiler','root.der','sdkconfig.defaults','partitions.s3-outbox-candidate.csv'):
             (root/name).write_text(name)
+        node_asset=root/'node_firmware.bin';node_asset.write_bytes(b'paired C3 image')
         retained=workspace/'retained.o';retained.write_bytes(b'verified SDK object')
         log=root/'clean.log'
         script=root/'identity.sh'
@@ -444,12 +541,16 @@ CPP_SOURCES := firmware/common/shared/src/rules.cpp firmware/common/shared/src/a
                           'idf.py() { echo "$*" >> "$CLEAN_LOG"; }\n'+section)
         env={**os.environ,'workspace_root':str(workspace),'script_dir':str(root),
              'build_dir':str(workspace/'build'),'profile':'engineering','source_class':'direct',
+             'build_source_idf_dir':str(root),
              'IDF_PATH':'/fixture/sdk','idf_version':'fixture-version','compiler_path':str(root/'compiler'),
+             'node_asset':str(node_asset),
+             'idf_commit':'1'*40,'sdk_source_clean':'true',
+             's3_toolchain_fingerprint':'2'*64,'effective_environment_sha256':'3'*64,
              'control_transport':'usb_serial_jtag','signed_requests':'ON','config_root':str(root/'root.der'),
-             'workspace_identity':'legacy-one','CLEAN_LOG':str(log)}
+             'CLEAN_LOG':str(log)}
         subprocess.run(['bash',str(script)],env=env,check=True)
         self.assertFalse(log.exists())
-        env['workspace_identity']='legacy-pair-changed'
+        node_asset.write_bytes(b'new paired C3 image')
         subprocess.run(['bash',str(script)],env=env,check=True)
         self.assertFalse(log.exists())
         self.assertEqual(retained.read_bytes(),b'verified SDK object')

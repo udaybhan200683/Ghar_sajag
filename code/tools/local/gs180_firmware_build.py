@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import json
 import os
@@ -10,17 +11,21 @@ import re
 import secrets
 import signal
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import threading
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.project_activity import register as register_project_activity
-from scripts.build_paths import configured_root, ensure_build_root, S3_BUILD_SOURCE_PATHS
+from scripts.build_paths import (configured_root, ensure_build_root, S3_BUILD_SOURCE_PATHS,
+    _s3_source_input_name, recover_s3_source_snapshot, s3_revision_snapshot, s3_tree_snapshot, target_firmware_revision_snapshot,
+    target_firmware_snapshot)
 
 BRANCH = "refs/heads/feature/r1-commercial-baseline"
 SCRIPT = "code/firmware/hub/target/esp32s3/idf/build-outbox.sh"
 RETENTION_SCRIPT = "code/scripts/managed_build_retention.py"
+BUILD_PATHS = "code/scripts/build_paths.py"
 SOURCE_PATHS = S3_BUILD_SOURCE_PATHS
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 UNIT = "gs180-firmware-build.service"
@@ -62,8 +67,10 @@ class BuildManager:
                                        text=True, stderr=subprocess.DEVNULL, timeout=15).strip()
 
     def source_input_fingerprint(self, revision):
-        exported = self.git('ls-tree', '-r', revision, '--', *SOURCE_PATHS)
-        return hashlib.sha256(exported.encode()).hexdigest()
+        return s3_revision_snapshot(self.root,revision)['fingerprint_sha256']
+
+    def target_source_fingerprint(self, revision):
+        return target_firmware_revision_snapshot(self.root,revision,'s3')['fingerprint_sha256']
 
     def revisions(self):
         head = self.git("rev-parse", "HEAD")
@@ -101,6 +108,8 @@ class BuildManager:
                 raise ValueError("Historical build script differs from current canonical script; review required.")
             if self.git("rev-parse", revision + ":" + RETENTION_SCRIPT) != self.git("rev-parse", "HEAD:" + RETENTION_SCRIPT):
                 raise ValueError("Historical retention script differs from current canonical script; review required.")
+            if self.git("rev-parse", revision + ":" + BUILD_PATHS) != self.git("rev-parse", "HEAD:" + BUILD_PATHS):
+                raise ValueError("Historical managed build identity helper differs from current canonical helper; review required.")
         except (subprocess.SubprocessError, OSError) as error:
             raise ValueError("Selected revision or its canonical build script is unavailable.") from error
         return revision
@@ -114,6 +123,30 @@ class BuildManager:
             stream.flush()
             os.fsync(stream.fileno())
         temp.replace(path)
+
+    def _open_engineering_build_lock(self):
+        """Lease S3 package identity until the Portal PASS reference is durable."""
+        self.build_root = ensure_build_root(self.build_root)
+        parent=self.build_root/'engineering'
+        if parent.is_symlink():
+            raise ValueError('managed Engineering package namespace is linked')
+        parent.mkdir(mode=0o700,exist_ok=True)
+        info=parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():
+            raise ValueError('managed Engineering package namespace is unsafe')
+        path=parent/'.gs-s3-build.lock'
+        if path.is_symlink():
+            raise ValueError('managed Engineering package lock is linked')
+        fd=os.open(path,os.O_RDWR|os.O_CREAT|getattr(os,'O_NOFOLLOW',0),0o600)
+        try:
+            info=os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:
+                raise ValueError('managed Engineering package lock is unsafe')
+            fcntl.flock(fd,fcntl.LOCK_EX)
+            return fd
+        except BaseException:
+            os.close(fd)
+            raise
 
     def _latest(self):
         return next(iter(self._jobs()), None)
@@ -263,12 +296,17 @@ class BuildManager:
         manifest = json.loads(path.read_text())
         from scripts.build_capability_manifest import verify_manifest
         origin = report.get('origin_revision', report.get('revision'))
+        requested_target_fingerprint=report.get('target_source_fingerprint')
+        if (not isinstance(report.get('revision'),str) or not COMMIT.fullmatch(report['revision']) or
+                not isinstance(requested_target_fingerprint,str) or
+                self.target_source_fingerprint(report['revision'])!=requested_target_fingerprint):
+            raise ValueError('Capability manifest target source identity differs from the requested revision')
         if origin != report.get('revision'):
-            expected = report.get('source_input_fingerprint')
+            original_source=report.get('origin_source_input_fingerprint')
             if (not isinstance(origin, str) or not COMMIT.fullmatch(origin) or
-                    expected != self.source_input_fingerprint(origin) or
-                    expected != self.source_input_fingerprint(report['revision'])):
-                raise ValueError('Original and requested build inputs do not match')
+                    original_source != self.source_input_fingerprint(origin) or
+                    self.target_source_fingerprint(origin)!=requested_target_fingerprint):
+                raise ValueError('Original and requested target build inputs do not match')
         if (not verify_manifest(manifest) or manifest["build"]["source"]["commit"] != origin or
                 manifest["build"]["target"] != "esp32s3" or
                 manifest["build"]["firmware_profile"] != "engineering" or
@@ -302,7 +340,10 @@ class BuildManager:
                 marker = re.search(r"^S3_BUILD_ROOT=(.+)$", prefix, re.M)
                 if marker:
                     run = Path(marker.group(1).strip())
-                    if run.parent == self.build_root / "engineering" and RUN.fullmatch(run.name):
+                    managed_parent=(run.parent==self.build_root/'engineering' or
+                        (run.parent.name=='engineering' and run.parent.parent.parent==self.build_root/'portal-jobs' and
+                         JOB.fullmatch(run.parent.parent.name)))
+                    if managed_parent and RUN.fullmatch(run.name):
                         known.add(str(run / "build/gs_r1_s3_hub.bin"))
             except (OSError, ValueError):
                 continue
@@ -310,8 +351,10 @@ class BuildManager:
                 continue
             image = Path(report.get("image", ""))
             run = image.parent.parent
-            if (run.parent not in (self.build_root / "engineering",
-                                   self.build_root / "portal-jobs" / directory.name / "engineering") or
+            managed_parent=(run.parent==self.build_root/'engineering' or
+                (run.parent.name=='engineering' and run.parent.parent.parent==self.build_root/'portal-jobs' and
+                 JOB.fullmatch(run.parent.parent.name)))
+            if (not managed_parent or
                     not RUN.fullmatch(run.name) or image.name != "gs_r1_s3_hub.bin" or
                     image.parent.name != "build"):
                 continue
@@ -411,17 +454,14 @@ class BuildManager:
         report = self._report(directory)
         if report.get("status") != "RUNNING" or report.get("job_id") != job_id:
             raise ValueError("Build job is not pending.")
+        engineering_lock_fd=None
         try:
             revision = self.validate({"target": report["target"], "revision": report["revision"]})
-            result = self.build(directory, revision)
+            engineering_lock_fd=self._open_engineering_build_lock()
+            result = self.build(directory, revision, engineering_lock_fd=engineering_lock_fd)
             self._save(directory, {**report, **result, "status": "PASS", "completed_at": now()})
-        except Exception as error:
-            reason = str(error) if isinstance(error, ValueError) else type(error).__name__
-            self._save(directory, {**report, "status": "FAIL", "reason": reason, "completed_at": now()})
-        else:
-            # Seal the exact verified PASS receipt. Reclamation is performed
-            # only by the next build's pre-build hook.
-            # Never rewrite a successful build receipt because maintenance held.
+            # Seal the exact verified PASS reference while the package lease
+            # still excludes pre-build retirement by another S3 producer.
             retention_script = self.root / RETENTION_SCRIPT
             if result.get("build_root") and retention_script.is_file():
                 try:
@@ -430,16 +470,24 @@ class BuildManager:
                                    cwd=self.root, check=True, timeout=180)
                 except (OSError, subprocess.SubprocessError) as error:
                     print("BUILD RETENTION HOLD:", error, file=sys.stderr)
+        except Exception as error:
+            reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+            self._save(directory, {**report, "status": "FAIL", "reason": reason, "completed_at": now()})
+        finally:
+            if engineering_lock_fd is not None:
+                os.close(engineering_lock_fd)
 
-    def build(self, directory, revision):
+    def build(self, directory, revision, *, engineering_lock_fd=None):
         register_project_activity()
         self.build_root = ensure_build_root(self.build_root)
         # A fixed, managed source export gives CMake a stable source path, so
         # the Portal reuses its compatible incremental S3 workspace.
         source_parent = self.build_root / "sources"
         source_parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Keep the existing stable Portal export path so its compatible CMake
+        # source directory and incremental objects remain reusable by direct builds.
         snapshot = source_parent / "s3-portal"
-        archive = directory / "source.tar"
+        recover_s3_source_snapshot(snapshot)
         available = set(self.git("ls-tree", "-r", "--name-only", revision).splitlines())
         source_paths = [path for path in SOURCE_PATHS if
                         path in available or any(name.startswith(path.rstrip("/") + "/")
@@ -447,36 +495,77 @@ class BuildManager:
         # Version metadata is a target input too: unrelated commits must not
         # force an otherwise unchanged exported source tree to relink.
         source_input_fingerprint = self.source_input_fingerprint(revision)
-        with archive.open("wb") as output:
-            subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", revision,
-                            *source_paths], stdout=output, stderr=subprocess.DEVNULL,
-                           check=True, timeout=120)
-        temp_snapshot = source_parent / (".s3-portal-" + secrets.token_hex(8))
-        temp_snapshot.mkdir(mode=0o700)
-        with tarfile.open(archive) as source:
-            # Reject links and special files in the source snapshot.
-            for member in source.getmembers():
-                if not (member.isfile() or member.isdir()):
-                    raise ValueError("Source snapshot contains unsupported file types.")
-            source.extractall(temp_snapshot, filter="data")
-        archive.unlink()
-        marker = temp_snapshot / ".gs-portal-source-managed"
-        marker.write_text("version=1\n", encoding="utf-8")
         if snapshot.exists() or snapshot.is_symlink():
-            if snapshot.is_symlink() or not snapshot.is_dir() or not (snapshot / ".gs-portal-source-managed").is_file():
-                raise ValueError("Existing shared Portal source export is not managed; preserved.")
-            # Ninja tracks source/header mtimes. Re-exporting identical bytes
-            # must not invalidate every SDK/application dependency merely
-            # because another Portal job was requested. Copy metadata only
-            # for exact identical regular files, never mutable hard links.
-            for incoming in temp_snapshot.rglob('*'):
-                previous = snapshot / incoming.relative_to(temp_snapshot)
-                if (incoming.is_file() and not incoming.is_symlink() and
-                        previous.is_file() and not previous.is_symlink() and
-                        incoming.read_bytes() == previous.read_bytes()):
-                    shutil.copystat(previous, incoming, follow_symlinks=False)
-            shutil.rmtree(snapshot)
-        os.replace(temp_snapshot, snapshot)
+            if (snapshot.is_symlink() or not snapshot.is_dir() or
+                    not ((snapshot / ".gs-s3-source-managed").is_file() or
+                         (snapshot / ".gs-portal-source-managed").is_file())):
+                raise ValueError("Existing shared S3 source export is not managed; preserved.")
+        snapshot_matches=False
+        marker_path=next((snapshot/name for name in
+            (".gs-s3-source-managed",".gs-portal-source-managed")
+            if (snapshot/name).is_file() and not (snapshot/name).is_symlink()),snapshot/".gs-s3-source-managed")
+        if marker_path.is_file() and not marker_path.is_symlink():
+            source_record=json.loads(marker_path.read_text(encoding='utf-8'))
+            if source_record.get('version') in (2,3):
+                actual=s3_tree_snapshot(snapshot)
+                if actual.get('fingerprint_sha256')!=source_record.get('fingerprint_sha256'):
+                    raise ValueError('Managed S3 source snapshot changed after its content identity was recorded.')
+                snapshot_matches=source_record.get('fingerprint_sha256')==source_input_fingerprint
+        if not snapshot_matches:
+            archive = directory / "source.tar"
+            temp_snapshot = source_parent / (".s3-portal-tmp-" + secrets.token_hex(8))
+            try:
+                if archive.exists() or archive.is_symlink():
+                    raise ValueError('Portal source archive scratch already exists; preserving it for recovery.')
+                with archive.open("xb") as output:
+                    subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", revision,
+                                    *source_paths], stdout=output, stderr=subprocess.DEVNULL,
+                                   check=True, timeout=120)
+                temp_snapshot.mkdir(mode=0o700)
+                with tarfile.open(archive) as source:
+                    members=[]
+                    for member in source.getmembers():
+                        if member.isdir():
+                            if _s3_source_input_name(member.name.rstrip('/')+'/.gs-snapshot-directory'):
+                                members.append(member)
+                        elif member.isfile():
+                            if _s3_source_input_name(member.name):
+                                members.append(member)
+                        else:
+                            raise ValueError("Source snapshot contains unsupported file types.")
+                    source.extractall(temp_snapshot, members=members, filter="data")
+                actual=s3_tree_snapshot(temp_snapshot)
+                if actual.get('fingerprint_sha256')!=source_input_fingerprint:
+                    raise ValueError('Portal source archive does not match its content identity.')
+                marker=temp_snapshot/".gs-s3-source-managed"
+                marker.write_text(json.dumps({'version':3,'fingerprint_sha256':source_input_fingerprint,
+                    'input_files':actual['input_files'],'source_head':revision,
+                    'source_dirty':False},sort_keys=True)+'\n',encoding='utf-8')
+                if snapshot.exists():
+                    # Preserve mtimes of byte-identical inputs so Ninja only
+                    # rebuilds the dependency closure whose contents changed.
+                    for incoming in temp_snapshot.rglob('*'):
+                        previous=snapshot/incoming.relative_to(temp_snapshot)
+                        if (incoming.is_file() and not incoming.is_symlink() and
+                                previous.is_file() and not previous.is_symlink() and
+                                incoming.read_bytes()==previous.read_bytes()):
+                            shutil.copystat(previous,incoming,follow_symlinks=False)
+                    backup=source_parent/(".s3-portal.previous-"+secrets.token_hex(8))
+                    os.replace(snapshot,backup)
+                    try:
+                        os.replace(temp_snapshot,snapshot)
+                    except BaseException:
+                        if backup.exists() and not snapshot.exists():
+                            os.replace(backup,snapshot)
+                        raise
+                    shutil.rmtree(backup)
+                else:
+                    os.replace(temp_snapshot,snapshot)
+            finally:
+                if archive.exists():archive.unlink()
+                if temp_snapshot.exists():shutil.rmtree(temp_snapshot)
+        target_source_fingerprint=target_firmware_snapshot(snapshot,'s3',
+            include_managed_components=False)['fingerprint_sha256']
         script = snapshot / SCRIPT
         if not script.is_file():
             raise ValueError("Canonical S3 build script missing in selected source.")
@@ -490,7 +579,14 @@ class BuildManager:
                    GS_S3_OUTBOX_BUILD_ROOT=str(self.build_root), GS_S3_OUTBOX_SOURCE_CLASS="portal",
                    GS_S3_OUTBOX_JOB_ID=directory.name,
                    GS_S3_OUTBOX_RETENTION_SCRIPT=str(self.root / RETENTION_SCRIPT),
-                   GS_S3_OUTBOX_PROJECT_VER="gs180-" + source_input_fingerprint[:16] + "-engineering")
+                   GS_S3_OUTBOX_SOURCE_HEAD=revision,
+                   GS_S3_OUTBOX_SOURCE_FINGERPRINT=source_input_fingerprint,
+                   GS_S3_OUTBOX_TARGET_FINGERPRINT=target_source_fingerprint,
+                   GS_S3_OUTBOX_PROJECT_VER="gs40-renewal-" + target_source_fingerprint[:16] + "-outbox-engineering")
+        pass_fds=()
+        if engineering_lock_fd is not None:
+            env['GS_S3_OUTBOX_ENGINEERING_LOCK_FD']=str(engineering_lock_fd)
+            pass_fds=(engineering_lock_fd,)
         previous_workspace_image = self.build_root / 'workspaces/s3-engineering-portal/build/gs_r1_s3_hub.bin'
         previous_workspace_sha = (digest(previous_workspace_image)
                                   if previous_workspace_image.is_file() and not previous_workspace_image.is_symlink()
@@ -499,7 +595,8 @@ class BuildManager:
         with log_path.open("wb") as log:
             process = subprocess.Popen(["bash", str(script), "engineering"], cwd=snapshot,
                                        env=env, stdout=log, stderr=subprocess.STDOUT,
-                                       stdin=subprocess.DEVNULL, start_new_session=True)
+                                       stdin=subprocess.DEVNULL, start_new_session=True,
+                                       pass_fds=pass_fds)
             try:
                 code = process.wait(timeout=3600)
             except subprocess.TimeoutExpired:
@@ -520,22 +617,53 @@ class BuildManager:
                 if sep and key in {"S3_BUILD_ROOT", "S3_IMAGE_SHA256", "S3_IMAGE_TARGET",
                                    "DEPLOYMENT_STATUS", "BUILD_PROFILE", "S3_PROJECT_VERSION",
                                    "S3_PAIRED_C3_SHA256", "S3_CONTROL_TRANSPORT", "S3_PARTITION_PROFILE",
-                                   "S3_IDF_VERSION", "S3_COMPILER_IDENTITY", "PARTITION_TABLE"}:
+                                   "S3_IDF_VERSION", "S3_COMPILER_IDENTITY", "PARTITION_TABLE",
+                                   "S3_BUILD_REUSED", "S3_REQUEST_IDENTITY",
+                                   "S3_VERIFIED_SOURCE_FINGERPRINT", "S3_ORIGINAL_SOURCE_HEAD",
+                                   "S3_VERIFIED_TARGET_FINGERPRINT", "S3_ORIGINAL_SOURCE_DIRTY"}:
                     markers[key] = value
         run = Path(markers.get("S3_BUILD_ROOT", ""))
         parent = self.build_root / "portal-jobs" / directory.name / "engineering"
-        if (not run.is_absolute() or run.parent != parent or not RUN.fullmatch(run.name) or
+        reused=markers.get('S3_BUILD_REUSED')=='1'
+        allowed_reuse_parent=(run.parent==self.build_root/'engineering' or
+            (run.parent.name=='engineering' and run.parent.parent.parent==self.build_root/'portal-jobs' and
+             JOB.fullmatch(run.parent.parent.name))) if run.is_absolute() else False
+        if (not run.is_absolute() or (run.parent != parent and not (reused and allowed_reuse_parent)) or not RUN.fullmatch(run.name) or
                 run.is_symlink() or (run / "build").is_symlink() or
                 markers.get("S3_IMAGE_TARGET") != "ESP32-S3" or
                 markers.get("BUILD_PROFILE") != "engineering" or
                 markers.get("DEPLOYMENT_STATUS") != "BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS" or
-                markers.get("S3_PROJECT_VERSION") != env["GS_S3_OUTBOX_PROJECT_VER"]):
+                markers.get("S3_PROJECT_VERSION") != env["GS_S3_OUTBOX_PROJECT_VER"] or
+                not re.fullmatch(r"[0-9a-f]{64}",markers.get("S3_REQUEST_IDENTITY","")) or
+                markers.get('S3_VERIFIED_TARGET_FINGERPRINT') != target_source_fingerprint or
+                markers.get('S3_ORIGINAL_SOURCE_DIRTY') != 'false' or
+                (not reused and (markers.get('S3_VERIFIED_SOURCE_FINGERPRINT') != source_input_fingerprint or
+                    markers.get('S3_ORIGINAL_SOURCE_HEAD') != revision))):
             raise ValueError("Build did not produce the expected canonical verification evidence.")
+        if reused:
+            request_identity=markers.get('S3_REQUEST_IDENTITY','')
+            if (not re.fullmatch(r'[0-9a-f]{64}',request_identity) or
+                    markers.get('S3_VERIFIED_TARGET_FINGERPRINT')!=target_source_fingerprint or
+                    markers.get('S3_ORIGINAL_SOURCE_DIRTY')!='false'):
+                raise ValueError('Reused S3 package lacks compatible content identity or clean source provenance.')
+            from scripts import managed_build_retention as retention
+            exact=retention.find_verified_s3(self.build_root,request_identity)
+            if (not exact or Path(exact['run'])!=run or
+                    exact.get('target_source_fingerprint')!=target_source_fingerprint or
+                    exact.get('source_fingerprint')!=markers.get('S3_VERIFIED_SOURCE_FINGERPRINT')):
+                raise ValueError('Reused S3 package failed independent seal/reference verification.')
         image = run / "build/gs_r1_s3_hub.bin"
         if (image.is_symlink() or not image.is_file() or not 0 < image.stat().st_size <= 4194304 or
                 digest(image) != markers.get("S3_IMAGE_SHA256")):
             raise ValueError("Build image or SHA-256 could not be verified.")
-        provenance = {"builder_git_blob": self.git("rev-parse", revision + ":" + SCRIPT),
+        origin_revision=markers.get('S3_ORIGINAL_SOURCE_HEAD',revision) if reused else revision
+        origin_source_input_fingerprint=(markers.get('S3_VERIFIED_SOURCE_FINGERPRINT',source_input_fingerprint)
+            if reused else source_input_fingerprint)
+        if reused and (not COMMIT.fullmatch(origin_revision) or
+                self.source_input_fingerprint(origin_revision)!=origin_source_input_fingerprint or
+                self.target_source_fingerprint(origin_revision)!=target_source_fingerprint):
+            raise ValueError('Reused S3 package original source provenance cannot be verified.')
+        provenance = {"builder_git_blob": self.git("rev-parse", origin_revision + ":" + SCRIPT),
                       "idf_version": markers.get("S3_IDF_VERSION"),
                       "compiler_identity": markers.get("S3_COMPILER_IDENTITY"),
                       "paired_c3_sha256": markers.get("S3_PAIRED_C3_SHA256"),
@@ -552,9 +680,8 @@ class BuildManager:
                 not (run / "build/partition_table/partition-table.bin").is_file() or
                 not (run / "assets/node_firmware.bin").is_file()):
             raise ValueError("Canonical build is missing capability-manifest inputs.")
-        origin_revision = revision
-        verified_origin = False
-        for previous_directory in self._jobs():
+        verified_origin = reused
+        for previous_directory in (() if reused else self._jobs()):
             if previous_directory == directory:
                 continue
             try:
@@ -581,13 +708,16 @@ class BuildManager:
         manifest_script = snapshot / "code/scripts/build_capability_manifest.py"
         if manifest_script.is_symlink() or not manifest_script.is_file():
             raise ValueError("Canonical capability-manifest builder missing from source snapshot.")
+        package_cmake_cache=run/"build/CMakeCache.txt"
+        if not package_cmake_cache.is_file() or package_cmake_cache.is_symlink():
+            raise ValueError("Verified package is missing its exact effective CMake configuration.")
         subprocess.run([sys.executable, str(manifest_script),
             "--catalog", str(snapshot_catalog), "--output", str(manifest_path),
             "--profile-id", "s3-engineering", "--source-commit", origin_revision,
             "--source-tree", source_tree, "--source-fingerprint", source_fingerprint,
             "--image", str(image), "--partition-binary", str(run / "build/partition_table/partition-table.bin"),
             "--partition-csv", str(snapshot / "code/firmware/hub/target/esp32s3/idf/partitions.s3-outbox-candidate.csv"),
-            "--sdkconfig", str(run / "sdkconfig"), "--cmake-cache", str(self.build_root / "workspaces/s3-engineering-portal/build/CMakeCache.txt"),
+            "--sdkconfig", str(run / "sdkconfig"), "--cmake-cache", str(package_cmake_cache),
             "--idf-version", markers["S3_IDF_VERSION"], "--paired-c3", str(run / "assets/node_firmware.bin")],
             cwd=snapshot, check=True, timeout=30, stdout=subprocess.DEVNULL)
         manifest_record = json.loads(manifest_path.read_text())
@@ -595,7 +725,10 @@ class BuildManager:
                 "bytes": image.stat().st_size, "build_root": str(run),
                 "project_version": markers["S3_PROJECT_VERSION"], "hardware_access": "NONE",
                 "origin_revision": origin_revision,
+                "request_identity": markers["S3_REQUEST_IDENTITY"],
                 "source_input_fingerprint": source_input_fingerprint,
+                "origin_source_input_fingerprint": origin_source_input_fingerprint,
+                "target_source_fingerprint": target_source_fingerprint,
                 "provenance": provenance,
                 "capability_manifest": {"path": "capability_manifest.json",
                                          "sha256": manifest_record["manifest_sha256"],

@@ -149,19 +149,121 @@
     },
     {
       "id": "host-build-profile-reuse",
-      "components": ["tooling"],
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_host_build_profile_reuse.py", "-v"],
-      "inputs": ["scripts/host_build_profile.py", "scripts/generate_node_health_config.py", "backend/ghar_sajag/node_health_policy.py", "Makefile", "config/node_health.json", "firmware/common/shared/include/gs/node_health_policy.hpp", "tests/python/test_host_build_profile_reuse.py", "firmware/hub/target/esp32s3/idf/build-outbox.sh"],
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_host_build_profile_reuse.py",
+        "-v"
+      ],
+      "inputs": [
+        "scripts/host_build_profile.py",
+        "scripts/build_paths.py",
+        "scripts/generate_node_health_config.py",
+        "backend/ghar_sajag/node_health_policy.py",
+        "Makefile",
+        "config/node_health.json",
+        "firmware/common/shared/include/gs/node_health_policy.hpp",
+        "tests/python/test_host_build_profile_reuse.py",
+        "firmware/hub/target/esp32s3/idf/build-outbox.sh"
+      ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "reuse_safe": true,
       "reuse_make_environment": true,
-      "reuse_environment_ignored": ["_", "SHLVL"],
-      "reuse_environment_keys": ["HOME", "PATH", "SHELL", "VPATH", "SUFFIXES", "USER", "LOGNAME", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TEMP", "TMP", "CXX", "CC", "CXXFLAGS", "CFLAGS", "CPPFLAGS", "LDFLAGS", "CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "OBJC_INCLUDE_PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH", "LIBRARY_PATH", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "GNUMAKEFLAGS", "SOURCE_DATE_EPOCH", "GLIBC_TUNABLES", "GCONV_PATH"],
-      "reuse_environment_prefixes": ["LC_", "PYTHON", "LD_", "ASAN_", "UBSAN_", "LSAN_", "TSAN_", "MSAN_", "MALLOC_", "CCACHE_", "GCOV_", "LLVM_", "GIT_", "GS_", "GHAR_SAJAG_"],
-      "reuse_tools": ["g++", "gcc", "make", "git", "python3", "ld", "as"],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "SHELL",
+        "VPATH",
+        "SUFFIXES",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "LANGUAGE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "CXX",
+        "CC",
+        "CXXFLAGS",
+        "CFLAGS",
+        "CPPFLAGS",
+        "LDFLAGS",
+        "CPATH",
+        "CPLUS_INCLUDE_PATH",
+        "C_INCLUDE_PATH",
+        "OBJC_INCLUDE_PATH",
+        "GCC_EXEC_PREFIX",
+        "COMPILER_PATH",
+        "LIBRARY_PATH",
+        "MAKEFLAGS",
+        "MAKEFILES",
+        "MFLAGS",
+        "MAKELEVEL",
+        "MAKEOVERRIDES",
+        "GNUMAKEFLAGS",
+        "SOURCE_DATE_EPOCH",
+        "GLIBC_TUNABLES",
+        "GCONV_PATH",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "LC_",
+        "PYTHON",
+        "LD_",
+        "ASAN_",
+        "UBSAN_",
+        "LSAN_",
+        "TSAN_",
+        "MSAN_",
+        "MALLOC_",
+        "CCACHE_",
+        "GCOV_",
+        "LLVM_",
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_",
+        "GS_",
+        "GHAR_SAJAG_"
+      ],
+      "reuse_tools": [
+        "g++",
+        "gcc",
+        "make",
+        "git",
+        "python3",
+        "ld",
+        "as",
+        "ar",
+        "ldd",
+        "bash"
+      ],
       "requires_dependency_manifest": true,
       "requires_directory_manifest": true,
       "qualification_scope": "deterministic host build-tool regression",
@@ -170,30 +272,99 @@
     },
     {
       "id": "managed-build-retention",
-      "components": ["tooling"],
-      "command": ["python3", "-m", "unittest", "discover", "-s", "tests/python", "-p", "test_*retention.py", "-v"],
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_*retention.py",
+        "-v"
+      ],
       "inputs": [
         "scripts/managed_build_retention.py",
         "scripts/build_storage_budget.py",
         "scripts/build_validation_targets.py",
         "scripts/host_cache_retention.py",
+        "scripts/build_paths.py",
+        "scripts/project_activity.py",
         "scripts/gs148_reader_compatibility.py",
-        "scripts/host_build_profile.py",
-        "firmware/hub/target/esp32s3/idf/build-outbox.sh",
         "Makefile",
-        "tools/local/gs180_firmware_build.py",
-        "validation/component_gate.py",
         "tests/python/test_managed_build_retention.py",
         "tests/python/test_gs116_build_retention.py",
         "tests/python/test_host_cache_retention.py",
         "tests/python/test_build_storage_budget_retention.py"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
-      "release": true
+      "release": true,
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GS_PROJECT_BUILD_ROOT",
+        "CXX",
+        "CC",
+        "CXXFLAGS",
+        "CFLAGS",
+        "CPPFLAGS",
+        "LDFLAGS",
+        "CPATH",
+        "CPLUS_INCLUDE_PATH",
+        "C_INCLUDE_PATH",
+        "CMAKE_GENERATOR",
+        "CMAKE_PREFIX_PATH",
+        "CMAKE_TOOLCHAIN_FILE",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GS_",
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "git",
+        "cmake",
+        "g++"
+      ],
+      "qualification_scope": "isolated host build-retention fixture regression"
     },
     {
       "id": "validation-impact-planner",
@@ -214,6 +385,7 @@
       "inputs": [
         "validation/impact_selection.py",
         "validation/component_gate.py",
+        "validation/suites.json",
         "tools/local/gs180_validation_plan.py",
         "tools/local/gs180_local_validation_portal.py",
         "tools/local/gs180_local_validation_portal.html",
@@ -228,11 +400,432 @@
       "fast": true,
       "release": true,
       "qualification_scope": "READ_ONLY_PLANNER_SOFTWARE_ONLY",
-      "requires_capability_manifest_binding": true
+      "requires_capability_manifest_binding": true,
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GS_PROJECT_BUILD_ROOT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "git"
+      ]
+    },
+    {
+      "id": "task-execution-phase",
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_gs180_task_execution_phase.py",
+        "-v"
+      ],
+      "inputs": [
+        "validation/component_gate.py",
+        "validation/suites.json",
+        "Makefile",
+        "scripts/build_paths.py",
+        "scripts/host_build_profile.py",
+        "scripts/build_portable_psa_reset.py",
+        "tests/python/test_gs180_task_execution_phase.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": [
+        "^OK$"
+      ],
+      "timeout": 60,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "GS180_TASK_PHASE_TOOLING_SOFTWARE_ONLY",
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GS_PROJECT_BUILD_ROOT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "make"
+      ]
+    },
+    {
+      "id": "validation-evidence-index",
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_gs180_validation_evidence_index.py",
+        "-v"
+      ],
+      "inputs": [
+        "validation/component_gate.py",
+        "validation/suites.json",
+        "scripts/managed_build_retention.py",
+        "scripts/project_activity.py",
+        "scripts/build_storage_budget.py",
+        "scripts/build_paths.py",
+        "scripts/host_build_profile.py",
+        "tests/python/test_gs180_validation_evidence_index.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": [
+        "^OK$"
+      ],
+      "timeout": 60,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "GS180_VALIDATION_EVIDENCE_INDEX_SOFTWARE_ONLY",
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GS_PROJECT_BUILD_ROOT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3"
+      ]
+    },
+    {
+      "id": "persistent-project-cache-paths",
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_gs180_persistent_cache_paths.py",
+        "-v"
+      ],
+      "inputs": [
+        "validation/run_gs177_android.py",
+        "scripts/build_paths.py",
+        "tools/local/gs179-laptop-server.sh",
+        "tests/python/test_gs180_persistent_cache_paths.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": [
+        "^OK$"
+      ],
+      "timeout": 30,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "GS180_PERSISTENT_PROJECT_CACHE_PATHS_SOFTWARE_ONLY",
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GS_PROJECT_BUILD_ROOT",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "bash"
+      ]
+    },
+    {
+      "id": "firmware-artifact-reuse",
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_gs180_target_artifact_reuse.py",
+        "-v"
+      ],
+      "inputs": [
+        "scripts/build_validation_targets.py",
+        "scripts/build_paths.py",
+        "scripts/managed_build_retention.py",
+        "scripts/build_capability_manifest.py",
+        "scripts/package_node_health_firmware.py",
+        "firmware/hub/target/esp32s3/idf/build-outbox.sh",
+        "tools/local/gs180_firmware_build.py",
+        "tests/python/test_gs180_target_artifact_reuse.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": [
+        "^OK$"
+      ],
+      "timeout": 60,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "GS180_TARGET_ARTIFACT_REUSE_SOFTWARE_ONLY",
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "git"
+      ]
+    },
+    {
+      "id": "portal-build-manager-reuse",
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/python",
+        "-p",
+        "test_gs180_firmware_build.py",
+        "-v"
+      ],
+      "inputs": [
+        "tools/local/gs180_firmware_build.py",
+        "scripts/build_paths.py",
+        "scripts/build_validation_targets.py",
+        "scripts/managed_build_retention.py",
+        "scripts/build_capability_manifest.py",
+        "scripts/package_node_health_firmware.py",
+        "firmware/hub/target/esp32s3/idf/build-outbox.sh",
+        "tests/python/test_gs180_firmware_build.py"
+      ],
+      "success": "Ran (\\d+) tests?",
+      "required_success": [
+        "^OK$"
+      ],
+      "timeout": 120,
+      "count_kind": "tests",
+      "fast": true,
+      "release": true,
+      "qualification_scope": "GS180_PORTAL_BUILD_MANAGER_SOFTWARE_ONLY",
+      "reuse_safe": true,
+      "reuse_environment_keys": [
+        "HOME",
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "PYTHONHASHSEED",
+        "PYTHONUTF8",
+        "PYTHONIOENCODING",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR"
+      ],
+      "reuse_environment_prefixes": [
+        "GIT_CONFIG_KEY_",
+        "GIT_CONFIG_VALUE_"
+      ],
+      "reuse_environment_ignored": [
+        "_",
+        "SHLVL"
+      ],
+      "reuse_tools": [
+        "python3",
+        "git"
+      ]
     },
     {
       "id": "product-capability-manifest",
-      "components": ["tooling", "contract"],
+      "components": [
+        "tooling",
+        "contract"
+      ],
       "command": [
         "python3",
         "-m",
@@ -250,7 +843,9 @@
         "tests/python/test_build_capability_manifest.py"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
@@ -599,39 +1194,86 @@
     },
     {
       "id": "gs147-sensing-reader-compatibility",
-      "components": ["node", "hub", "contract"],
-      "command": ["make", "node-sensing-reader-compatibility-host-test"],
-      "inputs": ["tests/cpp/node_sensing_reader_validation.cpp", "firmware/common/transport/data_plane_codec.cpp"],
+      "components": [
+        "node",
+        "hub",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "node-sensing-reader-compatibility-host-test"
+      ],
+      "inputs": [
+        "tests/cpp/node_sensing_reader_validation.cpp",
+        "firmware/common/transport/data_plane_codec.cpp"
+      ],
       "success": "^GS147-SENSING-READER PASS legacy=accepted schema5=rejected activation=OFF$",
-      "required_success": ["GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131"],
+      "required_success": [
+        "GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131"
+      ],
       "timeout": 120,
       "count_kind": "cases"
     },
     {
       "id": "gs147-activity-minimum-info",
-      "components": ["node", "hub", "contract"],
-      "command": ["make", "cpp-test", "CPP_CASE=activity-minimum-info"],
-      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/activity_episode.cpp", "firmware/common/shared/src/rules.cpp", "firmware/node/runtime/node_runtime.cpp"],
+      "components": [
+        "node",
+        "hub",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "cpp-test",
+        "CPP_CASE=activity-minimum-info"
+      ],
+      "inputs": [
+        "tests/cpp/test_main.cpp",
+        "firmware/common/shared/src/activity_episode.cpp",
+        "firmware/common/shared/src/rules.cpp",
+        "firmware/node/runtime/node_runtime.cpp"
+      ],
       "success": "^cpp activity-minimum-info: (\\d+) checks passed$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-activity-rules",
-      "components": ["hub", "contract"],
-      "command": ["make", "cpp-test", "CPP_CASE=activity-rules"],
-      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/rules.cpp"],
+      "components": [
+        "hub",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "cpp-test",
+        "CPP_CASE=activity-rules"
+      ],
+      "inputs": [
+        "tests/cpp/test_main.cpp",
+        "firmware/common/shared/src/rules.cpp"
+      ],
       "success": "^cpp activity-rules: (\\d+) checks passed$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-nvs-journal",
-      "components": ["node", "contract"],
-      "command": ["make", "nvs-journal-host-test"],
-      "inputs": ["tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_recovery_persistence.cpp"],
+      "components": [
+        "node",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "nvs-journal-host-test"
+      ],
+      "inputs": [
+        "tests/host/nvs_runtime/main/test_nvs_runtime.cpp",
+        "firmware/node/storage/node_flash_journal.cpp",
+        "firmware/node/storage/node_recovery_persistence.cpp"
+      ],
       "success": "^All tests passed \\((\\d+) assertions in 1 test case\\)$",
-      "required_success": ["^WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280$"],
+      "required_success": [
+        "^WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280$"
+      ],
       "timeout": 1800,
       "count_kind": "assertions"
     },
@@ -661,18 +1303,46 @@
     },
     {
       "id": "gs147-sensing-evidence",
-      "components": ["node", "hub", "contract"],
-      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--sensing-evidence"],
-      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/sensing/sensing.cpp", "firmware/common/transport/data_plane_codec.cpp", "firmware/hub/runtime/hub_runtime.cpp"],
+      "components": [
+        "node",
+        "hub",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "gs40-host-test",
+        "GS40_TEST_ARGS=--sensing-evidence"
+      ],
+      "inputs": [
+        "tests/cpp/gs40_node_health_validation.cpp",
+        "firmware/node/sensing/sensing.cpp",
+        "firmware/common/transport/data_plane_codec.cpp",
+        "firmware/hub/runtime/hub_runtime.cpp"
+      ],
       "success": "^GS147-SENSING-EVIDENCE PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-source-time",
-      "components": ["node", "hub", "contract"],
-      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time", "cloud-trust-provider-test"],
-      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/runtime/node_runtime.cpp", "firmware/common/transport/data_plane_codec.cpp", "tests/cpp/cloud_trust_provider_validation.cpp", "firmware/hub/target/esp32s3/cloud_trust_provider.cpp"],
+      "components": [
+        "node",
+        "hub",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "gs40-host-test",
+        "GS40_TEST_ARGS=--source-time",
+        "cloud-trust-provider-test"
+      ],
+      "inputs": [
+        "tests/cpp/gs40_node_health_validation.cpp",
+        "firmware/node/runtime/node_runtime.cpp",
+        "firmware/common/transport/data_plane_codec.cpp",
+        "tests/cpp/cloud_trust_provider_validation.cpp",
+        "firmware/hub/target/esp32s3/cloud_trust_provider.cpp"
+      ],
       "success": "^GS-D035-SOURCE-TIME PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"
@@ -896,8 +1566,14 @@
     },
     {
       "id": "node-flash-journal",
-      "components": ["node", "contract"],
-      "command": ["make", "node-flash-journal-host-test"],
+      "components": [
+        "node",
+        "contract"
+      ],
+      "command": [
+        "make",
+        "node-flash-journal-host-test"
+      ],
       "inputs": [
         "tests/cpp/node_flash_journal_validation.cpp",
         "firmware/node/storage/node_flash_journal.cpp",
@@ -1335,7 +2011,7 @@
         "^GS148-ARCH-012/013 PASS publication_cuts=12 reboot_per_cut=2$",
         "^GS148-ARCH-014/015/016/018 PASS all_roots_pinned_conflict_closed$",
         "^GS148-ARCH-001/004/005 FIRST_ADMISSION_RECOVERY_BLOCKED cuts=3 fail_closed=PASS$",
-    "^GS148-ARCH-035 PASS accepted=749 checkpoint_bytes=65462 next_refused=1$",
+        "^GS148-ARCH-035 PASS accepted=749 checkpoint_bytes=65462 next_refused=1$",
         "^GS148-ARCH-012/013 PASS halted_crashes=3 reboot_per_cut=2$",
         "^GS148-ARCH-001/002/003/004/005/006 PASS option_a_fault_cuts=59 reboot_per_cut=2$",
         "^GS148-ARCH-008/016/040/048 PASS option_a_negative_cases=24 reboot_per_case=2$",
@@ -1495,7 +2171,7 @@
         "^GS148-ARCH-012/013 PASS publication_cuts=12 reboot_per_cut=2$",
         "^GS148-ARCH-014/015/016/018 PASS all_roots_pinned_conflict_closed$",
         "^GS148-ARCH-001/004/005 FIRST_ADMISSION_RECOVERY_BLOCKED cuts=3 fail_closed=PASS$",
-    "^GS148-ARCH-035 PASS accepted=749 checkpoint_bytes=65462 next_refused=1$",
+        "^GS148-ARCH-035 PASS accepted=749 checkpoint_bytes=65462 next_refused=1$",
         "^GS148-ARCH-012/013 PASS halted_crashes=3 reboot_per_cut=2$",
         "^GS148-ARCH-001/002/003/004/005/006 PASS option_a_fault_cuts=59 reboot_per_cut=2$",
         "^GS148-ARCH-008/016/040/048 PASS option_a_negative_cases=24 reboot_per_case=2$",
@@ -2885,8 +3561,15 @@
     },
     {
       "id": "gs117-tc001-console",
-      "components": ["tooling", "contract", "backend"],
-      "command": ["python3", "tests/python/test_gs117_tc001_console.py"],
+      "components": [
+        "tooling",
+        "contract",
+        "backend"
+      ],
+      "command": [
+        "python3",
+        "tests/python/test_gs117_tc001_console.py"
+      ],
       "inputs": [
         "tests/python/test_gs117_tc001_console.py",
         "tests/python/test_gs117_readback_receipt.py",
@@ -2903,7 +3586,9 @@
         "tools/local/GS117-TC001-Console.cmd"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
@@ -2912,8 +3597,15 @@
     },
     {
       "id": "gs117-scope-authorization-issuance",
-      "components": ["tooling", "contract", "backend"],
-      "command": ["python3", "tests/python/test_gs117_readback_receipt.py"],
+      "components": [
+        "tooling",
+        "contract",
+        "backend"
+      ],
+      "command": [
+        "python3",
+        "tests/python/test_gs117_readback_receipt.py"
+      ],
       "inputs": [
         "tests/python/test_gs117_readback_receipt.py",
         "tools/local/gs117_hil_authorization.py",
@@ -2922,7 +3614,9 @@
         "tools/local/gs117_tc001_serial_windows.py"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
@@ -2988,8 +3682,14 @@
     },
     {
       "id": "gs117-c3-hil-awake-profile",
-      "components": ["node", "tooling"],
-      "command": ["python3", "tests/test_node_usb_stable_profile.py"],
+      "components": [
+        "node",
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "tests/test_node_usb_stable_profile.py"
+      ],
       "inputs": [
         "tests/test_node_usb_stable_profile.py",
         "tests/cpp/hil_command_line_validation.cpp",
@@ -3000,7 +3700,9 @@
         "tools/local/gs117_tc001_serial_windows.py"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
@@ -3009,11 +3711,23 @@
     },
     {
       "id": "gs179-physical-session-offline",
-      "components": ["tooling"],
-      "command": ["python3", "tests/windows/gs179_physical_session_test.py"],
-      "inputs": ["tests/windows/gs179_physical_session_test.py", "tools/local/gs179-windows-lan-proxy.ps1", "tools/local/gs179_verified_endpoint.py", "tools/local/gs117_hil_authorization.py"],
+      "components": [
+        "tooling"
+      ],
+      "command": [
+        "python3",
+        "tests/windows/gs179_physical_session_test.py"
+      ],
+      "inputs": [
+        "tests/windows/gs179_physical_session_test.py",
+        "tools/local/gs179-windows-lan-proxy.ps1",
+        "tools/local/gs179_verified_endpoint.py",
+        "tools/local/gs117_hil_authorization.py"
+      ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": false,
@@ -3022,8 +3736,15 @@
     },
     {
       "id": "gs179-verified-endpoint",
-      "components": ["tooling", "backend", "pwa"],
-      "command": ["python3", "tests/python/test_gs179_verified_endpoint.py"],
+      "components": [
+        "tooling",
+        "backend",
+        "pwa"
+      ],
+      "command": [
+        "python3",
+        "tests/python/test_gs179_verified_endpoint.py"
+      ],
       "inputs": [
         "tests/python/test_gs179_verified_endpoint.py",
         "../tools/context/ghar_sajag_context_preflight.sh",
@@ -3038,7 +3759,9 @@
         "tools/local/gs179_laptop_caregiver_browser.cjs"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,
@@ -3114,8 +3837,14 @@
     },
     {
       "id": "gs179-reports-projection",
-      "components": ["backend", "pwa"],
-      "command": ["python3", "tests/python/test_phase3b_projection_scale.py"],
+      "components": [
+        "backend",
+        "pwa"
+      ],
+      "command": [
+        "python3",
+        "tests/python/test_phase3b_projection_scale.py"
+      ],
       "inputs": [
         "tests/python/test_phase3b_projection_scale.py",
         "backend/ghar_sajag/queries.py",
@@ -3123,7 +3852,9 @@
         "backend/migrations/015_effective_event_timeline_index.sql"
       ],
       "success": "Ran (\\d+) tests?",
-      "required_success": ["^OK$"],
+      "required_success": [
+        "^OK$"
+      ],
       "timeout": 120,
       "count_kind": "tests",
       "fast": true,

@@ -526,19 +526,26 @@ endurance-test: lab-build
 
 VALIDATION_REUSE_REPORTS ?=
 VALIDATION_RECEIPTS = $(foreach report,$(VALIDATION_REUSE_REPORTS),--reuse-report $(report))
+VALIDATION_EXECUTION_STATE ?= $(GS_VALIDATION_EXECUTION_STATE)
+# Maintained validation targets default to implementation-phase deferral. A
+# persistent task checkpoint enables completion/reuse; VALIDATION_FRESH=1 is
+# the explicit standalone fresh-run escape hatch.
+VALIDATION_PHASE_ARGS = --automatic $(if $(strip $(VALIDATION_EXECUTION_STATE)),--execution-state "$(VALIDATION_EXECUTION_STATE)",)
+VALIDATION_FRESH ?= 0
+VALIDATION_FRESH_ARGS = $(if $(filter 1,$(VALIDATION_FRESH)),--fresh,)
 .PHONY: validation-node validation-hub validation-contract validation-backend validation-pwa validation-tooling validation-android validation-caregiver-app validation-build validation-sanitize validation-framework-test
 validation-node validation-hub validation-contract validation-backend validation-pwa validation-tooling:
-	python3 validation/component_gate.py --suite $(patsubst validation-%,%,$@) $(VALIDATION_RECEIPTS)
+	python3 validation/component_gate.py --suite $(patsubst validation-%,%,$@) $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS) $(VALIDATION_RECEIPTS)
 
 # GS-177 Android build and origin unit tests; kept outside generic host/release suites.
 validation-android:
-	python3 validation/component_gate.py --suite android
+	python3 validation/component_gate.py --suite android $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS)
 
 validation-caregiver-app:
-	python3 validation/component_gate.py --suite caregiver-app
+	python3 validation/component_gate.py --suite caregiver-app $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS)
 
 validation-fast:
-	python3 validation/component_gate.py --suite fast $(VALIDATION_RECEIPTS)
+	python3 validation/component_gate.py --suite fast $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS) $(VALIDATION_RECEIPTS)
 
 validation-build: build $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS)
 	@echo "VALIDATION BUILD PASS"
@@ -831,7 +838,7 @@ board-stack-e2e-host-test: build $(BOARD_E2E_OBJECTS) $(call host_objects,tests/
 	python3 scripts/host_build_profile.py --link-objects $(BUILD_DIR)/board_stack_e2e_validation "$(HOST_BUILD_PROFILE)" -- $(HOST_CXX) $(CXXFLAGS) $(TRACE_FLAGS) $(INCLUDES) $(BOARD_E2E_OBJECTS) $(call host_objects,tests/cpp/board_stack_e2e_validation.cpp) -lcrypto
 	$(BUILD_DIR)/board_stack_e2e_validation
 validation-board-e2e:
-	python3 validation/component_gate.py --suite board-e2e $(VALIDATION_RECEIPTS)
+	python3 validation/component_gate.py --suite board-e2e $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS) $(VALIDATION_RECEIPTS)
 
 .PHONY: gs178-host-build gs178-software-e2e gs179-postgres-e2e
 gs178-host-build: build $(BOARD_E2E_OBJECTS)
@@ -864,7 +871,7 @@ p0-product-e2e: p0-board-stack-event-host-test p2d-cloud-contract-host-test hub-
 	PYTHONPATH=backend:. python3 tests/python/run_full_product_p0_e2e.py --event $(BUILD_DIR)/p0_product_event.json --cloud-request $(BUILD_DIR)/p0_cloud_sync_request.json --report $(BUILD_DIR)/p0_product_e2e_report.json $(if $(strip $(P0_SCENARIOS)),--scenarios=$(P0_SCENARIOS),)
 
 validation-p0-e2e:
-	python3 validation/component_gate.py --suite p0-e2e $(VALIDATION_RECEIPTS)
+	python3 validation/component_gate.py --suite p0-e2e $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS) $(VALIDATION_RECEIPTS)
 
 gs130-hil-runner-test: gs68-node-diag-protocol-host-test
 	PYTHONPATH=tools/hil python3 -m unittest discover -s tools/hil -p 'test_*_runners.py' -v

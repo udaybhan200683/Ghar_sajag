@@ -316,9 +316,11 @@ def policy(path=None, *, include_disabled=False):
         raise ValueError('unsafe retention policy')
     result = json_read(path)
     if (not isinstance(result, dict) or not {'enabled', 'auto_expire', 'pins', 'pin_sha256'} <= set(result) or
-            set(result) - {'enabled', 'auto_expire', 'pins', 'pin_sha256', 'evidence_days', 'host_keep_profiles'} or
+            set(result) - {'enabled', 'auto_expire', 'pins', 'pin_sha256', 'evidence_days',
+                           'host_keep_profiles', 'retire_superseded_passes'} or
             ('host_keep_profiles' in result and (type(result['host_keep_profiles']) is not int or not 2 <= result['host_keep_profiles'] <= 8)) or
             type(result['enabled']) is not bool or type(result['auto_expire']) is not bool or
+            ('retire_superseded_passes' in result and type(result['retire_superseded_passes']) is not bool) or
             ('evidence_days' in result and (type(result['evidence_days']) is not int or not 1 <= result['evidence_days'] <= 365)) or
             not isinstance(result['pins'], list) or not isinstance(result['pin_sha256'], list)):
         raise ValueError('invalid retention policy schema')
@@ -345,7 +347,9 @@ def allowed(root, kind):
     return False
 
 
-def mark(root, kind, *, compatibility='', image_hashes=(), target_images=None):
+def mark(root, kind, *, compatibility='', image_hashes=(), target_images=None, request_identity=None,
+         source_head=None, source_fingerprint=None, source_dirty=None,
+         target_source_fingerprint=None):
     root = Path(root)
     if not allowed(root, kind) or (root / MARKER).exists() or (root / MARKER).is_symlink():
         raise ValueError('unexpected or already marked run')
@@ -360,6 +364,23 @@ def mark(root, kind, *, compatibility='', image_hashes=(), target_images=None):
     record = dict(version=1, kind=kind, compatibility=compatibility,
                   completed_ns=time.time_ns(), compact=False,
                   image_hashes=list(image_hashes), stamp=signature(info, rows))
+    if request_identity is not None:
+        if not HEX.fullmatch(str(request_identity)):
+            raise ValueError('invalid exact S3 request identity')
+        if source_head is not None and not re.fullmatch(r'[0-9a-f]{40}',str(source_head)):
+            raise ValueError('invalid S3 source provenance revision')
+        if source_fingerprint is not None and not HEX.fullmatch(str(source_fingerprint)):
+            raise ValueError('invalid S3 source content identity')
+        if source_dirty is not None and type(source_dirty) is not bool:
+            raise ValueError('invalid S3 source dirty-state provenance')
+        if target_source_fingerprint is not None and not HEX.fullmatch(str(target_source_fingerprint)):
+            raise ValueError('invalid S3 target source identity')
+        record['request_identity']=request_identity
+        if source_head is not None:record['source_head']=source_head
+        if source_fingerprint is not None:record['source_fingerprint']=source_fingerprint
+        if source_dirty is not None:record['source_dirty']=source_dirty
+        if target_source_fingerprint is not None:
+            record['target_source_fingerprint']=target_source_fingerprint
     if target_images:
         record['target_images'] = target_images
     write_marker(root, record)
@@ -377,6 +398,12 @@ def checked(root, kind):
             type(record.get('completed_ns')) is not int or
             type(record.get('compact')) is not bool or
             not isinstance(record.get('compatibility'), str) or
+            ('request_identity' in record and not HEX.fullmatch(str(record['request_identity']))) or
+            ('source_head' in record and not re.fullmatch(r'[0-9a-f]{40}',str(record['source_head']))) or
+            ('source_fingerprint' in record and not HEX.fullmatch(str(record['source_fingerprint']))) or
+            ('source_dirty' in record and type(record['source_dirty']) is not bool) or
+            ('target_source_fingerprint' in record and
+             not HEX.fullmatch(str(record['target_source_fingerprint']))) or
             not isinstance(record.get('image_hashes'), list) or
             any(not isinstance(h, str) or not HEX.fullmatch(h) for h in record['image_hashes']) or
             ('target_images' in record and (not isinstance(record['target_images'], dict) or
@@ -514,6 +541,22 @@ def lock(parent):
 
 
 @contextlib.contextmanager
+def latest_pass_index_lock(parent):
+    """Use the validation runner's existing index lock for direct lifecycle calls."""
+    parent=Path(parent)
+    plain_dir(parent)
+    fd=os.open(parent/'.latest-pass-index.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1:
+            raise ValueError('unsafe latest-PASS index lock')
+        fcntl.flock(fd,fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
 def target_build_lease(targets):
     """Serialize all managed producers that mutate a C3/S3 build workspace.
 
@@ -618,7 +661,8 @@ def report_actions(actions):
         print('BUILD RETENTION', action.upper(), path, file=sys.stderr)
 
 
-def s3_mark(run, image_sha, compatibility_args):
+def s3_mark(run, image_sha, compatibility_args, request_identity=None, source_head=None,
+             source_fingerprint=None,source_dirty=None,target_source_fingerprint=None):
     run = Path(run)
     if digest(run / 'build/gs_r1_s3_hub.bin') != image_sha:
         raise ValueError('S3 image hash changed before retention seal')
@@ -626,10 +670,13 @@ def s3_mark(run, image_sha, compatibility_args):
     # differing configuration is not merged simply because its build succeeded.
     key = hashlib.sha256(json.dumps([digest(run / 'sdkconfig'), *compatibility_args]).encode()).hexdigest()
     mark(run, 's3', compatibility=key, image_hashes=[image_sha],
-         target_images={'s3': image_sha})
+         target_images={'s3': image_sha},request_identity=request_identity,
+         source_head=source_head,source_fingerprint=source_fingerprint,source_dirty=source_dirty,
+         target_source_fingerprint=target_source_fingerprint)
 
 
-def successful_s3(run, image_sha, compatibility_args):
+def successful_s3(run, image_sha, compatibility_args, request_identity=None, source_head=None,
+                  source_fingerprint=None,source_dirty=None,target_source_fingerprint=None):
     run = canonical_reference(run)
     if not (run.parent == S3_BASE / 'engineering' or
             (run.parent.name == 'engineering' and JOB.fullmatch(run.parent.parent.name)
@@ -644,8 +691,115 @@ def successful_s3(run, image_sha, compatibility_args):
     if settings is None:
         return []
     gs117_protected_artifacts()
-    s3_mark(run, image_sha, compatibility_args)
+    s3_mark(run, image_sha, compatibility_args,request_identity,source_head,source_fingerprint,
+            source_dirty,target_source_fingerprint)
     return []  # Publication only; reclamation belongs to the next pre-build boundary.
+
+
+def find_verified_s3(build_root, request_identity):
+    """Return the newest sealed exact-input S3 package, without mutating retention state."""
+    build_root=Path(build_root).resolve(strict=True)
+    if build_root!=S3_BASE or not HEX.fullmatch(str(request_identity)):
+        raise ValueError('exact S3 reuse requires the canonical managed root and a SHA-256 identity')
+    candidates=[]
+    engineering=build_root/'engineering'
+    if engineering.is_dir() and not engineering.is_symlink():
+        candidates.extend((path,'s3') for path in engineering.iterdir()
+                          if path.is_dir() and not path.is_symlink() and RUN.fullmatch(path.name))
+    portal=build_root/'portal-jobs'
+    if portal.is_dir() and not portal.is_symlink():
+        for job in portal.iterdir():
+            if not job.is_dir() or job.is_symlink() or not JOB.fullmatch(job.name):
+                continue
+            parent=job/'engineering'
+            if parent.is_dir() and not parent.is_symlink():
+                candidates.extend((path,'s3') for path in parent.iterdir()
+                                  if path.is_dir() and not path.is_symlink() and RUN.fullmatch(path.name))
+    matches=[]
+    for path,kind in candidates:
+        try:
+            marker_path=path/MARKER
+            marker=json_read(marker_path)
+            if not isinstance(marker,dict) or marker.get('request_identity')!=request_identity:
+                continue
+            record,rows=checked(path,kind)
+            image=path/'build/gs_r1_s3_hub.bin'
+            if (not re.fullmatch(r'[0-9a-f]{40}',str(record.get('source_head',''))) or
+                    not HEX.fullmatch(str(record.get('source_fingerprint',''))) or
+                    not HEX.fullmatch(str(record.get('target_source_fingerprint',''))) or
+                    type(record.get('source_dirty')) is not bool or
+                    record.get('target_images')!={'s3':record['image_hashes'][0]} or
+                    not image.is_file() or image.is_symlink() or digest(image)!=record['image_hashes'][0]):
+                continue
+            matches.append((record['completed_ns'],path,record))
+        except (OSError,ValueError,TypeError,KeyError,IndexError):
+            continue
+    if not matches:return None
+    _,path,record=max(matches,key=lambda item:(item[0],str(item[1])))
+    return {'run':str(path),'image_sha256':record['target_images']['s3'],
+            'request_identity':request_identity,'source_head':record.get('source_head'),
+            'source_fingerprint':record.get('source_fingerprint'),'source_dirty':record.get('source_dirty'),
+            'target_source_fingerprint':record.get('target_source_fingerprint'),
+            'completed_ns':record['completed_ns']}
+
+
+def find_verified_target_receipt(build_root, build_input_identity):
+    """Find an intact exact-input paired production receipt without allocating a workspace."""
+    build_root=Path(build_root).resolve(strict=False)
+    if build_root!=S3_BASE or not HEX.fullmatch(str(build_input_identity)):
+        raise ValueError('paired target reuse requires the canonical managed root and a SHA-256 identity')
+    parent=build_root/'evidence/validation_receipts'
+    if not parent.is_dir() or parent.is_symlink():return None
+    matches=[]
+    for path in parent.iterdir():
+        if not RECEIPT.fullmatch(path.name) or path.is_symlink() or not path.is_dir():continue
+        try:
+            record,_=checked(path,'target-receipt')
+            report=json_read(path/'report.json')
+            images=report.get('images') if isinstance(report,dict) else None
+            toolchain=report.get('toolchain_identity') if isinstance(report,dict) else None
+            compiler_records=toolchain.get('compilers') if isinstance(toolchain,dict) else None
+            compiler_identity_ok=(isinstance(compiler_records,dict) and set(compiler_records)=={'c3','s3'} and
+                all(isinstance(compiler_records[target],dict) and
+                    isinstance(compiler_records[target].get('compiler'),dict) and
+                    HEX.fullmatch(str(compiler_records[target].get('compiler',{}).get('sha256',''))) and
+                    all(isinstance(compiler_records[target].get(tool),dict) and
+                        HEX.fullmatch(str(compiler_records[target][tool].get('sha256','')))
+                        for tool in ('ld','ar','objcopy')) for target in ('c3','s3')))
+            if (not isinstance(report,dict) or
+                    report.get('build_input_identity')!=build_input_identity or
+                    report.get('build_profile_id')!='production-paired' or
+                    report.get('qualification')!='TARGET_COMPILED_ONLY' or
+                    report.get('test_only_pathways')!='VERIFIED_DISABLED' or
+                    not re.fullmatch(r'[0-9a-f]{40}',str(report.get('source_head',''))) or
+                    not HEX.fullmatch(str(report.get('effective_environment_sha256',''))) or
+                    not isinstance(report.get('target_source_identities'),dict) or
+                    set(report['target_source_identities'])!={'c3','s3'} or
+                    any(not HEX.fullmatch(str(value)) for value in report['target_source_identities'].values()) or
+                    not isinstance(toolchain,dict) or toolchain.get('idf_source_clean') is not True or
+                    not re.fullmatch(r'[0-9a-f]{40}',str(toolchain.get('idf_source_commit',''))) or
+                    not isinstance(toolchain.get('idf_version'),str) or not compiler_identity_ok or
+                    not isinstance(images,dict) or set(images)!={'c3','s3'}):
+                continue
+            targets=_generation_targets(path,'target-receipt',record)
+            if set(targets)!={'c3','s3'}:continue
+            valid=True
+            for target,binary in (('c3','gs_hw_m1_node.bin'),('s3','gs_r1_s3_hub.bin')):
+                row=images[target]
+                package=path/target
+                if (not isinstance(row,dict) or row.get('sha256')!=targets[target] or
+                        canonical_reference(row.get('build',''))!=canonical_reference(package) or
+                        not (package/binary).is_file() or (package/binary).is_symlink() or
+                        digest(package/binary)!=targets[target]):
+                    valid=False;break
+            if valid:matches.append((record['completed_ns'],path,report))
+        except (OSError,ValueError,TypeError,KeyError,IndexError):
+            continue
+    if not matches:return None
+    _,path,report=max(matches,key=lambda item:(item[0],str(item[1])))
+    return {'report_path':str(path/'report.json'),'receipt_path':str(path),
+        'build_input_identity':build_input_identity,'source_head':report['source_head'],
+        'image_hashes':{target:row['sha256'] for target,row in report['images'].items()}}
 
 
 def release_and_impact_artifacts():
@@ -684,6 +838,43 @@ def release_and_impact_artifacts():
                 pin_reference(row['reused_from'])
             if row.get('log'):
                 pin_reference(row['log'])
+    # The latest-PASS index is a live acceptance reference. It must protect
+    # its current report and original raw log from routine campaign expiry,
+    # while ordinary historical campaign references do not pin superseded
+    # generations forever. A malformed index holds this evidence namespace.
+    for parent in {ROOT / 'evidence/validation_framework', S3_BASE / 'evidence/validation_framework'}:
+        index_path=parent/'latest-pass-index.json'
+        if not index_path.exists() and not index_path.is_symlink():
+            continue
+        try:
+            if index_path.is_symlink():
+                raise ValueError('latest-PASS index is a symlink')
+            index=json_read(index_path)
+            if (not isinstance(index,dict) or index.get('version')!=1 or
+                    not isinstance(index.get('entries'),dict)):
+                raise ValueError('latest-PASS index is malformed')
+            for slot,entry in index['entries'].items():
+                if not isinstance(entry,dict) or entry.get('slot')!=slot:
+                    raise ValueError('latest-PASS index entry is malformed')
+                relative=Path(entry.get('report',''))
+                if relative.is_absolute() or '..' in relative.parts:
+                    raise ValueError('latest-PASS report reference escapes evidence root')
+                report_path=(parent/relative).resolve(strict=True)
+                if report_path.parent.parent!=parent or report_path.name!='report.json':
+                    raise ValueError('latest-PASS report is outside a managed campaign')
+                protected.append(report_path)
+                report=json_read(report_path)
+                rows=[row for row in report.get('stages',[]) if row.get('id')==entry.get('stage_id')]
+                if len(rows)!=1:
+                    raise ValueError('latest-PASS report does not contain one case')
+                log=Path(rows[0].get('log',''))
+                if not log.is_absolute():log=ROOT/log
+                log=canonical_reference(log)
+                protected.append(log)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError):
+            # Protect the containing namespace so corrupt or incomplete index
+            # state cannot make a current PASS campaign eligible for expiry.
+            protected.append(parent)
     return protected
 
 
@@ -697,6 +888,150 @@ def successful_proof(root, kind, image_hashes=(), protected=(), target_images=No
         release_and_impact_artifacts()
     mark(root, kind, image_hashes=image_hashes, target_images=target_images)
     return []  # Never trigger broad cleanup from a successful validation proof.
+
+
+def retire_campaign_log(campaign, log_path, log_sha256, *, stage_id, row_sha256,
+                        report_sha256, qualification_scope, expected_manifest,
+                        shared_references=(), settings=None, maintenance_lock_held=False):
+    """Reject legacy in-place retirement of a log inside sealed campaign evidence."""
+    raise ValueError('sealed campaign logs are immutable; use routine-pass-log retirement')
+
+
+def routine_pass_scope_is_protected(qualification_scope):
+    """Classify actual qualification scope, not incidental substrings in case names."""
+    scope_tokens=set(re.findall(r'[a-z0-9]+',str(qualification_scope or '').lower()))
+    protected={'release','physical','hardware','gs117','hil','fota','rollback',
+               'recovery','security','capacity','stress','benchmark','baseline',
+               'commercial'}
+    target_qualification=('target' in scope_tokens and
+                          not {'software','only'}.issubset(scope_tokens))
+    return bool(target_qualification or scope_tokens.intersection(protected) or
+                {'tc','001'}.issubset(scope_tokens) or {'gs','117'}.issubset(scope_tokens))
+
+
+def retire_routine_pass_log(directory, log_path, log_sha256, *, slot, stage_id, row_sha256,
+                            report_path, report_sha256, qualification_scope, expected_identity,
+                            shared_references=(), settings=None, maintenance_lock_held=False,
+                            index_lock_held=False):
+    """Retire only a superseded external routine log; never alter sealed reports."""
+    directory=canonical_reference(directory)
+    managed_parent=S3_BASE/'evidence/validation_framework'
+    if directory!=managed_parent and directory!=ROOT/'evidence/validation_framework':
+        raise ValueError('routine PASS log is outside the maintained evidence namespace')
+    settings=policy() if settings is None else settings
+    if (not settings or settings.get('enabled') is not True or
+            settings.get('auto_expire') is not True or
+            settings.get('retire_superseded_passes') is not True):
+        raise ValueError('superseded PASS retirement is not enabled by owner-local policy')
+    log_path=Path(log_path)
+    if not log_path.is_absolute():log_path=directory/log_path
+    if log_path.is_symlink():raise ValueError('routine PASS log cannot be a symlink')
+    log_path=log_path.resolve(strict=False)
+    routine_root=directory/'.routine-pass-logs'
+    if not log_path.is_relative_to(routine_root) or log_path==routine_root:
+        raise ValueError('only an external routine PASS log can be retired')
+    report_path=Path(report_path)
+    if not report_path.is_absolute():report_path=directory/report_path
+    if report_path.is_symlink():raise ValueError('routine PASS report cannot be a symlink')
+    report_path=report_path.resolve(strict=True)
+    if not report_path.is_relative_to(directory) or report_path.name!='report.json':
+        raise ValueError('routine PASS report is outside its evidence directory')
+    if not HEX.fullmatch(str(log_sha256)) or not HEX.fullmatch(str(report_sha256)) or not HEX.fullmatch(str(row_sha256)):
+        raise ValueError('routine PASS retirement hashes are malformed')
+    if not re.fullmatch(r'[0-9a-f]{64}',str(slot)):
+        raise ValueError('routine PASS retirement slot is malformed')
+    if routine_pass_scope_is_protected(qualification_scope):
+        raise ValueError('qualification scope is protected from routine PASS retirement')
+    with contextlib.ExitStack() as leases:
+        if not maintenance_lock_held:
+            leases.enter_context(lock(directory))
+        if not index_lock_held:
+            leases.enter_context(latest_pass_index_lock(directory))
+        current_settings=policy()
+        if (not current_settings or current_settings.get('enabled') is not True or
+                current_settings.get('auto_expire') is not True or
+                current_settings.get('retire_superseded_passes') is not True):
+            raise ValueError('superseded PASS retirement policy changed before application')
+        report_info=report_path.lstat()
+        if (not stat.S_ISREG(report_info.st_mode) or report_info.st_uid!=os.getuid() or
+                report_info.st_nlink!=1 or report_path.resolve()!=report_path or
+                digest(report_path)!=report_sha256):
+            raise ValueError('superseded PASS report changed before retirement')
+        report=json_read(report_path)
+        if (not isinstance(report,dict) or report.get('software_status')!='PASS' or
+                report.get('suite')=='release' or 'impact_source' in report):
+            raise ValueError('routine PASS report is not ordinary successful software evidence')
+        rows=[row for row in report.get('stages',[]) if isinstance(row,dict) and row.get('id')==stage_id]
+        if len(rows)!=1:
+            raise ValueError('superseded PASS report does not contain one successful exact case')
+        row=rows[0]
+        if (row.get('status')!='PASS' or row.get('qualification_scope')!=qualification_scope or
+                hashlib.sha256(json.dumps(row,sort_keys=True).encode()).hexdigest()!=row_sha256 or
+                row.get('log_sha256')!=log_sha256):
+            raise ValueError('superseded PASS case record changed before retirement')
+        declared=Path(row.get('log',''))
+        if not declared.is_absolute():declared=ROOT/declared
+        if canonical_reference(declared)!=log_path:
+            raise ValueError('superseded PASS log reference changed before retirement')
+        index_path=directory/'latest-pass-index.json'
+        if index_path.is_symlink() or not index_path.is_file():
+            raise ValueError('latest-PASS index is unavailable during retirement')
+        index_info=index_path.lstat()
+        if (not stat.S_ISREG(index_info.st_mode) or index_info.st_uid!=os.getuid() or
+                index_info.st_nlink!=1 or index_info.st_size>2*1024*1024 or index_path.resolve()!=index_path):
+            raise ValueError('latest-PASS index is unsafe during retirement')
+        index=json_read(index_path)
+        if (not isinstance(index,dict) or index.get('version')!=1 or
+                not isinstance(index.get('entries'),dict) or
+                not isinstance(index.get('retirement_pending'),list)):
+            raise ValueError('latest-PASS index is malformed during retirement')
+        for entry in index['entries'].values():
+            if not isinstance(entry,dict):
+                raise ValueError('latest-PASS index entry is malformed during retirement')
+            if not isinstance(entry.get('log'),str):
+                continue
+            current_log=Path(entry['log'])
+            if current_log.is_absolute() or '..' in current_log.parts:
+                raise ValueError('latest-PASS log reference escapes its evidence directory')
+            if canonical_reference(directory/current_log)==log_path:
+                raise ValueError('routine PASS log is still a current latest-PASS reference')
+        pending_matches=[item for item in index['retirement_pending'] if isinstance(item,dict) and
+            item.get('slot')==slot and item.get('stage_id')==stage_id and item.get('log_sha256')==log_sha256 and
+            item.get('report_sha256')==report_sha256 and item.get('row_sha256')==row_sha256 and
+            item.get('report')==os.path.relpath(report_path,directory) and
+            item.get('log')==os.path.relpath(log_path,directory)]
+        if len(pending_matches)!=1:
+            raise ValueError('routine PASS log has no unique indexed retirement request')
+        if not isinstance(expected_identity,list) or len(expected_identity)!=6 or any(type(x) is not int for x in expected_identity):
+            if expected_identity is not None:
+                raise ValueError('routine PASS log identity is malformed')
+        if any(canonical_reference(item)==log_path for item in shared_references):
+            raise ValueError('routine PASS log is still referenced by another latest-PASS case')
+        references=[*gs117_protected_artifacts(),*release_and_impact_artifacts(),
+                    *(Path(item) for item in shared_references)]
+        for pin in [*(Path(item) for item in current_settings['pins']),*references]:
+            candidate=canonical_reference(pin)
+            if candidate==log_path or candidate in log_path.parents or log_path in candidate.parents:
+                raise ValueError('routine PASS log is pinned or protected')
+        if log_path.exists():
+            info=log_path.lstat()
+            identity=[info.st_dev,info.st_ino,info.st_mode,info.st_size,info.st_mtime_ns,info.st_ctime_ns]
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or
+                    log_path.resolve()!=log_path or expected_identity!=identity or digest(log_path)!=log_sha256):
+                raise ValueError('routine PASS log changed, linked or unsafe')
+            if log_sha256 in current_settings['pin_sha256']:
+                raise ValueError('routine PASS log hash is pinned')
+            log_path.unlink()
+            parent_fd=os.open(log_path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:os.fsync(parent_fd)
+            finally:os.close(parent_fd)
+            return 'RETIRED'
+        # A prior invocation may have completed unlink but stopped before the
+        # compact index retirement marker was written. The immutable report,
+        # expected hash and now-absent path make that transition recoverable.
+        if expected_identity is None:
+            raise ValueError('routine PASS log was already absent before its retirement identity was recorded')
+        return 'RETIRED_AFTER_INTERRUPTION'
 
 
 def _generation_targets(root, kind, record):
@@ -927,8 +1262,12 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
             if not isinstance(report, dict):
                 continue
             root = canonical_reference(report['build_root'])
+            expected_root_parent=parent/job.name/'engineering'
+            reused_root=(root.parent==build_root/'engineering' or
+                (root.parent.name=='engineering' and root.parent.parent.parent==parent and
+                 JOB.fullmatch(root.parent.parent.name)))
             if (report.get('status') != 'PASS' or report.get('job_id') != job.name or
-                    root.parent != parent / job.name / 'engineering' or
+                    (root.parent != expected_root_parent and not reused_root) or
                     canonical_reference(report['image']) != canonical_reference(root / 'build/gs_r1_s3_hub.bin')):
                 continue
             if not root.exists() and not root.is_symlink():
@@ -937,6 +1276,10 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                     expired.append((job, root))
                 continue
             record, _ = checked(root, 's3')
+            if (root.parent != expected_root_parent and
+                    (not HEX.fullmatch(str(report.get('request_identity',''))) or
+                     record.get('request_identity')!=report.get('request_identity'))):
+                continue
             if record['image_hashes'] != [report['sha256']]:
                 continue
             # Seal only the job we have just successfully completed. Never
@@ -950,7 +1293,7 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
             if pinned(job, record, settings, gs117_protected):
                 gs117_protected.append(root)
             runs.append(root)
-            job_by_run[root] = job
+            job_by_run.setdefault(root,[]).append(job)
         except (OSError, ValueError, KeyError, TypeError):
             continue
     if current_run is not None:
@@ -964,13 +1307,13 @@ def portal_completed(build_root, state, current_run=None, *, settings=None, appl
                 root = Path(name)
                 if action != 'expire' or root not in job_by_run:
                     continue
-                job = job_by_run[root]
-                try:
-                    record, _ = checked(job, 'portal-state')
-                    write_marker(job, {**record, 'expired_run': str(root)})
-                    expired.append((job, root))
-                except (OSError, ValueError, KeyError, TypeError) as error:
-                    print('RETENTION HOLD: portal expiry record', job, error, file=sys.stderr)
+                for job in job_by_run[root]:
+                    try:
+                        record, _ = checked(job, 'portal-state')
+                        write_marker(job, {**record, 'expired_run': str(root)})
+                        expired.append((job, root))
+                    except (OSError, ValueError, KeyError, TypeError) as error:
+                        print('RETENTION HOLD: portal expiry record', job, error, file=sys.stderr)
             for job, root in expired:
                 try:
                     if expire_portal_data(job, root, settings, protected=gs117_protected):
@@ -1022,9 +1365,12 @@ def prebuild_s3(build_root, lock_fd, *, protected=(), rollback_sha=''):
     # last-success/current-attempt policy below. The older active-day sweep
     # may expire unrelated Portal history, but may never remove an S3 package
     # immediately before a build and thereby displace the last good image.
-    actions = sweep(engineering, list(engineering.iterdir()), 's3', settings,
-                    by_configuration=True, protected=references, apply=True,
-                    allow_expiry=False)
+    actions = []
+    if engineering.exists() or engineering.is_symlink():
+        plain_dir(engineering)
+        actions += sweep(engineering, list(engineering.iterdir()), 's3', settings,
+                         by_configuration=True, protected=references, apply=True,
+                         allow_expiry=False)
     actions += portal_completed(build_root, PORTAL_STATE, settings=settings,
                                 apply=True, claimed=True, protected=references)
     actions += prebuild_target_generations({'s3'}, protected=references, settings=settings)
@@ -1143,6 +1489,14 @@ def main(argv=None):
     seal.add_argument('run', type=Path)
     seal.add_argument('sha256')
     seal.add_argument('compatibility', nargs='*')
+    seal.add_argument('--request-identity')
+    seal.add_argument('--source-head')
+    seal.add_argument('--source-fingerprint')
+    seal.add_argument('--source-dirty',choices=('true','false'))
+    seal.add_argument('--target-source-fingerprint')
+    reuse = sub.add_parser('find-s3')
+    reuse.add_argument('build_root', type=Path)
+    reuse.add_argument('request_identity')
     portal = sub.add_parser('portal-completed')
     portal.add_argument('build_root', type=Path)
     portal.add_argument('state', type=Path)
@@ -1159,7 +1513,13 @@ def main(argv=None):
     prune.add_argument('--exclusive-workspace', action='store_true', required=True)
     args = p.parse_args(argv)
     if args.command == 'successful-s3':
-        successful_s3(args.run, args.sha256, args.compatibility)
+        successful_s3(args.run, args.sha256, args.compatibility,args.request_identity,
+                      args.source_head,args.source_fingerprint,
+                      None if args.source_dirty is None else args.source_dirty=='true',
+                      args.target_source_fingerprint)
+    elif args.command == 'find-s3':
+        result=find_verified_s3(args.build_root,args.request_identity)
+        print(json.dumps(result,sort_keys=True) if result else 'null')
     elif args.command == 'portal-completed':
         report_actions(portal_completed(args.build_root, args.state, args.current_run))
     elif args.command == 'prebuild-s3':

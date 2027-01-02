@@ -17642,3 +17642,11 @@ post-commit direct incremental reuse/original-origin check (NOT_RUN due to pause
 Portal API/worker rollout, C3/paired identity reuse, broader qualified stage reuse,
 NVS SDK switch measurements, protected storage and remaining GS-180 acceptance
 are open. Do not repeat unchanged passing suites or resume product functionality.
+
+### GS-180 resumed framework regression — 2027-01-02 IST
+
+The updated runner/framework integrity regression passed **60 tests in 13.219 s**
+through `component_gate.py --suite tooling --stage framework --automatic --fresh`.
+Its managed evidence is `tooling-1798857518715153538/report.json` under
+`evidence/validation_framework`. This is tooling evidence only; S3 direct reuse,
+live Portal behavior and firmware qualification remain open.

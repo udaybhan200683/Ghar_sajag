@@ -1,6 +1,8 @@
 """Offline build-manager checks; synthetic repository and fake compiler only."""
+import fcntl
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +10,6 @@ import tempfile
 import threading
 import time
 import unittest
-import json
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/local"))
@@ -19,6 +20,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 FAKE_BUILD = '''#!/bin/bash
 set -eu
 [ "$1" = engineering ]
+if [ -n "${GS_S3_OUTBOX_ENGINEERING_LOCK_FD:-}" ]; then
+  flock -n "$GS_S3_OUTBOX_ENGINEERING_LOCK_FD"
+fi
 run="$GS_S3_OUTBOX_BUILD_ROOT/portal-jobs/$GS_S3_OUTBOX_JOB_ID/engineering/20261214T120000Z-1234-AbCdEf"
 mkdir -p "$run/build/partition_table" "$run/assets" \
   "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/build" \
@@ -42,6 +46,8 @@ with open(cache, "w") as stream:
     stream.write(f"GS_NODE_FIRMWARE_ASSET:FILEPATH={c3_asset}\\n")
     stream.write("CMAKE_C_COMPILER:FILEPATH=/usr/bin/cc\\n")
 PY
+cp "$GS_S3_OUTBOX_BUILD_ROOT/workspaces/s3-engineering-portal/build/CMakeCache.txt" \
+   "$run/build/CMakeCache.txt"
 echo "S3_BUILD_ROOT=$run"
 echo "[4/10] fake compiler step"
 echo "S3_IMAGE_SHA256=$(sha256sum "$run/build/gs_r1_s3_hub.bin" | cut -d ' ' -f 1)"
@@ -50,6 +56,11 @@ echo 'S3_IDF_VERSION=ESP-IDF v6.0.3'
 echo 'S3_COMPILER_IDENTITY=xtensa-esp32s3-elf-gcc 15.2.0'
 echo 'BUILD_PROFILE=engineering'
 echo "S3_PROJECT_VERSION=$GS_S3_OUTBOX_PROJECT_VER"
+echo "S3_VERIFIED_SOURCE_FINGERPRINT=$GS_S3_OUTBOX_SOURCE_FINGERPRINT"
+echo "S3_VERIFIED_TARGET_FINGERPRINT=$GS_S3_OUTBOX_TARGET_FINGERPRINT"
+echo 'S3_REQUEST_IDENTITY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+echo "S3_ORIGINAL_SOURCE_HEAD=$GS_S3_OUTBOX_SOURCE_HEAD"
+echo 'S3_ORIGINAL_SOURCE_DIRTY=false'
 echo 'DEPLOYMENT_STATUS=BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS'
 '''
 
@@ -162,6 +173,8 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(self.build_root.stat().st_mode & 0o777, 0o700)
         self.assertEqual(done["revision"], self.sha)
         self.assertEqual(done["sha256"], hashlib.sha256(b"synthetic").hexdigest())
+        self.assertEqual(done["project_version"],
+                         "gs40-renewal-" + done["target_source_fingerprint"][:16] + "-outbox-engineering")
         self.assertEqual(Path(done["image"]).read_bytes(), b"synthetic")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.sha)
         self.assertEqual(self.git("status", "--porcelain"), before)
@@ -172,7 +185,7 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(self.manager.artifacts([])[0]["verification"], "VERIFIED_BUILD")
         self.assertEqual(Path(done["image"]).parent.parent.parent,
                          self.manager.build_root / "portal-jobs" / done["job_id"] / "engineering")
-        self.assertTrue((self.manager.build_root / "sources/s3-portal/.gs-portal-source-managed").is_file())
+        self.assertTrue((self.manager.build_root / "sources/s3-portal/.gs-s3-source-managed").is_file())
         self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/project_activity.py").is_file())
         self.assertTrue((self.manager.build_root / "sources/s3-portal/code/scripts/build_storage_budget.py").is_file())
         manifest = self.manager.capability_manifest(done["job_id"])
@@ -194,12 +207,99 @@ class BuildManagerTests(unittest.TestCase):
 
     def test_repeated_source_exports_preserve_unchanged_input_mtimes(self):
         self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
-        self.assertEqual(self.wait_done()['status'],'PASS')
-        source=self.build_root/'sources/s3-portal'/SCRIPT
+        first=self.wait_done();self.assertEqual(first['status'],'PASS',first)
+        snapshot=self.build_root/'sources/s3-portal'
+        source=snapshot/SCRIPT
         before=source.stat().st_mtime_ns
-        self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
-        self.assertEqual(self.wait_done()['status'],'PASS')
+        snapshot_inode=snapshot.stat().st_ino
+        (self.root/'code/firmware/hub/docs').mkdir(parents=True)
+        (self.root/'code/firmware/hub/docs/design.md').write_text('documentation-only source tree change\n')
+        (self.root/'code/firmware/hub/tests').mkdir(parents=True)
+        (self.root/'code/firmware/hub/tests/fixture.cpp').write_text('// not a firmware input\n')
+        self.git('add','code/firmware/hub/docs/design.md')
+        self.git('add','code/firmware/hub/tests/fixture.cpp')
+        self.git('commit','-m','document S3 source tree')
+        revision=self.git('rev-parse','HEAD')
+        self.manager.start({'target':'s3','revision':revision},self.main,self.maintenance)
+        second=self.wait_done()
+        self.assertEqual(second['status'],'PASS')
+        self.assertEqual(second['source_input_fingerprint'],first['source_input_fingerprint'])
         self.assertEqual(source.stat().st_mtime_ns,before)
+        self.assertEqual(snapshot.stat().st_ino,snapshot_inode)
+        self.assertFalse((snapshot/'code/firmware/hub/docs').exists())
+        self.assertFalse((snapshot/'code/firmware/hub/tests').exists())
+
+    def test_repeated_portal_requests_reference_one_verified_package_and_source_snapshot(self):
+        from scripts import managed_build_retention as retention
+        from scripts.build_paths import ensure_build_root
+        ensure_build_root(self.build_root)
+        package=self.build_root/'engineering/20270102T120000Z-1-AbCdEf'
+        image=package/'build/gs_r1_s3_hub.bin'
+        image.parent.mkdir(parents=True);image.write_bytes(b'reused-image')
+        (package/'build/partition_table').mkdir()
+        (package/'build/partition_table/partition-table.bin').write_bytes(b'partition')
+        (package/'sdkconfig').write_text('CONFIG_IDF_TARGET="esp32s3"\n')
+        (package/'assets').mkdir();(package/'assets/node_firmware.bin').write_bytes(b'paired-c3')
+        (package/'gs40-config-root.der').write_bytes(b'public-root')
+        catalog=self.root/'code/config/build_capability_profiles.json'
+        profile=json.loads(catalog.read_text())['profiles']['s3-engineering']
+        cache=package/'build/CMakeCache.txt'
+        cache.write_text(''.join(f'{key}:BOOL={value}\n'
+            for key,value in profile['effective_options'].items())+
+            f'GS40_TEST_ONLY_CONFIG_ROOT_DER:FILEPATH={package}/gs40-config-root.der\n'+
+            f'GS_NODE_FIRMWARE_ASSET:FILEPATH={package}/assets/node_firmware.bin\n'+
+            'CMAKE_C_COMPILER:FILEPATH=/usr/bin/cc\n')
+        image_sha=hashlib.sha256(image.read_bytes()).hexdigest()
+        paired_sha=hashlib.sha256((package/'assets/node_firmware.bin').read_bytes()).hexdigest()
+        script=self.root/SCRIPT
+        script.write_text(f'''#!/bin/bash
+set -eu
+run="$GS_S3_OUTBOX_BUILD_ROOT/engineering/20270102T120000Z-1-AbCdEf"
+echo "S3_BUILD_ROOT=$run"
+echo 'S3_IMAGE_SHA256={image_sha}'
+echo "S3_IMAGE_BYTES=$(stat -c %s "$run/build/gs_r1_s3_hub.bin")"
+echo 'S3_BUILD_REUSED=1'
+echo 'S3_IMAGE_TARGET=ESP32-S3'
+echo 'S3_IDF_VERSION=ESP-IDF v6.0.3'
+echo 'S3_COMPILER_IDENTITY=xtensa-esp32s3-elf-gcc 15.2.0'
+echo 'BUILD_PROFILE=engineering'
+echo "S3_PROJECT_VERSION=$GS_S3_OUTBOX_PROJECT_VER"
+echo 'S3_REQUEST_IDENTITY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+echo "S3_VERIFIED_SOURCE_FINGERPRINT=$GS_S3_OUTBOX_SOURCE_FINGERPRINT"
+echo "S3_VERIFIED_TARGET_FINGERPRINT=$GS_S3_OUTBOX_TARGET_FINGERPRINT"
+echo "S3_ORIGINAL_SOURCE_HEAD=$GS_S3_OUTBOX_SOURCE_HEAD"
+echo 'S3_ORIGINAL_SOURCE_DIRTY=false'
+echo 'S3_PAIRED_C3_SHA256={paired_sha}'
+echo 'S3_CONTROL_TRANSPORT=usb_serial_jtag'
+echo 'S3_PARTITION_PROFILE=partitions.s3-outbox-candidate.csv'
+echo 'PARTITION_TABLE=fixture-verified'
+echo 'DEPLOYMENT_STATUS=BUILD_VERIFIED_ONLY_NO_HARDWARE_ACCESS'
+''')
+        self.git('add',SCRIPT);self.git('commit','-m','fixture package reuse producer')
+        reuse_revision=self.git('rev-parse','HEAD')
+        source_fingerprint=self.manager.source_input_fingerprint(reuse_revision)
+        target_fingerprint=self.manager.target_source_fingerprint(reuse_revision)
+        record={'run':str(package),'source_fingerprint':source_fingerprint,
+            'target_source_fingerprint':target_fingerprint}
+        snapshot=self.build_root/'sources/s3-portal'
+        results=[]
+        with patch.object(retention,'find_verified_s3',return_value=record) as lookup:
+            for job in ('job-20270102T120001Z-0123456789ab',
+                        'job-20270102T120002Z-0123456789ab'):
+                directory=self.manager.state/job;directory.mkdir(parents=True)
+                try:
+                    results.append(self.manager.build(directory,reuse_revision))
+                except ValueError as error:
+                    log=(directory/'build.log').read_text(errors='replace') if (directory/'build.log').is_file() else ''
+                    self.fail(f'{error}: {log}')
+                if len(results)==1:snapshot_inode=snapshot.stat().st_ino
+                else:self.assertEqual(snapshot.stat().st_ino,snapshot_inode)
+                self.assertFalse((directory/'engineering').exists())
+                self.assertEqual(results[-1]['build_root'],str(package))
+                self.assertEqual(results[-1]['sha256'],image_sha)
+            self.assertEqual(lookup.call_count,2)
+        self.assertEqual(list((self.build_root/'engineering').iterdir()),[package])
+        self.assertEqual((package/'build/gs_r1_s3_hub.bin').read_bytes(),b'reused-image')
 
     def test_documentation_commit_keeps_version_and_original_binary_provenance(self):
         self.manager.start({'target':'s3','revision':self.sha},self.main,self.maintenance)
@@ -216,8 +316,11 @@ class BuildManagerTests(unittest.TestCase):
         self.assertEqual(second['source_input_fingerprint'],first['source_input_fingerprint'])
         self.assertEqual(second['origin_revision'],self.sha)
         self.assertEqual(self.manager.capability_manifest(second['job_id'])['build']['source']['commit'],self.sha)
-        (self.root/'code/firmware/unrelated_fixture.cpp').write_text('// changed declared export')
-        self.git('add','code/firmware/unrelated_fixture.cpp');self.git('commit','-m','declared source change')
+        s3_source=self.root/'code/firmware/hub/runtime/s3_target_fixture.cpp'
+        s3_source.parent.mkdir(parents=True,exist_ok=True)
+        s3_source.write_text('// changed compiled S3 source input\n')
+        self.git('add','code/firmware/hub/runtime/s3_target_fixture.cpp')
+        self.git('commit','-m','declared S3 source change')
         changed=self.git('rev-parse','HEAD')
         self.assertNotEqual(self.manager.source_input_fingerprint(changed),second['source_input_fingerprint'])
         report=self.manager.state/second['job_id']/'report.json'
@@ -244,6 +347,39 @@ class BuildManagerTests(unittest.TestCase):
         with self.main:
             self.assertIsNone(self.manager.start({"target": "s3", "revision": self.sha}, self.main, self.maintenance))
         self.assertFalse(self.maintenance.locked())
+
+    def test_portal_worker_holds_package_lease_through_pass_reference_publication(self):
+        job_id='job-20270102T120001Z-0123456789ab'
+        directory=self.manager.state/job_id
+        directory.mkdir(parents=True)
+        (directory/'report.json').write_text(json.dumps({'status':'RUNNING','job_id':job_id,
+            'target':'s3','revision':self.sha}))
+        lock_path=self.build_root/'engineering/.gs-s3-build.lock'
+        observed={'held':False,'build_called':False,'completion_called':False}
+        def build(_directory,_revision,*,engineering_lock_fd):
+            observed['build_called']=True
+            self.assertIsInstance(engineering_lock_fd,int)
+            self.assertTrue(os.path.exists('/proc/self/fd/'+str(engineering_lock_fd)))
+            return {'build_root':str(self.build_root/'engineering/20270102T120001Z-1-AbCdEf')}
+        def completion(command,**kwargs):
+            observed['completion_called']=True
+            self.assertIn('portal-completed',command)
+            fd=os.open(lock_path,os.O_RDWR)
+            try:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                observed['held']=True
+            finally:
+                os.close(fd)
+            return subprocess.CompletedProcess(command,0)
+        with patch.object(self.manager,'validate',return_value=self.sha), \
+             patch.object(self.manager,'build',side_effect=build), \
+             patch('gs180_firmware_build.subprocess.run',side_effect=completion):
+            self.manager.run_job(job_id)
+        self.assertEqual(self.manager._report(directory)['status'],'PASS',
+                         (self.manager._report(directory),observed))
+        self.assertTrue(observed['held'])
+        self.assertEqual(self.manager._report(directory)['status'],'PASS')
 
     def test_failure_not_reported_as_pass(self):
         script = self.root / SCRIPT

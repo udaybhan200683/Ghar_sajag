@@ -49,18 +49,27 @@ def stable_profile(args, root):
 
 
 def source_guard(root, *, full=False):
-    """Conservatively invalidate when headers/config or the input set change.
+    """Guard non-TU configuration membership; object deps guard source closure.
 
-    C/C++ translation-unit contents are checked by their exact compiler deps,
-    not by an all-source directory fingerprint. Names are still guarded to
-    catch additions/removals and include-resolution changes.
+    Maintained target declarations register translation units through
+    host_objects(). Each object's compiler dependency file seals its exact
+    source/header closure, so unrelated TU additions do not invalidate all
+    cached objects. Header/config membership remains conservative because it
+    can change include resolution.
     """
     names = subprocess.check_output([
         "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
         "firmware", "shared", "host", "config", "tests/support", "tests/cpp",
         "scripts/generate_node_health_config.py", "backend/ghar_sajag/node_health_policy.py",
     ], cwd=root).split(b"\0")
-    paths = {os.fsdecode(n) for n in names if n}
+    # Translation-unit membership is target-specific and registered through
+    # host_objects(). Existing objects already seal their compiler-resolved
+    # source/header dependency closure, so a new unrelated test source must not
+    # invalidate every cached production object. Keep non-TU membership in the
+    # conservative guard for possible include/configuration resolution changes.
+    translation_units={".c", ".cc", ".cpp", ".cxx"}
+    paths = {os.fsdecode(n) for n in names if n and
+             Path(os.fsdecode(n)).suffix.lower() not in translation_units}
     paths.update(("Makefile", "scripts/host_build_profile.py"))
     if full:
         generated = Path(os.environ.get("GS_HOST_BUILD_DIR", "build")) / "gs40_generated/gs/node_health_config.hpp"
@@ -76,8 +85,9 @@ def source_guard(root, *, full=False):
         # Header/config contents are fingerprinted per object from the
         # compiler-generated .d file in dependency_signature(). Keeping their
         # bytes out of this global guard lets a shared-header edit rebuild only
-        # translation units that actually include it. Names remain guarded so
-        # additions/removals still invalidate safely.
+        # translation units that actually include it. Header/config membership
+        # stays guarded here; target membership comes from host_objects() and
+        # the exact executable link input list.
         elif name == 'Makefile' and not full:
             # Effective flags have a separate compiler profile. Preserve the
             # actual cached-object recipe identity without invalidating every
