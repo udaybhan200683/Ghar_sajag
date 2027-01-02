@@ -1,0 +1,95 @@
+{
+  "checkpoint": "GS-147 resumed NVS dependency repair and focused validation",
+  "date": "2027-01-02",
+  "repository_at_validation_start": {
+    "worktree": "/home/udaybhan/projects/Ghar_sajag_r1",
+    "branch": "feature/r1-commercial-baseline",
+    "local_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+    "direct_remote_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+    "index_empty": true,
+    "preserved_dirty_status_count": 458,
+    "protected_stash": "173cdc838156b7f2abc41e23beee86cade580693"
+  },
+  "changes": {
+    "code/Makefile": "NVS Make recipe passes the managed libbsd multiarch include directory as CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, so isolated normal/sanitizer workspaces compile ESP-IDF Linux headers without the removed legacy-root path.",
+    "code/validation/suites.json": "gs147-nvs-journal-checkpoint-cost records Makefile as an input and cold-workspace timeout is 1800 seconds."
+  },
+  "source_sha256": {
+    "code/Makefile": "22e897b3825d38d875edacd01966aec4af4d9accbdd8425532b78f7249794b55",
+    "code/validation/suites.json": "a451e1d18318beb7c73bba3d4e962c251e1f7ebbca838f03db0c08974b799b8d",
+    "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "b4429b5bd98160705758f3bcd5be47df20812b2771dc8c416475a9a20539c963",
+    "code/firmware/node/storage/node_flash_journal.cpp": "a7c9f8c2f9f0882a184f701a9bcce2905cf10d331a44d66c3d5d69c30f615596",
+    "code/firmware/node/storage/node_flash_journal.hpp": "e9a1496aeaa06f2888accf31300051029bff25b43ccc085d1ff6698fc758c20f",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "1c1925a35086204c8888577aa214c30972f72de3c08e53e58c8ccba340e62c8f",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "88472f83afa6c29e78095f0193d706512778ff3c0b360ebf3016bb086c1272de",
+    "code/firmware/common/security/nvs_association_blob_store.cpp": "4e3d5aaf7eceff1b2e81e4d75ed44df215e97eeb59e2c542c1d9f16fbe5ab84c"
+  },
+  "dependency": {
+    "archive": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/deps/libbsd-dev_0.12.2-2build2_amd64.deb",
+    "archive_sha256": "d604964ec637a620781b52fa7b8ce6c3bdb974011c1d129e952b7cc09e47ec01",
+    "header_path": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8/deps/root/usr/include/x86_64-linux-gnu/bsd/sys/cdefs.h",
+    "repair": "header exists in the pinned extracted package; the profile compile command lacked its multiarch include root. No package or cache re-extraction was needed."
+  },
+  "normal": {
+    "command": "python3 code/validation/component_gate.py --suite contract --automatic --phase-stage gs147-nvs-journal-checkpoint-cost --fresh",
+    "campaign": "contract-1798869517316968785",
+    "report": "NVS_CHECKPOINT_COST_NORMAL_REPORT_20270102.json",
+    "status": "PASS",
+    "stage_exit_code": 0,
+    "stage_seconds": 329.11,
+    "assertions": 1076,
+    "fixture": {
+      "checkpoints": 512,
+      "generic_store": {
+        "root_bytes": 290,
+        "reads": 25088,
+        "programs": 5782,
+        "programmed_bytes": 212972,
+        "erases": 47,
+        "sdk_synthetic_time_ms": 2320416
+      },
+      "verified_store": {
+        "root_bytes": 290,
+        "reads": 17920,
+        "programs": 5782,
+        "programmed_bytes": 212972,
+        "erases": 47,
+        "sdk_synthetic_time_ms": 2270240
+      }
+    },
+    "limitations": "Linux ESP-IDF NVS emulator only; synthetic operation time is not hardware latency, energy, endurance or lifetime qualification."
+  },
+  "initial_normal_timeout": {
+    "campaign": "contract-1798868817861084746",
+    "status": "FAIL_TIMEOUT",
+    "timeout_seconds": 600,
+    "progress": "199/245 build entries before maintained runner stopped the owned command group; partial objects were reused by the successful normal run."
+  },
+  "asan_ubsan": {
+    "command": "GS147_NVS_SANITIZE=ON ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python3 code/validation/component_gate.py --suite contract --automatic --phase-stage gs147-nvs-journal-checkpoint-cost --fresh",
+    "campaign_directory": "contract-1798869906813744432",
+    "stage_status": "PASS (stage log reports exit 0; 1076 assertions in one test case)",
+    "stage_seconds": 1739.738,
+    "instrumentation": "current test_nvs_runtime.cpp compile command has -fsanitize=address,undefined and -fno-omit-frame-pointer; final ELF links libasan.so.8 and libubsan.so.1; runner preserved ASAN_OPTIONS/UBSAN_OPTIONS into child.",
+    "post_pass_warnings": "Five libgcov checksum-overwrite diagnostics occurred after the Catch2 PASS summary; no ASan/UBSan/LeakSanitizer diagnostic was found. Coverage output is not qualified.",
+    "runner_campaign_status": "FAILED_TO_FINALIZE: after the stage passed, component_gate raised during its final source fingerprint check because the canonical worktree common Git directory had disappeared. No campaign report was published. Stage log is preserved; do not claim the enclosing campaign PASS."
+  },
+  "final_repository_state": {
+    "worktree_gitfile": "gitdir: /home/udaybhan/projects/Ghar_sajag/.git/worktrees/Ghar_sajag_r1",
+    "missing_path": "/home/udaybhan/projects/Ghar_sajag/.git/worktrees/Ghar_sajag_r1",
+    "parent_repository": "/home/udaybhan/projects/Ghar_sajag does not exist",
+    "effect": "git status, HEAD, index, direct configured remote, maintained component_gate final identity verification, commit and push are unavailable.",
+    "search": "No matching repository common-dir/worktree metadata was found under /home/udaybhan/projects, /home/udaybhan, or the old_branches_bkp path.",
+    "safe_action": "Owner must restore the original common repository admin directory and worktree metadata at the exact path, preserving objects, refs, index, all stashes and current worktree files. Do not git init, clone, reset, clean, switch worktrees or reconstruct from remote."
+  },
+  "copied_log_sha256": {
+    "NVS_CHECKPOINT_COST_NORMAL_20270102.log": "6855a4d8cb797b47299e149e12c7d9463943083ca2192f09b2737dc7410273d0",
+    "NVS_CHECKPOINT_COST_NORMAL_REPORT_20270102.json": "ee7dcd031497585b93e5504e27dc89190f4d4630ebfac36f5e13bbbdf9f7a6db",
+    "NVS_CHECKPOINT_COST_NORMAL_TIMEOUT_FAILURE_20270102.log": "94a6ecc91f65995bc7cf4c5280c8bf53c5126d4ec135262427ff8776ff5577a4",
+    "NVS_CHECKPOINT_COST_ASAN_UBSAN_20270102.log": "e09af2a50c5babe892248ae39f9c4b3698838161d8ad590bec88e5a5a34636c5"
+  },
+  "target_firmware": "NOT_RUN",
+  "physical_qualification": "NOT_RUN",
+  "production_X": "OPEN",
+  "candidate_writer_activation": "NOT_AUTHORIZED"
+}

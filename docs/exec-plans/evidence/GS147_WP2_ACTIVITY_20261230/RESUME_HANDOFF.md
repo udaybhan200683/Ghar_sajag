@@ -1164,3 +1164,33 @@ Final delivery review: the tested RulesCore policy implementation was added in a
 non-amending follow-up to source/evidence commit 7d12e505. Use the latest direct
 remote HEAD, not the first pause commit alone. No source behavior changed after
 the recorded rule tests; manifest now includes the rule source SHA-256.
+
+### 2027-01-02 — owner restored canonical standalone repository; NVS campaign complete
+
+This later entry supersedes the Git-metadata blocker recorded above. The owner
+rebuilt the canonical directory as a standalone repository without replacing
+working files. Current verification: local/direct-origin HEAD
+`57bd2eb8a3f0271f9184c4246e6b4b0488c6f101`, correct branch, `.git` common dir,
+empty index and successful connectivity check. There are 466 preserved status
+entries. The old parent repository's local-only configuration and protected
+stash are unavailable in this reconstruction. The owner authorized continuing
+without historical items lacking a current dependency; no present WP2 dependency
+on the old stash/common metadata is identified. Do not claim that either was
+recovered.
+
+The focused NVS sanitizer run now has a complete maintained campaign report:
+`contract-1798875065682068155` is `software_status=PASS`, source unchanged,
+stage exit 0, 1,076 assertions, 1,432.705 s. The actual command set
+`GS147_NVS_SANITIZE=ON`, `ASAN_OPTIONS=detect_leaks=1` and UBSan halt-on-error.
+The existing managed NVS cache is sanitizer-enabled and its ELF links ASan and
+UBSan. No gcov warning appeared in this final log. The prior pre-reconstruction
+campaign failure remains historical and is not rewritten. Full details and raw
+artifacts are in `NVS_REPOSITORY_RECONSTRUCTION_20270102.md/json`.
+
+Next executable work: continue actual C3 owner-level recovery qualification;
+the helper and Linux NVS tests do not cover the full SDK owner-loop matrix.
+Keep production v3/current partitions authoritative and candidate writers
+inactive. Then complete the remaining approved WP2 provenance/rollback,
+durability-cost, authenticated visit-policy, full 30-hour capacity and
+consolidated affected acceptance work. Production X and physical measurements
+remain open. No target firmware or physical operation occurred here.

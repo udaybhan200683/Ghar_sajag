@@ -428,7 +428,11 @@ nvs-journal-host-test:
 	  export RUBYLIB="$$nvs_root/usr/lib/ruby/3.3.0:$$nvs_root/usr/lib/x86_64-linux-gnu/ruby/3.3.0:$$nvs_root/usr/lib/ruby/vendor_ruby$${RUBYLIB:+:$$RUBYLIB}"; \
 	  export PKG_CONFIG_SYSROOT_DIR="$$nvs_root" PKG_CONFIG_PATH="$$nvs_root/usr/lib/x86_64-linux-gnu/pkgconfig"; \
 	  export CMAKE_PREFIX_PATH="$$nvs_root/usr" CMAKE_INCLUDE_PATH="$$nvs_root/usr/include:$$nvs_root/usr/include/x86_64-linux-gnu" CMAKE_LIBRARY_PATH="$$nvs_root/usr/lib/x86_64-linux-gnu"; \
-	  "$(GS147_NVS_PYTHON_ENV_PATH)/bin/python" "$(GS147_NVS_IDF_PATH)/tools/idf.py" --preview -DGS148_NVS_SANITIZE=$(GS147_NVS_SANITIZE) -C tests/host/nvs_runtime -B "$(GS147_NVS_BUILD_DIR)" build; \
+	  "$(GS147_NVS_PYTHON_ENV_PATH)/bin/python" "$(GS147_NVS_IDF_PATH)/tools/idf.py" --preview \
+	    -DGS148_NVS_SANITIZE=$(GS147_NVS_SANITIZE) \
+	    "-DCMAKE_C_FLAGS=-I$$nvs_root/usr/include/x86_64-linux-gnu" \
+	    "-DCMAKE_CXX_FLAGS=-I$$nvs_root/usr/include/x86_64-linux-gnu" \
+	    -C tests/host/nvs_runtime -B "$(GS147_NVS_BUILD_DIR)" build; \
 	  (cd "$(GS147_NVS_IDF_PATH)" && "$(GS147_NVS_BUILD_DIR)/gs148_nvs_runtime_host_test.elf" '$(GS147_NVS_CASE)')
 
 GS116_NODE_RETIREMENT_PROTOCOL_HOST_TEST_HOST_SOURCES := firmware/common/shared/src/logging.cpp firmware/common/transport/data_plane_codec.cpp firmware/common/transport/node_retirement_protocol.cpp firmware/common/security/runtime_frame_security.cpp firmware/node/communication/radio/node_radio.cpp firmware/node/storage/node_store.cpp firmware/node/runtime/node_runtime.cpp tests/support/host/security/openssl_commissioning_crypto.cpp

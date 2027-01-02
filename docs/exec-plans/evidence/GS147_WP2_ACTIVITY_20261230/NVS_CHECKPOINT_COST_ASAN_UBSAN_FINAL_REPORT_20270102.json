@@ -1,0 +1,2187 @@
+{
+  "software_status": "PASS",
+  "physical_status": "NOT_RUN",
+  "physically_qualified": false,
+  "release_approved": false,
+  "suite": "contract",
+  "source_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+  "source_fingerprint": "141706b9b4a6e6b5db5af7e15f316205207ac2d504f05ff2e8a4a15aef89b37c",
+  "source_unchanged": true,
+  "build_profile": {
+    "CXX": "",
+    "HOST_CXX": "",
+    "HOST_TOOLCHAIN_GUARD": "",
+    "CXXFLAGS": "",
+    "TRACE_FLAGS": "",
+    "INCLUDES": "",
+    "PRODUCT": "",
+    "GS_IDF_EXPORT": "",
+    "host_compiler": "d3c02c2eb999e2ce",
+    "host_compiler_identity": {
+      "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+      "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+    },
+    "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "tracked_dirty": true,
+  "seconds": 1435.083,
+  "stages": [
+    {
+      "exit_code": 0,
+      "seconds": 1432.705,
+      "status": "PASS",
+      "id": "gs147-nvs-journal-checkpoint-cost",
+      "command": [
+        "make",
+        "nvs-journal-host-test",
+        "GS147_NVS_CASE=[gs147][nvs][journal-checkpoint-cost]"
+      ],
+      "count": 1,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798875065682068155/gs147-nvs-journal-checkpoint-cost.log",
+      "log_sha256": "6fcd1b792dce81757f2caf048d0957b45949cdd09926d51af507a925d081e0f3",
+      "artifacts": {},
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+      "evidence_timestamp": 1798876499.4347248
+    }
+  ],
+  "phase": "IMPLEMENTATION",
+  "impact": {
+    "affected_components": [
+      "backend",
+      "contract",
+      "hub",
+      "node",
+      "pwa",
+      "tooling"
+    ],
+    "unknown_paths": [
+      ".gitignore",
+      "===\"",
+      "NUL",
+      "ParivarSathi_PWA_Prototype_v6/README.md",
+      "ParivarSathi_PWA_Prototype_v6/app.js",
+      "ParivarSathi_PWA_Prototype_v6/assets/icon.svg",
+      "ParivarSathi_PWA_Prototype_v6/index.html",
+      "ParivarSathi_PWA_Prototype_v6/manifest.webmanifest",
+      "ParivarSathi_PWA_Prototype_v6/styles.css",
+      "ParivarSathi_PWA_Prototype_v6/sw.js",
+      "code/parivar_saathi_android_app/FULL_CODEX_RESUME_PROMPT.md:Zone.Identifier",
+      "code/parivar_saathi_android_app/IMPLEMENTATION_HANDOFF.md:Zone.Identifier",
+      "code/parivar_saathi_android_app/README.md:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/.gitignore:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/Parivar Saathi Family Safety Logo.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/Pastel Smart Home Dashboard UI.png",
+      "code/parivar_saathi_android_app/android/Pastel Smart Home Dashboard UI.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/build.gradle.kts:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/AndroidManifest.xml:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/java/in/gharsajag/caregiver/CallActivity.kt:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/java/in/gharsajag/caregiver/CaregiverMessagingService.kt:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/java/in/gharsajag/caregiver/DeviceRegistration.kt:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/java/in/gharsajag/caregiver/MainActivity.kt:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/java/in/gharsajag/caregiver/TrustedPwaWebView.kt:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/res/values/strings.xml:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/res/values/styles.xml:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/app/src/main/res/xml/network_security_config.xml",
+      "code/parivar_saathi_android_app/android/build.gradle.kts:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/devices_reference.png",
+      "code/parivar_saathi_android_app/android/devices_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/gradle.properties:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/home_negative_reference.png",
+      "code/parivar_saathi_android_app/android/home_negative_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/home_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/reports_reference.png",
+      "code/parivar_saathi_android_app/android/reports_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/settings.gradle.kts:Zone.Identifier",
+      "code/parivar_saathi_android_app/android/settings_reference.png",
+      "code/parivar_saathi_android_app/android/settings_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/devices_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/home_negative_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/home_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/reports_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/server/call_signaling.py:Zone.Identifier",
+      "code/parivar_saathi_android_app/server/push_adapter.py:Zone.Identifier",
+      "code/parivar_saathi_android_app/server/tests/test_call_signaling.py:Zone.Identifier",
+      "code/parivar_saathi_android_app/server/tests/test_push_adapter.py:Zone.Identifier",
+      "code/parivar_saathi_android_app/settings_reference.png:Zone.Identifier",
+      "code/parivar_saathi_android_app/verify.sh:Zone.Identifier",
+      "code/parivar_saathi_android_app/web/caregiver/call.html:Zone.Identifier",
+      "code/parivar_saathi_android_app/web/caregiver/call.mjs:Zone.Identifier",
+      "code/tests/python/gs180_storage_browser_fixture.js",
+      "code/tests/python/test_battery_power_invariants.py",
+      "code/tests/python/test_gs180_storage_manager.py",
+      "docs/architecture/CLOUDSYNC_CLEANUP_MANIFEST.md",
+      "docs/architecture/GS68_GS109_GS148_MTLS_SOFTWARE_FEASIBILITY_20261016.md",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/RESUME_HANDOFF.md",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-01/README.md",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-01/controller-run-signed-time.log",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-01/controller-timeout.log",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-01/prepared-script-sha256.txt",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-01/prepared-state-signed-time.log",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-02/README.md",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-02/ingress-runtime.log",
+      "docs/exec-plans/evidence/GS117_APP_UPDATE_PAUSE_20261113/controller-path-reconciliation/attempt-02/signed-time-service.log",
+      "docs/exec-plans/evidence/GS117_COM12_PANIC_FIXTURE_STARTUP_20261212.bin",
+      "docs/exec-plans/evidence/GS117_ENGINEERING_AUTHORIZATION_WORKFLOW_20261218.md",
+      "docs/exec-plans/evidence/GS117_STANDING_ADMISSION_REVIEW.md",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/ACTIVITY_CHECKPOINT_C3_DEFAULT_BUILD_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_ACTIVITY_RULES_FOCUSED_ASAN_UBSAN_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_ASAN_UBSAN_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_NORMAL_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_NORMAL_RETRY1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DEFAULT_ACTIVITY_DURABILITY_NORMAL_RETRY2_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_FINAL_INTERVAL_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_INTERVAL_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_RESUME_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_RULE_EQUIVALENCE_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_RULE_EQUIVALENCE_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_DOOR_RULE_EQUIVALENCE_NORMAL_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_INTERVAL_RULES_FIX_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_INTERVAL_RULES_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FINAL_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FIX1_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FIX2_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FIX3_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FIX4_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_FIX5_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MINIMUM_INFO_COMPARISON_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_C3_DEFAULT_BUILD_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_RULE_REGRESSION_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_RULE_REGRESSION_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_SOURCE_TIME_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MIN_INFO_TRACEABILITY_CHECK_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MORNING_SUMMARY_MIN_INFO_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MORNING_SUMMARY_MIN_INFO_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MORNING_SUMMARY_RULES_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_MORNING_SUMMARY_RULES_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_OUTAGE_SUMMARY_SLEEP_ASAN_UBSAN_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_OUTAGE_SUMMARY_SLEEP_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_PENDING_SUMMARY_BOUNDARY_ASAN_UBSAN_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_PENDING_SUMMARY_BOUNDARY_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_QUIET_INTERVAL_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RETIREMENT_INTERVAL_NIGHT_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RETIREMENT_INTERVAL_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RETIREMENT_QUIET_INTERVAL_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RETIREMENT_RESUME_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULES_ASAN_UBSAN_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_CONFIG_COUNTEREXAMPLE_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_CONFIG_COUNTEREXAMPLE_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_CONFIG_COUNTEREXAMPLE_NORMAL_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_ASAN_UBSAN_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_DEBUG2_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_DEBUG_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_FOCUSED_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_RERUN2_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_RERUN3_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_RERUN4_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_RULE_TRANSITIONS_NORMAL_RERUN5_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_SOURCE_TIME_CLOUD_TRUST_CURRENT_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_E_SOURCE_TIME_CLOUD_TRUST_CURRENT_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_BAT_C8_CURRENT_ASAN_UBSAN_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_BAT_C8_CURRENT_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_BAT_C8_CURRENT_NORMAL_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_C3_GSN_R_V4_TARGET_BUILD_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_FLASH_JOURNAL_RUNTIME_RECOVERY_C3_CANDIDATE_BUILD_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_HUB_CHECKPOINT_ASAN_UBSAN_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_MAKE_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_NORMAL_FINAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_NORMAL_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_NORMAL_RERUN2_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_JOURNAL_CURRENT_NORMAL_RERUN3_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_LIBMD_DEPENDENCY_RESOLUTION_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_LIBMD_RUNTIME_RESOLUTION_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/AP_F_NVS_PUBLICATION_CUT_NORMAL_RESUME_20261230.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLASSIFIED_PERSISTENCE_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLASSIFIED_PERSISTENCE_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLOCK_DISCONTINUITY_ASAN_UBSAN_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLOCK_DISCONTINUITY_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLOCK_DISCONTINUITY_NORMAL_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLOCK_DISCONTINUITY_PREASSERT_ASAN_UBSAN_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CLOCK_DISCONTINUITY_PREASSERT_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_ASAN_UBSAN_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_DOOR_INTERVAL_NORMAL_FAIL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_DOOR_INTERVAL_NORMAL_FIX1_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_DOOR_INTERVAL_NORMAL_FIX2_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_DOOR_INTERVAL_NORMAL_FIX3_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_NORMAL_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_NORMAL_RETRY1_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_POST_DOOR_INTERVAL_NORMAL_FAIL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/CONTINUITY_RUNTIME_COVERAGE_NORMAL_FAIL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/EXACT_UNCERTAIN_SNAPSHOT_CANDIDATE_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_CLOCK_BOUNDARY_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_CLOCK_INTERVAL_ASAN_UBSAN_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_CLOCK_INTERVAL_ASAN_UBSAN_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_CLOCK_INTERVAL_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_CLOCK_INTERVAL_NORMAL_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_COVERAGE_BOUNDARY_NORMAL_20261231.logstatus=0",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_COVERAGE_CHECKPOINT_ASAN_UBSAN_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_TIME_INTERVAL_ASAN_UBSAN_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_TIME_INTERVAL_NORMAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_TIME_INTERVAL_NORMAL_RETRY1_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/GS_D035_TIME_INTERVAL_NORMAL_RETRY2_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_CHECKPOINT_COST_ASAN_UBSAN_20270102.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_CHECKPOINT_COST_NORMAL_20270102.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_CHECKPOINT_COST_NORMAL_REPORT_20270102.json",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_CHECKPOINT_COST_NORMAL_TIMEOUT_FAILURE_20270102.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_DEPENDENCY_REPAIR_20270102.json",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/NVS_DEPENDENCY_REPAIR_20270102.md",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_REGISTRY_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_REGISTRY_RECONCILED_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PROVENANCE_V6_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PROVENANCE_V6_NORMAL_RERUN1_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RECOVERY_DIAGNOSTIC_PROFILES_SYNTAX_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RECOVERY_RECONCILIATION_AND_DEFAULT_COST_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_HANDOFF.md",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_NVS_CHECKPOINT_COST_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_PERSISTENCE_ASAN_UBSAN_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/RESUME_PERSISTENCE_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SOURCE_INTERVAL_MILESTONE_MANIFEST_20261231.json",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SOURCE_TIME_WORK_STATE_APPEND_20261231.txt",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/STARTUP_RECONCILIATION_REGISTRY_20270101.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SUMMARY_INTERVAL_GS40_ASAN_UBSAN_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SUMMARY_INTERVAL_GS40_ASAN_UBSAN_PRE_CLOCK_ASSERT_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SUMMARY_INTERVAL_GS40_NORMAL_FINAL_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SUMMARY_INTERVAL_GS40_NORMAL_PRE_CLOCK_ASSERT_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/SUMMARY_INTERVAL_GS40_NORMAL_PRE_CODEC_20261231.log",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/TASK_EXECUTION_20270102.json",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/TASK_EXECUTION_20270102.json.lock",
+      "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/UNCERTAIN_PUBLICATION_NORMAL_20270101.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALERT_CAPACITY_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_ALERT_CAPACITY_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_DIAG_STAGE2_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_DIAG_STAGE_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_DIAG_WORKSPACE_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_PROTECTED_RESERVE_FIX_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT2_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT3_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT4_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT5_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT6_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_RESERVED_PREFLIGHT_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_DOOR_SANITIZERS_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_STORAGE_CORRECTNESS_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ALL_STORAGE_SANITIZERS_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/CAPACITY_REFUSAL_DIAGNOSTICS_20261221.md",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/ENGINEERING_BUILD_PROTECTED_RESERVE_FIX_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/INTENT_COMPACTION_RUNTIME_COMPILE_FIX_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/INTENT_COMPACTION_RUNTIME_READER_DIAG2_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/INTENT_COMPACTION_RUNTIME_READER_DIAG3_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/INTENT_COMPACTION_RUNTIME_READER_DIAG_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M1_LIVE_COMPACTION_ALL_DOOR_NORMAL_20261227.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_ALL_DOOR_TEMPORAL_REGRESSION_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_DIAGNOSTIC_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_NORMAL_FIX1_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_NORMAL_FIX2_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_NORMAL_FIX3_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_FULL_POPULATION_64M_NORMAL_FIX4_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MAX_AUTHORITY_IDENTITY_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MAX_AUTHORITY_IDENTITY_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_FINAL_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M2_MIXED_CLASS_HUB_RUNTIME_TEMPORAL_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_M4_CAPACITY_RECOVERY_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_M4_DURABLE_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_M4_ENGINEERING_BUILD_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_MIXED_INTENT_CAPACITY_REGRESSION_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_RULESCORE_CORRELATION_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M3_RULESCORE_CORRELATION_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_MULTIOUTPUT_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M4_SEMANTIC_MULTIOUTPUT_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_AUTHORITY_CONTEXT_REUSE_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_AUTHORITY_CONTEXT_REUSE_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_COMBINED_CAPACITY_CATCHUP_METRICS_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_COMPACT_IDENTITY_PINNED_READERS_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CONTEXT_ORDINAL_CANDIDATE_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_CONTEXT_ORDINAL_CANDIDATE_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_HOST_CATCHUP_METRIC_FINAL_ASAN_UBSAN_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M5_HOST_CATCHUP_METRIC_FINAL_NORMAL_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_COUNT_ENVELOPE_ASAN_BUILD_20261229.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_COUNT_ENVELOPE_ASAN_UBSAN_20261229.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_RUNTIME_ASAN_UBSAN_20261229.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_RUNTIME_ASAN_UBSAN_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_COMBINED_RUNTIME_ASAN_UBSAN_BUILD_20261229.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_CURRENT_READER_DIAGNOSTIC_BUILD_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_CURRENT_READER_DIAGNOSTIC_BUILD_FIX1_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_CURRENT_READER_DIAGNOSTIC_BUILD_FIX2_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_CURRENT_READER_DIAGNOSTIC_BUILD_FIX3_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_CURRENT_READER_FIX_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_FIX_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_MANAGED_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX1_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX2_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX3_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX4_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX5_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX6_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX7_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_EXACT_ROOT_COMPATIBILITY_NORMAL_FIX8_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GIC2_PINNED_READER_FIX_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI13_GSI14_COMPATIBLE_ROLLBACK_DIAGNOSTIC_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI13_GSI14_COMPATIBLE_UPDATE_DIAGNOSTIC_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI13_GSI14_GIC4_COMPATIBLE_ROLLBACK_DIAGNOSTIC_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI13_GSI14_GIC4_COMPATIBLE_UPDATE_DIAGNOSTIC_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI13_GSI14_SOFTWARE_ROLLBACK_NORMAL_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/M8_GSI14_BIDIRECTIONAL_READER_COMPATIBILITY_POST_LINEAGE_FIX_20261230.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/PINNED_READER_COMPARISON_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SELECTED_STREAM_REGRESSION_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SEMANTIC_CAPACITY_HOST_RESOURCE_TIME_20261228.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_CAPACITY_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_CAPACITY_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_CAPACITY_SANITIZERS_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_ENGINEERING_BUILD_20261222.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_STREAM_RECLAMATION_20261221.log",
+      "docs/exec-plans/evidence/GS148_WP1_20261220/SOURCE_COMMITTED_STREAM_RECLAMATION_20261222.log",
+      "docs/exec-plans/evidence/GS179_DISCOVERYTEST_APK_20261023/parivar-saathi-discoverytest-debug-7f1626428e5a45f27ab07f6094977e05fb20ad38/SHA256SUMS",
+      "docs/exec-plans/evidence/GS179_DISCOVERYTEST_APK_20261023/parivar-saathi-discoverytest-debug-7f1626428e5a45f27ab07f6094977e05fb20ad38/build-info.txt",
+      "docs/exec-plans/evidence/GS179_DISCOVERYTEST_APK_20261023/parivar-saathi-discoverytest-debug-7f1626428e5a45f27ab07f6094977e05fb20ad38/parivar-saathi-discoverytest-debug.apk",
+      "docs/exec-plans/evidence/GS179_DNSSD_AUTODISCOVERY_20261023/apk/SHA256SUMS",
+      "docs/exec-plans/evidence/GS179_DNSSD_AUTODISCOVERY_20261023/apk/build-info.txt",
+      "docs/exec-plans/evidence/GS179_DNSSD_AUTODISCOVERY_20261023/apk/parivar-saathi-caregiver-debug.apk",
+      "docs/exec-plans/evidence/GS180_BUILD_RETENTION_20261222/CANDIDATE.md",
+      "docs/exec-plans/evidence/GS180_BUILD_RETENTION_20261222/UNIFIED_RETENTION_CANDIDATE.md",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT-GATE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_COMPAT_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_EVIDENCE_LIFECYCLE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_EVIDENCE_LIFECYCLE_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_EVIDENCE_LIFECYCLE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_PHASE_COMPAT_FIX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_PLAN_PHASE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_PLAN_PHASE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/COMPONENT_GATE_REGRESSION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/CONSOLIDATED_REUSE_PHASE_EVIDENCE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/EVIDENCE-INDEX_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/EVIDENCE_INDEX_PLAN_PHASE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/EVIDENCE_INDEX_PLAN_PHASE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/FIRMWARE-PORTAL_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/GS180_PHASE_AND_LEGACY_INDEX_FIXTURE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/GS180_PHASE_RUNNER_EVIDENCE_RETENTION_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/HOST-SOURCE-REUSE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/HOST_BUILD_REUSE_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/IMPACT_PLANNER_PLAN_PHASE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/IMPACT_PLANNER_PLAN_PHASE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/IMPACT_SELECTION_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/MANAGED_RETENTION_LATEST_PASS_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/MANAGED_RETENTION_REUSE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PAIRED-WORKSPACE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PASS_INDEX_FINAL_REUSE_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PASS_INDEX_FIVE_STAGE_REUSE_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PERSISTENT_PROJECT_CACHE_PATHS_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_AND_CACHE_PATH_GATE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_AND_PASS_INDEX_DECISIONS_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_AND_PASS_INDEX_DECISIONS_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_AND_REUSE_POLICY_FOCUSED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_AND_REUSE_POLICY_FOCUSED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_DECISION_PERSISTENCE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_LEGACY_COMPAT_MIGRATION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_LOGICAL_SLOT_GATE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_MIGRATION_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_MIGRATION_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_PROFILE_GATE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_READONLY_REUSE_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_REGISTRY_DUPKEY_FIX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_REUSE_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EVIDENCE_SLOT_ENV_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_EXPLICIT_FRESH_FIX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_GATE_CHECKPOINT_PATH_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_PACKAGE_REUSE_INTEGRATION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_RELEASE_EVIDENCE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_RELEASE_EVIDENCE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_CONSOLIDATED_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_EVIDENCE_CHECKPOINT_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_EVIDENCE_CHECKPOINT_20270102_DISCOVERY.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_EVIDENCE_CHECKPOINT_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_INTEGRATION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_QUALIFICATION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PHASE_STATE_TEST_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_BUILD_MANAGER_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_BUILD_MANAGER_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_IDEMPOTENT_PACKAGE_REUSE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_IDEMPOTENT_PACKAGE_REUSE_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_IDEMPOTENT_PACKAGE_REUSE_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_IDEMPOTENT_PACKAGE_REUSE_20270102_FIX3.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_LOCK_REFERENCES_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_REFERENCE_RETENTION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_REUSE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_SNAPSHOT_AND_EVIDENCE_INDEX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/PORTAL_SOURCE_SNAPSHOT_TESTS_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/REGISTRY_DUPLICATE_PROPERTY_REGRESSION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_EVIDENCE_LIFECYCLE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_EVIDENCE_LIFECYCLE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_INTEGRATION_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_INTEGRATION_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/RETENTION_LIFECYCLE_EVIDENCE_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_IDENTITY_REUSE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_LOCKED_REUSE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_PHASE_PORTAL_EVIDENCE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_PORTAL_MANAGER_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_PORTAL_MANAGER_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_PORTAL_MANAGER_FIX2_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_RETENTION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_RETENTION_IDENTITY_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_REUSE_FIXTURE_20270102_CONSOLIDATED.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_REUSE_FIXTURE_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_REUSE_HELPER_FIXTURE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_REUSE_HELPER_FIXTURE_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_SOURCE_IDENTITY_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_SOURCE_IDENTITY_TEST_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_SOURCE_REUSE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_SOURCE_REUSE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_SOURCE_SCOPE_FIX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_TARGET_IDENTITY_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/S3_TOOLCHAIN_IDENTITY_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/SOURCE_IDENTITY_PORTAL_EVIDENCE_BOUNDARY_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TARGET-REUSE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TARGET_IDENTITY_GENERATED_OUTPUT_EXCLUSION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TARGET_REUSE_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TARGET_REUSE_FIX2_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TARGET_REUSE_FIX3_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK-PHASE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_EXECUTION_STATE.json",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_EXECUTION_STATE.json.lock",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_CLI_ROOT_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_EMPTY_PLAN_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_EMPTY_PLAN_FIX1_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_EVIDENCE_LIFECYCLE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_PLAN_PHASE_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/TASK_PHASE_PLAN_PHASE_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_DEDUP_FAILURE_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_ENV_RETIREMENT_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_INDEX_CONSOLIDATED_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_INDEX_CONSOLIDATED_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_INDEX_CONSOLIDATED_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_INDEX_TEST_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LEGACY_INDEX_RECOVERY_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LEGACY_SLOT_MIGRATION_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX3.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX4.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX5.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_20270102_FIX6.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_FINAL_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_INTEGRATION_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_INTEGRATION_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_LIFECYCLE_INTEGRATION_20270102_FIX3.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_EVIDENCE_USE_FALLBACK_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_INDEX_20270102.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_REUSE_NO_CAMPAIGN_20270102_FIX1.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_REUSE_NO_CAMPAIGN_20270102_FIX2.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_REUSE_NO_CAMPAIGN_20270102_FIX3.log",
+      "docs/exec-plans/evidence/GS180_BUILD_REUSE_20270101/VALIDATION_REUSE_NO_CAMPAIGN_20270102_FIX4.log",
+      "docs/exec-plans/evidence/GS180_STORAGE_CLEANUP_20261228/INVENTORY.md",
+      "docs/exec-plans/evidence/GS180_STORAGE_MANAGER_20261221/CANDIDATE.md",
+      "docs/exec-plans/evidence/GS180_STORAGE_MANAGER_20261222/HOST_OBJECT_CACHE_RETENTION_CANDIDATE.md",
+      "docs/exec-plans/evidence/GS180_STORAGE_OPTIMIZATION_20261231/GS180_MANAGED_HOST_OUTPUT_PREVIEW_20261231.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/diagnostic_run03_c3_probe_failure.md",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run03_20261014/s3_uart_timestamped.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_app_only_install.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_flash_selector_read.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_otadata_actual.bin",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_partition_table_actual.bin",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_post_install_get_state.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_post_rom_run_mode_probe.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_post_selector_boot_capture.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_rom_mode_probe.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_rom_soft_run.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_stub_run_app.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/c3_stub_to_rom_then_run.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/log.gs_r1_s3_hub.20261014115028.txt",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/log.gs_r1_s3_hub.20261014121112.txt",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/log.gs_r1_s3_hub.20261014121435.txt",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/observer_commands.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/p8_s3_capture_controller.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/p8_s3_uart_timestamped.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/pre_c3_reset_20261014T0815Z/PRE_RESET_CHECKPOINT.md",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/pre_c3_reset_20261014T0815Z/s3_uart_pre_reset_snapshot.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/s3_status_probe_failure_20261014T0932Z.log",
+      "docs/hw/evidence/BAT_C8_R1_QUALIFICATION/GS114_C8_EXECUTION_20261013T111655Z/run04_20261014/s3_uart_timestamped.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt02/c3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt02/s3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt03/c3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt03/s3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt04/s3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt05/c3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/attempt05/s3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/c3_serial_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/diagnostics/c3_commissioning_window_restart.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/diagnostics/s3_boot_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/diagnostics/s3_owner_probe_after_lfs.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/diagnostics/s3_owner_probe_redacted.log",
+      "docs/hw/evidence/GS114_PART1_CLEAN_FIXTURE_20261011/s3_serial_redacted.log",
+      "docs/hw/evidence/GS40_S3_READONLY_UART_20261016T060458Z/s3_receive_only.jsonl",
+      "docs/product/GHAR_SAJAG_CODEX_PRODUCT_CONTEXT.md:Zone.Identifier",
+      "docs/product/GS147_WP2_PORTABLE_ACTIVITY_PROCESSING_20261230.md:Zone.Identifier",
+      "docs/product/GS148_GS179_WP4_WP5_HTTPS_PROVENANCE_20261230.md:Zone.Identifier",
+      "docs/product/R1_WORK_STATE.md",
+      "logs/cpp_validation.txt.1",
+      "logs/cpp_validation.txt.2",
+      "prompt.txt"
+    ],
+    "fallback": true,
+    "stages": [
+      {
+        "id": "c8-ack-hold-gate",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs114-p9-signed-artifact-safety",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "c8-ack-drop-gate",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "s3-fixture-commissioning",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "host-build",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "backend",
+          "pwa",
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub, node, pwa, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "framework",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "host-build-profile-reuse",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "managed-build-retention",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "validation-impact-planner",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/validation/suites.json",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "task-execution-phase",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Registered input: code/validation/suites.json",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 60
+      },
+      {
+        "id": "validation-evidence-index",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/validation/suites.json",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 60
+      },
+      {
+        "id": "persistent-project-cache-paths",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs179-laptop-server.sh",
+          "Registered input: code/validation/run_gs177_android.py",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 30
+      },
+      {
+        "id": "firmware-artifact-reuse",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 60
+      },
+      {
+        "id": "portal-build-manager-reuse",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "product-capability-manifest",
+        "components": [
+          "tooling",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs117-recovery-contract-model",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 60
+      },
+      {
+        "id": "pilot-factory",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 900
+      },
+      {
+        "id": "board-stack-e2e",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "feature-boundary-clock",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hub-runtime-checkpoint-sensor-coverage",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "feature-boundaries",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "factory-reset",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "signed-fota-tooling",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tests/python/test_secure_signed_fota_fixture.py",
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "feature-traceability",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "cpp",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "battery-c8",
+        "components": [
+          "node"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs114-ack-wait-trace",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs144-workload-spec",
+        "components": [
+          "node"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs150",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-sensing-reader-compatibility",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs147-activity-minimum-info",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-activity-rules",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-visit-policy-host",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-nvs-journal",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "gs147-nvs-journal-checkpoint-cost",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "gs147-nvs-checkpoint-cost",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "gs147-sensing-evidence",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-source-time",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs40",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs58-onboarding",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs58-credential-slots",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs58-setup-permit",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs58-wifi",
+        "components": [
+          "hub",
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs40-test-only-bootstrap",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 180
+      },
+      {
+        "id": "gs40-qualification-host",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "commissioning",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "rejoin",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "association",
+        "components": [
+          "node"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "node-recovery",
+        "components": [
+          "node"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "node-flash-journal",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-journal-activity-checkpoint",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs147-activity-binding-capacity",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "node-persistence",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "node-retirement",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "secure-fota",
+        "components": [
+          "node",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hub-fota",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "master-negative",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "fota",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "master",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "multinode",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "registry",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "registry-persistence",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "journal",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "durable-codec",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "fresh-install",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "recovery-scheduling",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "provider",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "migration",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hub-retirement",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "backend-receipts",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hub-ownership-lifecycle",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "s3-outbox",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "segmented-runtime",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "checkpoint",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "storage-correctness",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "first-event-reader-compatibility",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "first-event-recovery-projection",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "storage-correctness-sanitizers",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "identity-compaction",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "incremental-completion",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "mixed-compaction",
+        "components": [
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "cloudsync-security-unit",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "cloudsync-security-sim-hil",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [
+          "cloudsync-security-unit"
+        ],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "cloud-contract",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "cloudsync-mtls-integration",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [
+          "cloudsync-security-sim-hil",
+          "cloud-contract"
+        ],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 900
+      },
+      {
+        "id": "cloud-worker-backend-integration",
+        "components": [
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 900
+      },
+      {
+        "id": "https-channel",
+        "components": [
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "health-config",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "contracts",
+        "components": [
+          "contract",
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "lab-build",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "python",
+        "components": [
+          "backend",
+          "pwa",
+          "tooling"
+        ],
+        "prerequisites": [
+          "backend-receipts"
+        ],
+        "reasons": [
+          "Affected component: backend, pwa, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "javascript",
+        "components": [
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "functional",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "dummy-streams",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "http",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "bridge",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "api",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "frontend",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "coverage-registration",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hil-tooling",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "hil-host",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "product-base",
+        "components": [
+          "node",
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "product-ai",
+        "components": [
+          "node",
+          "hub"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "sanitizers",
+        "components": [
+          "node",
+          "hub",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "browser",
+        "components": [
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "board-e2e-negative",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "p0-scenario-registry",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 60
+      },
+      {
+        "id": "gs130-hil-runner-integrity",
+        "components": [
+          "node",
+          "tooling",
+          "hub",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/Makefile",
+          "Registered input: code/validation/suites.json",
+          "Affected component: backend, contract, hub, node, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "p0-full-product-e2e",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub, node, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 360
+      },
+      {
+        "id": "diagnostic-foundation",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs177-connected-lite-api",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 180
+      },
+      {
+        "id": "gs177-android-dashboard",
+        "components": [
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs179-laptop-server.sh",
+          "Registered input: code/validation/run_gs177_android.py",
+          "Affected component: tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 1800
+      },
+      {
+        "id": "gs178-node-caregiver-e2e",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, contract, hub, node, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 600
+      },
+      {
+        "id": "gs117-tc001-console",
+        "components": [
+          "tooling",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs117_tc001_console.py",
+          "Affected component: backend, contract, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs117-scope-authorization-issuance",
+        "components": [
+          "tooling",
+          "contract",
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs117_tc001_console.py",
+          "Affected component: backend, contract, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs117-diagnostic-collection",
+        "components": [
+          "tooling",
+          "contract"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs117-diagnostic-radio",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: contract, hub, node, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 180
+      },
+      {
+        "id": "gs117-c3-hil-awake-profile",
+        "components": [
+          "node",
+          "tooling"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: node, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs179-verified-endpoint",
+        "components": [
+          "tooling",
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs179-laptop-server.sh",
+          "Affected component: backend, pwa, tooling"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs179-postgres-e2e",
+        "components": [
+          "node",
+          "hub",
+          "contract",
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Registered input: code/tools/local/gs179-laptop-server.sh",
+          "Affected component: backend, contract, hub, node, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 900
+      },
+      {
+        "id": "gs179-reports-projection",
+        "components": [
+          "backend",
+          "pwa"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend, pwa"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 120
+      },
+      {
+        "id": "gs75-notification-worker",
+        "components": [
+          "backend"
+        ],
+        "prerequisites": [],
+        "reasons": [
+          "Affected component: backend"
+        ],
+        "status": "NOT_RUN",
+        "timeout": 180
+      }
+    ],
+    "scope": "DELTA",
+    "physical_status": "NOT_RUN",
+    "qualification_status": "NOT_RUN"
+  },
+  "selection_scope": "FOCUSED_ONLY",
+  "selected_stage_ids": [
+    "gs147-nvs-journal-checkpoint-cost"
+  ],
+  "created_at": 1798876500.7673051,
+  "execution_counts": {
+    "EXECUTE": 1,
+    "REUSE": 0
+  }
+}

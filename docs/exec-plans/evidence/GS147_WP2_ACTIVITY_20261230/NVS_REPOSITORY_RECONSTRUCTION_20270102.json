@@ -1,0 +1,63 @@
+{
+  "checkpoint": "GS-147 standalone repository recovery and NVS campaign",
+  "date": "2027-01-02",
+  "repository": {
+    "worktree": "/home/udaybhan/projects/Ghar_sajag_r1",
+    "branch": "feature/r1-commercial-baseline",
+    "head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+    "direct_remote_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+    "git_common_dir": ".git",
+    "integrity_check": "git fsck --connectivity-only --no-reflogs: PASS",
+    "index_empty": true,
+    "status_entries": 466,
+    "old_stash": "173cdc838156b7f2abc41e23beee86cade580693",
+    "old_stash_recovered": false,
+    "owner_authorized_to_continue_without_old_metadata": true,
+    "dependency_on_old_stash_or_metadata_identified": false
+  },
+  "normal": {
+    "campaign": "contract-1798869517316968785",
+    "status": "PASS",
+    "assertions": 1076,
+    "seconds": 329.11,
+    "checkpoints": 512,
+    "generic": {
+      "reads": 25088,
+      "programs": 5782,
+      "programmed_bytes": 212972,
+      "erases": 47,
+      "sdk_synthetic_time_ms": 2320416
+    },
+    "verified_store": {
+      "reads": 17920,
+      "programs": 5782,
+      "programmed_bytes": 212972,
+      "erases": 47,
+      "sdk_synthetic_time_ms": 2270240
+    },
+    "scope": "Linux ESP-IDF NVS emulator; synthetic timing only"
+  },
+  "asan_ubsan": {
+    "campaign": "contract-1798875065682068155",
+    "command": "GS147_NVS_SANITIZE=ON ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python3 code/validation/component_gate.py --suite contract --automatic --phase-stage gs147-nvs-journal-checkpoint-cost",
+    "software_status": "PASS",
+    "physical_status": "NOT_RUN",
+    "release_approved": false,
+    "source_head": "57bd2eb8a3f0271f9184c4246e6b4b0488c6f101",
+    "source_fingerprint": "141706b9b4a6e6b5db5af7e15f316205207ac2d504f05ff2e8a4a15aef89b37c",
+    "source_unchanged": true,
+    "stage_exit_code": 0,
+    "assertions": 1076,
+    "seconds": 1432.705,
+    "instrumentation": "CMake cache GS148_NVS_SANITIZE=ON; test compile used ASan/UBSan and final ELF links libasan.so.8/libubsan.so.1; leak detection enabled by command environment",
+    "gcov_warnings": 0,
+    "log": "NVS_CHECKPOINT_COST_ASAN_UBSAN_FINAL_20270102.log",
+    "log_sha256": "6fcd1b792dce81757f2caf048d0957b45949cdd09926d51af507a925d081e0f3",
+    "report": "NVS_CHECKPOINT_COST_ASAN_UBSAN_FINAL_REPORT_20270102.json",
+    "report_sha256": "59747d430df7e741d00b2e8c00209b6db3b96e648d6c80c750903500e3971b59"
+  },
+  "production_loss_window_x": "OPEN",
+  "target_firmware": "NOT_RUN",
+  "physical_qualification": "NOT_RUN",
+  "production_activation": "NOT_AUTHORIZED"
+}

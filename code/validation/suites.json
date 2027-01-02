@@ -3866,9 +3866,9 @@
       "id": "gs147-nvs-journal-checkpoint-cost",
       "components": ["node", "contract"],
       "command": ["make", "nvs-journal-host-test", "GS147_NVS_CASE=[gs147][nvs][journal-checkpoint-cost]"],
-      "inputs": ["tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_flash_journal.hpp", "firmware/node/storage/node_recovery_persistence.cpp", "firmware/node/storage/node_recovery_persistence.hpp", "firmware/common/security/nvs_association_blob_store.cpp"],
+      "inputs": ["Makefile", "tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_flash_journal.hpp", "firmware/node/storage/node_recovery_persistence.cpp", "firmware/node/storage/node_recovery_persistence.hpp", "firmware/common/security/nvs_association_blob_store.cpp"],
       "success": "^All tests passed ",
-      "timeout": 600
+      "timeout": 1800
     },
     {
       "id": "gs147-journal-activity-checkpoint",

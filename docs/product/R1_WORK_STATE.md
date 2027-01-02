@@ -17707,3 +17707,36 @@ liability/headroom and final C3/S3 builds remain open. Production v3 authoritati
 all candidates inactive, no hardware/activation/migration. See
 docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_PAUSE_HANDOFF_20270102.md
 and its manifest for exact source/report identities and next actions.
+
+### GS-147 standalone repository recovery and NVS validation — 2027-01-02
+
+The canonical worktree is now a standalone repository with `.git` as its common
+directory. The index is empty, `git fsck --connectivity-only --no-reflogs`
+passed, and local/direct-origin HEAD both equal
+`57bd2eb8a3f0271f9184c4246e6b4b0488c6f101` on
+`feature/r1-commercial-baseline`. There are 466 preserved status entries. The
+old repository's local-only metadata and stash
+`173cdc838156b7f2abc41e23beee86cade580693` were not recovered; the owner
+authorized continuation without them absent a concrete current dependency.
+None has been identified. No working-tree files were overwritten for recovery.
+
+The normal NVS checkpoint-cost stage passed 1,076 assertions in 329.11 seconds.
+The maintained ASan/UBSan campaign `contract-1798875065682068155` passed on
+unchanged source, exit 0, 1,076 assertions in 1,432.705 seconds with
+LeakSanitizer enabled. The 512-checkpoint Linux emulator measured 25,088 versus
+17,920 reads for generic and verified-store paths; both performed 5,782 programs,
+212,972 programmed bytes and 47 erases. Synthetic SDK estimates were
+2,320,416 ms and 2,270,240 ms. These are host observations, not physical
+latency, energy or endurance. No gcov warning appeared in the final sanitizer
+log; the earlier campaign's metadata-finalization failure remains preserved as
+historical evidence. Exact logs/report are in
+`NVS_REPOSITORY_RECONSTRUCTION_20270102.md/json`.
+
+GS-147 is In Progress/High. Next work is actual C3 owner-level recovery
+qualification, including startup preparation, persistence retry, callbacks,
+ACK/retirement, transmission, session/rejoin, boot health, FOTA and sleep
+interactions. The maintained helper/NVS cases do not prove the full owner-loop
+matrix. Candidate formats stay inactive; production v3 and partitions remain
+authoritative. WP2, production loss window X, full 30-hour capacity, usable
+rollback and physical/commercial qualification remain open. No target build or
+physical operation occurred in this NVS milestone.
