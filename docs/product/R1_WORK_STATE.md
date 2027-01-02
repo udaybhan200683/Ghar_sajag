@@ -17659,3 +17659,32 @@ separate normal-profile workspace. No NVS/SDK build was run to populate one.
 Actual normal→sanitizer→normal timing/compiler counts remain NOT_RUN because
 the invocation would build current owner-modified WP2 NVS sources. This is a
 scoped qualification limitation, not evidence of a profile-switch regression.
+
+### GS-180 direct host-build phase routing — 2027-01-02 IST
+
+The direct `make validation-build` facade now asks `component_gate.py` to
+select only `host-build` while preserving IMPLEMENTATION/CORRECTION deferral.
+The phase runner uses a scoped internal Make route only after selecting that
+case; the underlying stage then enters the existing exclusive host-cache
+wrapper. Direct deferral happens before host-cache retention. The same
+phase-first dispatch now covers maintained component-gate Make facades. Initial
+routing checks passed 4 tests in 5.521 s; a direct Make fixture returned one
+host-build DEFERRED decision with zero compile/link and no retention output.
+The consolidated runner passed framework 61 and task-phase 31 tests in 23.406 s
+total. The follow-up task-phase run passed 31 tests in 9.747 s after checking
+all twelve facade declarations and one dry-run per recipe family. Exact reports
+and canonical raw-log hashes are in `docs/architecture/PROJECT_BUILD_RETENTION.md`.
+Dry-runs for direct validation-build, fast, fresh and internal-stage command
+paths had no side effects. An initial fixture import error is retained as
+diagnostic evidence. The earlier 60 s wrapper timeout produced no usable
+reclamation record; no reclaimed-byte claim is made.
+
+The focused framework self-test, standalone sanitizer/coverage, nightly/release,
+raw host and ESP-IDF, and specialized HIL/diagnostic commands remain explicit
+engineering interfaces. Existing S3/paired target, Portal, host-cache and
+validation-runner reuse safeguards remain in place. Current HEAD remains
+`7f7910a64ed6abeaa1492fbbe5feb3c6ea4e3c3d`; these scoped GS-180 changes are
+staged selectively; unrelated owner changes in this work-state file were
+preserved outside the staged hunk. No firmware, Portal, hardware or historical
+cleanup action was performed. Direct post-R9 S3 reuse, live Portal, complete
+C3/S3 generation qualification and actual NVS profile switching remain open.

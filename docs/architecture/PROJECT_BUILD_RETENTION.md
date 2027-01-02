@@ -989,3 +989,67 @@ Actual normal→sanitizer→normal switching time and compiler/linker counts rem
 NOT_RUN because the invocation would validate the current owner-modified WP2
 NVS sources. This is a scoped qualification limitation, not evidence of a
 profile-switch regression.
+
+### 2027-01-02 IST — maintained Make validation-build phase routing
+
+The direct `make validation-build` facade now enters the existing
+`component_gate.py` before host-cache pre-build retention. It selects only the
+registered `host-build` case with phase-aware selection. IMPLEMENTATION and
+CORRECTION therefore record DEFERRED without entering retention, allocating a
+build workspace, compiling or linking. When COMPLETION selects the registered
+case, the runner routes back through the existing exclusive host-cache wrapper
+before the underlying Make build. `VALIDATION_FRESH=1` remains an explicit
+fresh-run override. Other component-gate Make facades (`validation-node`,
+`validation-hub`, `validation-contract`, `validation-backend`,
+`validation-pwa`, `validation-tooling`, Android, caregiver-app, fast, board-E2E
+and P0-E2E) now make their phase/impact decision before taking the host-cache
+retention boundary; a selected build stage still enters the normal wrapper.
+
+Caller exceptions are deliberate: `validation-framework-test` is the focused
+framework self-test consumed by the GS-117 authorization checker;
+`validation-sanitize`, `validation-coverage`, nightly and release targets are
+explicit standalone/qualification commands. The normal registry routes the
+sanitizer case through `component_gate`. Raw `cpp-test`, raw ESP-IDF commands,
+specialized HIL/diagnostic scripts and direct Gradle commands remain explicit
+engineering interfaces; they are not globally prevented from running. The
+canonical S3 and paired target builders, Portal manager, host cache and
+component-gate validation paths retain their existing reuse/protection gates.
+
+Focused routing validation passed **4 tests in 5.521 s**, covering the scoped
+phase-stage selector, direct Make deferral before retention, Make dry-run
+planning and internal host-build routing. The direct Make fixture returned one
+`host-build` DEFERRED decision in 1.3 s with zero compile/link and no retention
+output; `make -n` for direct build/fast facades printed only the runner command.
+Fresh explicit and managed internal paths were checked with `make -n`; no
+compiler, linker or firmware command executed. One earlier exploratory facade
+run entered the existing host-retention wrapper and exceeded its 60 s harness
+timeout before a result was captured. Its output does not establish deletion or
+reclamation, so no storage savings are attributed to it. The corrected
+phase-first path avoids that pre-build scan when the host-build case is
+DEFERRED.
+
+Consolidated maintained-runner qualification then passed **61 framework tests
+in 13.216 s** and **31 task-phase tests in 7.691 s** (23.406 s total) using
+`--stage framework --stage task-execution-phase --automatic --fresh`. Exact
+report: `/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798859931209494538/report.json`.
+Canonical raw-log hashes: framework
+`f40c88c92054fb77c125a03e323219a7950c2590cd7183d7fb7a7112ec0a2965`; task phase
+`97eb5a53395b045382399af825027c012a3f212b33e1931afe958041008b2a1e`.
+
+The facade fixture was then expanded to reconcile all twelve declared Make
+facades against actual targets while dry-running one representative of each
+recipe family. Its first run exposed a missing `re` import in the test itself;
+that failed attempt remains in managed diagnostic evidence. After correction,
+the affected `task-execution-phase` stage passed **31 tests in 9.747 s**.
+Report: `/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798860517666892023/report.json`;
+canonical raw-log SHA-256:
+`605f0d2a069261eb9f5bc944d5c9d69c0a31b228f41f128611cfcccaf3c199db`.
+The maintained Make routing change itself is unchanged from the earlier
+consolidated validation.
+
+No firmware build, package publication, Portal request/restart, hardware
+operation or storage inventory was performed. This closes the direct
+`validation-build` phase-ordering gap only; the raw engineering interfaces
+listed above remain intentionally available, and direct post-R9 S3 reuse,
+live Portal behavior, full C3/S3 output rotation and actual NVS profile-switch
+measurements remain unqualified.

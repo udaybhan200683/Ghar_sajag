@@ -8,6 +8,13 @@ from validation import dev_to_production_gate as production_gate
 ROOT=gate.ROOT
 
 class ComponentGateTest(unittest.TestCase):
+    def test_registered_host_build_uses_internal_make_route(self):
+        stage={'id':'host-build','command':['make','validation-build']}
+        self.assertEqual(gate.stage_command(stage),
+            ['make','GS_COMPONENT_GATE_STAGE_ID=host-build','validation-build'])
+        unrelated={'id':'framework','command':['make','validation-framework-test']}
+        self.assertEqual(gate.stage_command(unrelated),unrelated['command'])
+
     def test_portable_psa_uses_managed_compiler_profile_and_keeps_unchanged_headers(self):
         from scripts import build_portable_psa_reset as builder
         with tempfile.TemporaryDirectory() as temporary:

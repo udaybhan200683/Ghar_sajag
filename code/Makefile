@@ -9,6 +9,16 @@
 ifneq ($(findstring n,$(filter-out --%,$(firstword $(MAKEFLAGS)))),)
 GS_HOST_CACHE_MANAGED := 1
 endif
+# Component-gate facades must decide phase/impact before entering host-cache
+# retention. A selected build case re-enters the exclusive wrapper itself.
+PHASE_AWARE_VALIDATION_GOALS := validation-node validation-hub validation-contract validation-backend validation-pwa validation-tooling validation-android validation-caregiver-app validation-fast validation-build validation-board-e2e validation-p0-e2e
+ifneq ($(filter $(PHASE_AWARE_VALIDATION_GOALS),$(MAKECMDGOALS)),)
+ifeq ($(words $(MAKECMDGOALS)),1)
+ifneq ($(GS_COMPONENT_GATE_STAGE_ID),host-build)
+GS_HOST_CACHE_MANAGED := phase-runner
+endif
+endif
+endif
 ifeq ($(GS_HOST_CACHE_MANAGED),)
 .DEFAULT_GOAL := __gs_host_cache_managed
 .PHONY: __gs_host_cache_managed
@@ -547,8 +557,17 @@ validation-caregiver-app:
 validation-fast:
 	python3 validation/component_gate.py --suite fast $(VALIDATION_PHASE_ARGS) $(VALIDATION_FRESH_ARGS) $(VALIDATION_RECEIPTS)
 
-validation-build: build $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS)
+# The registered component_gate host-build case enters this target with its
+# private routing variable set. Ordinary callers go through the phase/evidence
+# runner; the low-level recipe is used only by that registered case.
+ifeq ($(GS_COMPONENT_GATE_STAGE_ID),host-build)
+validation-build:
+	+$(MAKE) build $(CPP_OBJECTS) $(CPP_EXTRA_OBJECTS)
 	@echo "VALIDATION BUILD PASS"
+else
+validation-build:
+	python3 validation/component_gate.py --suite tooling --automatic --phase-stage host-build $(if $(strip $(VALIDATION_EXECUTION_STATE)),--execution-state "$(VALIDATION_EXECUTION_STATE)",) $(if $(filter 1,$(VALIDATION_FRESH)),--fresh,) $(VALIDATION_RECEIPTS)
+endif
 
 validation-framework-test:
 	PYTHONPATH=backend:. python3 -m unittest discover -s tests/python -p 'test_component_gate.py' -v

@@ -5,6 +5,7 @@ import os
 import contextlib
 import hashlib
 import io
+import re
 import subprocess
 import sys
 import threading
@@ -365,6 +366,49 @@ class TaskExecutionPhaseTests(unittest.TestCase):
         self.assertIn('--automatic',plan)
         self.assertNotIn('--execution-state',plan)
         self.assertNotIn('--fresh',plan)
+        phase_facades={
+            'validation-node','validation-hub','validation-contract','validation-backend',
+            'validation-pwa','validation-tooling','validation-android',
+            'validation-caregiver-app','validation-fast','validation-build',
+            'validation-board-e2e','validation-p0-e2e'}
+        makefile=(repo_root/'code/Makefile').read_text()
+        declaration=re.search(r'^PHASE_AWARE_VALIDATION_GOALS := (.+)$',makefile,re.MULTILINE)
+        self.assertIsNotNone(declaration)
+        self.assertEqual(set(declaration.group(1).split()),phase_facades)
+        rule_targets={target for line in makefile.splitlines() if ':' in line and
+            not line.lstrip().startswith('#') for target in line.split(':',1)[0].split()}
+        self.assertTrue(phase_facades <= rule_targets)
+        # One dry-run per distinct recipe family is enough; the declaration
+        # check above covers every facade without twelve repeated Make starts.
+        representative_facades={
+            'validation-build','validation-fast','validation-tooling',
+            'validation-android','validation-board-e2e'}
+        for goal in sorted(representative_facades):
+            with self.subTest(goal=goal):
+                plan=subprocess.check_output(['make','-C',str(repo_root/'code'),'-n',
+                    goal,'VALIDATION_EXECUTION_STATE='],text=True,env=environment)
+                self.assertNotIn('host_cache_retention.py',plan)
+                self.assertIn('validation/component_gate.py',plan)
+                if goal=='validation-build':
+                    self.assertIn('--automatic --phase-stage host-build',plan)
+                if goal=='validation-fast':
+                    self.assertIn('--suite fast --automatic',plan)
+
+    def test_direct_make_validation_build_defers_before_retention(self):
+        repo_root=ROOT.parent
+        state_path=self.root/'make-validation-build-state.json'
+        gate.initialize_task_execution_state(state_path,task_id='GS-180',
+            affected_scope=['code/Makefile','code/validation/component_gate.py'],
+            required_validation=['host-build'],root=repo_root)
+        result=subprocess.run(['make','-C',str(repo_root/'code'),'validation-build',
+            'VALIDATION_EXECUTION_STATE='+str(state_path)],cwd=repo_root,text=True,
+            stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=20)
+        self.assertEqual(result.returncode,0,result.stdout)
+        self.assertIn('"decision": "DEFERRED"',result.stdout)
+        self.assertNotIn('HOST CACHE:',result.stdout)
+        self.assertNotIn('VALIDATION BUILD PASS',result.stdout)
+        report=json.loads(result.stdout[result.stdout.index('{'):result.stdout.rindex('}')+1])
+        self.assertEqual([row['id'] for row in report['stages']],['host-build'])
 
     def test_deferred_maintained_run_does_not_create_or_lock_build_workspace(self):
         repo_root=ROOT.parent
@@ -384,6 +428,22 @@ class TaskExecutionPhaseTests(unittest.TestCase):
                   if item['decision']=='DEFERRED'}
         self.assertTrue(deferred)
         self.assertTrue(all(item['status']=='DEFERRED' for item in state['pending_validation']))
+
+    def test_phase_stage_selector_keeps_only_requested_case_deferred(self):
+        repo_root=ROOT.parent
+        state_path=self.root/'phase-stage-state.json'
+        gate.initialize_task_execution_state(state_path,task_id='GS-180',
+            affected_scope=['code/Makefile'],required_validation=['host-build'],root=repo_root)
+        from scripts import build_paths
+        output=io.StringIO()
+        with mock.patch.object(build_paths,'ensure_build_root',side_effect=AssertionError('workspace touched')):
+            with contextlib.redirect_stdout(output):
+                result=gate.main(['--suite','tooling','--automatic','--phase-stage','host-build',
+                    '--execution-state',str(state_path)])
+        self.assertEqual(result,0)
+        decision=json.loads(output.getvalue())
+        self.assertEqual(decision['decision'],'DEFERRED')
+        self.assertEqual([row['id'] for row in decision['stages']],['host-build'])
 
     def test_persisted_deferred_decision_is_idempotent_and_never_a_pass(self):
         self.initialize(['host-build-profile-reuse'])

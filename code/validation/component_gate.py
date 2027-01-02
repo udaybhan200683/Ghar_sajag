@@ -521,6 +521,13 @@ def stage_environment(stage,env):
         child.pop("PWA_BASE_URL",None)
     return child
 
+def stage_command(stage):
+    """Route the registered host-build stage to its low-level Make recipe."""
+    command=list(stage["command"])
+    if stage.get("id")=="host-build" and command==["make","validation-build"]:
+        return ["make","GS_COMPONENT_GATE_STAGE_ID=host-build","validation-build"]
+    return command
+
 def base_environment(parent=None):
     """Add repository imports without hiding isolated caller-supplied test deps."""
     inherited=os.environ if parent is None else parent
@@ -1345,6 +1352,8 @@ def _main(argv=None, *, maintenance_lock_held=False):
     p.add_argument("--suite",default='tooling',choices=sorted(COMPONENTS|SPECIAL_SUITES))
     p.add_argument("--list",action="store_true")
     p.add_argument('--stage', action='append', default=[], help='Select registered stages and all prerequisites within the requested suite')
+    p.add_argument('--phase-stage',action='append',default=[],
+        help='Select stages without bypassing automatic implementation-phase deferral')
     p.add_argument('--automatic', action='store_true',
         help='Reuse verified compatible software PASS evidence; explicit invocations otherwise execute fresh')
     p.add_argument('--fresh', action='store_true', help='Require fresh execution, including in automatic mode')
@@ -1369,6 +1378,10 @@ def _main(argv=None, *, maintenance_lock_held=False):
     p.add_argument("--record-impact-baseline",action="store_true",
         help="Record a clean full-fast baseline for read-only Git impact planning")
     args=p.parse_args(argv)
+    if args.phase_stage and not args.automatic:
+        p.error('--phase-stage requires --automatic')
+    if args.stage and args.phase_stage:
+        p.error('--stage and --phase-stage cannot be combined')
     if args.initialize_task_state:
         if not args.execution_state or not args.task_id:
             p.error('--initialize-task-state requires --execution-state and --task-id')
@@ -1406,17 +1419,18 @@ def _main(argv=None, *, maintenance_lock_held=False):
             print('READINESS REJECTED:',error);return 2
         print(json.dumps({'task_id':args.task_id,'phase':'COMPLETION','input_fingerprint':identity,
                           'validation':'PENDING'}));return 0
-    if args.record_impact_baseline and (args.suite != "fast" or args.list or args.reuse_report):
+    if args.record_impact_baseline and (args.suite != "fast" or args.list or args.reuse_report or args.phase_stage):
         p.error("impact baseline requires a fresh full fast campaign")
-    if args.stage and (args.suite=='release' or args.record_impact_baseline):
+    if (args.stage or args.phase_stage) and (args.suite=='release' or args.record_impact_baseline):
         p.error('release and full-fast baselines cannot use a partial stage selector')
     try:
         data=load_registry();stages=select(data,args.suite)
-        if args.stage:
-            if not set(args.stage)<={s['id'] for s in stages}:
+        selected_stage_ids=args.stage or args.phase_stage
+        if selected_stage_ids:
+            if not set(selected_stage_ids)<={s['id'] for s in stages}:
                 raise ValueError('stage selector must belong to the requested suite')
             from validation.impact_selection import closure
-            stages=closure(data,set(args.stage))
+            stages=closure(data,set(selected_stage_ids))
     except (ValueError,OSError,KeyError,json.JSONDecodeError) as error:
         print("REGISTRATION FAIL:",error);return 2
     if args.list:
@@ -1467,6 +1481,8 @@ def _main(argv=None, *, maintenance_lock_held=False):
             required=set(task_state.get('required_validation',[]))
             suite_ids={stage['id'] for stage in stages}
             selected=required & suite_ids
+            if args.phase_stage:
+                selected &= set(args.phase_stage)
             if not selected:
                 print(json.dumps({'qualification_status':'NOT_RUN','decision':'UNAFFECTED',
                     'phase':phase,'reason':'no readiness-required validation case belongs to this suite',
@@ -1694,7 +1710,7 @@ def _main(argv=None, *, maintenance_lock_held=False):
                 reason='fresh execution required because the prior PASS became stale or its meaningful reuse could not be recorded: '+str(error)
                 decision='EXECUTE'
                 reused=None
-                result=run_process(stage["command"],ROOT,stage_environment(stage,env),stage["timeout"])
+                result=run_process(stage_command(stage),ROOT,stage_environment(stage,env),stage["timeout"])
                 if not stage.get('mandatory_fresh'):
                     executions[identity]=dict(result)
         elif identity in executions and not stage.get('mandatory_fresh'):
@@ -1703,7 +1719,7 @@ def _main(argv=None, *, maintenance_lock_held=False):
             decision, reason = 'REUSE', 'identical selected execution already completed in this campaign'
             reused = 'campaign:' + identity[:24]
         else:
-            result=run_process(stage["command"],ROOT,stage_environment(stage,env),stage["timeout"])
+            result=run_process(stage_command(stage),ROOT,stage_environment(stage,env),stage["timeout"])
             if not stage.get('mandatory_fresh'):
                 executions[identity] = dict(result)
         result["status"]=adjudicate(stage,result)
@@ -1754,8 +1770,8 @@ def _main(argv=None, *, maintenance_lock_held=False):
         "tracked_dirty":bool(subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True).strip()),
         "seconds":round(time.monotonic()-started,3),"stages":rows,
         "phase":phase,"impact":impact,
-        "selection_scope":"FOCUSED_ONLY" if args.stage else "SUITE",
-        "selected_stage_ids":args.stage,
+        "selection_scope":"FOCUSED_ONLY" if (args.stage or args.phase_stage) else "SUITE",
+        "selected_stage_ids":args.stage or args.phase_stage,
         "created_at":time.time(),
         "execution_counts":{key:sum(r.get('execution_decision')==key for r in rows) for key in ('EXECUTE','REUSE')}}
     if not unchanged: report["software_status"]="FAIL";report["reason"]="STALE_ARTIFACT: source changed during campaign"
