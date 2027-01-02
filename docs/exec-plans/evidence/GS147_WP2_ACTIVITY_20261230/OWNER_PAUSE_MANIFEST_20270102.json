@@ -39,7 +39,8 @@
     "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "b4429b5bd98160705758f3bcd5be47df20812b2771dc8c416475a9a20539c963",
     "code/validation/suites.json": "4cda82ab63ee2d25b4effca9fa68397712b9daac284ff8df0a44d26f613fb3ad",
     "docs/validation/MASTER_TRACEABILITY.csv": "1b4428dda206bbe95190a42b144d1c114a855e7787ced10d09daf4a9539dd505",
-    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "6c54b86c9aa31f50acaed9cbe15eca2d0df05488d5b9c31f203c9c832727144e"
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "6c54b86c9aa31f50acaed9cbe15eca2d0df05488d5b9c31f203c9c832727144e",
+    "code/firmware/common/shared/src/rules.cpp": "824e1cec9715c638c6688212182dfb1f19e9ccbd46158b44c8a57279a0af61fa"
   },
   "campaigns": {
     "NORMAL": {
@@ -315,5 +316,6 @@
     "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NVS_BUILD_FAILURE_REPORT.json": "31b556e31eee9f0121ec4fff15ec331228889691396f4d90471c87d62cabca4c"
   },
   "staged_registry_sha256": "9719166c803aecbbc7de6133d878ae75c23de82c5457ab695e35d327d7895876",
-  "delivery": "Intermediate task-owned source plus evidence checkpoint; final qualification incomplete. Mixed registry/work-state selectively staged; their remaining owner changes retained."
+  "delivery": "Intermediate task-owned source plus evidence checkpoint; final qualification incomplete. Mixed registry/work-state selectively staged; their remaining owner changes retained.",
+  "source_delivery_followup": "Initial pause source/evidence commit 7d12e505b16c8d3e78fe1a30243b4657c30a29f4 omitted the already-tested RulesCore implementation from staging. A non-amending follow-up includes that exact implementation; no source behavior changed after the recorded tests."
 }

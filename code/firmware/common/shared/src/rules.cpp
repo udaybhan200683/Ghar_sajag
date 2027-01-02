@@ -711,14 +711,23 @@ std::vector<RuleSignalDecision> RulesCore::apply_activity_event(
 
     if (is_motion) apply_morning_motion();
 
-    if (is_motion && in_night) {
+    // Delayed first Motions retain the exact prospective aggregation policy
+    // that produced their associated summary. Never resolve that policy from
+    // the Hub's mutable latest setting after irreversible Node aggregation.
+    const auto bound_policy = event.activity_episode
+        ? event.activity_episode->policy : std::optional<ActivityPolicyBinding>{};
+    const bool valid_visit_binding = valid_event_activity_binding(event);
+    const auto visit_merge_seconds = bound_policy
+        ? static_cast<EpochSeconds>(bound_policy->night_visit_merge_seconds)
+        : config.night_visit_merge_seconds;
+    if (is_motion && in_night && valid_visit_binding) {
         auto count_visit = [&](const std::string& location, std::optional<EpochSeconds>& last_at,
                                std::uint16_t& count, std::uint16_t threshold, bool& alerted,
                                RuleSignalKind signal_kind, const char* stable_prefix) {
             if (event.location != location) return;
             const bool distinct = !last_at.has_value() ||
                 (event.occurred_at-static_cast<EpochSeconds>(event.uncertainty_s)) -
-                    *last_at >= config.night_visit_merge_seconds;
+                    *last_at >= visit_merge_seconds;
             if (distinct) {
                 if (count < 65535) ++count;
                 if (!alerted && count > threshold) {

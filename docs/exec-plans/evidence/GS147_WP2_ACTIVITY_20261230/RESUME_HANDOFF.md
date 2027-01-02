@@ -1159,3 +1159,8 @@ focused cost/owner validation, then remaining rollback/policy/layout gates.
 No hardware or target firmware binary was produced. Preserve all owner changes,
 the protected stash and existing GS-180 tooling. Final pause commit is reported
 in Jira and the owner response.
+
+Final delivery review: the tested RulesCore policy implementation was added in a
+non-amending follow-up to source/evidence commit 7d12e505. Use the latest direct
+remote HEAD, not the first pause commit alone. No source behavior changed after
+the recorded rule tests; manifest now includes the rule source SHA-256.
