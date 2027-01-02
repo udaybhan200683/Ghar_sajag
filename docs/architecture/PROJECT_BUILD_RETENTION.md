@@ -975,3 +975,17 @@ through the maintained `framework` stage at
 `/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/tooling-1798857518715153538/report.json`.
 This verifies the current runner/index changes and did not run product or target
 qualification. No other validation was repeated for this addition.
+
+### NVS profile-cache read-only inventory — 2027-01-02 IST
+
+The existing managed Linux NVS workspace at
+`/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/nvs_m8` occupies
+**846,147,584 allocated bytes**. Its `CMakeCache.txt` has
+`GS148_NVS_SANITIZE:UNINITIALIZED=ON`; no separate normal-profile workspace is
+present. This confirms the current sanitizer cache is retained and the
+maintained Make logic selects a separate fixed workspace for the incompatible
+normal profile. No SDK or profile build was run to populate that workspace.
+Actual normal→sanitizer→normal switching time and compiler/linker counts remain
+NOT_RUN because the invocation would validate the current owner-modified WP2
+NVS sources. This is a scoped qualification limitation, not evidence of a
+profile-switch regression.

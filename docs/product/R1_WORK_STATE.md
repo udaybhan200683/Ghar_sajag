@@ -17650,3 +17650,12 @@ through `component_gate.py --suite tooling --stage framework --automatic --fresh
 Its managed evidence is `tooling-1798857518715153538/report.json` under
 `evidence/validation_framework`. This is tooling evidence only; S3 direct reuse,
 live Portal behavior and firmware qualification remain open.
+
+### GS-180 NVS cache inventory — 2027-01-02 IST
+
+The existing managed NVS workspace occupies 846,147,584 allocated bytes; its
+CMake cache is sanitizer-enabled (`GS148_NVS_SANITIZE=ON`) and there is no
+separate normal-profile workspace. No NVS/SDK build was run to populate one.
+Actual normal→sanitizer→normal timing/compiler counts remain NOT_RUN because
+the invocation would build current owner-modified WP2 NVS sources. This is a
+scoped qualification limitation, not evidence of a profile-switch regression.
