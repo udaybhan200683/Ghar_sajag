@@ -964,8 +964,16 @@ void owner_task(void*) {
     const Milliseconds initial_authenticated_contact_ms = monotonic_ms();
 #if GS_C3_FLASH_JOURNAL_CANDIDATE
     if (!security_link.prepare_flash_inventory()) {
-        ESP_LOGE(kTag,"Flash inventory unavailable or incompatible; refusing admission");
-        vTaskDelete(nullptr); return;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (!security_link.persistence_retryable() || !security_link.flash_inventory()) {
+#endif
+            ESP_LOGE(kTag,"Flash inventory unavailable or incompatible; refusing admission");
+            vTaskDelete(nullptr); return;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        }
+        // Keep the existing inventory object and key lifecycle. restore_recovery
+        // retries the unreadable authenticated state through the owner schedule.
+#endif
     }
     NodeRuntime runtime(security_link.binding()->logical_id,g_session_id,1024,16,
         NodeInventoryMode::FlashJournalCandidate,security_link.flash_inventory());
@@ -1019,35 +1027,62 @@ void owner_task(void*) {
 #endif
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
     gs::node::ActivityCheckpointSchedule checkpoint_schedule(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS);
+    std::uint64_t last_completed_health_sequence = 0;
+    std::uint64_t activity_policy_transport_session = 0;
+    bool activity_policy_checkpoint_pending = false;
+    std::optional<transport::NodeActivityPolicyConfig>
+        pending_activity_policy_confirmation;
+    const auto acknowledge_durable_activity_policy = [&]() {
+        if (!pending_activity_policy_confirmation || activity_policy_checkpoint_pending ||
+            !security_link.ready() ||
+            pending_activity_policy_confirmation->node_session_id !=
+                runtime.session_generation() ||
+            activity_policy_transport_session != security_link.session()) return false;
+        const auto applied = activity_episode.policy();
+        const auto& requested = pending_activity_policy_confirmation->policy;
+        if (!applied || applied->version != requested.version ||
+            applied->night_visit_merge_seconds != requested.night_visit_merge_seconds)
+            return false;
+        const transport::NodeActivityPolicyAck ack{
+            pending_activity_policy_confirmation->node_session_id,
+            pending_activity_policy_confirmation->health_sequence,
+            requested};
+        const auto encoded = transport::encode_node_activity_policy_ack(ack);
+        security::SecureFrame protected_ack;
+        if (!encoded || !security_link.frames()->seal(
+                security::RuntimeDirection::Uplink, encoded.frame, protected_ack))
+            return false;
+        const auto sent = esp_now_send(security_link.hub_mac().data(),
+                                       protected_ack.bytes.data(), protected_ack.size);
+        if (sent == ESP_OK) pending_activity_policy_confirmation.reset();
+        return sent == ESP_OK;
+    };
 #endif
     const auto persist_activity_recovery = [&]() {
         g_ota_recovery_ready.store(false, std::memory_order_release);
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
-        if (!recovery_loaded) {
-            recovery_loaded = security_link.restore_recovery(runtime, monotonic_ms());
-            if (recovery_loaded) {
-                if (runtime.activity_episode_checkpoint() &&
-                    !activity_episode.restore_after_restart(*runtime.activity_episode_checkpoint())) {
-                    // Authenticated but structurally unusable state is not I/O.
-                    return false;
-                }
-                runtime.note_observation_gap();
-            }
+        const auto outcome = gs::node::recover_activity_checkpoint(
+            security_link, runtime, activity_episode, recovery_loaded,
+            checkpoint_schedule, persistence_recovery, [] { return monotonic_ms(); });
+        const bool ok = outcome == gs::node::ActivityRecoveryAttempt::Committed;
+        if (outcome == gs::node::ActivityRecoveryAttempt::Rejected) {
+            // Clear the earlier retry gate so the caller takes its terminal
+            // fail-closed path even if the link's last error was retryable I/O.
+            persistence_recovery.halt();
         }
-        const auto snapshot = activity_episode.checkpoint();
-        if (recovery_loaded) runtime.set_activity_episode_checkpoint(snapshot);
-#endif
+#else
         const bool ok = recovery_loaded && security_link.persist_recovery(runtime);
-#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
-        if (ok) {
-            checkpoint_schedule.committed(snapshot);
-            persistence_recovery.committed();
-        } else if (security_link.persistence_retryable()) {
-            persistence_recovery.defer(monotonic_ms());
-            runtime.note_observation_gap();
-        }
 #endif
         g_ota_recovery_ready.store(ok, std::memory_order_release);
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (ok && activity_policy_checkpoint_pending) {
+            activity_policy_checkpoint_pending = false;
+            if (pending_activity_policy_confirmation) {
+                activity_policy_transport_session = security_link.session();
+                (void)acknowledge_durable_activity_policy();
+            }
+        }
+#endif
         return ok;
     };
     if (recovery_loaded && !persist_activity_recovery()) {
@@ -1173,6 +1208,15 @@ void owner_task(void*) {
         }
 #endif
         const Milliseconds now = monotonic_ms();
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE && !GS_HIL_BUILD
+        if (activity_policy_transport_session != 0 &&
+            activity_policy_transport_session != security_link.session())
+            activity_policy_transport_session = 0;
+        if (pending_activity_policy_confirmation &&
+            pending_activity_policy_confirmation->node_session_id !=
+                runtime.session_generation())
+            pending_activity_policy_confirmation.reset();
+#endif
 #if !GS_HIL_BUILD
         if (persistence_recovery.due(now)) {
             if (persist_activity_recovery()) {
@@ -1205,7 +1249,7 @@ void owner_task(void*) {
                         static_cast<unsigned long long>(deferred_durable_ack->sequence));
                     deferred_durable_ack.reset();
                 }
-            } else if (!security_link.persistence_retryable()) {
+            } else if (!persistence_recovery.pending()) {
                 ESP_LOGE(kTag, "Activity persistence integrity/contract failure; refusing mutation");
                 vTaskDelete(nullptr);
                 return;
@@ -1470,6 +1514,9 @@ void owner_task(void*) {
                 if (health_ack && SessionRecoveryPolicy::health_ack_matches(
                         security_link.health_ack_supported(),
                         outstanding_health_sequence, *health_ack.value)) {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                    last_completed_health_sequence = *health_ack.value;
+#endif
                     outstanding_health_sequence.reset();
 #if GS_HIL_CONTROL
                     g_hil_matched_health_acks.fetch_add(1U, std::memory_order_relaxed);
@@ -1477,6 +1524,61 @@ void owner_task(void*) {
                     health_cadence.observe_authenticated_contact(now);
                     last_authenticated_contact_ms = now;
                 }
+                continue;
+            }
+            if (transport::classify_frame(verified_ack.bytes.data(),
+                                          verified_ack.size) ==
+                    transport::FrameClass::NodeActivityPolicy) {
+                const auto update = transport::decode_node_activity_policy(
+                    verified_ack.bytes.data(), verified_ack.size);
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                const bool health_bound = update &&
+                    update.value->node_session_id == runtime.session_generation() &&
+                    ((outstanding_health_sequence &&
+                      *outstanding_health_sequence == update.value->health_sequence) ||
+                     last_completed_health_sequence == update.value->health_sequence);
+                if (health_bound && security_link.activity_policy_supported()) {
+                    const auto prior = activity_episode.policy();
+                    const bool new_peer_session = activity_policy_transport_session == 0 ||
+                        activity_policy_transport_session != security_link.session();
+                    const bool episode_open =
+                        activity_episode.checkpoint().started_ms >= 0;
+                    const bool changed = !prior || prior->version != update.value->policy.version ||
+                        prior->night_visit_merge_seconds !=
+                            update.value->policy.night_visit_merge_seconds;
+                    if (activity_episode.set_policy(update.value->policy,
+                                                    new_peer_session)) {
+                        if (changed || (new_peer_session && episode_open) ||
+                            activity_policy_checkpoint_pending) {
+                            // Do not aggregate under a policy until its exact
+                            // snapshot/boundary is durable. Raw fallback remains
+                            // lossless while the existing bounded retry recovers.
+                            activity_policy_transport_session = 0;
+                            pending_activity_policy_confirmation = *update.value;
+                            activity_policy_checkpoint_pending = true;
+                            runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
+                            if (!persist_activity_recovery()) {
+                                ESP_LOGW(kTag, "Authenticated visit policy is waiting for durable recovery commit");
+                            }
+                        } else {
+                            activity_policy_transport_session = security_link.session();
+                            pending_activity_policy_confirmation = *update.value;
+                            (void)acknowledge_durable_activity_policy();
+                        }
+                    } else if (pending_activity_policy_confirmation &&
+                        (pending_activity_policy_confirmation->policy.version !=
+                             update.value->policy.version ||
+                         pending_activity_policy_confirmation->policy.night_visit_merge_seconds !=
+                             update.value->policy.night_visit_merge_seconds)) {
+                        // A newer Hub policy can be deferred by an older
+                        // pending episode summary. Never confirm that older
+                        // policy as the current Hub configuration.
+                        pending_activity_policy_confirmation.reset();
+                    }
+                }
+#else
+                (void)update;
+#endif
                 continue;
             }
             const auto control_class = transport::classify_frame(
@@ -1734,6 +1836,9 @@ void owner_task(void*) {
             }
             health_in_flight = false;
             outstanding_health_sequence.reset();
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+            last_completed_health_sequence = 0;
+#endif
             const auto candidate = allocate_nvs_session_id();
             channel_discovery.begin_rejoin();
             if (!candidate || !security_link.start_rejoin(*candidate)) {
@@ -1862,8 +1967,14 @@ void owner_task(void*) {
                     gs::activity::ObservationKind::QualifiedMotion,
                     gs::activity::ObservationMode::QualifiedRaw,
                     now, now, std::nullopt, CoverageState::Unknown};
-                const auto episode_disposition = *sensed == EventKind::Motion
-                    ? activity_episode.observe(observation, runtime.outage_profile())
+                bool standalone_policy_fallback = false;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                standalone_policy_fallback = activity_policy_transport_session == 0 ||
+                    activity_policy_transport_session != security_link.session();
+#endif
+                auto episode_disposition = *sensed == EventKind::Motion
+                    ? activity_episode.observe(observation, runtime.outage_profile(),
+                                               standalone_policy_fallback)
                     : gs::activity::ObservationDisposition::RejectedObservationKind;
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
                 runtime.set_activity_episode_checkpoint(activity_episode.checkpoint());
@@ -1901,6 +2012,14 @@ void owner_task(void*) {
 #if !GS_HIL_BUILD
                 const bool gap_was_required = runtime.gap_marker_required();
 #endif
+                std::optional<ActivityEpisodeBinding> motion_binding;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                if (*sensed == EventKind::Motion && activity_episode.policy() &&
+                    activity_policy_transport_session != 0 &&
+                    activity_policy_transport_session == security_link.session())
+                    motion_binding = ActivityEpisodeBinding{
+                        runtime.session_generation(), 0, activity_episode.policy()};
+#endif
                 const auto key = runtime.record(*sensed,
 #if !GS_HIL_BUILD
                                                 security_link.binding()->room,
@@ -1909,14 +2028,20 @@ void owner_task(void*) {
 #endif
                                                 now, 0,
                                                 24U * 60U * 60U, 0, false,
-                                                SensorType::Pir, 0);
+                                                SensorType::Pir, 0, std::nullopt, true,
+                                                motion_binding);
                 if (key) {
 #if !GS_HIL_BUILD
                     if (*sensed == EventKind::Motion) {
                         if (episode_disposition ==
                                 gs::activity::ObservationDisposition::FirstEventRequired &&
-                            !activity_episode.confirm_first_after_durable_admission(
-                                observation, runtime.outage_profile())) {
+                            !(GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+                                ? activity_episode.confirm_first_after_durable_admission(
+                                    observation, runtime.outage_profile(), *key,
+                                    motion_binding ? motion_binding->policy
+                                                   : activity_episode.policy())
+                                : activity_episode.confirm_first_after_durable_admission(
+                                      observation, runtime.outage_profile()))) {
                             ESP_LOGE(kTag, "Durable motion did not match pending portable episode input");
                             vTaskDelete(nullptr);
                             return;
@@ -2000,14 +2125,37 @@ void owner_task(void*) {
         // marker; suppressing the attempt would leave that known refusal only
         // in volatile ActivityEpisode state. The v4 journal can additionally
         // retain it behind a full TX window, but does not change this owner.
+        bool policy_summary_ready = true;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+        if (activity_episode.pending() && activity_episode.pending()->policy)
+            policy_summary_ready = activity_policy_transport_session != 0 &&
+                activity_policy_transport_session == security_link.session();
+#endif
         if ((!maintenance && !persistence_recovery.pending()) && now >= next_summary_attempt_ms &&
-            activity_episode.pending()) {
+            activity_episode.pending() && policy_summary_ready) {
             const auto summary = *activity_episode.pending();
             const bool gap_before_summary = runtime.gap_marker_required();
+            bool versioned_wire_ready = false;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+            versioned_wire_ready = activity_policy_transport_session != 0 &&
+                activity_policy_transport_session == security_link.session();
+#endif
+            const std::optional<ActivityEpisodeBinding> summary_binding =
+                // The authenticated current-session policy response also
+                // establishes schema-4 support. A legacy Hub continues to
+                // receive only legacy-compatible unbound summaries.
+                summary.source_generation != 0 && versioned_wire_ready
+                    ? std::optional<ActivityEpisodeBinding>{ActivityEpisodeBinding{
+                          summary.source_generation, summary.first_motion_sequence,
+                          summary.policy}}
+                    : std::nullopt;
+            const bool current_source_time =
+                summary.source_generation == runtime.session_generation();
             const auto key = runtime.record(EventKind::MotionSummary, summary.room,
-                summary.aggregate.last_ms, 0, 24U * 60U * 60U, 0, false,
+                current_source_time ? summary.aggregate.last_ms : 0, 0,
+                24U * 60U * 60U, 0, false,
                 SensorType::Pir, 0, summary.aggregate,
-                summary.source_generation == runtime.session_generation());
+                current_source_time, summary_binding);
             if (key) {
                 activity_episode.summary_committed();
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE

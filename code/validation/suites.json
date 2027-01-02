@@ -1194,86 +1194,39 @@
     },
     {
       "id": "gs147-sensing-reader-compatibility",
-      "components": [
-        "node",
-        "hub",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "node-sensing-reader-compatibility-host-test"
-      ],
-      "inputs": [
-        "tests/cpp/node_sensing_reader_validation.cpp",
-        "firmware/common/transport/data_plane_codec.cpp"
-      ],
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "node-sensing-reader-compatibility-host-test"],
+      "inputs": ["tests/cpp/node_sensing_reader_validation.cpp", "firmware/common/transport/data_plane_codec.cpp"],
       "success": "^GS147-SENSING-READER PASS legacy=accepted schema5=rejected activation=OFF$",
-      "required_success": [
-        "GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131"
-      ],
+      "required_success": ["GS147-SENSING-WIRE PASS current_bytes=83 max_bytes=103 max_protected_bytes=131"],
       "timeout": 120,
       "count_kind": "cases"
     },
     {
       "id": "gs147-activity-minimum-info",
-      "components": [
-        "node",
-        "hub",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "cpp-test",
-        "CPP_CASE=activity-minimum-info"
-      ],
-      "inputs": [
-        "tests/cpp/test_main.cpp",
-        "firmware/common/shared/src/activity_episode.cpp",
-        "firmware/common/shared/src/rules.cpp",
-        "firmware/node/runtime/node_runtime.cpp"
-      ],
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "cpp-test", "CPP_CASE=activity-minimum-info"],
+      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/activity_episode.cpp", "firmware/common/shared/src/rules.cpp", "firmware/node/runtime/node_runtime.cpp"],
       "success": "^cpp activity-minimum-info: (\\d+) checks passed$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-activity-rules",
-      "components": [
-        "hub",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "cpp-test",
-        "CPP_CASE=activity-rules"
-      ],
-      "inputs": [
-        "tests/cpp/test_main.cpp",
-        "firmware/common/shared/src/rules.cpp"
-      ],
+      "components": ["hub", "contract"],
+      "command": ["make", "cpp-test", "CPP_CASE=activity-rules"],
+      "inputs": ["tests/cpp/test_main.cpp", "firmware/common/shared/src/rules.cpp", "firmware/common/shared/include/gs/domain.hpp", "firmware/common/shared/include/gs/rules.hpp"],
       "success": "^cpp activity-rules: (\\d+) checks passed$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-nvs-journal",
-      "components": [
-        "node",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "nvs-journal-host-test"
-      ],
-      "inputs": [
-        "tests/host/nvs_runtime/main/test_nvs_runtime.cpp",
-        "firmware/node/storage/node_flash_journal.cpp",
-        "firmware/node/storage/node_recovery_persistence.cpp"
-      ],
+      "components": ["node", "contract"],
+      "command": ["make", "nvs-journal-host-test"],
+      "inputs": ["tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_recovery_persistence.cpp"],
       "success": "^All tests passed \\((\\d+) assertions in 1 test case\\)$",
-      "required_success": [
-        "^WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280$"
-      ],
+      "required_success": ["^WP2_NVS_JOURNAL inventory=60 first_retired=20 nvs_restarts=2 partition_bytes=393216 selected_bytes=5280$"],
       "timeout": 1800,
       "count_kind": "assertions"
     },
@@ -1290,6 +1243,11 @@
       ],
       "inputs": [
         "tests/host/nvs_runtime/main/test_nvs_runtime.cpp",
+        "firmware/common/shared/include/gs/domain.hpp",
+        "firmware/common/shared/include/gs/activity_episode.hpp",
+        "firmware/node/runtime/node_runtime.hpp",
+        "firmware/node/runtime/node_runtime.cpp",
+        "firmware/node/storage/node_recovery_persistence.hpp",
         "firmware/node/storage/node_recovery_persistence.cpp",
         "firmware/node/storage/activity_checkpoint_schedule.hpp",
         "firmware/common/security/nvs_association_blob_store.cpp"
@@ -1303,46 +1261,18 @@
     },
     {
       "id": "gs147-sensing-evidence",
-      "components": [
-        "node",
-        "hub",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "gs40-host-test",
-        "GS40_TEST_ARGS=--sensing-evidence"
-      ],
-      "inputs": [
-        "tests/cpp/gs40_node_health_validation.cpp",
-        "firmware/node/sensing/sensing.cpp",
-        "firmware/common/transport/data_plane_codec.cpp",
-        "firmware/hub/runtime/hub_runtime.cpp"
-      ],
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--sensing-evidence"],
+      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/sensing/sensing.cpp", "firmware/common/transport/data_plane_codec.cpp", "firmware/hub/runtime/hub_runtime.cpp"],
       "success": "^GS147-SENSING-EVIDENCE PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"
     },
     {
       "id": "gs147-source-time",
-      "components": [
-        "node",
-        "hub",
-        "contract"
-      ],
-      "command": [
-        "make",
-        "gs40-host-test",
-        "GS40_TEST_ARGS=--source-time",
-        "cloud-trust-provider-test"
-      ],
-      "inputs": [
-        "tests/cpp/gs40_node_health_validation.cpp",
-        "firmware/node/runtime/node_runtime.cpp",
-        "firmware/common/transport/data_plane_codec.cpp",
-        "tests/cpp/cloud_trust_provider_validation.cpp",
-        "firmware/hub/target/esp32s3/cloud_trust_provider.cpp"
-      ],
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "gs40-host-test", "GS40_TEST_ARGS=--source-time", "cloud-trust-provider-test"],
+      "inputs": ["tests/cpp/gs40_node_health_validation.cpp", "firmware/node/runtime/node_runtime.cpp", "firmware/common/transport/data_plane_codec.cpp", "tests/cpp/cloud_trust_provider_validation.cpp", "firmware/hub/target/esp32s3/cloud_trust_provider.cpp"],
       "success": "^GS-D035-SOURCE-TIME PASS checks=(\\d+)$",
       "timeout": 600,
       "count_kind": "checks"
@@ -1595,7 +1525,14 @@
       ],
       "inputs": [
         "tests/cpp/node_recovery_persistence_validation.cpp",
-        "firmware/node/storage/activity_checkpoint_schedule.hpp"
+        "firmware/node/storage/activity_checkpoint_schedule.hpp",
+        "firmware/node/storage/node_recovery_persistence.hpp",
+        "firmware/node/storage/node_recovery_persistence.cpp",
+        "firmware/node/runtime/node_runtime.hpp",
+        "firmware/node/runtime/node_runtime.cpp",
+        "firmware/common/shared/include/gs/activity_episode.hpp",
+        "firmware/common/shared/src/activity_episode.cpp",
+        "firmware/common/shared/include/gs/domain.hpp"
       ],
       "success": "^[^\\n]*\\bPASS\\b[^\\n]*$",
       "timeout": 600
@@ -3889,6 +3826,85 @@
       "fast": true,
       "release": true,
       "qualification_scope": "GS148_EXISTING_OUTBOX_WITH_PRODUCTION_WORKER_AND_SQLITE_RESTART_CONCURRENCY_TESTS; NO_REAL_FCM_OR_ANDROID_DELIVERY"
+    },
+    {
+      "id": "gs147-visit-policy-host",
+      "components": ["node", "hub", "contract"],
+      "command": ["make", "node-recovery-persistence-host-test", "hub-journal-persistence-host-test", "rejoin-host-test"],
+      "inputs": [
+        "tests/cpp/node_recovery_persistence_validation.cpp",
+        "tests/cpp/hub_journal_persistence_validation.cpp",
+        "tests/cpp/rejoin_host_validation.cpp",
+        "firmware/common/shared/include/gs/domain.hpp",
+        "firmware/common/shared/include/gs/protocol.hpp",
+        "firmware/common/shared/include/gs/activity_episode.hpp",
+        "firmware/common/shared/src/activity_episode.cpp",
+        "firmware/common/transport/data_plane_codec.hpp",
+        "firmware/common/transport/data_plane_codec.cpp",
+        "firmware/common/security/rejoin_protocol.hpp",
+        "firmware/common/security/rejoin_protocol.cpp",
+        "firmware/common/security/commissioning_wire.cpp",
+        "firmware/node/runtime/node_runtime.hpp",
+        "firmware/node/runtime/node_runtime.cpp",
+        "firmware/node/storage/node_recovery_persistence.hpp",
+        "firmware/node/storage/node_recovery_persistence.cpp",
+        "firmware/node/storage/activity_checkpoint_schedule.hpp",
+        "firmware/hub/runtime/hub_runtime.hpp",
+        "firmware/hub/storage/journal.cpp",
+        "firmware/hub/runtime/hub_runtime.cpp",
+        "firmware/hub/lifecycle/configuration/config_service.hpp",
+        "firmware/hub/lifecycle/configuration/config_service.cpp"
+      ],
+      "success": "^P2-PERSIST-NODE-RECOVERY HOST PASS encrypted bounded recovery$",
+      "required_success": [
+        "^P2-PERSIST-HUB-JOURNAL HOST PASS capacity=128 full=129 replacement/dedupe/restart/tamper/write-fault/reducer-replay$",
+        "^P2-REJOIN-HOST PASS mutual proof/session/Home/replay$"
+      ],
+      "timeout": 600
+    },
+    {
+      "id": "gs147-nvs-journal-checkpoint-cost",
+      "components": ["node", "contract"],
+      "command": ["make", "nvs-journal-host-test", "GS147_NVS_CASE=[gs147][nvs][journal-checkpoint-cost]"],
+      "inputs": ["tests/host/nvs_runtime/main/test_nvs_runtime.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_flash_journal.hpp", "firmware/node/storage/node_recovery_persistence.cpp", "firmware/node/storage/node_recovery_persistence.hpp", "firmware/common/security/nvs_association_blob_store.cpp"],
+      "success": "^All tests passed ",
+      "timeout": 600
+    },
+    {
+      "id": "gs147-journal-activity-checkpoint",
+      "components": ["node", "contract"],
+      "command": ["make", "node-flash-journal-host-test", "GS147_JOURNAL_CASE=activity-checkpoint"],
+      "inputs": ["tests/cpp/node_flash_journal_validation.cpp", "firmware/node/storage/node_flash_journal.cpp", "firmware/node/storage/node_flash_journal.hpp", "firmware/node/storage/node_recovery_persistence.cpp", "firmware/node/storage/node_recovery_persistence.hpp", "firmware/node/runtime/node_runtime.cpp"],
+      "success": "^JOURNAL_ACTIVITY_CHECKPOINT PASS root_bytes=[0-9]+ banks_bytes=393216 rollback=NOT_QUALIFIED$",
+      "timeout": 600
+    },
+    {
+      "id": "gs147-activity-binding-capacity",
+      "components": ["node", "contract"],
+      "command": [
+        "make",
+        "node-flash-journal-host-test",
+        "GS147_JOURNAL_CASE=activity-binding-capacity"
+      ],
+      "inputs": [
+        "Makefile",
+        "tests/cpp/node_flash_journal_validation.cpp",
+        "firmware/common/shared/include/gs/domain.hpp",
+        "firmware/node/storage/node_flash_journal.cpp",
+        "firmware/node/storage/node_flash_journal.hpp",
+        "firmware/node/storage/node_recovery_persistence.cpp",
+        "firmware/node/storage/node_recovery_persistence.hpp"
+      ],
+      "success": "^NODE FLASH JOURNAL PASS$",
+      "required_success": [
+        "^activity_binding_capacity profile=planning-804-identity bank_bytes=188416 total_extent_bytes=376832 intended=1009 accepted=1009 selected_bytes=139524 future_retirement_bytes=47423 selected_plus_retirement_bytes=186947 raw_unselected_bytes=48892 index_bytes=32768 fit=YES$",
+        "^activity_binding_capacity profile=near-capacity-first-plus-summary bank_bytes=188416 total_extent_bytes=376832 intended=1024 accepted=1016 selected_bytes=140536 future_retirement_bytes=47752 selected_plus_retirement_bytes=188288 raw_unselected_bytes=47880 index_bytes=32768 fit=NO$",
+        "^activity_binding_capacity profile=planning-804-identity bank_bytes=196608 total_extent_bytes=393216 intended=1009 accepted=1009 selected_bytes=139524 future_retirement_bytes=47423 selected_plus_retirement_bytes=186947 raw_unselected_bytes=57084 index_bytes=32768 fit=YES$",
+        "^activity_binding_capacity profile=near-capacity-first-plus-summary bank_bytes=196608 total_extent_bytes=393216 intended=1024 accepted=1024 selected_bytes=141704 future_retirement_bytes=48128 selected_plus_retirement_bytes=189832 raw_unselected_bytes=54904 index_bytes=32768 fit=YES$",
+        "^activity_binding_capacity profile=raw-fallback-804 bank_bytes=188416 total_extent_bytes=376832 intended=1009 accepted=1009 selected_bytes=131484 future_retirement_bytes=47423 selected_plus_retirement_bytes=178907 raw_unselected_bytes=56932 index_bytes=32768 fit=YES$",
+        "^activity_binding_capacity profile=raw-fallback-804 bank_bytes=196608 total_extent_bytes=393216 intended=1009 accepted=1009 selected_bytes=131484 future_retirement_bytes=47423 selected_plus_retirement_bytes=178907 raw_unselected_bytes=65124 index_bytes=32768 fit=YES$"
+      ],
+      "timeout": 600
     }
   ],
   "separate_harnesses": {},

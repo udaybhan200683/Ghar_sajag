@@ -107,7 +107,7 @@ std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello,
     if (state_ != State::Idle) return reject(HelloResult::InvalidState);
     if ((hello.version != 1 && hello.version != 2) ||
         (hello.version == 1 && hello.offered_capabilities != 0) ||
-        (hello.offered_capabilities & ~kHealthAckCapability) != 0 || hello.session == 0)
+        (hello.offered_capabilities & ~kSupportedRejoinCapabilities) != 0 || hello.session == 0)
         return reject(HelloResult::InvalidProtocol);
     if (hello.session <= last_session_) return reject(HelloResult::StaleSession);
     if (hello.device_id != binding_.device_id ||
@@ -127,7 +127,7 @@ std::optional<RejoinChallenge> HubRejoin::accept(const RejoinHello& hello,
     hello_ = hello;
     challenge_.version = hello.version;
     challenge_.selected_capabilities = hello.version == 2
-        ? hello.offered_capabilities & kHealthAckCapability : 0;
+        ? hello.offered_capabilities & kSupportedRejoinCapabilities : 0;
     if (!mac(crypto_, binding_.installation_key, challenge_bytes(hello_, challenge_),
              label(hello.version, "GS-P2-REJOIN-HUB-v1", "GS-P2-REJOIN-HUB-v2"),
              challenge_.authentication)) return reject(HelloResult::ChallengeAuthenticationFailed);
@@ -174,7 +174,7 @@ NodeRejoin::~NodeRejoin() {
 
 std::optional<RejoinHello> NodeRejoin::begin() {
     if (state_ != State::Idle || next_session_ == 0 ||
-        (offered_capabilities_ & ~kHealthAckCapability) != 0 ||
+        (offered_capabilities_ & ~kSupportedRejoinCapabilities) != 0 ||
         (version_ != 1 && version_ != 2)) return std::nullopt;
     hello_.version = version_;
     hello_.offered_capabilities = version_ == 2 ? offered_capabilities_ : 0;
@@ -196,7 +196,7 @@ std::optional<RejoinFinal> NodeRejoin::accept(const RejoinChallenge& challenge) 
     if (state_ != State::HelloSent) return std::nullopt;
     if (challenge.version != version_) return std::nullopt;
     if ((challenge.selected_capabilities & ~hello_.offered_capabilities) != 0 ||
-        (challenge.selected_capabilities & ~kHealthAckCapability) != 0) return std::nullopt;
+        (challenge.selected_capabilities & ~kSupportedRejoinCapabilities) != 0) return std::nullopt;
     const auto transcript = challenge_bytes(hello_, challenge);
     Key32 expected{};
     const bool authenticated = mac(crypto_, binding_.installation_key,

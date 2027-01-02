@@ -78,6 +78,43 @@ struct EventKey {
     }
 };
 
+// Immutable context shared by the first Motion of an ActivityEpisode and its
+// MotionSummary. source_generation identifies the boot whose monotonic
+// endpoints were sampled; first_motion_sequence links a summary back to the
+// exact first Motion EventKey in that generation. A missing policy is legacy
+// or not yet configured and must not be resolved through a mutable current
+// configuration.
+struct ActivityPolicyBinding {
+    std::uint32_t version{0};
+    std::uint32_t night_visit_merge_seconds{0};
+};
+
+struct ActivityEpisodeBinding {
+    std::uint64_t source_generation{0};
+    std::uint64_t first_motion_sequence{0};
+    std::optional<ActivityPolicyBinding> policy{std::nullopt};
+};
+
+inline bool valid_activity_episode_binding(const ActivityEpisodeBinding& value) {
+    if (value.source_generation == 0 ||
+        (value.first_motion_sequence == 0 && value.policy)) return false;
+    return !value.policy ||
+        (value.policy->version != 0 &&
+         value.policy->night_visit_merge_seconds >= 1 &&
+         value.policy->night_visit_merge_seconds <= 86400);
+}
+
+inline bool same_activity_episode_binding(const ActivityEpisodeBinding& left,
+                                           const ActivityEpisodeBinding& right) {
+    return left.source_generation == right.source_generation &&
+           left.first_motion_sequence == right.first_motion_sequence &&
+           left.policy.has_value() == right.policy.has_value() &&
+           (!left.policy ||
+            (left.policy->version == right.policy->version &&
+             left.policy->night_visit_merge_seconds ==
+                 right.policy->night_visit_merge_seconds));
+}
+
 struct DomainEvent {
     EventKey key;
     EventKind kind{EventKind::Heartbeat};
@@ -98,7 +135,22 @@ struct DomainEvent {
         Milliseconds last_ms{0};
     };
     std::optional<MotionAggregate> motion_aggregate{std::nullopt};
+    // Present for candidate/versioned Motion traffic. Legacy events retain
+    // unknown binding instead of inferring provenance from receipt time.
+    std::optional<ActivityEpisodeBinding> activity_episode{std::nullopt};
 };
+
+inline bool valid_event_activity_binding(const DomainEvent& event) {
+    if (!event.activity_episode) return true;
+    if (!valid_activity_episode_binding(*event.activity_episode)) return false;
+    const auto& binding = *event.activity_episode;
+    if (event.kind == EventKind::Motion)
+        return binding.source_generation == event.key.session_id &&
+               binding.first_motion_sequence == event.key.sequence;
+    if (event.kind == EventKind::MotionSummary)
+        return binding.source_generation <= event.key.session_id;
+    return false;
+}
 
 inline bool valid_motion_aggregate(const DomainEvent::MotionAggregate& value) {
     return value.additional_count > 0 && value.first_ms >= 0 &&

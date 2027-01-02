@@ -1,0 +1,219 @@
+{
+  "software_status": "PASS",
+  "physical_status": "NOT_RUN",
+  "physically_qualified": false,
+  "release_approved": false,
+  "suite": "contract",
+  "source_head": "2ed707762d29538d073063f735caa2a197c26123",
+  "source_fingerprint": "be4dc408f267d13e6e94b97a2feca46dc5e7ad89ead5f3f424b610d1f213aa5d",
+  "source_unchanged": true,
+  "build_profile": {
+    "CXX": "",
+    "HOST_CXX": "",
+    "HOST_TOOLCHAIN_GUARD": "",
+    "CXXFLAGS": "",
+    "TRACE_FLAGS": "",
+    "INCLUDES": "",
+    "PRODUCT": "",
+    "GS_IDF_EXPORT": "",
+    "host_compiler": "d3c02c2eb999e2ce",
+    "host_compiler_identity": {
+      "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+      "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+    },
+    "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "tracked_dirty": true,
+  "seconds": 175.524,
+  "stages": [
+    {
+      "exit_code": 0,
+      "seconds": 18.878,
+      "status": "PASS",
+      "id": "gs147-activity-rules",
+      "command": [
+        "make",
+        "cpp-test",
+        "CPP_CASE=activity-rules"
+      ],
+      "count": 61,
+      "count_kind": "checks",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447/gs147-activity-rules.log",
+      "log_sha256": "430d3ccb6b5d086aaf4c91f047cbedbf9c8b2434e057c00221f55b961fa23716",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cpp_tests": "e175a407422e9f89ee26df0351f118a83835739d39461fa0e1f3f4b9e933ea79",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/cpp_tests.link.json": "562b0d9edcb06b341f26cae36d3f142265223fe4c937d5f4a9da4c8c982cc37d"
+      },
+      "reused_from": null,
+      "components": [
+        "hub",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866456.5867708
+    },
+    {
+      "exit_code": 0,
+      "seconds": 44.559,
+      "status": "PASS",
+      "id": "node-flash-journal",
+      "command": [
+        "make",
+        "node-flash-journal-host-test"
+      ],
+      "count": 1,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447/node-flash-journal.log",
+      "log_sha256": "49cdea17882a6d8212538cdc0f2b6c9745916ef989e4cf26544d23bbb3c7bbb8",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation.link.json": "8dca897d84b5733a6ab25eaeb680e8aaf04a9d99ab450b1498f6d67cde78ff6b",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation": "460e619ca3653f387ae13dd15a473535927dc1be7446738b4629ae1683a9912e"
+      },
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866501.1659484
+    },
+    {
+      "exit_code": 0,
+      "seconds": 31.405,
+      "status": "PASS",
+      "id": "gs147-journal-activity-checkpoint",
+      "command": [
+        "make",
+        "node-flash-journal-host-test",
+        "GS147_JOURNAL_CASE=activity-checkpoint"
+      ],
+      "count": 1,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447/gs147-journal-activity-checkpoint.log",
+      "log_sha256": "7e9691cbc333123e447824b71dc826edd7c7efc1b221bef151d564d394e49656",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation.link.json": "8dca897d84b5733a6ab25eaeb680e8aaf04a9d99ab450b1498f6d67cde78ff6b",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation": "460e619ca3653f387ae13dd15a473535927dc1be7446738b4629ae1683a9912e"
+      },
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866532.583272
+    },
+    {
+      "exit_code": 0,
+      "seconds": 47.155,
+      "status": "PASS",
+      "id": "gs147-activity-binding-capacity",
+      "command": [
+        "make",
+        "node-flash-journal-host-test",
+        "GS147_JOURNAL_CASE=activity-binding-capacity"
+      ],
+      "count": 1,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447/gs147-activity-binding-capacity.log",
+      "log_sha256": "5a86d1b4c851c6164473650c45299c20ac9da6a32db8df2d0c4951b0b4a983c4",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation.link.json": "8dca897d84b5733a6ab25eaeb680e8aaf04a9d99ab450b1498f6d67cde78ff6b",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation": "460e619ca3653f387ae13dd15a473535927dc1be7446738b4629ae1683a9912e"
+      },
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866579.7619271
+    },
+    {
+      "exit_code": 0,
+      "seconds": 32.469,
+      "status": "PASS",
+      "id": "node-persistence",
+      "command": [
+        "make",
+        "node-recovery-persistence-host-test"
+      ],
+      "count": 17,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447/node-persistence.log",
+      "log_sha256": "c3105291ffb99ece25feed977f34902e93f9390b046fdda650f87453518c28e0",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_recovery_persistence_validation": "4d4f5307727033f93bf18b29d614a7a296e97b6d0f6c71364cb860553ce8dc2d",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_recovery_persistence_validation.link.json": "8c0318376f81fdf44a76eb508746c220adb387ac772e87e6721aa7f7712c16bd"
+      },
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866612.2362657
+    }
+  ],
+  "phase": "IMPLEMENTATION",
+  "impact": {
+    "stages": [
+      {
+        "id": "gs147-activity-rules"
+      },
+      {
+        "id": "node-flash-journal"
+      },
+      {
+        "id": "gs147-journal-activity-checkpoint"
+      },
+      {
+        "id": "gs147-activity-binding-capacity"
+      },
+      {
+        "id": "node-persistence"
+      }
+    ],
+    "changed_paths": [],
+    "reason": "explicit fresh or selected validation request"
+  },
+  "selection_scope": "FOCUSED_ONLY",
+  "selected_stage_ids": [
+    "gs147-journal-activity-checkpoint",
+    "node-flash-journal",
+    "node-persistence",
+    "gs147-activity-rules",
+    "gs147-activity-binding-capacity"
+  ],
+  "created_at": 1798866612.4555178,
+  "execution_counts": {
+    "EXECUTE": 5,
+    "REUSE": 0
+  }
+}

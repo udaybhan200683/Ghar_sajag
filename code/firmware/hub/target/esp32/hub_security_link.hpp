@@ -88,6 +88,7 @@ public:
     const hub::EnrolledNode* ready_node(const Mac& source) const;
     security::RuntimeFrameSecurity* frames_for(const Mac& source);
     bool health_ack_supported(const Mac& source) const;
+    bool activity_policy_supported(const Mac& source) const;
     bool retirement_report_key(const Mac& source, security::Key32& out);
     bool retirement_enrollment_binding(
         const Mac& source, transport::RetirementEnrollmentBinding& out);

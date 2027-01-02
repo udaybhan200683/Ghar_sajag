@@ -20,10 +20,24 @@ void put64(Bytes& out, std::uint64_t value) {
         out.push_back(static_cast<std::uint8_t>(value >> shift));
 }
 
+void put32(Bytes& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value >> 24));
+    out.push_back(static_cast<std::uint8_t>(value >> 16));
+    out.push_back(static_cast<std::uint8_t>(value >> 8));
+    out.push_back(static_cast<std::uint8_t>(value));
+}
+
 bool get64(const Bytes& in, std::size_t& at, std::uint64_t& value) {
     if (at > in.size() || in.size() - at < 8) return false;
     value = 0;
     for (unsigned i = 0; i < 8; ++i) value = (value << 8) | in[at++];
+    return true;
+}
+
+bool get32(const Bytes& in, std::size_t& at, std::uint32_t& value) {
+    if (at > in.size() || in.size() - at < 4) return false;
+    value = 0;
+    for (unsigned i = 0; i < 4; ++i) value = (value << 8) | in[at++];
     return true;
 }
 
@@ -48,10 +62,11 @@ bool get_string(const Bytes& in, std::size_t& at, std::string& value,
 
 bool encode_event(const gs::DomainEvent& event, Bytes& out) {
     if ((event.kind == gs::EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
-        (event.motion_aggregate && !gs::valid_motion_aggregate(*event.motion_aggregate)))
+        (event.motion_aggregate && !gs::valid_motion_aggregate(*event.motion_aggregate)) ||
+        !gs::valid_event_activity_binding(event))
         return false;
     out.clear();
-    out.push_back(2);
+    out.push_back(event.activity_episode ? 3 : 2);
     if (!put_string(out, event.key.physical_device_id, 64, true) ||
         !put_string(out, event.key.source_id, 24) ||
         !put_string(out, event.location, 64, true)) return false;
@@ -83,12 +98,24 @@ bool encode_event(const gs::DomainEvent& event, Bytes& out) {
         put64(out, static_cast<std::uint64_t>(aggregate.first_ms));
         put64(out, static_cast<std::uint64_t>(aggregate.last_ms));
     }
+    if (event.activity_episode) {
+        const auto& binding = *event.activity_episode;
+        put64(out, binding.source_generation);
+        put64(out, binding.first_motion_sequence);
+        out.push_back(binding.policy ? 1 : 0);
+        if (binding.policy) {
+            put32(out, binding.policy->version);
+            put32(out, binding.policy->night_visit_merge_seconds);
+        }
+    }
+    // Keep the established durable transition payload ceiling (256 bytes).
+    // The maximum version-bound aggregate remains below it at 253 bytes.
     return out.size() <= 256;
 }
 
 bool decode_event(const Bytes& in, gs::DomainEvent& event) {
     std::size_t at = 0;
-    if (in.empty() || (in[0] != 1 && in[0] != 2)) return false;
+    if (in.empty() || (in[0] != 1 && in[0] != 2 && in[0] != 3)) return false;
     const auto version = in[at++];
     if (
         !get_string(in, at, event.key.physical_device_id, 64, true) ||
@@ -117,7 +144,7 @@ bool decode_event(const Bytes& in, gs::DomainEvent& event) {
     event.is_test = in[at++] != 0;
     event.rssi_dbm = static_cast<std::int16_t>((in[at] << 8) | in[at + 1]);
     at += 2;
-    if (version == 2) {
+    if (version >= 2) {
         if (at >= in.size() || in[at] > 1) return false;
         if (in[at++] != 0) {
             if (in.size() - at < 20) return false;
@@ -133,11 +160,27 @@ bool decode_event(const Bytes& in, gs::DomainEvent& event) {
             event.motion_aggregate = aggregate;
         }
     }
+    if (version >= 3) {
+        if (in.size() - at < 17U) return false;
+        gs::ActivityEpisodeBinding binding;
+        if (!get64(in, at, binding.source_generation) ||
+            !get64(in, at, binding.first_motion_sequence) || at >= in.size() ||
+            in[at] > 1) return false;
+        const bool has_policy = in[at++] != 0;
+        if (has_policy) {
+            gs::ActivityPolicyBinding policy;
+            if (!get32(in, at, policy.version) ||
+                !get32(in, at, policy.night_visit_merge_seconds)) return false;
+            binding.policy = policy;
+        }
+        event.activity_episode = std::move(binding);
+    }
     return !event.key.physical_device_id.empty() &&
            event.key.session_id != 0 && event.key.sequence != 0 &&
            at == in.size() &&
            (event.kind == gs::EventKind::MotionSummary) == event.motion_aggregate.has_value() &&
-           (!event.motion_aggregate || gs::valid_motion_aggregate(*event.motion_aggregate));
+           (!event.motion_aggregate || gs::valid_motion_aggregate(*event.motion_aggregate)) &&
+           gs::valid_event_activity_binding(event);
 }
 
 Bytes slot_aad(std::size_t slot) {

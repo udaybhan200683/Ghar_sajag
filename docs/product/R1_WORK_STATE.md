@@ -17688,3 +17688,22 @@ staged selectively; unrelated owner changes in this work-state file were
 preserved outside the staged hunk. No firmware, Portal, hardware or historical
 cleanup action was performed. Direct post-R9 S3 reuse, live Portal, complete
 C3/S3 generation qualification and actual NVS profile switching remain open.
+
+
+### GS-147 owner-requested pause — 2027-01-02
+
+GS-147 OnHold/High solely at owner request; Phase 1/WP2 incomplete. Candidate
+journal root v2 now preserves encrypted activity checkpoints and frozen uncertain
+metadata; actual runtime deferred recovery synchronizes the next admission
+sequence. RulesCore consumes immutable visit policy. Consolidated normal owner,
+rules (61 checks), full journal and capacity cases passed at their recorded
+inputs. Earlier owner ASan PASS predates the journal extension. Latest verified
+NVS-write reuse optimization and the sustained root-cost fixture remain
+unqualified: normal SDK compile failed on missing bsd/sys/cdefs.h in maintained
+normal NVS dependencies. Repair that scoped dependency first on resume; preserve
+all evidence and existing caches. Reader/usable rollback, full actual-owner
+interaction matrix, production X/cost/physical measurements, complete 30-hour
+liability/headroom and final C3/S3 builds remain open. Production v3 authoritative,
+all candidates inactive, no hardware/activation/migration. See
+docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/OWNER_PAUSE_HANDOFF_20270102.md
+and its manifest for exact source/report identities and next actions.

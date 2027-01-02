@@ -18,6 +18,9 @@ namespace gs {
 struct NodeProtocolPolicy {
     static constexpr std::uint32_t wire_schema = 3;
     static constexpr std::uint32_t previous_wire_schema = 2;
+    // Candidate-only schema carrying immutable activity provenance and policy.
+    // Legacy schemas remain accepted and emitted for context-free events.
+    static constexpr std::uint32_t activity_binding_wire_schema = 4;
     static constexpr std::uint32_t ack_schema = 1;
     // GS-40 safe default. Target startup uses validated JSON deployment policy.
     // Only the heartbeat is adjustable; offline lease is three intervals + 10 s.
@@ -456,6 +459,7 @@ struct NodeMessage {
     std::optional<NodePowerTelemetry> power;
     std::string payload_json{"{}"};
     std::optional<DomainEvent::MotionAggregate> motion_aggregate{std::nullopt};
+    std::optional<ActivityEpisodeBinding> activity_episode{std::nullopt};
 };
 
 struct NodeAckMessage {
@@ -470,22 +474,38 @@ struct NodeAckMessage {
 
 inline bool valid_node_message(const NodeMessage& message) {
     return (message.schema == NodeProtocolPolicy::wire_schema ||
-            message.schema == NodeProtocolPolicy::previous_wire_schema) &&
+            message.schema == NodeProtocolPolicy::previous_wire_schema ||
+            message.schema == NodeProtocolPolicy::activity_binding_wire_schema) &&
            !message.node_id.empty() && message.session_id > 0 && message.sequence_number > 0 &&
            !message.location.empty() && message.monotonic_ms >= 0 && message.battery_mv <= 6000 &&
            message.rssi_dbm >= -127 && message.rssi_dbm <= 20 &&
            message.time_uncertainty_ms <= 24U * 60U * 60U * 1000U &&
            (!message.power.has_value() || valid_power_telemetry(*message.power)) &&
+           ((message.schema == NodeProtocolPolicy::activity_binding_wire_schema) ==
+                message.activity_episode.has_value()) &&
+           (!message.activity_episode || valid_activity_episode_binding(*message.activity_episode)) &&
            (message.event_type == EventKind::MotionSummary
-                ? message.schema == NodeProtocolPolicy::wire_schema &&
+                ? message.schema != NodeProtocolPolicy::previous_wire_schema &&
                   message.motion_aggregate.has_value() &&
-                  valid_motion_aggregate(*message.motion_aggregate)
-                : !message.motion_aggregate.has_value());
+                  valid_motion_aggregate(*message.motion_aggregate) &&
+                  (!message.activity_episode ||
+                   message.activity_episode->first_motion_sequence != 0 ||
+                   !message.activity_episode->policy)
+                : !message.motion_aggregate.has_value()) &&
+           (!message.activity_episode ||
+            (message.event_type == EventKind::Motion
+                ? message.activity_episode->source_generation == message.session_id &&
+                  message.activity_episode->first_motion_sequence == message.sequence_number
+                : message.event_type == EventKind::MotionSummary &&
+                  message.activity_episode->source_generation <= message.session_id &&
+                  (message.activity_episode->first_motion_sequence != 0 ||
+                   !message.activity_episode->policy)));
 }
 
 inline NodeMessage node_message_from_event(const DomainEvent& event) {
     return NodeMessage{
-        NodeProtocolPolicy::wire_schema,
+        event.activity_episode ? NodeProtocolPolicy::activity_binding_wire_schema
+                               : NodeProtocolPolicy::wire_schema,
         event.key.source_id,
         event.key.session_id,
         event.key.sequence,
@@ -500,7 +520,8 @@ inline NodeMessage node_message_from_event(const DomainEvent& event) {
         event.is_test,
         std::nullopt,
         "{}",
-        event.motion_aggregate
+        event.motion_aggregate,
+        event.activity_episode
     };
 }
 
@@ -518,7 +539,8 @@ inline DomainEvent domain_event_from_node_message(const NodeMessage& message, Ep
         message.is_test,
         message.sensor_type,
         message.rssi_dbm,
-        message.motion_aggregate
+        message.motion_aggregate,
+        message.activity_episode
     };
 }
 

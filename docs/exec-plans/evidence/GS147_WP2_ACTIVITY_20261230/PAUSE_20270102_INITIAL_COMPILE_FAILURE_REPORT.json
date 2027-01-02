@@ -1,0 +1,73 @@
+{
+  "software_status": "FAIL",
+  "physical_status": "NOT_RUN",
+  "physically_qualified": false,
+  "release_approved": false,
+  "suite": "node",
+  "source_head": "2ed707762d29538d073063f735caa2a197c26123",
+  "source_fingerprint": "c4139ed1e8a039b131a35f6aa303d3c182ef2f667a519121d9c6110763b3fc18",
+  "source_unchanged": false,
+  "build_profile": {
+    "CXX": "",
+    "HOST_CXX": "",
+    "HOST_TOOLCHAIN_GUARD": "",
+    "CXXFLAGS": "",
+    "TRACE_FLAGS": "",
+    "INCLUDES": "",
+    "PRODUCT": "",
+    "GS_IDF_EXPORT": "",
+    "host_compiler": "d3c02c2eb999e2ce",
+    "host_compiler_identity": {
+      "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+      "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+    },
+    "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "tracked_dirty": true,
+  "seconds": 191.669,
+  "stages": [
+    {
+      "exit_code": 2,
+      "seconds": 187.847,
+      "status": "FAIL",
+      "id": "node-persistence",
+      "command": [
+        "make",
+        "node-recovery-persistence-host-test"
+      ],
+      "count": 15,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/node-1798864261065562049/node-persistence.log",
+      "log_sha256": "8755ac83dee72808d6aac7131f076069cf44f1b4a343f15756d896df4c8a926b",
+      "artifacts": {},
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798864451.0922265
+    }
+  ],
+  "phase": "IMPLEMENTATION",
+  "impact": {
+    "stages": [],
+    "changed_paths": []
+  },
+  "selection_scope": "FOCUSED_ONLY",
+  "selected_stage_ids": [
+    "node-persistence"
+  ],
+  "created_at": 1798864452.7344656,
+  "execution_counts": {
+    "EXECUTE": 1,
+    "REUSE": 0
+  },
+  "reason": "STALE_ARTIFACT: source changed during campaign"
+}

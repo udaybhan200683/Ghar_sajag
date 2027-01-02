@@ -16,7 +16,7 @@ namespace {
 constexpr char kTag[] = "gs117_fixture";
 #if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
 constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
-    node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6;
+    node::NodeRecoveryFormat::IndependentInventoryActivityBindingV7;
 #elif GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
 constexpr node::NodeRecoveryFormat kNodeRecoveryFormat =
     node::NodeRecoveryFormat::IndependentInventoryV4;
@@ -400,23 +400,41 @@ Gs117FreshCommissioningStatus NodeSecurityLink::begin_gs117_test_fresh_commissio
 
 #if GS_C3_FLASH_JOURNAL_CANDIDATE
 bool NodeSecurityLink::prepare_flash_inventory() {
-    if (!ready() || !binding_ || flash_journal_ || !journal_partition_.mount()) return false;
+    if (flash_prepared_) return true;
+    recovery_load_retryable_=false;
+    if (!ready() || !binding_ || !journal_partition_.mount()) return false;
+    if (!flash_journal_)
+        flash_journal_=std::make_unique<NodeFlashJournal>(crypto_,journal_partition_,journal_roots_,
+            recovery_key_,binding_->home_id,binding_->hub_id,binding_->logical_id,1024,
+            GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE != 0);
     security::Bytes legacy; bool found=false;
     const security::Bytes marker{'G','S','N','R',5};
-    if (!recovery_store_.read(legacy,found) || (found && legacy!=marker)) return false;
-    flash_journal_=std::make_unique<NodeFlashJournal>(crypto_,journal_partition_,journal_roots_,
-        recovery_key_,binding_->home_id,binding_->hub_id,binding_->logical_id,1024);
+    if (!recovery_store_.read(legacy,found)) {recovery_load_retryable_=true;return false;}
+    if (found && legacy!=marker) return false;
     security::Bytes root; bool selected=false;
-    if (!journal_roots_.read(root,selected)) return false;
+    if (!journal_roots_.read(root,selected)) {recovery_load_retryable_=true;return false;}
     if (selected) {
-        if (!flash_journal_->recover() || (!found && flash_journal_->size()!=0)) return false;
-    } else if (found || !flash_journal_->initialize_empty()) return false;
+        if (!flash_journal_->recover()) {
+            recovery_load_retryable_=flash_journal_->last_failure()==node::JournalFailure::RetryableIo;
+            return false;
+        }
+        if (!found && flash_journal_->size()!=0) return false;
+    } else {
+        if (found) return false;
+        if (!flash_journal_->initialize_empty()) {
+            recovery_load_retryable_=flash_journal_->last_failure()==node::JournalFailure::RetryableIo;
+            return false;
+        }
+    }
     if (!found) {
         (void)recovery_store_.write(marker);
         security::Bytes check; bool exists=false;
-        if (!recovery_store_.read(check,exists) || !exists || check!=marker) return false;
+        if (!recovery_store_.read(check,exists)) {recovery_load_retryable_=true;return false;}
+        if (!exists) {recovery_load_retryable_=true;return false;}
+        if (check!=marker) return false;
     }
     crypto_.secure_zero(recovery_key_.data(),recovery_key_.size());
+    flash_prepared_=true;
     return true;
 }
 #endif
@@ -425,7 +443,8 @@ bool NodeSecurityLink::restore_recovery(node::NodeRuntime& runtime,
                                         Milliseconds now_ms) {
 #if GS_C3_FLASH_JOURNAL_CANDIDATE
     NodeRuntimeRecoveryState metadata;
-    return ready() && flash_journal_ && flash_journal_->load_metadata(metadata) &&
+    return ready() && (flash_prepared_ || prepare_flash_inventory()) &&
+        flash_journal_ && flash_journal_->load_metadata(metadata) &&
         runtime.restore_flash_inventory(metadata,now_ms);
 #else
     if (!ready() || !binding_) return false;
@@ -569,8 +588,12 @@ bool NodeSecurityLink::persist_recovery(node::NodeRuntime& runtime) {
         // A flash/NVS write or selected-root readback may fail transiently.
         // Re-select the authenticated journal root, reconcile the bounded TX
         // window, then retry this exact owner metadata publication once.
+        if (!persistence_retryable()) {phase_=Phase::Fault;return false;}
         if (!runtime.recover_flash_inventory(0) ||
             !flash_journal_->save_metadata(runtime.recovery_metadata())) {
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+            if (persistence_retryable()) return false;
+#endif
             phase_=Phase::Fault; return false;
         }
     }
@@ -621,8 +644,13 @@ bool NodeSecurityLink::matching_hub(const Mac& source) const {
 std::optional<NodeSecurityLink::Outbound> NodeSecurityLink::begin_rejoin() {
     if (!binding_) return std::nullopt;
     challenge_seen_ = false;
+    std::uint32_t offered_capabilities = security::kHealthAckCapability;
+#if GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
+    offered_capabilities |= security::kActivityPolicyCapability;
+#endif
     rejoin_ = std::make_unique<security::NodeRejoin>(crypto_, *binding_, session_,
-                                                     rejoin_version_);
+                                                     rejoin_version_,
+                                                     offered_capabilities);
     const auto hello = rejoin_->begin();
     security::wire::Message message;
     if (!hello || !security::wire::encode(*hello, message)) {
@@ -640,6 +668,7 @@ bool NodeSecurityLink::start_rejoin(std::uint64_t session, std::uint8_t version)
     rejoin_.reset();
     assembler_.reset();
     health_ack_supported_ = false;
+    activity_policy_supported_ = false;
     session_ = session;
     rejoin_version_ = version;
     phase_ = Phase::Rejoining;
@@ -748,6 +777,8 @@ std::optional<NodeSecurityLink::Outbound> NodeSecurityLink::accept(
             return std::nullopt;
         const bool negotiated =
             (rejoin_->negotiated_capabilities() & security::kHealthAckCapability) != 0;
+        const bool activity_policy_negotiated =
+            (rejoin_->negotiated_capabilities() & security::kActivityPolicyCapability) != 0;
         if (pinned_v2_ && !negotiated) {
             phase_ = Phase::Fault;
             return std::nullopt;
@@ -766,6 +797,7 @@ std::optional<NodeSecurityLink::Outbound> NodeSecurityLink::accept(
         }
         rejoin_.reset();
         health_ack_supported_ = negotiated;
+        activity_policy_supported_ = activity_policy_negotiated;
 #if GS_HIL_CONTROL && !GS_HIL_BUILD && !GS_BAT_C8_PHYSICAL_WAKE
         if (test_fresh_commissioning_pending_ &&
             binding_->device_id == "c3-146393c5d158" &&

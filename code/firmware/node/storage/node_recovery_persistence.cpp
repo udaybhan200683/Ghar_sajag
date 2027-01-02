@@ -42,6 +42,49 @@ bool get_i64(const Bytes& in, std::size_t& pos, std::int64_t& value) {
     std::memcpy(&value, &bits, sizeof(bits));
     return true;
 }
+bool encode_activity_policy(const std::optional<ActivityPolicyBinding>& policy,
+                            Bytes& out) {
+    out.push_back(policy ? 1 : 0);
+    if (!policy) return true;
+    if (policy->version == 0 || policy->night_visit_merge_seconds < 1 ||
+        policy->night_visit_merge_seconds > 86400) return false;
+    put_u32(out, policy->version);
+    put_u32(out, policy->night_visit_merge_seconds);
+    return true;
+}
+bool decode_activity_policy(const Bytes& in, std::size_t& pos,
+                            std::optional<ActivityPolicyBinding>& policy) {
+    if (pos >= in.size() || in[pos] > 1) return false;
+    if (in[pos++] == 0) { policy.reset(); return true; }
+    std::uint64_t version = 0, interval = 0;
+    if (!get_unsigned(in, pos, 4, version) ||
+        !get_unsigned(in, pos, 4, interval) || version == 0 ||
+        interval < 1 || interval > 86400) return false;
+    policy = ActivityPolicyBinding{static_cast<std::uint32_t>(version),
+                                   static_cast<std::uint32_t>(interval)};
+    return true;
+}
+bool encode_activity_binding(const std::optional<ActivityEpisodeBinding>& binding,
+                             Bytes& out) {
+    out.push_back(binding ? 1 : 0);
+    if (!binding) return true;
+    if (!valid_activity_episode_binding(*binding)) return false;
+    put_u64(out, binding->source_generation);
+    put_u64(out, binding->first_motion_sequence);
+    return encode_activity_policy(binding->policy, out);
+}
+bool decode_activity_binding(const Bytes& in, std::size_t& pos,
+                             std::optional<ActivityEpisodeBinding>& binding) {
+    if (pos >= in.size() || in[pos] > 1) return false;
+    if (in[pos++] == 0) { binding.reset(); return true; }
+    ActivityEpisodeBinding decoded;
+    if (!get_unsigned(in, pos, 8, decoded.source_generation) ||
+        !get_unsigned(in, pos, 8, decoded.first_motion_sequence) ||
+        !decode_activity_policy(in, pos, decoded.policy) ||
+        !valid_activity_episode_binding(decoded)) return false;
+    binding = std::move(decoded);
+    return true;
+}
 bool put_string(Bytes& out, const std::string& value) {
     if (value.empty() || value.size() > 64) return false;
     out.push_back(static_cast<std::uint8_t>(value.size()));
@@ -90,7 +133,21 @@ bool valid_activity_checkpoint(
          (checkpoint.pending->room.size() > 64 ||
           !valid_motion_aggregate(checkpoint.pending->aggregate))) ||
         (checkpoint.pending && checkpoint.started_ms >= 0 &&
-         checkpoint.repeats != 0)) return false;
+         checkpoint.repeats != 0) ||
+        (checkpoint.first_motion_sequence != 0 &&
+         checkpoint.source_generation == 0) ||
+        (checkpoint.started_ms >= 0 && checkpoint.policy &&
+         checkpoint.first_motion_sequence == 0) ||
+        (checkpoint.policy && (checkpoint.policy->version == 0 ||
+          checkpoint.policy->night_visit_merge_seconds < 1 ||
+          checkpoint.policy->night_visit_merge_seconds > 86400)) ||
+        (checkpoint.pending && checkpoint.pending->policy &&
+         (checkpoint.pending->source_generation == 0 ||
+          checkpoint.pending->first_motion_sequence == 0)) ||
+        (checkpoint.pending && checkpoint.pending->policy &&
+         (checkpoint.pending->policy->version == 0 ||
+          checkpoint.pending->policy->night_visit_merge_seconds < 1 ||
+          checkpoint.pending->policy->night_visit_merge_seconds > 86400))) return false;
     return true;
 }
 
@@ -137,7 +194,8 @@ bool decode_activity_checkpoint(const Bytes& in, std::size_t& pos,
     return valid_activity_checkpoint(checkpoint);
 }
 
-bool encode_retained_event(Bytes& out, const DomainEvent& event) {
+bool encode_retained_event(Bytes& out, const DomainEvent& event,
+                           std::uint8_t version) {
     if (!put_location(out, event.location)) return false;
     put_u64(out, event.key.session_id);
     put_u64(out, event.key.sequence);
@@ -158,11 +216,14 @@ bool encode_retained_event(Bytes& out, const DomainEvent& event) {
         put_i64(out, event.motion_aggregate->first_ms);
         put_i64(out, event.motion_aggregate->last_ms);
     }
+    if (version >= 7 && !encode_activity_binding(event.activity_episode, out))
+        return false;
     return true;
 }
 
 bool decode_retained_event(const Bytes& in, std::size_t& pos,
-                           const std::string& source_id, DomainEvent& event) {
+                           const std::string& source_id, DomainEvent& event,
+                           std::uint8_t version) {
     std::uint64_t value = 0;
     event.key.source_id = source_id;
     if (!get_location(in, pos, event.location) ||
@@ -194,8 +255,11 @@ bool decode_retained_event(const Bytes& in, std::size_t& pos,
             !get_i64(in, pos, aggregate.last_ms)) return false;
         event.motion_aggregate = aggregate;
     }
+    if (version >= 7 && !decode_activity_binding(in, pos, event.activity_episode))
+        return false;
     return (event.kind == EventKind::MotionSummary) == event.motion_aggregate.has_value() &&
-           (!event.motion_aggregate || valid_motion_aggregate(*event.motion_aggregate));
+           (!event.motion_aggregate || valid_motion_aggregate(*event.motion_aggregate)) &&
+           valid_event_activity_binding(event);
 }
 
 bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
@@ -238,6 +302,8 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
             put_i64(out, event.motion_aggregate->first_ms);
             put_i64(out, event.motion_aggregate->last_ms);
         }
+        if (version >= 7 && !encode_activity_binding(event.activity_episode, out))
+            return false;
     }
     if (version >= 4) {
         std::vector<const DomainEvent*> independent;
@@ -253,7 +319,7 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
         if (independent.size() > kMaximumEvents) return false;
         out.push_back(static_cast<std::uint8_t>(independent.size()));
         for (const auto* event : independent)
-            if (!encode_retained_event(out, *event)) return false;
+            if (!encode_retained_event(out, *event, version)) return false;
     } else {
         for (const auto& retained : state.retained) {
             const bool in_pending = std::any_of(state.pending.begin(), state.pending.end(),
@@ -273,6 +339,15 @@ bool encode(const NodeRuntimeRecoveryState& state, Bytes& out,
             put_u64(out, state.activity_episode->source_generation);
             put_u64(out, state.activity_episode->pending
                 ? state.activity_episode->pending->source_generation : 0);
+        }
+        if (state.activity_episode && version >= 7) {
+            put_u64(out, state.activity_episode->first_motion_sequence);
+            if (!encode_activity_policy(state.activity_episode->policy, out)) return false;
+            put_u64(out, state.activity_episode->pending
+                ? state.activity_episode->pending->first_motion_sequence : 0);
+            if (!encode_activity_policy(state.activity_episode->pending
+                    ? state.activity_episode->pending->policy
+                    : std::optional<ActivityPolicyBinding>{}, out)) return false;
         }
     } else if (state.activity_episode) {
         return false;
@@ -336,8 +411,11 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
                 event.motion_aggregate = aggregate;
             }
         }
+        if (version >= 7 && !decode_activity_binding(in, pos, event.activity_episode))
+            return false;
         if ((event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
-            (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)))
+            (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)) ||
+            !valid_event_activity_binding(event))
             return false;
         if (retained) state.retained.push_back(event);
         state.pending.push_back(std::move(pending));
@@ -348,7 +426,7 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
         if (state.retained.size() + independent_count > kMaximumEvents) return false;
         for (unsigned i = 0; i < independent_count; ++i) {
             DomainEvent event;
-            if (!decode_retained_event(in, pos, state.node_id, event)) return false;
+            if (!decode_retained_event(in, pos, state.node_id, event, version)) return false;
             state.retained.push_back(std::move(event));
         }
     }
@@ -365,6 +443,19 @@ bool decode(const Bytes& in, std::uint8_t version, NodeRuntimeRecoveryState& sta
                 if (checkpoint.pending)
                     checkpoint.pending->source_generation = pending_generation;
                 else if (pending_generation != 0) return false;
+                if (version >= 7) {
+                    if (!get_unsigned(in, pos, 8,
+                                      checkpoint.first_motion_sequence) ||
+                        !decode_activity_policy(in, pos, checkpoint.policy)) return false;
+                    std::uint64_t pending_first_sequence = 0;
+                    std::optional<ActivityPolicyBinding> pending_policy;
+                    if (!get_unsigned(in, pos, 8, pending_first_sequence) ||
+                        !decode_activity_policy(in, pos, pending_policy)) return false;
+                    if (checkpoint.pending) {
+                        checkpoint.pending->first_motion_sequence = pending_first_sequence;
+                        checkpoint.pending->policy = std::move(pending_policy);
+                    } else if (pending_first_sequence != 0 || pending_policy) return false;
+                }
             } else {
                 // v5 bound checkpoint values to the authenticated boot session
                 // in the enclosing record. Preserve that known origin during
@@ -400,9 +491,33 @@ bool same_event_payload(const DomainEvent& left, const DomainEvent& right) {
            (!left.motion_aggregate ||
             (left.motion_aggregate->additional_count == right.motion_aggregate->additional_count &&
              left.motion_aggregate->first_ms == right.motion_aggregate->first_ms &&
-             left.motion_aggregate->last_ms == right.motion_aggregate->last_ms));
+             left.motion_aggregate->last_ms == right.motion_aggregate->last_ms)) &&
+           left.activity_episode.has_value() == right.activity_episode.has_value() &&
+           (!left.activity_episode || same_activity_episode_binding(
+                *left.activity_episode, *right.activity_episode));
 }
 }  // namespace
+
+bool encode_node_recovery_metadata(const NodeRuntimeRecoveryState& state, Bytes& out) {
+    if (!state.retained.empty() || !state.pending.empty() ||
+        !valid_identity(state.node_id) || state.prior_boot_session == 0 ||
+        (state.activity_episode && (!valid_activity_checkpoint(*state.activity_episode) ||
+         state.activity_episode->source_generation > state.prior_boot_session ||
+         (state.activity_episode->pending &&
+          state.activity_episode->pending->source_generation > state.prior_boot_session))))
+        return false;
+    out.clear();
+    return encode(state, out, 7) && out.size() <= 1024;
+}
+bool decode_node_recovery_metadata(const Bytes& bytes, NodeRuntimeRecoveryState& state) {
+    if (bytes.size() > 1024) return false;
+    NodeRuntimeRecoveryState decoded;
+    Bytes canonical;
+    if (!decode(bytes, 7, decoded) || !encode_node_recovery_metadata(decoded, canonical) ||
+        canonical != bytes) return false;
+    state = std::move(decoded);
+    return true;
+}
 
 bool encode_node_inventory_row(const DomainEvent& event, security::Bytes& out) {
     if (static_cast<unsigned>(event.kind)>static_cast<unsigned>(EventKind::MotionSummary) ||
@@ -410,9 +525,15 @@ bool encode_node_inventory_row(const DomainEvent& event, security::Bytes& out) {
         !event.key.physical_device_id.empty() || event.key.session_id == 0 ||
         event.key.sequence == 0 || !is_business_event(event.kind) ||
         (event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
-        (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate))) return false;
+        (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)) ||
+        !valid_event_activity_binding(event)) return false;
     security::Bytes encoded;
-    if (!encode_retained_event(encoded, event)) return false;
+    if (event.activity_episode) {
+        // 0xff cannot be a legacy location length (bounded to 64), so new
+        // rows can preserve the old decoder path for context-free entries.
+        encoded = {0xff, 3};
+        if (!encode_retained_event(encoded, event, 7)) return false;
+    } else if (!encode_retained_event(encoded, event, 6)) return false;
     out = std::move(encoded);
     return true;
 }
@@ -421,7 +542,14 @@ bool decode_node_inventory_row(const security::Bytes& bytes, const std::string& 
                                DomainEvent& event) {
     std::size_t position = 0;
     DomainEvent decoded;
-    if (!decode_retained_event(bytes, position, node, decoded) || position != bytes.size())
+    std::uint8_t version = 6;
+    if (bytes.size() >= 2 && bytes[0] == 0xff) {
+        if (bytes[1] != 3) return false;
+        position = 2;
+        version = 7;
+    }
+    if (!decode_retained_event(bytes, position, node, decoded, version) ||
+        position != bytes.size())
         return false;
     security::Bytes canonical;
     if (!encode_node_inventory_row(decoded, canonical) || canonical != bytes) return false;
@@ -451,9 +579,23 @@ bool NodeRecoveryRepository::valid(const NodeRuntimeRecoveryState& state) const 
     for (const auto& pending : state.pending)
         if (!pending.event.key.physical_device_id.empty()) return false;
     const auto version = static_cast<std::uint8_t>(format_);
+    const auto has_binding = [](const DomainEvent& event) {
+        return event.activity_episode.has_value();
+    };
+    const bool needs_binding_format =
+        std::any_of(state.retained.begin(), state.retained.end(), has_binding) ||
+        std::any_of(state.pending.begin(), state.pending.end(),
+            [&has_binding](const PendingTx& pending) { return has_binding(pending.event); }) ||
+        (state.activity_episode &&
+         (state.activity_episode->first_motion_sequence != 0 ||
+          state.activity_episode->policy.has_value() ||
+          (state.activity_episode->pending &&
+           (state.activity_episode->pending->first_motion_sequence != 0 ||
+            state.activity_episode->pending->policy.has_value()))));
     if (!valid_identity(home_id_) || !valid_identity(hub_id_) ||
         !valid_identity(node_id_) || state.node_id != node_id_ ||
-        (version < 3 || version > 6) ||
+        (version < 3 || version > 7) ||
+        (version < 7 && needs_binding_format) ||
         (version < 5 && state.activity_episode.has_value()) ||
         (state.activity_episode && !valid_activity_checkpoint(*state.activity_episode)) ||
         state.prior_boot_session == 0 ||
@@ -513,7 +655,8 @@ bool NodeRecoveryRepository::save(const NodeRuntimeRecoveryState& state) {
     // Only the inactive retrying owner permits a changed request after I/O.
     // Legacy callers retain their existing single-publication behavior.
     if (format_ != NodeRecoveryFormat::IndependentInventoryActivityV5 &&
-        format_ != NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6)
+        format_ != NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6 &&
+        format_ != NodeRecoveryFormat::IndependentInventoryActivityBindingV7)
         return save_once(state);
     if (uncertain_publication_) {
         if (!save_once(*uncertain_publication_)) return false;

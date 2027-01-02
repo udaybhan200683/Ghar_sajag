@@ -1,0 +1,319 @@
+{
+  "checkpoint": "GS-147 owner-requested pause 2027-01-02",
+  "parent_head": "2ed707762d29538d073063f735caa2a197c26123",
+  "branch": "feature/r1-commercial-baseline",
+  "context": "2026-12-31.001",
+  "source_sha256": {
+    "code/Makefile": "ec034778603555a2363d8a9cdac0bb085a6c6acbfb964210434242fae1812c8f",
+    "code/firmware/common/security/commissioning_wire.cpp": "76a1cf067c21f8b69d2b8a5a2361e5fbd7fa6054dd4068f01610876de0bbb664",
+    "code/firmware/common/security/rejoin_protocol.cpp": "2369620018a7fa3b1eb3b857c1a35dd1c253f07267f638a328bfeed3bed35ec1",
+    "code/firmware/common/security/rejoin_protocol.hpp": "f51656cf97cd2bd21cfc0a3de53365344379d028d163bb704d384212c482cb9f",
+    "code/firmware/common/shared/include/gs/activity_episode.hpp": "0b960ad18bfbfc95e9be95ff7f32aa46819a4945cb836f633712a656bd87d1ef",
+    "code/firmware/common/shared/include/gs/domain.hpp": "dc2cee9c9ec0cb681c4bd3f4372beaf1e94b247f64fcb3183b20ca64dd318db3",
+    "code/firmware/common/shared/include/gs/protocol.hpp": "a797c3b8b1bafca6c4724b2566a5d335ea2bd88676f3f255646f15bd168d45a8",
+    "code/firmware/common/shared/src/activity_episode.cpp": "ec60bf200faa8619965e383f707cb9ffe9b89c35aa205618138ff2bfcca72d29",
+    "code/firmware/common/transport/data_plane_codec.cpp": "5ad03c9fa47128398d0faf34086e5f30d4a069b4122e8cdcae59ad24033611ba",
+    "code/firmware/common/transport/data_plane_codec.hpp": "b9d9344705f063f4422dd63dd19f838582ec2936c4d23bb99f0b7cc99ec47855",
+    "code/firmware/hub/runtime/hub_runtime.cpp": "eceda09bf879a5a2e3138f17bcc5f7401670a3b39ddbfcf61bbea2bc35fb477b",
+    "code/firmware/hub/runtime/hub_runtime.hpp": "d40eac696f0c5d5c8d4677fdcb11a9bfb9099dc8683de09d6f7dd1644ff4a8e9",
+    "code/firmware/hub/storage/journal.cpp": "727c139affefacd046ff147fe1a9d4a5aa706ab88bc33d0e066b5209f916fa3d",
+    "code/firmware/hub/target/esp32/hub_runtime_adapter.cpp": "0043df0d3c3497cbee5e008ecf4dec206fb84fbc936802a14ee917c119a5fe99",
+    "code/firmware/hub/target/esp32/hub_security_link.cpp": "eb1e7a6aaf2630b48c3c1619902b5b8970825531b471dd6b44af25e56afa60f2",
+    "code/firmware/hub/target/esp32/hub_security_link.hpp": "ff8f2e5560624122119a60527ff76810ee7b643ded1bf5641e3750766c95870f",
+    "code/firmware/node/runtime/node_runtime.cpp": "da552f19f691d1c303e136ea0608c214473f0fc33a3f728ea70e28da78eca9c0",
+    "code/firmware/node/runtime/node_runtime.hpp": "284f43aee943386f70cc61b3443085ce908c1543e22e704ae6ff8182a2a2dd45",
+    "code/firmware/node/storage/activity_checkpoint_schedule.hpp": "1337dd78b0180087c00c4e256325adeb4b718a72e5ecd4965b9144c5fde78b94",
+    "code/firmware/node/storage/node_flash_journal.cpp": "a7c9f8c2f9f0882a184f701a9bcce2905cf10d331a44d66c3d5d69c30f615596",
+    "code/firmware/node/storage/node_flash_journal.hpp": "e9a1496aeaa06f2888accf31300051029bff25b43ccc085d1ff6698fc758c20f",
+    "code/firmware/node/storage/node_recovery_persistence.cpp": "1c1925a35086204c8888577aa214c30972f72de3c08e53e58c8ccba340e62c8f",
+    "code/firmware/node/storage/node_recovery_persistence.hpp": "88472f83afa6c29e78095f0193d706512778ff3c0b360ebf3016bb086c1272de",
+    "code/firmware/node/target/esp32c3/idf/CMakeLists.txt": "0f0e4bfa0e2d8250be2ef462173d5edb519b6b66829dafec65d05d4bfbc870e5",
+    "code/firmware/node/target/esp32c3/node_runtime_adapter.cpp": "f044a900f301a7b60015f6cd4242cca481b21a27e8da30b9d7a9db5295d0b0df",
+    "code/firmware/node/target/esp32c3/node_security_link.cpp": "69dd75a0163527d3c40a76c53dc4681c093e0d2b8e40b81f5d55f97b254093e9",
+    "code/firmware/node/target/esp32c3/node_security_link.hpp": "b7fa8b971230772ce3c9e77615177bef57ff21728a9e078a88547651a2d88ce4",
+    "code/tests/cpp/hub_journal_persistence_validation.cpp": "0e22f28cf133480d9d68602a23d67d7c84815b4d0d0be518ceb6bc9f608162f8",
+    "code/tests/cpp/node_flash_journal_validation.cpp": "d75468be074020e88385dcdd023b5a84f49b5021ab407dc32bef6bd5e04d4d72",
+    "code/tests/cpp/node_recovery_persistence_validation.cpp": "e5be8d932fc939aa54668e0ec55f1e1e3c91e8bf4095b532fd606bb62cca3b5e",
+    "code/tests/cpp/rejoin_host_validation.cpp": "0b6bd3214e0c6487ccb8666c5f258ad56fd79c75201e29410f38437b5867082c",
+    "code/tests/cpp/test_main.cpp": "c8d8e4254af9b17fee9f32db45ba472dbd6dc4b74187602f8f0ea935bb28a94d",
+    "code/tests/host/nvs_runtime/main/test_nvs_runtime.cpp": "b4429b5bd98160705758f3bcd5be47df20812b2771dc8c416475a9a20539c963",
+    "code/validation/suites.json": "4cda82ab63ee2d25b4effca9fa68397712b9daac284ff8df0a44d26f613fb3ad",
+    "docs/validation/MASTER_TRACEABILITY.csv": "1b4428dda206bbe95190a42b144d1c114a855e7787ced10d09daf4a9539dd505",
+    "docs/validation/SOURCE_FEATURE_INVENTORY.csv": "6c54b86c9aa31f50acaed9cbe15eca2d0df05488d5b9c31f203c9c832727144e"
+  },
+  "campaigns": {
+    "NORMAL": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866436931113447",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_REPORT.json",
+      "logs": [
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-activity-rules.log",
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_node-flash-journal.log",
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-journal-activity-checkpoint.log",
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-activity-binding-capacity.log",
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_node-persistence.log"
+      ],
+      "software_status": "PASS",
+      "source_unchanged": true,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "gs147-activity-rules",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "node-flash-journal",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "gs147-journal-activity-checkpoint",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "gs147-activity-binding-capacity",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "node-persistence",
+          "status": "PASS",
+          "exit_code": 0
+        }
+      ]
+    },
+    "EARLIER_OWNER_ASAN": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/node-1798864818003766510",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_EARLIER_OWNER_ASAN_REPORT.json",
+      "logs": [
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_EARLIER_OWNER_ASAN_node-persistence.log"
+      ],
+      "software_status": "PASS",
+      "source_unchanged": true,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "-std=c++17 -O1 -g1 -Wall -Wextra -Werror -pedantic -DGS_PRODUCT_AI=0 -fsanitize=address,undefined -fno-omit-frame-pointer",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "node-persistence",
+          "status": "PASS",
+          "exit_code": 0
+        }
+      ]
+    },
+    "NVS_BUILD_FAILURE": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866841536079531",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NVS_BUILD_FAILURE_REPORT.json",
+      "logs": [
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NVS_BUILD_FAILURE_gs147-nvs-journal-checkpoint-cost.log"
+      ],
+      "software_status": "FAIL",
+      "source_unchanged": true,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "gs147-nvs-journal-checkpoint-cost",
+          "status": "FAIL",
+          "exit_code": 2
+        }
+      ]
+    },
+    "RESERVE_REGRESSION_FAILURE": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866117308587763",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_RESERVE_REGRESSION_FAILURE_REPORT.json",
+      "logs": [
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_RESERVE_REGRESSION_FAILURE_node-flash-journal.log"
+      ],
+      "software_status": "FAIL",
+      "source_unchanged": true,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "gs147-activity-rules",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "node-flash-journal",
+          "status": "FAIL",
+          "exit_code": 2
+        },
+        {
+          "id": "gs147-journal-activity-checkpoint",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "gs147-activity-binding-capacity",
+          "status": "PASS",
+          "exit_code": 0
+        },
+        {
+          "id": "node-persistence",
+          "status": "PASS",
+          "exit_code": 0
+        }
+      ]
+    },
+    "INITIAL_COMPILE_FAILURE": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/node-1798864261065562049",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_INITIAL_COMPILE_FAILURE_REPORT.json",
+      "logs": [
+        "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_INITIAL_COMPILE_FAILURE_node-persistence.log"
+      ],
+      "software_status": "FAIL",
+      "source_unchanged": false,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "node-persistence",
+          "status": "FAIL",
+          "exit_code": 2
+        }
+      ]
+    },
+    "STALE_CAMPAIGN_FAILURE": {
+      "original_campaign": "/home/udaybhan/projects/Ghar_sajag_artifacts/build/evidence/validation_framework/node-1798865509473581911",
+      "copied_report": "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_STALE_CAMPAIGN_FAILURE_REPORT.json",
+      "logs": [],
+      "software_status": "FAIL",
+      "source_unchanged": false,
+      "profile": {
+        "CXX": "",
+        "HOST_CXX": "",
+        "HOST_TOOLCHAIN_GUARD": "",
+        "CXXFLAGS": "",
+        "TRACE_FLAGS": "",
+        "INCLUDES": "",
+        "PRODUCT": "",
+        "GS_IDF_EXPORT": "",
+        "host_compiler": "d3c02c2eb999e2ce",
+        "host_compiler_identity": {
+          "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+          "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+        },
+        "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+        "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+      },
+      "stages": [
+        {
+          "id": "gs147-journal-activity-checkpoint",
+          "status": "PASS",
+          "exit_code": 0
+        }
+      ]
+    }
+  },
+  "latest_source_qualification": "NOT_COMPLETE: verified-write optimization and sustained NVS case postdate consolidated normal PASS; latest complete sanitizer and target profiles NOT_RUN",
+  "status_entries_before_pause_delivery": 509,
+  "protected_stash": "173cdc838156b7f2abc41e23beee86cade580693",
+  "hardware_operations": false,
+  "production_activation": false,
+  "production_layout_change": false,
+  "production_loss_window_X": "OPEN",
+  "next_action": "Repair missing bsd/sys/cdefs.h dependency in maintained normal NVS workspace using existing deps; run new root-checkpoint cost selector in normal and sanitizer; qualify latest verified-write path and owner startup retry; refresh task readiness only when actual implementation is ready.",
+  "qualification_notes": [
+    "Consolidated normal PASS predates verified-write optimization; no final current-source sanitizer/target claim.",
+    "A 64-byte storage-codec location is outside the current 24-byte authenticated data-plane profile; its calculated liability is not product capacity proof.",
+    "Intermediate task-owned source checkpoint authorized at owner pause; acceptance gates remain open.",
+    "Mixed work-state and suite-registry changes are selectively staged; working-tree registry may differ from committed registry."
+  ],
+  "evidence_sha256": {
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_INITIAL_COMPILE_FAILURE_node-persistence.log": "8755ac83dee72808d6aac7131f076069cf44f1b4a343f15756d896df4c8a926b",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_RESERVE_REGRESSION_FAILURE_node-flash-journal.log": "c2936439240f41c77742d39e19123f272d5a48da1fa4a7bc9c9c85362d62d90c",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_STALE_CAMPAIGN_FAILURE_REPORT.json": "64bec6159073025800051d8ebd074c9b247c924375ab002b717dd1f0d09fbc88",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-journal-activity-checkpoint.log": "7e9691cbc333123e447824b71dc826edd7c7efc1b221bef151d564d394e49656",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_node-persistence.log": "c3105291ffb99ece25feed977f34902e93f9390b046fdda650f87453518c28e0",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NVS_BUILD_FAILURE_gs147-nvs-journal-checkpoint-cost.log": "473de561554fb29e39b5ad0bb5063010e6d3eb8d3a37e833063979b22e734f30",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_INITIAL_COMPILE_FAILURE_REPORT.json": "a934192c11c00b1fee50e3d9f8a30f9412a08d42c89e7d249836c3fcc2dcca5e",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_REPORT.json": "221f55697af6596349bfc4bb99eab411ad76810d362e01a132a01b4f3b3de13d",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_RESERVE_REGRESSION_FAILURE_REPORT.json": "3b1171ac42428193b6146dbb27042878880751bcbdb2363c4318e739463c53d4",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-activity-rules.log": "430d3ccb6b5d086aaf4c91f047cbedbf9c8b2434e057c00221f55b961fa23716",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_EARLIER_OWNER_ASAN_REPORT.json": "9f10eb294fcb36b95647e649e4ccd09c5ab8b51163b26b858a9abc2a7dc075d0",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_gs147-activity-binding-capacity.log": "5a86d1b4c851c6164473650c45299c20ac9da6a32db8df2d0c4951b0b4a983c4",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NORMAL_node-flash-journal.log": "49cdea17882a6d8212538cdc0f2b6c9745916ef989e4cf26544d23bbb3c7bbb8",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_EARLIER_OWNER_ASAN_node-persistence.log": "194bde39509ed1e4d47c1c442b47a23a6b644c72fe58cda64703dabae7d13fe2",
+    "docs/exec-plans/evidence/GS147_WP2_ACTIVITY_20261230/PAUSE_20270102_NVS_BUILD_FAILURE_REPORT.json": "31b556e31eee9f0121ec4fff15ec331228889691396f4d90471c87d62cabca4c"
+  },
+  "staged_registry_sha256": "9719166c803aecbbc7de6133d878ae75c23de82c5457ab695e35d327d7895876",
+  "delivery": "Intermediate task-owned source plus evidence checkpoint; final qualification incomplete. Mixed registry/work-state selectively staged; their remaining owner changes retained."
+}

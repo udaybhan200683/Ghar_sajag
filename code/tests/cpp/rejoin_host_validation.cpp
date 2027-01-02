@@ -151,6 +151,37 @@ int main() {
         require(v2_ack.has_value() && new_node.commit(*v2_ack) &&
                 new_node.session_salt() == new_hub.session_salt(),
                 "v2 completion failed");
+        NodeRejoin policy_node(crypto, binding, 7, 2,
+            kHealthAckCapability | kActivityPolicyCapability);
+        HubRejoin policy_hub(crypto, binding, 6);
+        const auto policy_hello = policy_node.begin();
+        const auto policy_challenge = policy_hello
+            ? policy_hub.accept(*policy_hello) : std::nullopt;
+        require(policy_hello && policy_challenge &&
+                policy_hello->offered_capabilities ==
+                    (kHealthAckCapability | kActivityPolicyCapability) &&
+                policy_challenge->selected_capabilities ==
+                    (kHealthAckCapability | kActivityPolicyCapability),
+                "authenticated visit-policy capability did not negotiate");
+        wire::Message policy_hello_wire, policy_challenge_wire;
+        RejoinHello decoded_policy_hello;
+        RejoinChallenge decoded_policy_challenge;
+        require(wire::encode(*policy_hello, policy_hello_wire) &&
+                wire::decode(policy_hello_wire, decoded_policy_hello) &&
+                wire::encode(*policy_challenge, policy_challenge_wire) &&
+                wire::decode(policy_challenge_wire, decoded_policy_challenge) &&
+                decoded_policy_hello.offered_capabilities ==
+                    (kHealthAckCapability | kActivityPolicyCapability) &&
+                decoded_policy_challenge.selected_capabilities ==
+                    (kHealthAckCapability | kActivityPolicyCapability),
+                "visit-policy capability wire round trip failed");
+        const auto policy_final = policy_node.accept(*policy_challenge);
+        const auto policy_rejoin_ack = policy_final
+            ? policy_hub.confirm(*policy_final) : std::nullopt;
+        require(policy_rejoin_ack && policy_node.commit(*policy_rejoin_ack) &&
+                (policy_node.negotiated_capabilities() &
+                    kActivityPolicyCapability) != 0,
+                "authenticated visit-policy capability completion failed");
         NodeRejoin no_offer_node(crypto, binding, 5, 2, 0);
         HubRejoin no_offer_hub(crypto, binding, 4);
         const auto no_offer_hello = no_offer_node.begin();

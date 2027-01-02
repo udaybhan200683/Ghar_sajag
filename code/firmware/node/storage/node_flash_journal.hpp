@@ -23,12 +23,14 @@ public:
     virtual bool empty(std::uint8_t bank, bool&) = 0;
 };
 
+enum class JournalFailure { None, RetryableIo, IntegrityFailure, Rejected };
+
 class NodeFlashJournal final : public NodeInventory {
 public:
     NodeFlashJournal(security::CommissioningCrypto&, NodeJournalBanks&,
                      security::SecurityBlobStore&, const security::Key32&,
                      std::string home, std::string hub, std::string node,
-                     std::size_t capacity = 1024);
+                     std::size_t capacity = 1024, bool activity_checkpoint_candidate = false);
     ~NodeFlashJournal();
     NodeFlashJournal(const NodeFlashJournal&) = delete;
     NodeFlashJournal& operator=(const NodeFlashJournal&) = delete;
@@ -50,6 +52,7 @@ public:
     std::size_t size() const override { return index_.size(); }
     std::size_t capacity() const override { return capacity_; }
     bool healthy() const override { return healthy_; }
+    JournalFailure last_failure() const { return last_failure_; }
     std::uint32_t selected_bytes() const { return root_.bytes; }
     std::size_t index_bytes() const { return index_.capacity() * sizeof(Row); }
     std::uint64_t generation() const { return root_.generation; }
@@ -100,9 +103,11 @@ private:
         std::uint32_t epoch{0};
         bool gap{false};
         security::Key32 chain{};
+        bool activity_format{false};
+        security::Bytes activity_cipher;
     };
-    bool seal(std::uint8_t, const security::Bytes&, security::Bytes&) const;
-    bool open(const security::Bytes&, std::uint8_t&, security::Bytes&) const;
+    bool seal(std::uint8_t, const security::Bytes&, security::Bytes&, std::size_t limit = 192) const;
+    bool open(const security::Bytes&, std::uint8_t&, security::Bytes&, std::size_t limit = 192) const;
     bool root_blob(const Root&, security::Bytes&) const;
     bool parse_root(const security::Bytes&, Root&) const;
     bool publish(const Root&);
@@ -118,8 +123,11 @@ private:
     security::Bytes authority_;
     std::string node_;
     std::size_t capacity_;
+    bool activity_checkpoint_candidate_;
     Index index_;
     Root root_;
+    std::optional<Root> uncertain_metadata_;
+    mutable JournalFailure last_failure_{JournalFailure::None};
     mutable bool healthy_{false};
     bool copy_before_append_{false};
 };

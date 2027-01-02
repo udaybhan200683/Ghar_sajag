@@ -511,6 +511,101 @@ void default_publication_operation_cost(OpenSslCommissioningCrypto& crypto, cons
               << " identical_retry_reads=1 writes=0 target_latency_energy=NOT_MEASURED\n";
 }
 
+// The target calls the same restore/publication attempt. Only the transport
+// security boundary is adapted here; real runtime and encrypted storage run.
+void owner_activity_recovery_attempt(OpenSslCommissioningCrypto& crypto, const Key32& key) {
+    MemoryBlob store;
+    NodeRecoveryRepository repo(crypto, store, key, "home-a", "hub-a", "owner",
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityBindingV7);
+    NodeRuntime prior("owner", 70, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const auto original = prior.record(EventKind::CallFamily, "hall", 50, 0);
+    require(original && repo.save(prior.recovery_snapshot()), "owner retained setup");
+    struct Link {
+        NodeRecoveryRepository& repo;
+        bool retryable{false};
+        bool restore_recovery(NodeRuntime& runtime, gs::Milliseconds now) {
+            const auto load = repo.load();
+            retryable = load.status == NodeRecoveryLoadStatus::IoError;
+            return load.status == NodeRecoveryLoadStatus::Missing ||
+                (load.status == NodeRecoveryLoadStatus::Ready && load.state &&
+                 runtime.restore_recovery(*load.state, now));
+        }
+        bool persist_recovery(NodeRuntime& runtime) {
+            const bool saved = repo.save(runtime.recovery_snapshot());
+            retryable = repo.last_save_status() == gs::node::NodeRecoverySaveStatus::RetryableIo;
+            return saved;
+        }
+        bool persistence_retryable() const { return retryable; }
+    } link{repo};
+    NodeRuntime runtime("owner", 71, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "owner";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics = gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode episode;
+    require(episode.initialize(capabilities), "owner episode initialized");
+    episode.set_source_generation(71);
+    bool loaded = false;
+    gs::node::ActivityCheckpointSchedule checkpoints(1000);
+    gs::node::PersistenceRecoverySchedule retries;
+    gs::Milliseconds now = 0;
+    const auto attempt = [&] {
+        return gs::node::recover_activity_checkpoint(link, runtime, episode, loaded,
+            checkpoints, retries, [&] { return now; });
+    };
+    using Result = gs::node::ActivityRecoveryAttempt;
+    const auto writes = store.write_calls;
+    store.read_error = true;
+    require(attempt() == Result::RetryableIo && !loaded && retries.deadline() == 1000 &&
+            store.write_calls == writes, "unreadable startup never publishes empty state");
+    now = 1000;
+    require(attempt() == Result::RetryableIo && retries.deadline() == 3000,
+            "startup failure backs off without motion");
+    now = 3000; store.read_error = false; store.fail_next_write = true;
+    require(attempt() == Result::RetryableIo && loaded && runtime.has_pending_key(*original) &&
+            retries.deadline() == 7000, "boot publication failure preserves restored obligation");
+    now = 7000;
+    require(attempt() == Result::Committed && !retries.pending() && runtime.has_pending_key(*original),
+            "owner recovers boot publication without another input");
+    require(runtime.acknowledge(*original, gs::AckClass::Durable, now), "owner exact ACK");
+    store.persist_then_fail = true; store.lose_readback = true;
+    require(attempt() == Result::RetryableIo && retries.pending(),
+            "lost retirement response keeps owner gated");
+    const auto uncertain_writes = store.write_calls;
+    now = retries.deadline();
+    require(attempt() == Result::Committed && !retries.pending() &&
+            store.write_calls == uncertain_writes && repo.load().state->retained.empty(),
+            "lost-success retirement reconciles without duplicate publication");
+    store.bytes.back() ^= 1;
+    const auto corrupt_writes = store.write_calls;
+    require(attempt() == Result::Rejected && store.write_calls == corrupt_writes,
+            "owner corruption refusal preserves evidence");
+    struct MalformedLink {
+        bool wrote{false};
+        bool restore_recovery(NodeRuntime& target, gs::Milliseconds) {
+            gs::activity::ActivityEpisode::Checkpoint invalid;
+            invalid.room = std::string(65, 'x');
+            target.set_activity_episode_checkpoint(invalid);
+            return true;
+        }
+        bool persist_recovery(NodeRuntime&) { wrote = true; return true; }
+        bool persistence_retryable() const { return true; } // prior I/O classification
+    } malformed;
+    bool malformed_loaded = false;
+    retries.defer(now);
+    require(gs::node::recover_activity_checkpoint(malformed, runtime, episode,
+                malformed_loaded, checkpoints, retries, [&] { return now; }) == Result::Rejected &&
+            !malformed.wrote, "invalid restored activity cannot inherit retryable I/O or be published");
+    retries.halt();
+    require(!retries.pending() && !retries.due(now), "terminal rejection stops automatic I/O retry");
+    std::cout << "OWNER_ACTIVITY_RECOVERY startup_io boot_commit lost_retirement corruption PASS\n";
+}
+
 void persistence_owner_retry_schedule() {
     gs::node::PersistenceRecoverySchedule owner;
     require(!owner.pending() && owner.deadline() == -1, "healthy owner has no retry work");
@@ -608,6 +703,474 @@ void checkpoint_cadence_persistence(OpenSslCommissioningCrypto& crypto, const Ke
               << commits << " blob_writes=" << store.write_calls
               << " submitted_bytes=" << store.write_bytes
               << " power_cut_lost_repeats=1 lost_horizon_ms=100 erase_program_counts=NOT_MEASURED\n";
+}
+
+void versioned_activity_binding_v7(OpenSslCommissioningCrypto& crypto,
+                                   const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime writer("activity-node", 95, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const gs::ActivityPolicyBinding policy{12, 60};
+    const auto first = writer.record(EventKind::Motion, "hall", 1000, 0,
+        24U * 60U * 60U, 0, false, gs::SensorType::Pir, 0, std::nullopt, true,
+        gs::ActivityEpisodeBinding{95, 0, policy});
+    const gs::DomainEvent::MotionAggregate aggregate{2, 120000, 240000};
+    const auto summary = writer.record(EventKind::MotionSummary, "hall", 0, 0,
+        24U * 60U * 60U, 0, false, gs::SensorType::Pir, 0, aggregate, false,
+        gs::ActivityEpisodeBinding{95, first ? first->sequence : 0, policy});
+    require(first && summary && writer.persisted() == 2,
+            "v7 bound first Motion and summary setup failed");
+    NodeRecoveryRepository candidate(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityBindingV7);
+    require(candidate.save(writer.recovery_snapshot()) && store.bytes[4] == 7,
+            "v7 activity binding candidate did not publish");
+    NodeRecoveryRepository pinned_v6_reader(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6);
+    require(pinned_v6_reader.load().status == NodeRecoveryLoadStatus::Corrupt,
+            "pinned v6 reader accepted the v7 binding extension");
+    const auto loaded = candidate.load();
+    NodeRuntime restarted("activity-node", 96, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(loaded.status == NodeRecoveryLoadStatus::Ready && loaded.state &&
+            restarted.restore_recovery(*loaded.state, 0) && restarted.persisted() == 2,
+            "v7 did not restore the full independent inventory");
+    const auto recovered = restarted.recovery_snapshot();
+    const auto recovered_first = std::find_if(recovered.retained.begin(), recovered.retained.end(),
+        [&](const gs::DomainEvent& event) { return event.key.str() == first->str(); });
+    const auto recovered_summary = std::find_if(recovered.retained.begin(), recovered.retained.end(),
+        [&](const gs::DomainEvent& event) { return event.key.str() == summary->str(); });
+    require(recovered_first != recovered.retained.end() &&
+            recovered_summary != recovered.retained.end() &&
+            recovered_first->activity_episode && recovered_summary->activity_episode &&
+            recovered_first->activity_episode->source_generation == 95 &&
+            recovered_first->activity_episode->first_motion_sequence == first->sequence &&
+            recovered_summary->activity_episode->source_generation == 95 &&
+            recovered_summary->activity_episode->first_motion_sequence == first->sequence &&
+            recovered_summary->activity_episode->policy &&
+            recovered_summary->activity_episode->policy->version == 12 &&
+            recovered_summary->activity_episode->policy->night_visit_merge_seconds == 60 &&
+            recovered_summary->motion_aggregate &&
+            recovered_summary->motion_aggregate->first_ms == 120000 &&
+            recovered_summary->motion_aggregate->last_ms == 240000,
+            "v7 recovery lost first-Motion association, source generation, policy, or original endpoints");
+    const auto wire_summary = gs::node_message_from_event(*recovered_summary);
+    const auto encoded_wire = gs::transport::encode_node_message(wire_summary);
+    const auto decoded_wire = encoded_wire
+        ? gs::transport::decode_node_message(encoded_wire.frame.bytes.data(),
+                                             encoded_wire.frame.size)
+        : gs::transport::DecodeResult<gs::NodeMessage>{gs::transport::CodecError::InvalidValue,
+                                                       std::nullopt};
+    const auto decoded_event = decoded_wire
+        ? gs::domain_event_from_node_message(*decoded_wire.value, 0)
+        : gs::DomainEvent{};
+    require(encoded_wire && decoded_wire && decoded_wire.value->schema == 4 &&
+            decoded_event.activity_episode && decoded_event.motion_aggregate &&
+            decoded_event.activity_episode->source_generation == 95 &&
+            decoded_event.activity_episode->first_motion_sequence == first->sequence &&
+            decoded_event.activity_episode->policy &&
+            decoded_event.activity_episode->policy->version == 12 &&
+            decoded_event.motion_aggregate->first_ms == 120000 &&
+            decoded_event.motion_aggregate->last_ms == 240000,
+            "authenticated NodeMessage schema 4 lost immutable activity provenance");
+    const gs::transport::NodeActivityPolicyConfig policy_update{96, 44, policy};
+    const auto encoded_policy = gs::transport::encode_node_activity_policy(policy_update);
+    const auto decoded_policy = encoded_policy
+        ? gs::transport::decode_node_activity_policy(encoded_policy.frame.bytes.data(),
+                                                     encoded_policy.frame.size)
+        : gs::transport::DecodeResult<gs::transport::NodeActivityPolicyConfig>{
+              gs::transport::CodecError::InvalidValue, std::nullopt};
+    require(decoded_policy && decoded_policy.value->node_session_id == 96 &&
+            decoded_policy.value->health_sequence == 44 &&
+            decoded_policy.value->policy.version == 12 &&
+            decoded_policy.value->policy.night_visit_merge_seconds == 60,
+            "authenticated one-use Hub policy configuration codec did not round-trip");
+    for (const std::uint32_t merge_seconds : {1U, 86400U}) {
+        const gs::ActivityPolicyBinding boundary_policy{13, merge_seconds};
+        const gs::transport::NodeActivityPolicyConfig boundary_update{
+            96, 45, boundary_policy};
+        const auto boundary_frame =
+            gs::transport::encode_node_activity_policy(boundary_update);
+        const auto boundary_decoded = boundary_frame
+            ? gs::transport::decode_node_activity_policy(
+                  boundary_frame.frame.bytes.data(), boundary_frame.frame.size)
+            : gs::transport::DecodeResult<gs::transport::NodeActivityPolicyConfig>{
+                  gs::transport::CodecError::InvalidValue, std::nullopt};
+        const gs::transport::NodeActivityPolicyAck boundary_ack{
+            96, 45, boundary_policy};
+        const auto boundary_ack_frame =
+            gs::transport::encode_node_activity_policy_ack(boundary_ack);
+        const auto boundary_ack_decoded = boundary_ack_frame
+            ? gs::transport::decode_node_activity_policy_ack(
+                  boundary_ack_frame.frame.bytes.data(), boundary_ack_frame.frame.size)
+            : gs::transport::DecodeResult<gs::transport::NodeActivityPolicyAck>{
+                  gs::transport::CodecError::InvalidValue, std::nullopt};
+        require(boundary_decoded &&
+                boundary_decoded.value->policy.night_visit_merge_seconds == merge_seconds &&
+                boundary_ack_decoded &&
+                boundary_ack_decoded.value->policy.night_visit_merge_seconds == merge_seconds,
+                "supported visit-policy endpoint did not round-trip in update and confirmation");
+    }
+    for (const std::uint32_t merge_seconds : {0U, 86401U}) {
+        const gs::transport::NodeActivityPolicyConfig invalid_update{
+            96, 45, gs::ActivityPolicyBinding{13, merge_seconds}};
+        const gs::transport::NodeActivityPolicyAck invalid_ack{
+            96, 45, gs::ActivityPolicyBinding{13, merge_seconds}};
+        require(!gs::transport::encode_node_activity_policy(invalid_update) &&
+                !gs::transport::encode_node_activity_policy_ack(invalid_ack),
+                "out-of-range visit policy was encoded for authenticated distribution");
+    }
+    const gs::transport::NodeActivityPolicyAck policy_ack{96, 44, policy};
+    const auto encoded_policy_ack =
+        gs::transport::encode_node_activity_policy_ack(policy_ack);
+    const auto decoded_policy_ack = encoded_policy_ack
+        ? gs::transport::decode_node_activity_policy_ack(
+              encoded_policy_ack.frame.bytes.data(), encoded_policy_ack.frame.size)
+        : gs::transport::DecodeResult<gs::transport::NodeActivityPolicyAck>{
+              gs::transport::CodecError::InvalidValue, std::nullopt};
+    require(encoded_policy_ack && decoded_policy_ack &&
+            gs::transport::classify_frame(encoded_policy_ack.frame.bytes.data(),
+                                          encoded_policy_ack.frame.size) ==
+                gs::transport::FrameClass::NodeActivityPolicyAck &&
+            decoded_policy_ack.value->node_session_id == 96 &&
+            decoded_policy_ack.value->health_sequence == 44 &&
+            decoded_policy_ack.value->policy.version == 12 &&
+            decoded_policy_ack.value->policy.night_visit_merge_seconds == 60,
+            "durable authenticated policy confirmation did not round-trip");
+    auto stale_policy_ack = policy_ack;
+    stale_policy_ack.health_sequence = 0;
+    require(!gs::transport::encode_node_activity_policy_ack(stale_policy_ack),
+            "policy confirmation accepted a missing health-request binding");
+    auto conflicting = recovered;
+    auto changed = std::find_if(conflicting.pending.begin(), conflicting.pending.end(),
+        [&](const gs::node::PendingTx& pending) {
+            return pending.event.key.str() == summary->str();
+        });
+    require(changed != conflicting.pending.end(), "v7 summary missing from TX inventory");
+    changed->event.activity_episode->policy->night_visit_merge_seconds = 61;
+    require(!candidate.save(conflicting),
+            "v7 changed immutable activity policy under an accepted EventKey");
+}
+
+void restarted_pending_summary_preserves_original_generation(
+        OpenSslCommissioningCrypto& crypto, const Key32& key) {
+    MemoryBlob store;
+    NodeRuntime before_restart("activity-node", 95, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    const gs::ActivityPolicyBinding policy{12, 60};
+    const auto first = before_restart.record(EventKind::Motion, "hall", 1000, 0,
+        24U * 60U * 60U, 0, false, gs::SensorType::Pir, 0, std::nullopt, true,
+        gs::ActivityEpisodeBinding{95, 0, policy});
+    require(first.has_value(), "restart-summary durable first Motion setup failed");
+
+    gs::activity::ActivityEpisode::Checkpoint checkpoint;
+    checkpoint.room = "hall";
+    checkpoint.started_ms = 1000;
+    checkpoint.first_repeat_ms = 120000;
+    checkpoint.last_ms = 240000;
+    checkpoint.repeats = 2;
+    checkpoint.outage = true;
+    checkpoint.source_generation = 95;
+    checkpoint.first_motion_sequence = first->sequence;
+    checkpoint.policy = policy;
+    before_restart.set_activity_episode_checkpoint(checkpoint);
+    NodeRecoveryRepository repository(crypto, store, key, "home-a", "hub-a",
+        "activity-node", gs::node::NodeRecoveryFormat::IndependentInventoryActivityBindingV7);
+    require(repository.save(before_restart.recovery_snapshot()),
+            "restart-summary checkpoint publication failed");
+    const auto loaded = repository.load();
+    NodeRuntime after_restart("activity-node", 96, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(loaded.status == NodeRecoveryLoadStatus::Ready && loaded.state &&
+            after_restart.restore_recovery(*loaded.state, 0) &&
+            after_restart.activity_episode_checkpoint(),
+            "restart-summary durable obligations did not recover");
+
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "activity-node";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode activity;
+    require(activity.initialize(capabilities), "restart-summary activity profile failed");
+    activity.set_source_generation(after_restart.session_generation());
+    require(activity.restore_after_restart(*after_restart.activity_episode_checkpoint()) &&
+            activity.pending() && activity.pending()->source_generation == 95 &&
+            activity.pending()->first_motion_sequence == first->sequence &&
+            activity.pending()->aggregate.first_ms == 120000 &&
+            activity.pending()->aggregate.last_ms == 240000 &&
+            activity.pending()->aggregate.additional_count == 2,
+            "restart changed historical generation or repeat endpoints/count");
+
+    const auto pending = *activity.pending();
+    const auto summary = after_restart.record(EventKind::MotionSummary, pending.room,
+        0, 0, 24U * 60U * 60U, 0, false, gs::SensorType::Pir, 0,
+        pending.aggregate, false,
+        gs::ActivityEpisodeBinding{pending.source_generation,
+                                   pending.first_motion_sequence, pending.policy});
+    require(summary && summary->session_id == 96 && summary->sequence == 1 &&
+            summary->str() != first->str(),
+            "recovered summary was not admitted under the new boot identity");
+    auto retained = after_restart.recovery_snapshot().retained;
+    const auto admitted = std::find_if(retained.begin(), retained.end(),
+        [&](const gs::DomainEvent& event) {
+            return event.key.str() == summary->str();
+        });
+    require(admitted != retained.end() && admitted->occurred_at == 0 &&
+            admitted->monotonic_ms == 0 && admitted->motion_aggregate &&
+            admitted->motion_aggregate->first_ms == 120000 &&
+            admitted->motion_aggregate->last_ms == 240000 &&
+            admitted->motion_aggregate->additional_count == 2 &&
+            admitted->activity_episode &&
+            admitted->activity_episode->source_generation == 95 &&
+            admitted->activity_episode->first_motion_sequence == first->sequence &&
+            admitted->activity_episode->policy &&
+            admitted->activity_episode->policy->version == 12 &&
+            admitted->activity_episode->policy->night_visit_merge_seconds == 60,
+            "new summary identity lost old occurrence provenance or policy binding");
+
+    const auto encoded = gs::transport::encode_node_message(
+        gs::node_message_from_event(*admitted));
+    const auto decoded = encoded
+        ? gs::transport::decode_node_message(encoded.frame.bytes.data(), encoded.frame.size)
+        : gs::transport::DecodeResult<gs::NodeMessage>{
+              gs::transport::CodecError::InvalidValue, std::nullopt};
+    const auto downstream = decoded
+        ? gs::domain_event_from_node_message(*decoded.value, 1700000000)
+        : gs::DomainEvent{};
+    require(encoded && decoded && downstream.key.str() == summary->str() &&
+            downstream.received_at == 1700000000 && downstream.occurred_at == 0 &&
+            downstream.activity_episode &&
+            downstream.activity_episode->source_generation == 95 &&
+            downstream.activity_episode->first_motion_sequence == first->sequence &&
+            downstream.activity_episode->policy &&
+            downstream.activity_episode->policy->night_visit_merge_seconds == 60 &&
+            downstream.motion_aggregate && downstream.motion_aggregate->first_ms == 120000 &&
+            downstream.motion_aggregate->last_ms == 240000 &&
+            downstream.motion_aggregate->additional_count == 2,
+            "wire conversion replaced historical occurrence with receipt-time provenance");
+    require(repository.save(after_restart.recovery_snapshot()),
+            "new-identity historical summary did not remain durably recoverable");
+    const auto reloaded = repository.load();
+    require(reloaded.status == NodeRecoveryLoadStatus::Ready && reloaded.state &&
+            std::any_of(reloaded.state->retained.begin(), reloaded.state->retained.end(),
+                [&](const gs::DomainEvent& event) {
+                    return event.key.str() == summary->str() && event.activity_episode &&
+                        event.activity_episode->source_generation == 95 &&
+                        event.motion_aggregate &&
+                        event.motion_aggregate->first_ms == 120000 &&
+                        event.motion_aggregate->last_ms == 240000;
+                }),
+            "durable reload changed the original generation-bound summary");
+    NodeRuntime second_restart("activity-node", 97, 32, 16,
+        gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
+    require(second_restart.restore_recovery(*reloaded.state, 0) &&
+            second_restart.persisted() == 2,
+            "second reboot lost an already durable first Motion or summary");
+    const auto twice_recovered = second_restart.recovery_snapshot();
+    const auto count_key = [&](const std::string& key) {
+        return std::count_if(twice_recovered.retained.begin(), twice_recovered.retained.end(),
+            [&](const gs::DomainEvent& event) { return event.key.str() == key; });
+    };
+    const auto twice_summary = std::find_if(twice_recovered.retained.begin(),
+        twice_recovered.retained.end(), [&](const gs::DomainEvent& event) {
+            return event.key.str() == summary->str();
+        });
+    require(count_key(first->str()) == 1 && count_key(summary->str()) == 1 &&
+            twice_summary != twice_recovered.retained.end() &&
+            twice_summary->occurred_at == 0 && twice_summary->monotonic_ms == 0 &&
+            twice_summary->motion_aggregate &&
+            twice_summary->motion_aggregate->first_ms == 120000 &&
+            twice_summary->motion_aggregate->last_ms == 240000 &&
+            twice_summary->motion_aggregate->additional_count == 2 &&
+            twice_summary->activity_episode &&
+            twice_summary->activity_episode->source_generation == 95 &&
+            twice_summary->activity_episode->first_motion_sequence == first->sequence &&
+            twice_summary->activity_episode->policy &&
+            twice_summary->activity_episode->policy->version == 12 &&
+            twice_summary->activity_episode->policy->night_visit_merge_seconds == 60,
+            "repeated reboot duplicated or rebased durable historical activity provenance");
+}
+
+void configurable_visit_policy() {
+    gs::activity::ActivityCapabilities capabilities;
+    capabilities.source_id = "policy-node";
+    capabilities.sensor_semantics = gs::activity::SensorSemantics::QualifiedPirMotion;
+    capabilities.input_mode = gs::activity::ObservationMode::QualifiedRaw;
+    capabilities.timestamp_semantics =
+        gs::activity::TimestampSemantics::MonotonicMilliseconds;
+    capabilities.timestamp_resolution_ms = 1;
+    capabilities.delivery = gs::activity::DeliverySemantics::DurableBeforeSend;
+    gs::activity::ActivityEpisode episode;
+    const gs::ActivityPolicyBinding sixty_seconds{4, 60};
+    require(episode.initialize(capabilities) && episode.set_policy(sixty_seconds),
+            "authenticated 60-second activity policy initialization failed");
+    episode.set_source_generation(100);
+    const auto observation = [](gs::Milliseconds at) {
+        return gs::activity::ActivityObservation{
+            "policy-node", "bathroom",
+            gs::activity::ObservationKind::QualifiedMotion,
+            gs::activity::ObservationMode::QualifiedRaw,
+            at, at, std::nullopt, gs::CoverageState::Unknown};
+    };
+    auto first = observation(0);
+    require(episode.observe(first, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            episode.confirm_first_after_durable_admission(
+                first, true, gs::EventKey{"policy-node", 100, 7}, sixty_seconds),
+            "60-second policy first Motion was not durably associated");
+    auto second = observation(120000);
+    require(episode.observe(second, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            episode.confirm_first_after_durable_admission(
+                second, true, gs::EventKey{"policy-node", 100, 8}, sixty_seconds),
+            "120-second separation was merged by the 60-second policy");
+    require(!episode.set_policy(gs::ActivityPolicyBinding{3, 300}) &&
+            !episode.set_policy(gs::ActivityPolicyBinding{4, 300}),
+            "stale or conflicting same-version activity policy was accepted");
+    const auto checkpoint = episode.checkpoint();
+    require(checkpoint.first_motion_sequence == 8 && checkpoint.policy &&
+            checkpoint.policy->version == 4 &&
+            checkpoint.policy->night_visit_merge_seconds == 60,
+            "open episode checkpoint lost immutable policy or first-Motion identity");
+
+    gs::activity::ActivityEpisode restored;
+    require(restored.initialize(capabilities) &&
+            restored.restore_after_restart(checkpoint) &&
+            restored.policy() && restored.policy()->version == 4,
+            "activity policy did not survive restart without rebasing time");
+    auto third = observation(240000);
+    require(restored.observe(third, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired,
+            "240-second separation was merged under the immutable 60-second policy");
+
+    gs::activity::ActivityEpisode policy_bounds;
+    require(policy_bounds.initialize(capabilities) &&
+            policy_bounds.set_policy(gs::ActivityPolicyBinding{7, 1}) &&
+            policy_bounds.set_policy(gs::ActivityPolicyBinding{8, 86400}) &&
+            !policy_bounds.set_policy(gs::ActivityPolicyBinding{9, 0}) &&
+            !policy_bounds.set_policy(gs::ActivityPolicyBinding{9, 86401}),
+            "ActivityEpisode accepted a policy outside the Hub-supported range");
+
+    const auto outage_boundary = [&](std::uint32_t merge_seconds,
+                                     gs::Milliseconds gap,
+                                     gs::activity::ObservationDisposition expected) {
+        gs::activity::ActivityEpisode boundary;
+        const gs::ActivityPolicyBinding boundary_policy{30, merge_seconds};
+        require(boundary.initialize(capabilities) &&
+                boundary.set_policy(boundary_policy),
+                "supported outage boundary policy did not initialize");
+        boundary.set_source_generation(104);
+        const auto first_at_zero = observation(0);
+        require(boundary.observe(first_at_zero, true) ==
+                    gs::activity::ObservationDisposition::FirstEventRequired &&
+                boundary.confirm_first_after_durable_admission(
+                    first_at_zero, true,
+                    gs::EventKey{"policy-node", 104, 1}, boundary_policy),
+                "supported outage boundary did not durably associate its first Motion");
+        require(boundary.observe(observation(gap), true) == expected,
+                "outage grouping changed at the wrong configured merge boundary");
+    };
+    outage_boundary(1, 999,
+        gs::activity::ObservationDisposition::RepeatAggregated);
+    outage_boundary(1, 1000,
+        gs::activity::ObservationDisposition::FirstEventRequired);
+    outage_boundary(60, 59999,
+        gs::activity::ObservationDisposition::RepeatAggregated);
+    outage_boundary(60, 60000,
+        gs::activity::ObservationDisposition::FirstEventRequired);
+    outage_boundary(86400, 10000,
+        gs::activity::ObservationDisposition::RepeatAggregated);
+    gs::activity::ActivityEpisode connected_interval;
+    connected_interval.set_source_generation(105);
+    require(connected_interval.initialize(capabilities) &&
+            connected_interval.set_policy(gs::ActivityPolicyBinding{31, 1}) &&
+            connected_interval.observe(observation(0), false) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            connected_interval.confirm_first_after_durable_admission(
+                observation(0), false, gs::EventKey{"policy-node", 105, 1},
+                gs::ActivityPolicyBinding{31, 1}) &&
+            connected_interval.observe(observation(2000), false) ==
+                gs::activity::ObservationDisposition::RepeatAggregated,
+            "outage visit interval changed the connected 30-second quiet policy");
+
+    gs::activity::ActivityEpisode unknown_policy;
+    require(unknown_policy.initialize(capabilities),
+            "unknown-policy raw fallback profile initializes");
+    unknown_policy.set_source_generation(101);
+    auto fallback_first = observation(0);
+    require(unknown_policy.observe(fallback_first, true, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            unknown_policy.confirm_first_after_durable_admission(
+                fallback_first, true, gs::EventKey{"policy-node", 101, 3},
+                std::nullopt),
+            "raw fallback first Motion was not durably associated");
+    require(unknown_policy.observe(observation(120000), true, true) ==
+                gs::activity::ObservationDisposition::RequiresStandaloneAdmission &&
+            !unknown_policy.pending() &&
+            unknown_policy.checkpoint().first_motion_sequence == 3,
+            "unknown policy both emitted a raw Motion and aggregated it into a summary");
+    require(unknown_policy.set_policy(gs::ActivityPolicyBinding{5, 60}) &&
+            !unknown_policy.pending() &&
+            unknown_policy.observe(observation(240000), true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired,
+            "new policy did not start a fresh, correctly bound episode after raw fallback");
+
+    gs::activity::ActivityEpisode refreshed_session;
+    require(refreshed_session.initialize(capabilities) &&
+            refreshed_session.set_policy(sixty_seconds),
+            "same-policy authenticated session refresh setup failed");
+    refreshed_session.set_source_generation(102);
+    auto old_session_first = observation(0);
+    require(refreshed_session.observe(old_session_first, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            refreshed_session.confirm_first_after_durable_admission(
+                old_session_first, true, gs::EventKey{"policy-node", 102, 9},
+                sixty_seconds) &&
+            refreshed_session.set_policy(sixty_seconds, true),
+            "same-policy refresh did not close the prior transport-session episode");
+    const auto refreshed_checkpoint = refreshed_session.checkpoint();
+    require(refreshed_checkpoint.started_ms == -1 && !refreshed_checkpoint.pending &&
+            refreshed_checkpoint.policy && refreshed_checkpoint.policy->version == 4 &&
+            !refreshed_session.set_policy(gs::ActivityPolicyBinding{3, 300}) &&
+            refreshed_session.observe(observation(120000), true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired,
+            "peer refresh lost the monotonic policy floor or reused the old first Motion");
+
+    gs::activity::ActivityEpisode transitioned;
+    const gs::ActivityPolicyBinding old_policy{20, 300};
+    const gs::ActivityPolicyBinding new_policy{21, 60};
+    require(transitioned.initialize(capabilities) && transitioned.set_policy(old_policy),
+            "policy transition setup failed");
+    transitioned.set_source_generation(103);
+    auto transition_first = observation(0);
+    require(transitioned.observe(transition_first, true) ==
+                gs::activity::ObservationDisposition::FirstEventRequired &&
+            transitioned.confirm_first_after_durable_admission(
+                transition_first, true, gs::EventKey{"policy-node", 103, 10}, old_policy) &&
+            transitioned.observe(observation(100000), true) ==
+                gs::activity::ObservationDisposition::RepeatAggregated &&
+            transitioned.set_policy(new_policy),
+            "new policy could not close the prior open episode at a prospective boundary");
+    const auto transition_checkpoint = transitioned.checkpoint();
+    require(transition_checkpoint.pending && transition_checkpoint.pending->policy &&
+            transition_checkpoint.pending->policy->version == 20 &&
+            transition_checkpoint.pending->policy->night_visit_merge_seconds == 300 &&
+            transition_checkpoint.pending->first_motion_sequence == 10 &&
+            transition_checkpoint.policy && transition_checkpoint.policy->version == 21 &&
+            transition_checkpoint.policy->night_visit_merge_seconds == 60,
+            "policy transition relabeled the pending old summary with current values");
+    gs::activity::ActivityEpisode transitioned_after_restart;
+    require(transitioned_after_restart.initialize(capabilities) &&
+            transitioned_after_restart.restore_after_restart(transition_checkpoint) &&
+            transitioned_after_restart.pending() &&
+            transitioned_after_restart.pending()->policy &&
+            transitioned_after_restart.pending()->policy->version == 20 &&
+            transitioned_after_restart.policy() &&
+            transitioned_after_restart.policy()->version == 21,
+            "restart lost the immutable old summary and prospective new policy pair");
 }
 
 void default_activity_summary_durability(OpenSslCommissioningCrypto& crypto,
@@ -827,9 +1390,13 @@ int main() {
         legacy_business_ack_retirement(crypto,wrapping_key,2);
         independent_inventory_and_window(crypto, wrapping_key);
         activity_checkpoint_candidate(crypto, wrapping_key);
+        versioned_activity_binding_v7(crypto, wrapping_key);
+        restarted_pending_summary_preserves_original_generation(crypto, wrapping_key);
+        configurable_visit_policy();
         classified_publication_recovery(crypto, wrapping_key);
         changed_state_after_uncertain_publication(crypto, wrapping_key);
         default_publication_operation_cost(crypto, wrapping_key);
+        owner_activity_recovery_attempt(crypto, wrapping_key);
         persistence_owner_retry_schedule();
         checkpoint_schedule_validation();
         checkpoint_cadence_persistence(crypto, wrapping_key);

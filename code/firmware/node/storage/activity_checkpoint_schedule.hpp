@@ -18,6 +18,7 @@ public:
         next_ms_ = now > maximum - delay_ms_ ? maximum : now + delay_ms_;
         delay_ms_ = std::min<Milliseconds>(60000, delay_ms_ * 2);
     }
+    void halt() { pending_ = false; next_ms_ = -1; }
     void committed() { pending_ = false; next_ms_ = -1; delay_ms_ = 1000; }
 private:
     bool pending_{false};
@@ -77,4 +78,33 @@ private:
     Milliseconds dirty_since_{-1};
     activity::ActivityEpisode::Checkpoint saved_{};
 };
+// One attempt by the existing owner; authentication and publication remain in
+// its security link. A structural failure must not inherit an older I/O result.
+enum class ActivityRecoveryAttempt { Committed, RetryableIo, Rejected };
+template<class Link, class Runtime, class Clock>
+ActivityRecoveryAttempt recover_activity_checkpoint(
+    Link& link, Runtime& runtime, activity::ActivityEpisode& episode,
+    bool& loaded, ActivityCheckpointSchedule& checkpoints,
+    PersistenceRecoverySchedule& retries, Clock now) {
+    if (!loaded) {
+        loaded = link.restore_recovery(runtime, now());
+        if (loaded) {
+            if (runtime.activity_episode_checkpoint() &&
+                !episode.restore_after_restart(*runtime.activity_episode_checkpoint()))
+                return ActivityRecoveryAttempt::Rejected;
+            runtime.note_observation_gap();
+        }
+    }
+    const auto snapshot = episode.checkpoint();
+    if (loaded) runtime.set_activity_episode_checkpoint(snapshot);
+    if (loaded && link.persist_recovery(runtime)) {
+        checkpoints.committed(snapshot);
+        retries.committed();
+        return ActivityRecoveryAttempt::Committed;
+    }
+    if (!link.persistence_retryable()) return ActivityRecoveryAttempt::Rejected;
+    retries.defer(now());
+    runtime.note_observation_gap();
+    return ActivityRecoveryAttempt::RetryableIo;
+}
 } // namespace gs::node

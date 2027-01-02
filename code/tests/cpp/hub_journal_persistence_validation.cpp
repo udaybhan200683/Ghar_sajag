@@ -94,6 +94,133 @@ void runtime_ack_mapping(gs::host::security::OpenSslCommissioningCrypto& crypto,
     }
 }
 
+void versioned_visit_rule_path() {
+    gs::hub::HubRuntime runtime(8, 128);
+    auto configured = gs::ActivityRuleConfig{};
+    configured.night_visit_merge_seconds = 300;
+    runtime.configure_activity_rules(configured);
+    runtime.authorize_node("policy-node", 77, false);
+    const gs::ActivityPolicyBinding delivered_policy{12, 60};
+    constexpr gs::EpochSeconds base = 1700000000;
+    for (std::uint64_t sequence = 1; sequence <= 3; ++sequence) {
+        auto motion = event(sequence, "policy-device");
+        motion.key.source_id = "policy-node";
+        motion.key.session_id = 77;
+        motion.location = "bathroom";
+        motion.occurred_at = base + static_cast<gs::EpochSeconds>(sequence - 1) * 120;
+        motion.received_at = motion.occurred_at;
+        motion.activity_episode = gs::ActivityEpisodeBinding{
+            motion.key.session_id, motion.key.sequence, delivered_policy};
+        require(runtime.radio_callback(motion), "versioned 60-second Motion ingress");
+        const auto processed = runtime.run_state_once(23 * 60);
+        require(processed && processed->ack == gs::AckClass::Durable,
+                "versioned Motion was not durably admitted by HubRuntime");
+    }
+    require(runtime.activity_state().night_bathroom_visits == 3,
+            "HubRuntime applied its mutable 300-second setting instead of the authenticated event policy");
+}
+
+void immutable_old_visit_policy_replay() {
+    gs::hub::HubRuntime runtime(8, 16);
+    auto configured = gs::ActivityRuleConfig{};
+    configured.night_visit_merge_seconds = 300;
+    runtime.configure_activity_rules(configured);
+    runtime.authorize_node("policy-node", 78, false);
+    const gs::ActivityPolicyBinding old_policy{12, 60};
+    constexpr gs::EpochSeconds base = 1700001000;
+    const auto make_motion = [&](std::uint64_t sequence, gs::EpochSeconds offset) {
+        auto motion = event(sequence, "policy-device");
+        motion.key.source_id = "policy-node";
+        motion.key.session_id = 78;
+        motion.location = "bathroom";
+        motion.occurred_at = base + offset;
+        motion.received_at = motion.occurred_at;
+        motion.activity_episode = gs::ActivityEpisodeBinding{
+            78, sequence, old_policy};
+        return motion;
+    };
+    require(runtime.radio_callback(make_motion(1, 0)),
+            "old-policy first visit ingress failed");
+    const auto first = runtime.run_state_once(23 * 60);
+    require(first && first->ack == gs::AckClass::Durable,
+            "old-policy first visit failed to commit");
+    auto old_summary = event(2, "policy-device");
+    old_summary.key.source_id = "policy-node";
+    old_summary.key.session_id = 78;
+    old_summary.kind = gs::EventKind::MotionSummary;
+    old_summary.location = "bathroom";
+    old_summary.occurred_at = base + 240;
+    old_summary.received_at = old_summary.occurred_at;
+    old_summary.motion_aggregate = gs::DomainEvent::MotionAggregate{2, 120000, 240000};
+    old_summary.activity_episode = gs::ActivityEpisodeBinding{78, 1, old_policy};
+    require(runtime.radio_callback(old_summary), "old-policy summary ingress failed");
+    const auto summary = runtime.run_state_once(23 * 60);
+    require(summary && summary->ack == gs::AckClass::Durable &&
+            runtime.activity_state().night_bathroom_visits == 1,
+            "old-policy summary created a second night visit or lost its durable policy");
+}
+
+void restarted_summary_wire_to_hub_durable_journal(
+        gs::host::security::OpenSslCommissioningCrypto& crypto,
+        const gs::security::Key32& key) {
+    MemorySlots slots;
+    gs::hub::HubRuntime runtime(8, 128);
+    require(runtime.journal().attach_persistence(crypto, slots, key),
+            "restart-summary Hub journal persistence setup failed");
+    runtime.authorize_node("policy-node", 96, false);
+
+    gs::DomainEvent summary;
+    summary.key = {"policy-node", 96, 1, "policy-device"};
+    summary.kind = gs::EventKind::MotionSummary;
+    summary.location = "bathroom";
+    summary.occurred_at = 0;
+    summary.monotonic_ms = 0;
+    summary.sensor_type = gs::SensorType::Pir;
+    summary.motion_aggregate = gs::DomainEvent::MotionAggregate{2, 120000, 240000};
+    summary.activity_episode = gs::ActivityEpisodeBinding{
+        95, 7, gs::ActivityPolicyBinding{12, 60}};
+    const auto encoded = gs::transport::encode_node_message(
+        gs::node_message_from_event(summary));
+    require(static_cast<bool>(encoded),
+            "restarted summary candidate Node wire encoding failed");
+    const auto decoded = gs::transport::decode_node_message(
+        encoded.frame.bytes.data(), encoded.frame.size);
+    require(static_cast<bool>(decoded) && decoded.value->schema == 4,
+            "restarted summary candidate Node wire decoding failed");
+    require(runtime.authenticated_radio_message_callback(
+                *decoded.value, "policy-node", "policy-device", 96,
+                1700000100, 1, 0, 0, {}),
+            "authenticated restarted summary did not reach the Hub runtime from the wire");
+    const auto committed = runtime.run_state_once();
+    if (!committed || committed->ack != gs::AckClass::Durable ||
+        runtime.journal().size() != 1) {
+        const auto ack = committed ? static_cast<unsigned>(committed->ack) : 255U;
+        const auto refusal = committed
+            ? static_cast<unsigned>(committed->refusal_stage) : 255U;
+        throw std::runtime_error("Hub did not durably admit restarted summary before ACK; ack=" +
+            std::to_string(ack) + " refusal=" + std::to_string(refusal) +
+            " journal_size=" + std::to_string(runtime.journal().size()));
+    }
+
+    gs::hub::HubJournal rebooted(128);
+    require(rebooted.attach_persistence(crypto, slots, key) && rebooted.size() == 1,
+            "Hub journal did not recover the wire-admitted restarted summary");
+    const auto records = rebooted.records();
+    require(records.size() == 1 && records.front().key.str() == summary.key.str() &&
+            records.front().activity_episode &&
+            records.front().activity_episode->source_generation == 95 &&
+            records.front().activity_episode->first_motion_sequence == 7 &&
+            records.front().activity_episode->policy &&
+            records.front().activity_episode->policy->version == 12 &&
+            records.front().activity_episode->policy->night_visit_merge_seconds == 60 &&
+            records.front().motion_aggregate &&
+            records.front().motion_aggregate->additional_count == 2 &&
+            records.front().motion_aggregate->first_ms == 120000 &&
+            records.front().motion_aggregate->last_ms == 240000 &&
+            records.front().occurred_at == 0,
+            "wire admission or Hub restart changed the historical summary binding");
+}
+
 gs::DomainEvent event(std::uint64_t sequence, const char* physical) {
     gs::DomainEvent result;
     result.key = {"bathroom", 17, sequence, physical};
@@ -112,6 +239,9 @@ int main() {
         gs::security::Key32 key{};
         require(crypto.random_bytes(key.data(), key.size()), "test key generation");
         runtime_ack_mapping(crypto,key);
+        versioned_visit_rule_path();
+        immutable_old_visit_policy_replay();
+        restarted_summary_wire_to_hub_durable_journal(crypto, key);
         MemorySlots slots;
         {
             HubJournal journal(128);
@@ -214,6 +344,38 @@ int main() {
                 restored_summary.records().front().motion_aggregate->additional_count == 12 &&
                 restored_summary.commit(compacted) == CommitResult::Duplicate,
                 "typed summary lost payload or dedupe after Hub restart");
+        MemorySlots binding_slots;
+        auto bound_summary = event(302);
+        bound_summary.kind = gs::EventKind::MotionSummary;
+        bound_summary.motion_aggregate = gs::DomainEvent::MotionAggregate{2, 120000, 240000};
+        // The summary is admitted after a Node reboot. Its EventKey belongs to
+        // the current session while its source generation remains the earlier
+        // monotonic epoch that produced the preserved aggregate endpoints.
+        bound_summary.activity_episode = gs::ActivityEpisodeBinding{
+            bound_summary.key.session_id - 1, 7, gs::ActivityPolicyBinding{12, 60}};
+        {
+            HubJournal binding_journal(128);
+            require(binding_journal.attach_persistence(crypto, binding_slots, key) &&
+                    binding_journal.commit(bound_summary) == CommitResult::Stored,
+                    "version-bound activity summary did not commit");
+        }
+        HubJournal recovered_binding(128);
+        require(recovered_binding.attach_persistence(crypto, binding_slots, key) &&
+                recovered_binding.records().size() == 1 &&
+                recovered_binding.records().front().activity_episode &&
+                recovered_binding.records().front().activity_episode->source_generation ==
+                    bound_summary.key.session_id - 1 &&
+                recovered_binding.records().front().activity_episode->first_motion_sequence == 7 &&
+                recovered_binding.records().front().activity_episode->policy &&
+                recovered_binding.records().front().activity_episode->policy->version == 12 &&
+                recovered_binding.records().front().activity_episode->policy->
+                    night_visit_merge_seconds == 60 &&
+                recovered_binding.commit(bound_summary) == CommitResult::Duplicate,
+                "Hub recovery/replay lost or changed the immutable activity binding");
+        auto conflicting_policy = bound_summary;
+        conflicting_policy.activity_episode->policy->night_visit_merge_seconds = 300;
+        require(!recovered_binding.matches_event(conflicting_policy),
+                "Hub exact-content check accepted different policy under an existing EventKey");
         MemorySlots maximum_slots;
         auto maximum_event = event(301, std::string(64, 'd').c_str());
         maximum_event.key.source_id = std::string(24, 'n');
@@ -232,6 +394,21 @@ int main() {
             // plus 12-byte nonce and 16-byte GCM tag = 256-byte NVS blob.
             require(maximum_slots.data[0].size() == 256,
                     "maximum event serialization size changed");
+        }
+        MemorySlots maximum_bound_slots;
+        maximum_event.activity_episode = gs::ActivityEpisodeBinding{
+            maximum_event.key.session_id, 7, gs::ActivityPolicyBinding{99, 86400}};
+        Bytes maximum_bound_payload;
+        require(HubJournal::encode_event_payload(maximum_event, maximum_bound_payload) &&
+                maximum_bound_payload.size() <= 256,
+                "maximum version-bound event exceeded the existing durable payload ceiling");
+        {
+            HubJournal maximum_bound_journal(128);
+            require(maximum_bound_journal.attach_persistence(
+                        crypto, maximum_bound_slots, key) &&
+                    maximum_bound_journal.commit(maximum_event) == CommitResult::Stored &&
+                    maximum_bound_slots.data[0].size() <= 12 + 256 + 16,
+                    "maximum version-bound event exceeded the existing encrypted NVS slot bound");
         }
         std::cout << "P2-PERSIST-HUB-JOURNAL HOST PASS capacity=128 full=129 "
                      "replacement/dedupe/restart/tamper/write-fault/reducer-replay\n";

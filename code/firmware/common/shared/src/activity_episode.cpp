@@ -79,6 +79,31 @@ bool ActivityEpisode::initialize(ActivityCapabilities capabilities,
     return true;
 }
 
+bool ActivityEpisode::set_policy(std::optional<ActivityPolicyBinding> policy,
+                                bool force_episode_boundary) {
+    if (policy && (policy->version == 0 ||
+        policy->night_visit_merge_seconds < 1 ||
+        policy->night_visit_merge_seconds > 86400)) return false;
+    if (current_policy_ && policy) {
+        if (policy->version < current_policy_->version) return false;
+        if (policy->version == current_policy_->version &&
+            policy->night_visit_merge_seconds !=
+                current_policy_->night_visit_merge_seconds) return false;
+    }
+    const bool unchanged = current_policy_.has_value() == policy.has_value() &&
+        (!policy || (current_policy_->version == policy->version &&
+         current_policy_->night_visit_merge_seconds ==
+             policy->night_visit_merge_seconds));
+    if (unchanged && !force_episode_boundary) return true;
+    // The bounded episode owner can hold one pending summary. If a second
+    // summary is already waiting, defer the policy transition until that
+    // summary is durably admitted instead of merging across policy versions.
+    if (pending_ && started_ms_ >= 0 && repeats_ != 0) return false;
+    if (started_ms_ >= 0) close();
+    current_policy_ = std::move(policy);
+    return true;
+}
+
 ObservationDisposition ActivityEpisode::validate(
         const ActivityObservation& observation) const {
     if (!initialized_) return ObservationDisposition::RejectedUninitialized;
@@ -107,7 +132,8 @@ ObservationDisposition ActivityEpisode::validate(
 }
 
 ObservationDisposition ActivityEpisode::observe(
-        const ActivityObservation& observation, bool outage) {
+        const ActivityObservation& observation, bool outage,
+        bool standalone_fallback) {
     const auto validation = validate(observation);
     if (validation != ObservationDisposition::FirstEventRequired) return validation;
     // The C3 owner supplies a same-clock local observation. A delayed remote
@@ -117,6 +143,22 @@ ObservationDisposition ActivityEpisode::observe(
         return ObservationDisposition::RejectedDelayedObservation;
     if (started_ms_ >= 0 && observation.occurred_ms < last_ms_)
         return ObservationDisposition::RejectedOutOfOrder;
+
+    // An unsupported or not-yet-authenticated aggregation policy must retain
+    // each observation as a standalone Motion. Track only the durable first
+    // Motion needed to start a later configured episode; do not also add that
+    // same observation to a volatile repeat summary.
+    if (standalone_fallback) {
+        if (!needs_first(observation.room, observation.occurred_ms, outage))
+            return ObservationDisposition::RequiresStandaloneAdmission;
+        pending_first_valid_ = true;
+        if (observation.room.empty()) pending_first_room_.clear();
+        else pending_first_room_.assign(observation.room.data(), observation.room.size());
+        pending_first_ms_ = observation.occurred_ms;
+        pending_first_uncertainty_ms_ = observation.uncertainty_ms;
+        pending_first_coverage_ = observation.coverage;
+        return ObservationDisposition::FirstEventRequired;
+    }
 
     // While a prior summary is awaiting durable admission, keep positive
     // observations as standalone Motion records. The still-open first event
@@ -146,7 +188,10 @@ ObservationDisposition ActivityEpisode::observe(
     // Close its repeat summary at the existing five-minute night-visit merge
     // boundary so the next real observation is durably admitted as the first
     // Motion of a distinct visit. No extra polling or wake deadline is added.
-    if (outage && observation.occurred_ms - last_ms_ >= visit_merge_ms) {
+    const Milliseconds merge_ms = active_policy_
+        ? static_cast<Milliseconds>(active_policy_->night_visit_merge_seconds) * 1000
+        : visit_merge_ms;
+    if (outage && observation.occurred_ms - last_ms_ >= merge_ms) {
         close();
         pending_first_valid_ = true;
         if (observation.room.empty()) pending_first_room_.clear();
@@ -177,7 +222,8 @@ bool ActivityEpisode::same_pending_first(
 
 ActivityEpisode::Checkpoint ActivityEpisode::checkpoint() const {
     return {room_, started_ms_, first_repeat_ms_, last_ms_, repeats_, outage_,
-            pending_, active_source_generation_};
+            pending_, active_source_generation_, active_first_motion_sequence_,
+            current_policy_};
 }
 
 bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
@@ -197,6 +243,13 @@ bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
         (saved.pending &&
          (saved.pending->room.size() > 64 ||
           !valid_motion_aggregate(saved.pending->aggregate))) ||
+        (saved.policy && (saved.policy->version == 0 ||
+          saved.policy->night_visit_merge_seconds < 1 ||
+          saved.policy->night_visit_merge_seconds > 86400)) ||
+        (saved.pending && saved.pending->policy &&
+         (saved.pending->policy->version == 0 ||
+          saved.pending->policy->night_visit_merge_seconds < 1 ||
+          saved.pending->policy->night_visit_merge_seconds > 86400)) ||
         (saved.pending && saved.started_ms >= 0 && saved.repeats != 0)) return false;
 
     room_.clear();
@@ -214,6 +267,9 @@ bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
     summaries_ = 0;
 
     active_source_generation_ = 0;
+    active_first_motion_sequence_ = 0;
+    active_policy_.reset();
+    current_policy_ = saved.policy;
     if (saved.pending) {
         pending_ = *saved.pending;
         if (pending_->source_generation == 0)
@@ -222,7 +278,7 @@ bool ActivityEpisode::restore_after_restart(const Checkpoint& saved) {
         pending_ = Summary{saved.room,
             DomainEvent::MotionAggregate{saved.repeats, saved.first_repeat_ms,
                                          saved.last_ms},
-            saved.source_generation};
+            saved.source_generation, saved.first_motion_sequence, saved.policy};
     }
     return true;
 }
@@ -241,12 +297,28 @@ bool ActivityEpisode::confirm_first_after_durable_admission(
     return true;
 }
 
+bool ActivityEpisode::confirm_first_after_durable_admission(
+        const ActivityObservation& observation, bool outage, const EventKey& key,
+        std::optional<ActivityPolicyBinding> policy) {
+    if (key.source_id != observation.source_id || key.session_id == 0 ||
+        key.sequence == 0 || key.session_id != current_source_generation_ ||
+        policy.has_value() != current_policy_.has_value() ||
+        (policy && (policy->version != current_policy_->version ||
+         policy->night_visit_merge_seconds !=
+             current_policy_->night_visit_merge_seconds))) return false;
+    if (!confirm_first_after_durable_admission(observation, outage)) return false;
+    active_first_motion_sequence_ = key.sequence;
+    active_policy_ = std::move(policy);
+    return true;
+}
+
 void ActivityEpisode::close() {
     if (started_ms_ < 0) return;
     if (repeats_ != 0) {
         if (!pending_) {
             pending_ = Summary{room_, {repeats_, first_repeat_ms_, last_ms_},
-                               active_source_generation_};
+                               active_source_generation_,
+                               active_first_motion_sequence_, active_policy_};
         } else if (pending_->room == room_) {
             auto& value = pending_->aggregate;
             const auto available = std::numeric_limits<std::uint32_t>::max() - value.additional_count;
@@ -263,6 +335,8 @@ void ActivityEpisode::close() {
     started_ms_ = first_repeat_ms_ = last_ms_ = -1;
     repeats_ = 0;
     active_source_generation_ = 0;
+    active_first_motion_sequence_ = 0;
+    active_policy_.reset();
 }
 
 bool ActivityEpisode::needs_first(std::string_view room, Milliseconds now_ms,
@@ -281,6 +355,8 @@ void ActivityEpisode::note_first(std::string_view room, Milliseconds now_ms,
     repeats_ = 0;
     outage_ = outage;
     active_source_generation_ = current_source_generation_;
+    active_first_motion_sequence_ = 0;
+    active_policy_ = current_policy_;
 }
 
 void ActivityEpisode::note_repeat(Milliseconds now_ms) {

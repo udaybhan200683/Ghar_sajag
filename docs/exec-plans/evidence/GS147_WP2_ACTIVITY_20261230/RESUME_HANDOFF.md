@@ -1143,3 +1143,19 @@ inactive and GSN-R v3 remains authoritative. At resume, start with the
 owner-level persistence/ACK/rejoin/sleep/FOTA matrix and a concrete compatible
 reader/rollback path, then continue the approved policy/layout sequence. Do not
 repeat unchanged AP-E comparison or completed WP1 campaigns.
+
+### 2027-01-02 — owner pause after journal/checkpoint recovery integration
+
+Read OWNER_PAUSE_HANDOFF_20270102.md and OWNER_PAUSE_MANIFEST_20270102.json first.
+GS-147 OnHold/High solely at owner request; WP2 remains incomplete. Consolidated
+normal recovery/rules/journal/capacity campaign PASS at its recorded stable
+inputs (61 rule checks); latest verified-write optimization and sustained NVS
+cost fixture remain unqualified because normal SDK compilation failed on
+missing bsd/sys/cdefs.h. Earlier ASan evidence predates the journal extension.
+New candidate root v2 prevents silent loss of the activity checkpoint in journal
+metadata; deferred recovery now synchronizes admission highwater. All candidate
+writers remain inactive. Resume with the existing NVS dependency repair and
+focused cost/owner validation, then remaining rollback/policy/layout gates.
+No hardware or target firmware binary was produced. Preserve all owner changes,
+the protected stash and existing GS-180 tooling. Final pause commit is reported
+in Jira and the owner response.

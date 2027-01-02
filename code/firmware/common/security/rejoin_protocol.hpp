@@ -8,6 +8,9 @@
 namespace gs::security {
 
 inline constexpr std::uint32_t kHealthAckCapability = 1U;
+inline constexpr std::uint32_t kActivityPolicyCapability = 2U;
+inline constexpr std::uint32_t kSupportedRejoinCapabilities =
+    kHealthAckCapability | kActivityPolicyCapability;
 
 struct RejoinHello {
     std::uint8_t version{1};

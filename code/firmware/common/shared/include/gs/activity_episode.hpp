@@ -119,6 +119,10 @@ public:
         // Boot/session generation that owns aggregate.first_ms/last_ms.
         // Zero means legacy/unknown provenance; these values are never UTC.
         std::uint64_t source_generation{0};
+        // Sequence of the durable first Motion in source_generation. Zero is
+        // retained only for a legacy checkpoint that predates this association.
+        std::uint64_t first_motion_sequence{0};
+        std::optional<ActivityPolicyBinding> policy{std::nullopt};
     };
     // Bounded state suitable for an authenticated recovery checkpoint. Source
     // monotonic values are meaningful only in the boot that produced them.
@@ -134,6 +138,8 @@ public:
         // summary carries its own generation because a prior pending summary
         // may coexist with a first Motion from a later boot.
         std::uint64_t source_generation{0};
+        std::uint64_t first_motion_sequence{0};
+        std::optional<ActivityPolicyBinding> policy{std::nullopt};
     };
     bool needs_first(std::string_view room, Milliseconds now_ms, bool outage);
     void note_first(std::string_view room, Milliseconds now_ms, bool outage);
@@ -144,10 +150,20 @@ public:
     void set_source_generation(std::uint64_t generation) {
         current_source_generation_ = generation;
     }
+    // Effective prospectively at receipt of an authenticated policy update.
+    // Close the old-policy episode on real observations already represented;
+    // never relabel its endpoints with the new policy.
+    bool set_policy(std::optional<ActivityPolicyBinding> policy,
+                    bool force_episode_boundary = false);
+    const std::optional<ActivityPolicyBinding>& policy() const { return current_policy_; }
     ObservationDisposition observe(const ActivityObservation& observation,
-                                   bool outage);
+                                   bool outage,
+                                   bool standalone_fallback = false);
     bool confirm_first_after_durable_admission(
         const ActivityObservation& observation, bool outage);
+    bool confirm_first_after_durable_admission(
+        const ActivityObservation& observation, bool outage, const EventKey& key,
+        std::optional<ActivityPolicyBinding> policy);
     const std::optional<Summary>& pending() const { return pending_; }
     Checkpoint checkpoint() const;
     // Reboot invalidates the source monotonic epoch. Keep the retained repeat
@@ -176,6 +192,9 @@ private:
     bool initialized_{false};
     std::uint64_t current_source_generation_{0};
     std::uint64_t active_source_generation_{0};
+    std::uint64_t active_first_motion_sequence_{0};
+    std::optional<ActivityPolicyBinding> current_policy_{std::nullopt};
+    std::optional<ActivityPolicyBinding> active_policy_{std::nullopt};
     ActivityCapabilities capabilities_{};
     ActivityConfiguration configuration_{};
     bool pending_first_valid_{false};

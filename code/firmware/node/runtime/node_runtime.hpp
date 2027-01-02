@@ -86,7 +86,8 @@ public:
                                    bool is_test = false, SensorType sensor_type = SensorType::Unknown,
                                    std::int16_t rssi_dbm = 0,
                                    std::optional<DomainEvent::MotionAggregate> motion_aggregate = std::nullopt,
-                                   bool map_source_time = true);
+                                   bool map_source_time = true,
+                                   std::optional<ActivityEpisodeBinding> activity_episode = std::nullopt);
     // A source-clock policy is usable only when supplied with measured/approved
     // drift and freshness bounds. The default deliberately leaves time unknown.
     void configure_source_clock(NodeSourceClockPolicy policy);

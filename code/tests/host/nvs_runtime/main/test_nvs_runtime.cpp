@@ -1556,7 +1556,7 @@ TEST_CASE("C3 journal recovers exact inventory with actual NVS selected root",
     REQUIRE(nvs_flash_deinit()==ESP_OK);
 }
 
-TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations",
+TEST_CASE("WP2 v7 checkpoint cadence measures Linux NVS operations with immutable visit policy",
           "[gs147][nvs][checkpoint-cost]") {
     REQUIRE(nvs_flash_erase() == ESP_OK);
     REQUIRE(nvs_flash_init() == ESP_OK);
@@ -1564,13 +1564,19 @@ TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations"
     Key32 key{}; key.fill(0x47);
     gs::security::NvsBoundedSecurityBlobStore store("wp2_cp_cost", "snapshot", 8192);
     gs::node::NodeRecoveryRepository repo(crypto, store, key, "home", "hub", "cost",
-        gs::node::NodeRecoveryFormat::IndependentInventoryActivityProvenanceV6);
+        gs::node::NodeRecoveryFormat::IndependentInventoryActivityBindingV7);
     gs::node::NodeRuntime runtime("cost", 1, 32, 16,
         gs::node::NodeInventoryMode::IndependentTxWindowCandidate);
-    const auto first = runtime.record(gs::EventKind::Motion, "hall", 0, 0);
+    const gs::ActivityPolicyBinding policy{12, 60};
+    const auto first = runtime.record(gs::EventKind::Motion, "hall", 0, 0, 0, 0,
+        false, gs::SensorType::Pir, 0, std::nullopt, true,
+        gs::ActivityEpisodeBinding{0, 0, policy});
     REQUIRE(first.has_value());
     gs::activity::ActivityEpisode::Checkpoint cp;
     cp.room = "hall"; cp.started_ms = cp.last_ms = 0;
+    cp.source_generation = 1;
+    cp.first_motion_sequence = first->sequence;
+    cp.policy = policy;
     runtime.set_activity_episode_checkpoint(cp);
     REQUIRE(repo.save(runtime.recovery_snapshot()));
     gs::node::ActivityCheckpointSchedule schedule(1000); // TEST_ONLY
@@ -1600,14 +1606,102 @@ TEST_CASE("WP2 v5 checkpoint cadence measures actual Linux NVS flash operations"
               << " physical_energy_endurance=NOT_MEASURED\n";
     const auto selected = repo.load();
     REQUIRE(selected.state.has_value());
-    REQUIRE(selected.format_version == 6);
+    REQUIRE(selected.format_version == 7);
     REQUIRE(selected.state->activity_episode->repeats == 99);
+    REQUIRE(selected.state->activity_episode->source_generation == 1);
+    REQUIRE(selected.state->activity_episode->first_motion_sequence == first->sequence);
+    REQUIRE((selected.state->activity_episode->policy &&
+            selected.state->activity_episode->policy->version == 12 &&
+            selected.state->activity_episode->policy->night_visit_merge_seconds == 60));
     REQUIRE(selected.state->retained[0].key.str() == first->str());
+    REQUIRE((selected.state->retained[0].activity_episode &&
+            selected.state->retained[0].activity_episode->source_generation == 1 &&
+            selected.state->retained[0].activity_episode->first_motion_sequence ==
+                first->sequence &&
+            selected.state->retained[0].activity_episode->policy &&
+            selected.state->retained[0].activity_episode->policy->version == 12 &&
+            selected.state->retained[0].activity_episode->policy->
+                night_visit_merge_seconds == 60));
     const auto before_retry = esp_partition_get_write_ops();
     REQUIRE(repo.save(*selected.state));
     REQUIRE(esp_partition_get_write_ops() == before_retry);
     REQUIRE(nvs_flash_deinit() == ESP_OK);
     REQUIRE(nvs_flash_init() == ESP_OK);
-    REQUIRE(repo.load().state->activity_episode->last_ms == 9900);
+    const auto after_nvs_restart = repo.load();
+    REQUIRE((after_nvs_restart.state && after_nvs_restart.format_version == 7 &&
+            after_nvs_restart.state->activity_episode->last_ms == 9900 &&
+            after_nvs_restart.state->activity_episode->policy &&
+            after_nvs_restart.state->activity_episode->policy->version == 12 &&
+            after_nvs_restart.state->retained[0].activity_episode &&
+            after_nvs_restart.state->retained[0].activity_episode->policy &&
+            after_nvs_restart.state->retained[0].activity_episode->policy->
+                night_visit_merge_seconds == 60));
     REQUIRE(nvs_flash_deinit() == ESP_OK);
+}
+
+TEST_CASE("WP2 journal activity root sustained NVS cost and verified-write reuse",
+          "[gs147][nvs][journal-checkpoint-cost]") {
+    struct Costs { std::uint64_t reads, programs, bytes, erases; } costs[2]{};
+    for (unsigned optimized=0;optimized<2;++optimized) {
+        REQUIRE(nvs_flash_erase()==ESP_OK);REQUIRE(nvs_flash_init()==ESP_OK);
+        const auto* partition=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+            ESP_PARTITION_SUBTYPE_ANY,"gs_node_journal");
+        REQUIRE(partition!=nullptr);REQUIRE(partition->size==384U*1024U);
+        REQUIRE(esp_partition_erase_range(partition,0,partition->size)==ESP_OK);
+        gs::node::target::NodeJournalPartition banks;REQUIRE(banks.mount());
+        OpenSslCommissioningCrypto crypto;Key32 key{};key.fill(0x47);
+        class ProfileStore final : public gs::security::SecurityBlobStore {
+        public:
+            gs::security::NvsBoundedSecurityBlobStore nvs{"gs_node","journal_root",1180};
+            bool verified;
+            explicit ProfileStore(bool selected):verified(selected) {}
+            bool read(Bytes& out,bool& found) override {return nvs.read(out,found);}
+            bool write(const Bytes& value) override {return nvs.write(value);}
+            bool verifies_committed_bytes() const override {return verified;}
+        } roots(optimized!=0);
+        gs::node::NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node",1024,true);
+        REQUIRE(journal.initialize_empty());
+        gs::DomainEvent first;
+        first.key={"node",1,1};first.kind=gs::EventKind::Motion;
+        first.location=std::string(24,'r');
+        first.activity_episode=gs::ActivityEpisodeBinding{1,1,gs::ActivityPolicyBinding{12,60}};
+        REQUIRE(journal.append(first));
+        gs::node::NodeRuntimeRecoveryState metadata;
+        metadata.node_id="node";metadata.prior_boot_session=1;metadata.report_generation=1;
+        gs::activity::ActivityEpisode::Checkpoint cp;
+        cp.room=first.location;cp.started_ms=cp.last_ms=0;
+        cp.source_generation=1;cp.first_motion_sequence=1;cp.policy=first.activity_episode->policy;
+        metadata.activity_episode=cp;REQUIRE(journal.save_metadata(metadata));
+        esp_partition_clear_stats();
+        for (unsigned checkpoint=1;checkpoint<=512;++checkpoint) {
+            cp.repeats=checkpoint;cp.first_repeat_ms=1000;cp.last_ms=checkpoint*1000;
+            metadata.activity_episode=cp;
+            REQUIRE(journal.save_metadata(metadata));
+        }
+        costs[optimized]={esp_partition_get_read_ops(),esp_partition_get_write_ops(),
+            esp_partition_get_write_bytes(),esp_partition_get_erase_ops()};
+        Bytes selected;bool found=false;REQUIRE(roots.read(selected,found));REQUIRE(found);
+        std::cout<<"WP2_NVS_JOURNAL_CHECKPOINT_COST TEST_ONLY checkpoints=512 verified_store="
+                 <<optimized<<" root_bytes="<<selected.size()
+                 <<" reads="<<costs[optimized].reads<<" programs="<<costs[optimized].programs
+                 <<" programmed_bytes="<<costs[optimized].bytes<<" erases="<<costs[optimized].erases
+                 <<" sdk_synthetic_time_ms="<<esp_partition_get_total_time()
+                 <<" physical_latency_energy_endurance=NOT_MEASURED\n";
+        REQUIRE(costs[optimized].erases>0);
+        const auto programs_before=esp_partition_get_write_ops();
+        REQUIRE(journal.save_metadata(metadata));REQUIRE(esp_partition_get_write_ops()==programs_before);
+        REQUIRE(nvs_flash_deinit()==ESP_OK);REQUIRE(nvs_flash_init()==ESP_OK);
+        gs::node::NodeFlashJournal reopened(crypto,banks,roots,key,"home","hub","node",1024,true);
+        gs::node::NodeRuntimeRecoveryState restored;
+        REQUIRE(reopened.recover());REQUIRE(reopened.load_metadata(restored));
+        REQUIRE(restored.activity_episode.has_value());
+        REQUIRE(restored.activity_episode->repeats==512);
+        REQUIRE(restored.activity_episode->source_generation==1);
+        REQUIRE(restored.activity_episode->last_ms==512000);
+        REQUIRE(reopened.contains(first.key));REQUIRE(nvs_flash_deinit()==ESP_OK);
+    }
+    REQUIRE(costs[1].reads<costs[0].reads);
+    REQUIRE(costs[1].programs==costs[0].programs);
+    REQUIRE(costs[1].bytes==costs[0].bytes);
+    REQUIRE(costs[1].erases==costs[0].erases);
 }

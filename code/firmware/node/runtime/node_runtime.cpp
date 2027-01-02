@@ -36,7 +36,11 @@ bool same_event(const DomainEvent& left, const DomainEvent& right) {
            (!left.motion_aggregate ||
             (left.motion_aggregate->additional_count == right.motion_aggregate->additional_count &&
              left.motion_aggregate->first_ms == right.motion_aggregate->first_ms &&
-             left.motion_aggregate->last_ms == right.motion_aggregate->last_ms));
+             left.motion_aggregate->last_ms == right.motion_aggregate->last_ms)) &&
+           left.activity_episode.has_value() == right.activity_episode.has_value() &&
+           (!left.activity_episode ||
+            same_activity_episode_binding(*left.activity_episode,
+                                          *right.activity_episode));
 }
 }
 
@@ -162,7 +166,8 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
                                             std::uint32_t uncertainty_s, std::uint16_t battery_mv,
                                             bool is_test, SensorType sensor_type, std::int16_t rssi_dbm,
                                             std::optional<DomainEvent::MotionAggregate> motion_aggregate,
-                                            bool map_source_time) {
+                                            bool map_source_time,
+                                            std::optional<ActivityEpisodeBinding> activity_episode) {
     GS_TRACE(gs::log::Category::Node, "N00", "record.enter", "-");
     ++stats_.record_calls;
     if (inventory_mode_ == NodeInventoryMode::FlashJournalCandidate &&
@@ -187,6 +192,22 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     // authenticated retirement high-water as a boundary, so failed local
     // admission must not consume a sequence and create an unreported gap.
     EventKey key{node_id_, session_id_, next_sequence_};
+    if (activity_episode) {
+        if (kind == EventKind::Motion) {
+            if (activity_episode->source_generation == 0)
+                activity_episode->source_generation = session_id_;
+            if (activity_episode->first_motion_sequence == 0)
+                activity_episode->first_motion_sequence = key.sequence;
+            if (activity_episode->source_generation != key.session_id ||
+                activity_episode->first_motion_sequence != key.sequence ||
+                !valid_activity_episode_binding(*activity_episode)) return std::nullopt;
+        } else if (kind == EventKind::MotionSummary) {
+            if (activity_episode->source_generation > key.session_id ||
+                !valid_activity_episode_binding(*activity_episode)) return std::nullopt;
+        } else {
+            return std::nullopt;
+        }
+    }
     const auto resolved_sensor = sensor_type == SensorType::Unknown ? sensor_type_for(kind) : sensor_type;
     if (occurred_at == 0 && map_source_time) {
         const auto mapped = kind == EventKind::MotionSummary && motion_aggregate
@@ -200,7 +221,8 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
     }
     DomainEvent event{key, kind, location, monotonic_ms, occurred_at, occurred_at,
                       uncertainty_s, battery_mv, is_test, resolved_sensor, rssi_dbm,
-                      motion_aggregate};
+                      motion_aggregate, std::move(activity_episode)};
+    if (!valid_event_activity_binding(event)) return std::nullopt;
     if (retirement_population_size() >= retirement_capacity_) {
         if (is_business_event(kind)) store_.restore_gap_marker(true);
         ++stats_.store_full;
@@ -251,7 +273,9 @@ std::optional<EventKey> NodeRuntime::record(EventKind kind, const std::string& l
         GS_ERROR(gs::log::Category::Storage, "N00", "record.failed", "node_journal_full");
         return std::nullopt;
     }
-    ++next_sequence_;
+    // Recovery may already have selected this exact just-published identity.
+    // Advance once, preserving the contiguous admission prefix.
+    next_sequence_ = std::max(next_sequence_, key.sequence + 1);
     durable_admission_highwater_ = key.sequence;
     ++report_generation_;
     ++pending_generation_;
@@ -391,6 +415,7 @@ bool NodeRuntime::restore_flash_inventory(const NodeRuntimeRecoveryState& state,
     retirement_epoch_ = state.retirement_epoch;
     report_generation_ = state.report_generation + 1;
     pending_generation_ = report_generation_;
+    activity_episode_checkpoint_ = state.activity_episode;
     store_.restore_gap_marker(state.gap_marker_required);
     refill_transmit_window(now_ms);
     return store_.healthy();
@@ -401,6 +426,10 @@ bool NodeRuntime::recover_flash_inventory(Milliseconds now_ms) {
         return false;
     const auto previous = radio_.pending_snapshot();
     if (!store_.recover_inventory()) return false;
+
+    std::uint64_t selected_highwater = 0;
+    if (!store_.admission_highwater(session_id_, selected_highwater) ||
+        selected_highwater == std::numeric_limits<std::uint64_t>::max()) return false;
 
     std::vector<PendingTx> recovered;
     recovered.reserve(radio_.capacity());
@@ -449,6 +478,8 @@ bool NodeRuntime::recover_flash_inventory(Milliseconds now_ms) {
         return false;
     if (!radio_.replace_pending_after_storage_recovery(recovered, now_ms)) return false;
     if (changed) { ++report_generation_; ++pending_generation_; }
+    next_sequence_ = std::max(next_sequence_, selected_highwater + 1);
+    durable_admission_highwater_ = std::max(durable_admission_highwater_, selected_highwater);
     return true;
 }
 
@@ -500,7 +531,8 @@ bool NodeRuntime::restore_recovery(const NodeRuntimeRecoveryState& state,
             event.key.session_id > state.prior_boot_session ||
             event.key.sequence == 0 || !pending_keys.insert(event.key).second ||
             (event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
-            (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)))
+            (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)) ||
+            !valid_event_activity_binding(event))
             return false;
         const auto retained = std::find_if(state.retained.begin(), state.retained.end(),
             [&event](const DomainEvent& value) {
@@ -520,6 +552,7 @@ bool NodeRuntime::restore_recovery(const NodeRuntimeRecoveryState& state,
             !is_business_event(event.kind) ||
             (event.kind == EventKind::MotionSummary) != event.motion_aggregate.has_value() ||
             (event.motion_aggregate && !valid_motion_aggregate(*event.motion_aggregate)) ||
+            !valid_event_activity_binding(event) ||
             !retained_keys.insert(event.key).second ||
             !restored_store.append(event)) return false;
         if (inventory_mode_ == NodeInventoryMode::LegacyCoupled &&

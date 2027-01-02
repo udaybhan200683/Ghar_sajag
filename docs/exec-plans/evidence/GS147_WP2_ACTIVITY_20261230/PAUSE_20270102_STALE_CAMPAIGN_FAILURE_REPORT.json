@@ -1,0 +1,82 @@
+{
+  "software_status": "FAIL",
+  "physical_status": "NOT_RUN",
+  "physically_qualified": false,
+  "release_approved": false,
+  "suite": "node",
+  "source_head": "2ed707762d29538d073063f735caa2a197c26123",
+  "source_fingerprint": "6bd5ff163c3681ab83be84c073f658cf9f70886bf97865e23c294d87378ab56d",
+  "source_unchanged": false,
+  "build_profile": {
+    "CXX": "",
+    "HOST_CXX": "",
+    "HOST_TOOLCHAIN_GUARD": "",
+    "CXXFLAGS": "",
+    "TRACE_FLAGS": "",
+    "INCLUDES": "",
+    "PRODUCT": "",
+    "GS_IDF_EXPORT": "",
+    "host_compiler": "d3c02c2eb999e2ce",
+    "host_compiler_identity": {
+      "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+      "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+    },
+    "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "tracked_dirty": true,
+  "seconds": 73.508,
+  "stages": [
+    {
+      "exit_code": 0,
+      "seconds": 70.819,
+      "status": "PASS",
+      "id": "gs147-journal-activity-checkpoint",
+      "command": [
+        "make",
+        "node-flash-journal-host-test",
+        "GS147_JOURNAL_CASE=activity-checkpoint"
+      ],
+      "count": 1,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/node-1798865509473581911/gs147-journal-activity-checkpoint.log",
+      "log_sha256": "12e2af998396f24f847a8ad92bd8f60c29dd09ee2ebb032b0c1c24ae6a7c072d",
+      "artifacts": {
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation": "b22fe9f5ccf5ac6f337dc973e4a7102934b092d98d7c2a7508f4150f8e204785",
+        "/home/udaybhan/projects/Ghar_sajag_artifacts/build/host/node_flash_journal_validation.link.json": "f10729948aee7afa80d10c1628dc3c490f38edd5334254af191b9eeba55455b9"
+      },
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798865582.439058
+    }
+  ],
+  "phase": "IMPLEMENTATION",
+  "impact": {
+    "stages": [
+      {
+        "id": "gs147-journal-activity-checkpoint"
+      }
+    ],
+    "changed_paths": [],
+    "reason": "explicit fresh or selected validation request"
+  },
+  "selection_scope": "FOCUSED_ONLY",
+  "selected_stage_ids": [
+    "gs147-journal-activity-checkpoint"
+  ],
+  "created_at": 1798865582.9812262,
+  "execution_counts": {
+    "EXECUTE": 1,
+    "REUSE": 0
+  },
+  "reason": "STALE_ARTIFACT: source changed during campaign"
+}

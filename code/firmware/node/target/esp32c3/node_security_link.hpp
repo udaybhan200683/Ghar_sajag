@@ -65,6 +65,7 @@ public:
     const Mac& hub_mac() const { return hub_mac_; }
     security::RuntimeFrameSecurity* frames() { return frames_.get(); }
     bool health_ack_supported() const { return health_ack_supported_; }
+    bool activity_policy_supported() const { return activity_policy_supported_; }
     bool pinned_v2() const { return pinned_v2_; }
     bool challenge_seen() const { return challenge_seen_; }
     std::uint8_t rejoin_version() const { return rejoin_version_; }
@@ -78,9 +79,14 @@ public:
     bool restore_recovery(node::NodeRuntime& runtime, Milliseconds now_ms);
     bool persist_recovery(node::NodeRuntime& runtime);
     bool persistence_retryable() const {
+#if GS_C3_FLASH_JOURNAL_CANDIDATE
+        return !faulted() && (!flash_prepared_ ? recovery_load_retryable_ :
+            (flash_journal_ && flash_journal_->last_failure()==node::JournalFailure::RetryableIo));
+#else
         return !faulted() && (recovery_load_retryable_ ||
             (recovery_repository_ && recovery_repository_->last_save_status() ==
                 node::NodeRecoverySaveStatus::RetryableIo));
+#endif
     }
     bool retirement_report_key(security::Key32& out);
     bool fragment_retirement_report(
@@ -103,8 +109,10 @@ private:
     security::NvsPreviousNodeRecoveryBlobStore previous_recovery_store_;
 #if GS_C3_FLASH_JOURNAL_CANDIDATE
     NodeJournalPartition journal_partition_;
-    security::NvsBoundedSecurityBlobStore journal_roots_{"gs_node", "journal_root", 256};
+    security::NvsBoundedSecurityBlobStore journal_roots_{"gs_node", "journal_root",
+        GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE ? 1180U : 256U};
     std::unique_ptr<NodeFlashJournal> flash_journal_;
+    bool flash_prepared_{false};
 #endif
     security::Key32 wrapping_key_{};
     security::Key32 recovery_key_{};
@@ -121,6 +129,7 @@ private:
     std::uint8_t rejoin_version_{2};
     bool pinned_v2_{false};
     bool health_ack_supported_{false};
+    bool activity_policy_supported_{false};
     bool challenge_seen_{false};
     bool test_reassociation_pending_{false};
     bool test_fresh_commissioning_pending_{false};

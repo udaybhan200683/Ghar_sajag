@@ -203,7 +203,7 @@ bool decode(const Message& message, CommissioningAck& out) {
 bool encode(const RejoinHello& value, Message& out) {
     if ((value.version != 1 && value.version != 2) || value.session == 0 ||
         (value.version == 1 && value.offered_capabilities != 0) ||
-        (value.offered_capabilities & ~kHealthAckCapability) != 0) return false;
+        (value.offered_capabilities & ~kSupportedRejoinCapabilities) != 0) return false;
     Bytes body{value.version};
     if (value.version == 2) put_capabilities(body, value.offered_capabilities);
     if (!put_string(body, value.device_id) || !put_string(body, value.hub_id) ||
@@ -221,7 +221,7 @@ bool decode(const Message& message, RejoinHello& out) {
     RejoinHello value;
     if (!read.octet(value.version) || (value.version != 1 && value.version != 2) ||
         (value.version == 2 && !read.capabilities(value.offered_capabilities)) ||
-        (value.offered_capabilities & ~kHealthAckCapability) != 0 ||
+        (value.offered_capabilities & ~kSupportedRejoinCapabilities) != 0 ||
         !read.text(value.device_id) || !read.text(value.hub_id) ||
         !read.text(value.home_id) || !read.text(value.logical_id) ||
         !read.u64(value.session) || value.session == 0 ||
@@ -234,7 +234,7 @@ bool decode(const Message& message, RejoinHello& out) {
 bool encode(const RejoinChallenge& value, Message& out) {
     if ((value.version != 1 && value.version != 2) ||
         (value.version == 1 && value.selected_capabilities != 0) ||
-        (value.selected_capabilities & ~kHealthAckCapability) != 0) return false;
+        (value.selected_capabilities & ~kSupportedRejoinCapabilities) != 0) return false;
     Bytes body;
     if (value.version == 2)
         put_capabilities(body, value.selected_capabilities);
@@ -250,7 +250,7 @@ bool decode(const Message& message, RejoinChallenge& out) {
     if (message.body.size() != 48 && message.body.size() != 52) return false;
     value.version = message.body.size() == 52 ? 2 : 1;
     if (value.version == 2 && !read.capabilities(value.selected_capabilities)) return false;
-    if ((value.selected_capabilities & ~kHealthAckCapability) != 0) return false;
+    if ((value.selected_capabilities & ~kSupportedRejoinCapabilities) != 0) return false;
     if (!read.array(value.hub_challenge) || !read.array(value.authentication) ||
         !read.done()) return false;
     out = value;

@@ -10,7 +10,7 @@ option(GS_BAT_C8_FIXTURE_SECURITY "Read existing R&D test identity state without
 option(GS_C3_INDEPENDENT_TX_WINDOW_CANDIDATE
        "Build the unactivated GSN-R v4 independent inventory/TX-window candidate" OFF)
 option(GS_C3_ACTIVITY_CHECKPOINT_CANDIDATE
-       "Build the unactivated GSN-R v6 bounded activity checkpoint provenance candidate" OFF)
+       "Build the unactivated GSN-R v7 activity checkpoint and immutable policy/provenance candidate" OFF)
 set(GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS 0 CACHE STRING "TEST_ONLY checkpoint interval; 0 disables scheduled writes")
 if(NOT GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS MATCHES "^[0-9]+$" OR
    GS_C3_ACTIVITY_CHECKPOINT_INTERVAL_MS GREATER 2147483647)

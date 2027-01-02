@@ -1,0 +1,78 @@
+{
+  "software_status": "FAIL",
+  "physical_status": "NOT_RUN",
+  "physically_qualified": false,
+  "release_approved": false,
+  "suite": "contract",
+  "source_head": "2ed707762d29538d073063f735caa2a197c26123",
+  "source_fingerprint": "8e802a1ac5c5d38199c54e574851f85feacdbc22b0831c29605ad8dd5cbb5a3a",
+  "source_unchanged": true,
+  "build_profile": {
+    "CXX": "",
+    "HOST_CXX": "",
+    "HOST_TOOLCHAIN_GUARD": "",
+    "CXXFLAGS": "",
+    "TRACE_FLAGS": "",
+    "INCLUDES": "",
+    "PRODUCT": "",
+    "GS_IDF_EXPORT": "",
+    "host_compiler": "d3c02c2eb999e2ce",
+    "host_compiler_identity": {
+      "path": "/usr/bin/x86_64-linux-gnu-g++-15",
+      "sha256": "e6718f7e0c7d057c3ff77b550c603da9bc4030e3ede3c053705acce1293dbe4d"
+    },
+    "portable_crypto_sources": "ad5008d86e3a337d12bed44ce4e8d983db842db83ef0f245d6db69fb8b74bbd0",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "tracked_dirty": true,
+  "seconds": 128.457,
+  "stages": [
+    {
+      "exit_code": 2,
+      "seconds": 126.518,
+      "status": "FAIL",
+      "id": "gs147-nvs-journal-checkpoint-cost",
+      "command": [
+        "make",
+        "nvs-journal-host-test",
+        "GS147_NVS_CASE=[gs147][nvs][journal-checkpoint-cost]"
+      ],
+      "count": 0,
+      "count_kind": "assertion_groups",
+      "log": "../../Ghar_sajag_artifacts/build/evidence/validation_framework/contract-1798866841536079531/gs147-nvs-journal-checkpoint-cost.log",
+      "log_sha256": "473de561554fb29e39b5ad0bb5063010e6d3eb8d3a37e833063979b22e734f30",
+      "artifacts": {},
+      "reused_from": null,
+      "components": [
+        "node",
+        "contract"
+      ],
+      "execution_decision": "EXECUTE",
+      "execution_reason": "stage has no qualified deterministic evidence-reuse declaration",
+      "dependencies": {},
+      "dependency_directories": {},
+      "qualification_scope": "software",
+      "executed_source_head": "2ed707762d29538d073063f735caa2a197c26123",
+      "evidence_timestamp": 1798866969.393306
+    }
+  ],
+  "phase": "IMPLEMENTATION",
+  "impact": {
+    "stages": [
+      {
+        "id": "gs147-nvs-journal-checkpoint-cost"
+      }
+    ],
+    "changed_paths": [],
+    "reason": "explicit fresh or selected validation request"
+  },
+  "selection_scope": "FOCUSED_ONLY",
+  "selected_stage_ids": [
+    "gs147-nvs-journal-checkpoint-cost"
+  ],
+  "created_at": 1798866969.993067,
+  "execution_counts": {
+    "EXECUTE": 1,
+    "REUSE": 0
+  }
+}

@@ -9,6 +9,11 @@
 
 namespace gs::node {
 
+// Bounded metadata codec reused inside the journal's authenticated encrypted
+// root extension. No inventory rows are accepted by these metadata helpers.
+bool encode_node_recovery_metadata(const NodeRuntimeRecoveryState&, security::Bytes&);
+bool decode_node_recovery_metadata(const security::Bytes&, NodeRuntimeRecoveryState&);
+
 // Exact bounded row codec shared by snapshot and flash inventory. Authority
 // authentication belongs to the enclosing selected record, not this codec.
 bool encode_node_inventory_row(const DomainEvent&, security::Bytes&);
@@ -22,12 +27,15 @@ enum class NodeRecoveryLoadStatus { Missing, Ready, Corrupt, IoError };
 // Version 4 stores retained inventory independently so a bounded radio window
 // can be refilled without truncating accepted EventKeys. Version 5 adds a
 // bounded activity checkpoint; version 6 binds its monotonic values to their
-// source boot session. V4-V6 remain candidates; deployed v3 stays the default.
+// source boot session. Version 7 carries first-Motion association and immutable
+// optional aggregation-policy values. V4-V7 remain candidates; deployed v3
+// stays the default.
 enum class NodeRecoveryFormat : std::uint8_t {
     LegacyCoupledV3 = 3,
     IndependentInventoryV4 = 4,
     IndependentInventoryActivityV5 = 5,
     IndependentInventoryActivityProvenanceV6 = 6,
+    IndependentInventoryActivityBindingV7 = 7,
 };
 
 struct NodeRecoveryLoad {

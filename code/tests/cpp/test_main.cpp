@@ -1511,6 +1511,43 @@ void test_ap_e_activity_time_provenance() {
           raw_short_second.size()==1 && summary_short_signals.empty(),
           "supported 60-second Hub merge currently diverges from the C3 five-minute summary");
 
+    gs::ActivityRuleState prospective_policy_visits;
+    auto bound_first = event(160, gs::EventKind::Motion, night_base,
+        "policy-source", "bathroom");
+    bound_first.activity_episode = gs::ActivityEpisodeBinding{
+        bound_first.key.session_id, bound_first.key.sequence,
+        gs::ActivityPolicyBinding{7, 300}};
+    gs::RulesCore::apply_activity_event(prospective_policy_visits, short_merge_rules,
+        bound_first, 1320, trusted_hub_context);
+    auto delayed_old_policy = event(161, gs::EventKind::Motion, night_base+120,
+        "policy-source", "bathroom");
+    delayed_old_policy.activity_episode = gs::ActivityEpisodeBinding{
+        delayed_old_policy.key.session_id, delayed_old_policy.key.sequence,
+        gs::ActivityPolicyBinding{7, 300}};
+    const auto old_policy_signals = gs::RulesCore::apply_activity_event(
+        prospective_policy_visits, short_merge_rules, delayed_old_policy, 1322,
+        trusted_hub_context);
+    check(prospective_policy_visits.night_bathroom_visits == 1 && old_policy_signals.empty(),
+          "delayed first Motion uses immutable old policy after Hub interval changes");
+    auto new_policy_first = event(162, gs::EventKind::Motion, night_base+240,
+        "policy-source", "bathroom");
+    new_policy_first.activity_episode = gs::ActivityEpisodeBinding{
+        new_policy_first.key.session_id, new_policy_first.key.sequence,
+        gs::ActivityPolicyBinding{8, 60}};
+    gs::RulesCore::apply_activity_event(prospective_policy_visits, short_merge_rules,
+        new_policy_first, 1324, trusted_hub_context);
+    check(prospective_policy_visits.night_bathroom_visits == 2,
+          "new first Motion applies its prospective new policy at exact supported boundary");
+    auto invalid_policy_first = event(163, gs::EventKind::Motion, night_base+360,
+        "policy-source", "bathroom");
+    invalid_policy_first.activity_episode = gs::ActivityEpisodeBinding{
+        invalid_policy_first.key.session_id, invalid_policy_first.key.sequence,
+        gs::ActivityPolicyBinding{9, 0}};
+    gs::RulesCore::apply_activity_event(prospective_policy_visits, short_merge_rules,
+        invalid_policy_first, 1326, trusted_hub_context);
+    check(prospective_policy_visits.night_bathroom_visits == 2,
+          "invalid bound policy cannot silently become latest-config night visit evidence");
+
     const gs::RuleEvaluationContext untrusted_clock{
         gs::HomeMode::Home,gs::CoverageState::Covered,false};
     gs::RulesCore::evaluate_activity_timers(night_boundaries,night_rules,

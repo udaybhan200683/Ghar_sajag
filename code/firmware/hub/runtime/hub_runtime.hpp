@@ -247,6 +247,13 @@ public:
     std::uint32_t applied_home_configuration_version() const {
         return activity_config_version_;
     }
+    std::optional<ActivityPolicyBinding> applied_c3_activity_policy() const {
+        if (!activity_rules_configured_ || activity_config_version_ == 0 ||
+            activity_config_.night_visit_merge_seconds < 1 ||
+            activity_config_.night_visit_merge_seconds > 86400) return std::nullopt;
+        return ActivityPolicyBinding{activity_config_version_,
+            static_cast<std::uint32_t>(activity_config_.night_visit_merge_seconds)};
+    }
     const std::string& applied_home_timezone() const { return activity_timezone_; }
     void set_mode(HomeMode mode);
     void start_activity_monitor(EpochSeconds at);

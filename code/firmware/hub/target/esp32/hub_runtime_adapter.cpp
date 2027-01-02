@@ -1846,6 +1846,13 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
     for(const auto& mac:security_link.enrolled_macs())
         if(const auto* node=security_link.ready_node(mac))authorized[mac]=node->last_session;
 #endif
+    struct ActivityPolicyDeliveryState {
+        std::uint64_t node_session{0};
+        std::uint64_t health_sequence{0};
+        ActivityPolicyBinding policy;
+        bool confirmed{false};
+    };
+    std::map<HubSecurityLink::Mac, ActivityPolicyDeliveryState> activity_policy_delivery;
     std::map<HubSecurityLink::Mac, std::pair<std::uint64_t, std::uint32_t>> epoch_confirmed;
     struct RetirementRxState {
         std::uint64_t transport_session{0};
@@ -2225,6 +2232,7 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
 #endif
                     authorized[control.source_mac] = node->last_session;
                     epoch_confirmed.erase(control.source_mac);
+                    activity_policy_delivery.erase(control.source_mac);
                     advertise_storage_epoch(control.source_mac);
 #if defined(GS40_TEST_ONLY_CLOUDSYNC_BUILD) && GS40_TEST_ONLY_CLOUDSYNC_BUILD
                     trace_owner_stage("rejoin_complete", node->last_session, 0);
@@ -2281,6 +2289,32 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
             continue;
         }
         const auto classification = transport::classify_frame(plain.bytes.data(), plain.size);
+        if (classification == transport::FrameClass::NodeActivityPolicyAck) {
+            const auto policy_ack = transport::decode_node_activity_policy_ack(
+                plain.bytes.data(), plain.size);
+            const auto pending = activity_policy_delivery.find(frame.source_mac);
+            const auto current_policy = runtime.applied_c3_activity_policy();
+            if (policy_ack && pending != activity_policy_delivery.end() &&
+                !pending->second.confirmed && current_policy &&
+                policy_ack.value->node_session_id == node->last_session &&
+                pending->second.node_session == node->last_session &&
+                pending->second.health_sequence == policy_ack.value->health_sequence &&
+                pending->second.policy.version == policy_ack.value->policy.version &&
+                pending->second.policy.night_visit_merge_seconds ==
+                    policy_ack.value->policy.night_visit_merge_seconds &&
+                current_policy->version == policy_ack.value->policy.version &&
+                current_policy->night_visit_merge_seconds ==
+                    policy_ack.value->policy.night_visit_merge_seconds) {
+                pending->second.confirmed = true;
+                ESP_LOGI(kTag,
+                         "C3 activity policy confirmed logical=%s session=%llu version=%u merge_s=%u",
+                         node->logical_id.c_str(),
+                         static_cast<unsigned long long>(node->last_session),
+                         static_cast<unsigned>(policy_ack.value->policy.version),
+                         static_cast<unsigned>(policy_ack.value->policy.night_visit_merge_seconds));
+            }
+            continue;
+        }
         if (classification == transport::FrameClass::NodeRetirementFragment) {
             if (durability_owner.state() != durable::DurabilityOwnerState::Ready ||
                 runtime.authoritative_storage_epoch().value_or(0) == 0) continue;
@@ -2612,6 +2646,38 @@ storage::NativeFailure run_secure_owner_attempt(HubSecurityLink& security_link,
                             protected_time.bytes.data(), protected_time.size);
                 }
                 if (security_link.health_ack_supported(frame.source_mac)) {
+                    if (security_link.activity_policy_supported(frame.source_mac)) {
+                        // Retry the separate policy frame only until this Node
+                        // confirms durable application for its current session.
+                        const auto activity_policy = runtime.applied_c3_activity_policy();
+                        if (activity_policy) {
+                            const auto delivery = activity_policy_delivery.find(frame.source_mac);
+                            const bool already_confirmed =
+                                delivery != activity_policy_delivery.end() &&
+                                delivery->second.confirmed &&
+                                delivery->second.node_session == node->last_session &&
+                                delivery->second.policy.version == activity_policy->version &&
+                                delivery->second.policy.night_visit_merge_seconds ==
+                                    activity_policy->night_visit_merge_seconds;
+                            if (!already_confirmed) {
+                                const transport::NodeActivityPolicyConfig update{
+                                    node->last_session, health.value->health_sequence,
+                                    *activity_policy};
+                                const auto encoded_policy =
+                                    transport::encode_node_activity_policy(update);
+                                security::SecureFrame protected_policy;
+                                if (encoded_policy && frames->seal(
+                                        security::RuntimeDirection::Downlink,
+                                        encoded_policy.frame, protected_policy) &&
+                                    esp_now_send(frame.source_mac.data(),
+                                        protected_policy.bytes.data(), protected_policy.size) == ESP_OK) {
+                                    activity_policy_delivery[frame.source_mac] = {
+                                        node->last_session, health.value->health_sequence,
+                                        *activity_policy, false};
+                                }
+                            }
+                        }
+                    }
                     const auto encoded_ack = transport::encode_node_health_ack(
                         health.value->health_sequence);
                     security::SecureFrame protected_ack;

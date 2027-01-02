@@ -201,6 +201,8 @@ CodecError validate_header(const std::uint8_t* data, std::size_t size,
         type != static_cast<std::uint8_t>(FrameType::NodeRetirementAck) &&
         type != static_cast<std::uint8_t>(FrameType::HubStorageEpoch) &&
         type != static_cast<std::uint8_t>(FrameType::NodeTimeAnchor) &&
+        type != static_cast<std::uint8_t>(FrameType::NodeActivityPolicy) &&
+        type != static_cast<std::uint8_t>(FrameType::NodeActivityPolicyAck) &&
         type != static_cast<std::uint8_t>(FrameType::ControlFota)) {
         return CodecError::UnknownFrameType;
     }
@@ -345,6 +347,12 @@ FrameClass classify_frame(const std::uint8_t* data, std::size_t size) {
     if (data[5] == static_cast<std::uint8_t>(FrameType::NodeTimeAnchor)) {
         return FrameClass::NodeTimeAnchor;
     }
+    if (data[5] == static_cast<std::uint8_t>(FrameType::NodeActivityPolicy)) {
+        return FrameClass::NodeActivityPolicy;
+    }
+    if (data[5] == static_cast<std::uint8_t>(FrameType::NodeActivityPolicyAck)) {
+        return FrameClass::NodeActivityPolicyAck;
+    }
     if (data[5] == static_cast<std::uint8_t>(FrameType::ControlFota)) {
         return FrameClass::ControlFota;
     }
@@ -355,7 +363,8 @@ EncodeResult encode_node_message(const NodeMessage& message) {
     EncodeResult result;
     if (!valid_node_message(message)) {
         result.error = message.schema == NodeProtocolPolicy::wire_schema ||
-                       message.schema == NodeProtocolPolicy::previous_wire_schema
+                       message.schema == NodeProtocolPolicy::previous_wire_schema ||
+                       message.schema == NodeProtocolPolicy::activity_binding_wire_schema
             ? CodecError::InvalidValue : CodecError::UnsupportedSchema;
         return result;
     }
@@ -392,6 +401,13 @@ EncodeResult encode_node_message(const NodeMessage& message) {
              writer.i64(message.motion_aggregate->first_ms) &&
              writer.i64(message.motion_aggregate->last_ms))) &&
         writer.string8(message.payload_json, kMaxPayloadJsonBytes) &&
+        (message.schema != NodeProtocolPolicy::activity_binding_wire_schema ||
+            (writer.u64(message.activity_episode->source_generation) &&
+             writer.u64(message.activity_episode->first_motion_sequence) &&
+             writer.u8(message.activity_episode->policy ? 1U : 0U) &&
+             (!message.activity_episode->policy ||
+                (writer.u32(message.activity_episode->policy->version) &&
+                 writer.u32(message.activity_episode->policy->night_visit_merge_seconds))))) &&
         writer.finish(FrameType::NodeMessage);
     if (!ok) result.error = CodecError::BufferTooSmall;
     return result;
@@ -418,7 +434,8 @@ DecodeResult<NodeMessage> decode_node_message(const std::uint8_t* data,
         return result;
     }
     if (message.schema != NodeProtocolPolicy::wire_schema &&
-        message.schema != NodeProtocolPolicy::previous_wire_schema) {
+        message.schema != NodeProtocolPolicy::previous_wire_schema &&
+        message.schema != NodeProtocolPolicy::activity_binding_wire_schema) {
         result.error = CodecError::UnsupportedSchema;
         return result;
     }
@@ -473,6 +490,26 @@ DecodeResult<NodeMessage> decode_node_message(const std::uint8_t* data,
     if (!reader.string8(message.payload_json, kMaxPayloadJsonBytes)) {
         result.error = CodecError::Truncated;
         return result;
+    }
+    if (message.schema == NodeProtocolPolicy::activity_binding_wire_schema) {
+        ActivityEpisodeBinding binding;
+        std::uint8_t has_policy = 0;
+        if (!reader.u64(binding.source_generation) ||
+            !reader.u64(binding.first_motion_sequence) || !reader.u8(has_policy) ||
+            has_policy > 1U) {
+            result.error = CodecError::Truncated;
+            return result;
+        }
+        if (has_policy != 0U) {
+            ActivityPolicyBinding policy;
+            if (!reader.u32(policy.version) ||
+                !reader.u32(policy.night_visit_merge_seconds)) {
+                result.error = CodecError::Truncated;
+                return result;
+            }
+            binding.policy = policy;
+        }
+        message.activity_episode = std::move(binding);
     }
     if (!reader.at_end()) {
         result.error = CodecError::LengthMismatch;
@@ -947,6 +984,86 @@ DecodeResult<NodeTimeAnchor> decode_node_time_anchor(const std::uint8_t* data,
         return result;
     }
     result.value = anchor;
+    return result;
+}
+
+EncodeResult encode_node_activity_policy(const NodeActivityPolicyConfig& value) {
+    EncodeResult result;
+    if (value.node_session_id == 0 || value.health_sequence == 0 ||
+        value.policy.version == 0 || value.policy.night_visit_merge_seconds < 1 ||
+        value.policy.night_visit_merge_seconds > 86400) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    Writer writer(result.frame);
+    if (!writer.reserve_header() || !writer.u64(value.node_session_id) ||
+        !writer.u64(value.health_sequence) || !writer.u32(value.policy.version) ||
+        !writer.u32(value.policy.night_visit_merge_seconds) ||
+        !writer.finish(FrameType::NodeActivityPolicy))
+        result.error = CodecError::BufferTooSmall;
+    return result;
+}
+
+DecodeResult<NodeActivityPolicyConfig> decode_node_activity_policy(
+        const std::uint8_t* data, std::size_t size) {
+    DecodeResult<NodeActivityPolicyConfig> result;
+    result.error = validate_header(data, size, FrameType::NodeActivityPolicy);
+    if (result.error != CodecError::None) return result;
+    Reader reader(data, size);
+    NodeActivityPolicyConfig value;
+    if (!reader.u64(value.node_session_id) || !reader.u64(value.health_sequence) ||
+        !reader.u32(value.policy.version) ||
+        !reader.u32(value.policy.night_visit_merge_seconds) || !reader.at_end()) {
+        result.error = CodecError::Truncated;
+        return result;
+    }
+    if (value.node_session_id == 0 || value.health_sequence == 0 ||
+        value.policy.version == 0 || value.policy.night_visit_merge_seconds < 1 ||
+        value.policy.night_visit_merge_seconds > 86400) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    result.value = value;
+    return result;
+}
+
+EncodeResult encode_node_activity_policy_ack(const NodeActivityPolicyAck& ack) {
+    EncodeResult result;
+    if (ack.node_session_id == 0 || ack.health_sequence == 0 ||
+        ack.policy.version == 0 || ack.policy.night_visit_merge_seconds < 1 ||
+        ack.policy.night_visit_merge_seconds > 86400) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    Writer writer(result.frame);
+    if (!writer.reserve_header() || !writer.u64(ack.node_session_id) ||
+        !writer.u64(ack.health_sequence) || !writer.u32(ack.policy.version) ||
+        !writer.u32(ack.policy.night_visit_merge_seconds) ||
+        !writer.finish(FrameType::NodeActivityPolicyAck))
+        result.error = CodecError::BufferTooSmall;
+    return result;
+}
+
+DecodeResult<NodeActivityPolicyAck> decode_node_activity_policy_ack(
+        const std::uint8_t* data, std::size_t size) {
+    DecodeResult<NodeActivityPolicyAck> result;
+    result.error = validate_header(data, size, FrameType::NodeActivityPolicyAck);
+    if (result.error != CodecError::None) return result;
+    Reader reader(data, size);
+    NodeActivityPolicyAck ack;
+    if (!reader.u64(ack.node_session_id) || !reader.u64(ack.health_sequence) ||
+        !reader.u32(ack.policy.version) ||
+        !reader.u32(ack.policy.night_visit_merge_seconds) || !reader.at_end()) {
+        result.error = CodecError::Truncated;
+        return result;
+    }
+    if (ack.node_session_id == 0 || ack.health_sequence == 0 ||
+        ack.policy.version == 0 || ack.policy.night_visit_merge_seconds < 1 ||
+        ack.policy.night_visit_merge_seconds > 86400) {
+        result.error = CodecError::InvalidValue;
+        return result;
+    }
+    result.value = ack;
     return result;
 }
 

@@ -31,6 +31,8 @@ enum class FrameType : std::uint8_t {
     NodeRetirementAck = 6U,
     HubStorageEpoch = 7U,
     NodeTimeAnchor = 8U,
+    NodeActivityPolicy = 9U,
+    NodeActivityPolicyAck = 10U,
     ControlFota = 0x80U
 };
 
@@ -44,6 +46,8 @@ enum class FrameClass {
     NodeRetirementAck,
     HubStorageEpoch,
     NodeTimeAnchor,
+    NodeActivityPolicy,
+    NodeActivityPolicyAck,
     ControlFota
 };
 
@@ -98,6 +102,24 @@ struct NodeTimeAnchor {
     std::uint64_t remaining_validity_ms{0};
 };
 
+// Prospective, authenticated C3 aggregation policy delivered in response to a
+// one-use NodeHealth sequence. Legacy Nodes ignore this frame and continue to
+// receive the unchanged health ACK.
+struct NodeActivityPolicyConfig {
+    std::uint64_t node_session_id{0};
+    std::uint64_t health_sequence{0};
+    ActivityPolicyBinding policy;
+};
+
+// Sent only after the C3 has accepted the policy for its current authenticated
+// session and persisted any required episode boundary/configuration update.
+// The Hub retries delivery until this exact request is acknowledged.
+struct NodeActivityPolicyAck {
+    std::uint64_t node_session_id{0};
+    std::uint64_t health_sequence{0};
+    ActivityPolicyBinding policy;
+};
+
 FrameClass classify_frame(const std::uint8_t* data, std::size_t size);
 
 EncodeResult encode_node_message(const NodeMessage& message);
@@ -119,6 +141,13 @@ DecodeResult<std::uint64_t> decode_node_health_ack(const std::uint8_t* data,
 EncodeResult encode_node_time_anchor(const NodeTimeAnchor& anchor);
 DecodeResult<NodeTimeAnchor> decode_node_time_anchor(const std::uint8_t* data,
                                                      std::size_t size);
+
+EncodeResult encode_node_activity_policy(const NodeActivityPolicyConfig& policy);
+DecodeResult<NodeActivityPolicyConfig> decode_node_activity_policy(
+    const std::uint8_t* data, std::size_t size);
+EncodeResult encode_node_activity_policy_ack(const NodeActivityPolicyAck& ack);
+DecodeResult<NodeActivityPolicyAck> decode_node_activity_policy_ack(
+    const std::uint8_t* data, std::size_t size);
 
 EncodeResult encode_hub_storage_epoch(std::uint32_t epoch);
 DecodeResult<std::uint32_t> decode_hub_storage_epoch(const std::uint8_t* data,

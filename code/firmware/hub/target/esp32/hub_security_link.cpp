@@ -686,6 +686,12 @@ bool HubSecurityLink::health_ack_supported(const Mac& source) const {
         (found->second.capabilities & security::kHealthAckCapability) != 0;
 }
 
+bool HubSecurityLink::activity_policy_supported(const Mac& source) const {
+    const auto found = active_.find(source);
+    return found != active_.end() &&
+        (found->second.capabilities & security::kActivityPolicyCapability) != 0;
+}
+
 bool HubSecurityLink::retirement_report_key(const Mac& source,
                                            security::Key32& out) {
     const auto* node = ready_node(source);

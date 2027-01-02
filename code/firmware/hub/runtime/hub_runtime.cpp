@@ -1248,8 +1248,12 @@ std::vector<RuleSignalDecision> HubRuntime::apply_committed_event(
     state_applied_ = true;
     if (local_minute.has_value()) {
         const RuleEvaluationContext context=activity_event_context(event,owner);
+        auto applicable_config = activity_config_;
+        if (event.activity_episode && event.activity_episode->policy)
+            applicable_config.night_visit_merge_seconds =
+                event.activity_episode->policy->night_visit_merge_seconds;
         return RulesCore::apply_activity_event(
-            activity_state_, activity_config_, event, *local_minute, context);
+            activity_state_, applicable_config, event, *local_minute, context);
     }
     // Preserve the source occurrence for chronology, but mark it unsuitable
     // as an inactivity anchor until an authenticated-time event re-establishes

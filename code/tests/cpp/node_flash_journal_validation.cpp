@@ -56,7 +56,9 @@ struct Banks : NodeJournalBanks {
 struct RootStore : security::SecurityBlobStore {
     Bytes data; bool fail=false,late=false,fail_next_read=false,fail_read_after_write=false;
     bool fail_next_write=false;
+    unsigned fail_reads_after_write=0, pending_read_failures=0;
     bool read(Bytes& out,bool& found) override {
+        if(pending_read_failures) {--pending_read_failures;return false;}
         if(fail_next_read) {fail_next_read=false;out.clear();found=false;return false;}
         out=data;found=!data.empty();return true;
     }
@@ -64,6 +66,7 @@ struct RootStore : security::SecurityBlobStore {
         if(fail)return false;
         if(fail_next_write) {fail_next_write=false;return false;}
         data=value;
+        pending_read_failures=fail_reads_after_write;fail_reads_after_write=0;
         if(fail_read_after_write) {fail_read_after_write=false;fail_next_read=true;}
         return !late;
     }
@@ -135,6 +138,256 @@ void capacity_profiles(host::security::OpenSslCommissioningCrypto& crypto,const 
         }
         require(recovered.size()==0 && recovered.compact(),"pressure drain reusable extents");
     }
+}
+void deferred_publication_owner_recovery(host::security::OpenSslCommissioningCrypto& crypto,
+                                         const security::Key32& key) {
+    Banks banks(196608);RootStore roots;
+    NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node",1024,true);
+    require(journal.initialize_empty(),"deferred owner initialize");
+    NodeRuntime owner("node",7,1024,16,NodeInventoryMode::FlashJournalCandidate,&journal);
+    roots.fail_reads_after_write=2;
+    require(!owner.record(EventKind::Motion,"hall",100,100) && !journal.healthy(),
+            "lost publication plus failed immediate readback freezes uncertain admission");
+    require(owner.recover_flash_inventory(1000) && owner.has_pending_key(EventKey{"node",7,1}),
+            "owner maintenance recovers original accepted key without new motion");
+    const auto next=owner.record(EventKind::DoorOpen,"hall",2000,2000);
+    require(next && next->sequence==2 && owner.persisted()==2 && owner.pending()==2,
+            "deferred recovery synchronizes durable highwater without reusing or skipping sequence");
+    require(owner.acknowledge(EventKey{"node",7,1},AckClass::Durable,3000),
+            "original recovered identity retires only on exact durable ACK");
+    std::cout<<"DEFERRED_PUBLICATION_OWNER_RECOVERY PASS\n";
+}
+
+void journal_activity_checkpoint(host::security::OpenSslCommissioningCrypto& crypto,
+                                 const security::Key32& key) {
+    deferred_publication_owner_recovery(crypto,key);
+    Banks banks(196608); RootStore roots;
+    NodeFlashJournal legacy(crypto,banks,roots,key,"home","hub","node");
+    require(legacy.initialize_empty(),"legacy checkpoint setup");
+    NodeRuntimeRecoveryState metadata;
+    metadata.node_id="node"; metadata.prior_boot_session=7;
+    metadata.report_generation=1;
+    activity::ActivityEpisode::Checkpoint cp;
+    cp.room="private-room"; cp.started_ms=100; cp.first_repeat_ms=200;
+    cp.last_ms=500; cp.repeats=4; cp.source_generation=7;
+    cp.first_motion_sequence=1; cp.policy=ActivityPolicyBinding{12,60};
+    metadata.activity_episode=cp;
+    const auto original=roots.data;
+    require(!legacy.save_metadata(metadata) && roots.data==original,
+            "legacy journal must refuse unsupported activity instead of silently losing it");
+    NodeFlashJournal writer(crypto,banks,roots,key,"home","hub","node",1024,true);
+    require(writer.recover(),"candidate reader accepts unchanged legacy root before publication");
+    auto first=event(1); first.activity_episode=ActivityEpisodeBinding{7,1,cp.policy};
+    require(writer.append(first) && writer.save_metadata(metadata),"journal checkpoint publication");
+    const auto selected=roots.data;
+    const auto root_bytes=selected.size();
+    const Bytes room(cp.room.begin(),cp.room.end());
+    require(std::search(selected.begin(),selected.end(),room.begin(),room.end())==selected.end(),
+            "root checkpoint preserves room confidentiality");
+    NodeFlashJournal old_reader(crypto,banks,roots,key,"home","hub","node");
+    require(!old_reader.recover() && roots.data==selected,
+            "legacy reader refuses extended root without overwriting obligations");
+    NodeFlashJournal reopened(crypto,banks,roots,key,"home","hub","node",1024,true);
+    NodeRuntimeRecoveryState loaded;
+    require(reopened.recover() && reopened.load_metadata(loaded) && loaded.activity_episode &&
+            loaded.activity_episode->source_generation==7 && loaded.activity_episode->repeats==4 &&
+            loaded.activity_episode->last_ms==500 && loaded.activity_episode->policy->version==12,
+            "encrypted journal root retains complete activity provenance");
+    NodeRuntime runtime("node",8,1024,16,NodeInventoryMode::FlashJournalCandidate,&reopened);
+    require(runtime.restore_flash_inventory(loaded,0) && runtime.activity_episode_checkpoint() &&
+            runtime.activity_episode_checkpoint()->first_motion_sequence==1,
+            "actual flash runtime restoration retains checkpoint alongside full inventory");
+    require(reopened.compact() && reopened.load_metadata(loaded) &&
+            loaded.activity_episode->repeats==4,"compaction preserves root checkpoint");
+    metadata.activity_episode->repeats=5; metadata.activity_episode->last_ms=600;
+    roots.fail_next_write=true;
+    require(!reopened.save_metadata(metadata),"failed checkpoint publication is not success");
+    require(reopened.recover() && reopened.load_metadata(loaded) &&
+            loaded.activity_episode->repeats==4,"failed publication keeps previous checkpoint");
+    roots.fail_read_after_write=true;
+    require(!reopened.save_metadata(metadata),"lost successful checkpoint response remains uncertain");
+    require(reopened.recover() && reopened.load_metadata(loaded) &&
+            loaded.activity_episode->repeats==5 && reopened.contains(first.key),
+            "selected root reconciles lost response without losing original identity");
+    require(reopened.last_failure()==JournalFailure::None,"successful root reconciliation clears I/O failure");
+    const auto reconciled_root=roots.data;
+    const auto reconciled_generation=reopened.generation();
+    require(reopened.save_metadata(metadata) && roots.data==reconciled_root &&
+            reopened.generation()==reconciled_generation,
+            "identical retry of published checkpoint has no new root generation or ciphertext");
+    auto prior_summary=activity::ActivityEpisode::Summary{};
+    prior_summary.room=cp.room;
+    prior_summary.aggregate={5,200,600};
+    prior_summary.source_generation=7; prior_summary.first_motion_sequence=1;
+    prior_summary.policy=cp.policy;
+    metadata.prior_boot_session=8;
+    metadata.activity_episode->pending=prior_summary;
+    metadata.activity_episode->source_generation=8;
+    metadata.activity_episode->started_ms=metadata.activity_episode->last_ms=800;
+    metadata.activity_episode->first_repeat_ms=-1;
+    metadata.activity_episode->repeats=0;
+    metadata.activity_episode->policy=ActivityPolicyBinding{13,300};
+    auto fresh=event(1); fresh.key.session_id=8;
+    fresh.activity_episode=ActivityEpisodeBinding{8,1,metadata.activity_episode->policy};
+    require(reopened.append(fresh) && reopened.save_metadata(metadata),
+            "pending old summary and new durable first Motion checkpoint");
+    banks.partial_erase_once=true;
+    require(!reopened.compact(),"interrupted inactive-bank erase refuses publication");
+    require(reopened.recover() && reopened.load_metadata(loaded) &&
+            loaded.activity_episode->source_generation==8 && loaded.activity_episode->pending &&
+            loaded.activity_episode->pending->source_generation==7 &&
+            loaded.activity_episode->pending->aggregate.additional_count==5 &&
+            reopened.contains(first.key) && reopened.contains(fresh.key),
+            "erase interruption preserves pending historical summary plus new durable first");
+    roots.fail_next_read=true;
+    require(!reopened.recover() && reopened.last_failure()==JournalFailure::RetryableIo,
+            "temporary root read is distinct from corruption");
+    require(reopened.recover(),"transient root read recovers without new motion");
+    roots.data.back()^=1;
+    require(!reopened.recover() && reopened.last_failure()==JournalFailure::IntegrityFailure,
+            "checkpoint root corruption refuses recovery and is never transient I/O");
+    std::cout<<"JOURNAL_ACTIVITY_CHECKPOINT PASS root_bytes="<<root_bytes
+             <<" banks_bytes="<<2*banks.bank_capacity()<<" rollback=NOT_QUALIFIED\n";
+}
+
+void activity_binding_capacity(host::security::OpenSslCommissioningCrypto& crypto,
+                               const security::Key32& key) {
+    constexpr std::uint64_t session = 71;
+    const auto run_profile = [&](const char* name, std::uint32_t bank_bytes,
+                                 bool summarized, std::uint64_t groups, std::size_t location_bytes=24) {
+        Banks banks(bank_bytes);
+        RootStore roots;
+        NodeFlashJournal journal(crypto,banks,roots,key,"home","hub","node");
+        require(journal.initialize_empty(), "activity-binding capacity initialize");
+        std::vector<DomainEvent> intended;
+        intended.reserve(1024U);
+        std::size_t accepted = 0;
+        std::uint64_t sequence = 1;
+        // Fill the protected event class first so the subsequent ordinary
+        // activity test measures the full real reserve under its worst useful
+        // occupancy, instead of stopping at the reserved-space preflight.
+        for (unsigned door = 0; door < 205; ++door) {
+            DomainEvent item;
+            item.key = {"node", session, sequence++};
+            item.kind = EventKind::DoorOpen;
+            item.location = std::string(location_bytes, 'x');
+            item.monotonic_ms = static_cast<Milliseconds>(door * 1000U);
+            item.sensor_type = SensorType::Reed;
+            intended.push_back(std::move(item));
+        }
+        if (summarized) {
+            // Each AP-E group produces one durable first Motion and one
+            // immutable summary. The 205 independent door rows consume the
+            // protected fifth of the 1024-row inventory. The 402-group case
+            // models 804 largest-Node source identities; the near-capacity
+            // case adds one durable first Motion for a still-open episode.
+            for (std::uint64_t group = 0; group < groups; ++group) {
+                const auto first_sequence = sequence++;
+                DomainEvent first;
+                first.key = {"node", session, first_sequence};
+                first.kind = EventKind::Motion;
+                first.location = std::string(location_bytes, 'x');
+                first.monotonic_ms = static_cast<Milliseconds>(group * 300000U);
+                first.sensor_type = SensorType::Pir;
+                first.activity_episode = gs::ActivityEpisodeBinding{
+                    session, first_sequence, gs::ActivityPolicyBinding{12, 60}};
+                intended.push_back(std::move(first));
+                DomainEvent summary;
+                summary.key = {"node", session, sequence++};
+                summary.kind = EventKind::MotionSummary;
+                summary.location = std::string(location_bytes, 'x');
+                summary.monotonic_ms = first.monotonic_ms + 10000;
+                summary.sensor_type = SensorType::Pir;
+                summary.motion_aggregate = DomainEvent::MotionAggregate{
+                    1, first.monotonic_ms + 5000, first.monotonic_ms + 10000};
+                summary.activity_episode = gs::ActivityEpisodeBinding{
+                    session, first_sequence, gs::ActivityPolicyBinding{12, 60}};
+                intended.push_back(std::move(summary));
+            }
+            if (groups == 409) {
+                DomainEvent open_first;
+                open_first.key = {"node", session, sequence};
+                open_first.kind = EventKind::Motion;
+                open_first.location = std::string(location_bytes, 'x');
+                open_first.monotonic_ms = 409U * 300000U;
+                open_first.sensor_type = SensorType::Pir;
+                open_first.activity_episode = gs::ActivityEpisodeBinding{
+                    session, sequence, gs::ActivityPolicyBinding{12, 60}};
+                intended.push_back(std::move(open_first));
+            }
+        } else {
+            // Worst-case bounded raw fallback retains every observation and
+            // its immutable source/policy binding for the 804-input Node
+            // witness, plus the protected independently important allowance.
+            for (std::uint64_t motion = 0; motion < 804; ++motion) {
+                DomainEvent item;
+                item.key = {"node", session, sequence};
+                item.kind = EventKind::Motion;
+                item.location = std::string(location_bytes, 'x');
+                item.monotonic_ms = static_cast<Milliseconds>(motion * 1000U);
+                item.sensor_type = SensorType::Pir;
+                item.activity_episode = gs::ActivityEpisodeBinding{
+                    session, sequence, gs::ActivityPolicyBinding{12, 60}};
+                ++sequence;
+                intended.push_back(std::move(item));
+            }
+        }
+        std::size_t complete_selected_bytes=0;
+        std::size_t maximum_encoded_frame=0;
+        for (const auto& item : intended) {
+            Bytes encoded;
+            require(encode_node_inventory_row(item,encoded),"complete liability row encoding");
+            complete_selected_bytes+=encoded.size()+31U;
+            maximum_encoded_frame=std::max(maximum_encoded_frame,encoded.size()+31U);
+        }
+        for (const auto& item : intended) {
+            if (!journal.append(item)) break;
+            ++accepted;
+        }
+        const auto selected = journal.selected_bytes();
+        const auto retirement_bytes = journal.size() * 47U;
+        const auto remaining = bank_bytes - selected;
+        NodeFlashJournal recovered(crypto,banks,roots,key,"home","hub","node");
+        require(recovered.recover() && recovered.size() == accepted,
+                "activity-binding capacity refusal did not recover its exact prefix");
+        for (std::size_t index = 0; index < accepted; ++index) {
+            DomainEvent value;
+            require(recovered.read_at(index, value),
+                    "activity-binding capacity record was lost at recovery");
+            Bytes encoded;
+            require(gs::node::encode_node_inventory_row(value, encoded),
+                    "activity-binding capacity recovered a noncanonical record");
+        }
+        if (location_bytes==64) {
+            const auto complete=complete_selected_bytes+intended.size()*47U;
+            const auto aligned_bank=(complete+4095U)&~std::size_t(4095U);
+            std::cout<<"activity_binding_liability profile="<<name
+                     <<" location_bytes="<<location_bytes<<" intended="<<intended.size()
+                     <<" selected_required="<<complete_selected_bytes
+                     <<" retirement_required="<<intended.size()*47U
+                     <<" complete_per_bank="<<complete
+                     <<" aligned_dual_banks="<<2*aligned_bank
+                     <<" available_dual_banks="<<2*bank_bytes
+                     <<" maximum_encoded_frame="<<maximum_encoded_frame<<'\n';
+        }
+        std::cout << "activity_binding_capacity profile=" << name
+                  << " bank_bytes=" << bank_bytes
+                  << " total_extent_bytes=" << 2U * bank_bytes
+                  << " intended=" << intended.size() << " accepted=" << accepted
+                  << " selected_bytes=" << selected
+                  << " future_retirement_bytes=" << retirement_bytes
+                  << " selected_plus_retirement_bytes=" << selected + retirement_bytes
+                  << " raw_unselected_bytes=" << remaining
+                  << " index_bytes=" << recovered.index_bytes()
+                  << " fit=" << (accepted == intended.size() ? "YES" : "NO") << '\n';
+    };
+    for (const auto bank_bytes : {188416U, 196608U}) {
+        run_profile("planning-804-identity", bank_bytes, true, 402);
+        run_profile("near-capacity-first-plus-summary", bank_bytes, true, 409);
+        run_profile("raw-fallback-804", bank_bytes, false, 0);
+    }
+    run_profile("planning-804-storage-64-byte-location",196608U,true,402,64);
+    run_profile("near-capacity-storage-64-byte-location",196608U,true,409,64);
 }
 void duration_workload(host::security::OpenSslCommissioningCrypto& crypto,const security::Key32& key) {
     const unsigned populations[]{804,284,284,283,283,282};
@@ -439,9 +692,11 @@ int main(int argc,char** argv){try{
         if(std::string(argv[1])=="offline-summary") offline_summary(crypto,key);
         else if(std::string(argv[1])=="byte-cuts") byte_cuts(crypto,key);
         else if(std::string(argv[1])=="duration-30h") duration_workload(crypto,key);
+        else if(std::string(argv[1])=="activity-checkpoint") journal_activity_checkpoint(crypto,key);
+        else if(std::string(argv[1])=="activity-binding-capacity") activity_binding_capacity(crypto,key);
         else return 2;
     } else {
-        campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);offline_summary(crypto,key);byte_cuts(crypto,key);
+        journal_activity_checkpoint(crypto,key);campaign(crypto,key);capacity_profiles(crypto,key);duration_workload(crypto,key);retirement_and_copy_cuts(crypto,key);transient_storage_recovery(crypto,key);cuts(crypto,key);offline_summary(crypto,key);byte_cuts(crypto,key);
     }
     std::cout<<"NODE FLASH JOURNAL PASS\n";return 0;
 }catch(const std::exception& e){std::cerr<<"NODE FLASH JOURNAL FAIL "<<e.what()<<'\n';return 1;}}
